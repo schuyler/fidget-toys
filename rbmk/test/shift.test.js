@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, tick, isOver, TICK } from '../src/shift.js';
 import { DEFAULTS } from '../src/sim.js';
+import { upsetSchedule } from '../src/upsets.js';
 
 test('parameters go to the reactor or the dispatcher; unknown ones are refused', () => {
-  const g = createGame(1, { xenonWorth: 6, tolMin: 10 });
+  const g = createGame(1, { xenonWorth: 6, tolMin: 10, busLoss: [50, 55] });
   assert.equal(g.reactor.params.xenonWorth, 6);
   assert.equal(g.shift.params.tolMin, 10);
+  assert.deepEqual(g.upsets.params.busLoss, [50, 55]);
   assert.throws(() => createGame(1, { nonsense: 1 }), /unknown parameter/);
 });
 
@@ -38,4 +40,22 @@ test('the same seed and inputs give the same shift', () => {
     return g;
   };
   assert.deepEqual(play(), play());
+});
+
+test('upsets reach the reactor on schedule, whatever the operator does', () => {
+  const seen = (input) => {
+    const g = createGame(2, { pumpGap: [10, 30], tripDoubling: 0 });
+    const out = [];
+    for (let i = 0; i < 30 * 60 && !isOver(g); i++) {
+      for (const e of tick(g, i % 90 === 0 ? input(i) : {}).sim) if (e.type === 'upset') out.push([e.kind, e.loss, g.reactor.clock]);
+    }
+    return out;
+  };
+  const a = seen(() => ({})), b = seen((i) => ({ rodsTarget: 28 + (i % 4), pTarget: 66 + (i % 7) }));
+  const due = upsetSchedule(2, 30 * 60 * TICK * DEFAULTS.xenonScale, { pumpGap: [10, 30] });
+  assert.ok(a.length >= 3);
+  assert.deepEqual(a.map(([k, l]) => [k, l]), b.map(([k, l]) => [k, l]));
+  assert.deepEqual(a.map(([k, l]) => [k, l]), due.map((u) => [u.kind, u.loss]));
+  // Handed over at the first tick at or after its start (a tick is 4 game seconds).
+  a.forEach(([, , at], i) => assert.ok(at >= due[i].at && at < due[i].at + 2 * TICK * DEFAULTS.xenonScale));
 });

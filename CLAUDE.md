@@ -106,9 +106,15 @@ the headless tool. Settings the player sees are the six presets in
 - `src/orders.js` (dispatcher, inspector, rating) follows the same float
   rule and only reads the reactor. Its schedule depends on the seed
   alone, never on the player.
-- `// @ts-check` files: `sim.js`, `orders.js`, `rng.js`. Tuning numbers
-  are `DEFAULTS` in `sim.js` and `ORDER_DEFAULTS` in `orders.js`. Tests:
-  `rbmk/test/sim.test.js`, `orders.test.js`.
+- Plant upsets (`src/upsets.js`) are scheduled from the seed alone, on
+  their own RNG streams, and reach the reactor only through `shift.js`
+  calling `startUpset`.
+- `// @ts-check` files: `sim.js`, `orders.js`, `upsets.js`, `rng.js`,
+  `shift.js`. Tuning numbers are `DEFAULTS` in `sim.js`, `ORDER_DEFAULTS`
+  in `orders.js` and `UPSET_DEFAULTS` in `upsets.js`. Tests:
+  `rbmk/test/sim.test.js`, `orders.test.js`, `upsets.test.js`,
+  `shift.test.js`. Balance: `node rbmk/tools/headless.js 40` (and
+  `100 seed=101`) must pass its checks.
 
 ## Deploying
 

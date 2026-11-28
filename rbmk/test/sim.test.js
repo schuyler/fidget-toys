@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createReactor, step, setControls, scram, readouts, snapshot, reactivity, rodShape,
-  xenonStep, xenonEquilibrium, margin, DEFAULTS,
+  xenonStep, xenonEquilibrium, margin, startUpset, voidWorth, DEFAULTS,
 } from '../src/sim.js';
 
 const HOUR = 3600;
@@ -33,6 +33,25 @@ test('steady state at any power has r = 0 and more rods in at lower power', () =
     assert.ok(Math.abs(reactivity(s)) < 1e-12, `power ${power}`);
     assert.ok(margin(s) > last, `margin ${margin(s)} at ${power}`);
     last = margin(s);
+  }
+});
+
+test('with fewer than 15 rods in, steam is worth more', () => {
+  const s = createReactor();
+  assert.equal(voidWorth(s), DEFAULTS.voidWorth, 'healthy margin: the base worth');
+  s.rods = 15 / 60;
+  assert.equal(voidWorth(s), DEFAULTS.voidWorth);
+  s.rods = 7.5 / 60;
+  assert.ok(Math.abs(voidWorth(s) - DEFAULTS.voidWorth * (1 + DEFAULTS.voidLowGain / 2)) < 1e-12);
+  s.rods = 0;
+  assert.equal(voidWorth(s), DEFAULTS.voidWorth * (1 + DEFAULTS.voidLowGain));
+});
+
+test('a low-margin reactor starts exactly critical too', () => {
+  // The rods' worth includes the void term below 15 rods; the solve must still find r = 0.
+  for (const X of [1.4, 1.6, 1.8, 2]) {
+    const s = createReactor({}, { power: 0.06, X });
+    assert.ok(Math.abs(reactivity(s)) < 1e-9, `X ${X}: r ${reactivity(s)}`);
   }
 });
 
@@ -162,11 +181,65 @@ test('the trip fires at the doubling time it is set to, not before', () => {
 test('the protection fires the same scram: from a pit at low power it is fatal', () => {
   const s = createReactor({}, { power: 0.06, X: 1.8 });
   assert.ok(margin(s) < 12, `margin ${margin(s)}`);
-  s.rods -= 2 / 60; s.rodsTarget = s.rods; // two more rods out: a surge
+  setControls(s, { rodsTarget: margin(s) - 2 }); // two more rods out, at drive speed: a surge
   run(s, 30);
   assert.ok(s.tripped);
   assert.equal(s.status, 'meltdown');
   assert.equal(s.cause, 'prompt');
+});
+
+test('a pump trip cuts flow: it falls, holds, and recovers', () => {
+  const p = DEFAULTS;
+  const s = createReactor();
+  const ev = startUpset(s, { kind: 'pump', loss: 0.2, hold: 10 });
+  assert.deepEqual(ev, [{ type: 'upset', kind: 'pump', loss: 0.2 }]);
+  assert.ok(readouts(s).pumpLamp);
+  run(s, p.upsetFall / 2);
+  assert.ok(Math.abs(s.flow - 0.9) < 0.01, `halfway down: ${s.flow}`);
+  run(s, p.upsetFall / 2 + 5);
+  assert.ok(Math.abs(s.flow - 0.8) < 1e-9, `held: ${s.flow}`);
+  const events = run(s, 5 + p.upsetRise + 0.1);
+  assert.ok(events.some((e) => e.type === 'upsetEnd' && e.kind === 'pump'));
+  assert.equal(s.flow, 1);
+  assert.ok(!readouts(s).pumpLamp);
+  assert.equal(s.upsets.length, 0);
+});
+
+test('overlapping upsets add up, down to natural circulation', () => {
+  const s = createReactor({ tripDoubling: 0 });
+  startUpset(s, { kind: 'pump', loss: 0.15, hold: 20 });
+  startUpset(s, { kind: 'pump', loss: 0.1, hold: 20 });
+  run(s, 2);
+  assert.ok(Math.abs(s.flow - 0.75) < 1e-9, `${s.flow}`);
+  startUpset(s, { kind: 'bus', loss: 0.7, hold: 20 });
+  run(s, 2);
+  assert.equal(s.flow, DEFAULTS.minFlow);
+});
+
+test('a pump trip is a nuisance at full power, and worst at low power with few rods in', () => {
+  // Hands off: how far does the period meter swing in the first two seconds?
+  const surge = (power, X) => {
+    const s = createReactor({ tripDoubling: 0 }, { power, X });
+    startUpset(s, { kind: 'pump', loss: 0.15, hold: 10 });
+    let peak = 0;
+    for (let i = 0; i < 100 && s.status === 'running'; i++) { step(s, 0.02); peak = Math.max(peak, readouts(s).growthRate); }
+    return { peak, rods: margin(s) };
+  };
+  const full = surge(1, 1), healthy = surge(0.15, 1), pit = surge(0.15, 1.8);
+  assert.ok(full.peak < Math.LN2 / 300, `full power: doubling ${Math.LN2 / full.peak} s`);
+  assert.ok(healthy.rods > 30 && pit.rods < 15, `margins ${healthy.rods}, ${pit.rods}`);
+  // Low power makes it a surge; a low margin (steam worth more) makes it much worse.
+  assert.ok(healthy.peak > 4 * full.peak, `low power: doubling ${Math.LN2 / healthy.peak} s`);
+  assert.ok(pit.peak > 2 * healthy.peak, `pit: doubling ${Math.LN2 / pit.peak} s`);
+});
+
+test('upsets are ignored once the shift has ended', () => {
+  const s = createReactor();
+  scram(s);
+  run(s, 60);
+  assert.equal(s.status, 'shutdown');
+  assert.deepEqual(startUpset(s, { kind: 'bus', loss: 0.6, hold: 10 }), []);
+  assert.equal(s.upsets.length, 0);
 });
 
 test('low pressure at full power dries out the channels and damages the fuel', () => {
@@ -231,8 +304,13 @@ test('same inputs give an identical game, and snapshots replay', () => {
   script(a); script(b);
   assert.deepEqual(a, b);
 
+  startUpset(a, { kind: 'pump', loss: 0.12, hold: 8 });
+  startUpset(b, { kind: 'pump', loss: 0.12, hold: 8 });
+  run(a, 3); run(b, 3);
+  assert.deepEqual(a, b);
   const before = snapshot(a);
   const copy = snapshot(a);
+  assert.notEqual(copy.upsets[0], a.upsets[0], 'upsets are copied, not shared');
   run(a, 10);
   assert.notDeepEqual(a, before);
   run(copy, 10);

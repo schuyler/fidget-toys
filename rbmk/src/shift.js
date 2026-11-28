@@ -4,12 +4,14 @@
 // the same inputs (later co-op) stay in step.
 //
 // The interface changes the reactor only through `tick`'s input, which goes to
-// setControls and scram. Anything that changes the passage of time (slow
+// setControls and scram. Plant upsets come from the seed's schedule
+// (src/upsets.js), handed to the reactor at the start of the tick they fall in. Anything that changes the passage of time (slow
 // motion) belongs in sim.js, not here: every tick advances the same physics
 // time.
 
-import { createReactor, step, setControls, scram, DEFAULTS } from './sim.js';
+import { createReactor, step, setControls, scram, startUpset, DEFAULTS } from './sim.js';
 import { createShift, updateShift, ORDER_DEFAULTS } from './orders.js';
+import { createUpsets, dueUpsets, UPSET_DEFAULTS } from './upsets.js';
 
 /** Physics seconds per tick (30 a second, as Wooden Ships). */
 export const TICK = 1 / 30;
@@ -19,13 +21,14 @@ export const TICK = 1 / 30;
  * @typedef {import('./sim.js').SimEvent} SimEvent
  * @typedef {import('./orders.js').Shift} Shift
  * @typedef {import('./orders.js').ShiftEvent} ShiftEvent
- * @typedef {{ reactor: Reactor, shift: Shift, ticks: number }} Game
+ * @typedef {import('./upsets.js').Upsets} Upsets
+ * @typedef {{ reactor: Reactor, shift: Shift, upsets: Upsets, ticks: number }} Game
  * @typedef {{ rodsTarget?: number, pTarget?: number, scram?: boolean }} Input
  */
 
 /**
- * A new shift. `params` may mix reactor (DEFAULTS) and dispatcher
- * (ORDER_DEFAULTS) keys; each side takes its own.
+ * A new shift. `params` may mix reactor (DEFAULTS), dispatcher
+ * (ORDER_DEFAULTS) and upset (UPSET_DEFAULTS) keys; each side takes its own.
  * @param {number} seed @param {Record<string, any>} [params]
  * @returns {Game}
  */
@@ -34,12 +37,15 @@ export function createGame(seed, params = {}) {
   const sim = {};
   /** @type {Record<string, any>} */
   const orders = {};
+  /** @type {Record<string, any>} */
+  const upsets = {};
   for (const [k, v] of Object.entries(params)) {
     if (k in DEFAULTS) sim[k] = v;
     else if (k in ORDER_DEFAULTS) orders[k] = v;
+    else if (k in UPSET_DEFAULTS) upsets[k] = v;
     else throw new Error(`unknown parameter ${k}`);
   }
-  return { reactor: createReactor(sim), shift: createShift(seed, orders), ticks: 0 };
+  return { reactor: createReactor(sim), shift: createShift(seed, orders), upsets: createUpsets(seed, upsets), ticks: 0 };
 }
 
 /** Whether the shift is still going (not sacked, scrammed to shutdown, or melted). @param {Game} g */
@@ -53,9 +59,12 @@ export const isOver = (g) => g.shift.status === 'sacked' || g.reactor.status ===
 export function tick(g, input = {}) {
   const s = g.reactor;
   if (isOver(g)) return { sim: [], shift: [] };
+  /** @type {SimEvent[]} */
+  const sim = [];
+  for (const u of dueUpsets(g.upsets, s.clock)) sim.push(...startUpset(s, u));
   setControls(s, input);
   if (input.scram) scram(s);
-  const sim = step(s, TICK);
+  sim.push(...step(s, TICK));
   const shift = updateShift(g.shift, s);
   g.ticks++;
   return { sim, shift };

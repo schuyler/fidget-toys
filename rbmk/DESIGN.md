@@ -13,8 +13,8 @@ a headless tool. Where they come from the real plant, that's noted.
 Questions still open are marked **(open)**.
 
 > Status: the simulation (`src/sim.js`), the orders and rating
-> (`src/orders.js`) and the fixed-tick shift loop (`src/shift.js`) are
-> built and tested, and `tools/headless.js` plays whole shifts with CPU
+> (`src/orders.js`), plant upsets (`src/upsets.js`) and the fixed-tick
+> shift loop (`src/shift.js`) are built and tested, and `tools/headless.js` plays whole shifts with CPU
 > operators (results under "Headless tuning"). No UI yet.
 
 ## Name
@@ -52,6 +52,8 @@ minimum.
 - **Steam fraction** in the channels (%).
 - **Pressure**: target and actual.
 - **Rod bank**: target and actual depth.
+- **Main pump flow** (%), with a PUMP TRIP lamp while an upset is in
+  progress (see "Plant upsets").
 - **Doubling time** (the period meter): "∞", "4 min", "12 s", and so on,
   pinning red when it gets short. It responds the moment reactivity
   changes, before power itself does.
@@ -98,14 +100,17 @@ Starting guesses, chosen so the traps line up:
 | Rod bank, full | −$12 (≈ $0.20 per "rod") | 60 rods of margin at the bottom of the scale |
 | Xenon at full-power equilibrium | −$6 | Real thermal reactors: ~2.5–3% Δk; at an RBMK's β ≈ 0.005 that's $5–6 (from memory, not checked). Was $4: the headless runs showed pits too shallow to matter |
 | Xenon peak after a cut from full power | ≈ −$12 (X ≈ 2) at ~10% power | A deep low hold costs ~25 rods: a rule-follower can't hold it, and anyone who does is far below the 15-rod rule |
-| Void, full steam | +$5 over the whole range | The 1986 core had a large positive void coefficient. Exact figure **(open)** |
+| Void, full steam | +$5 with ≥ 15 rods in, rising to +$25 with none (`voidLowRods`, `voidLowGain` 4) | The 1986 core had a large positive void coefficient, and it grew as the margin fell: fewer absorbers in the core, so the neutrons steam frees up matter more (the direction is real, the size is a game number; from memory, not checked). Exact figures **(open)** |
 | Doppler, cold to full power | −$1.5 | Small next to the void term on purpose |
 | `r_fuel` | set so r = 0 at full power, equilibrium xenon, ~30 rods in | |
 
 ### Rod worth and the tip effect
 
 - **Normal operation:** rods move one after another, so the bank's worth
-  is linear in the number inserted ($0.20 a rod).
+  is linear in the number inserted ($0.20 a rod). Below 15 rods each rod
+  also changes the void worth, so a rod there is worth more, the more
+  steam there is (~$0.4 at 6% power): the reactor gets twitchy just
+  where the rule says not to be.
 - **On AZ-5,** every withdrawn rod starts moving at once. A single rod's
   reactivity against its own depth x is
   `rodShape(x) = −S(x) + tip · bump(x)`, where:
@@ -116,13 +121,23 @@ Starting guesses, chosen so the traps line up:
     before the absorber arrives.
   - So for the first ~1.5 s of a scram, every withdrawn rod is *adding*
     reactivity. The fewer rods were in, the more rods do this.
-- **Xenon makes it worse:** `tip` is multiplied by `1 + 2·(X − 1)` when
+- **Xenon makes it worse:** `tip` is multiplied by `1 + 3·(X − 1)` when
   xenon is above equilibrium. Xenon poisons the middle of the core, which
   pushes the flux toward the bottom, where the displacers arrive.
 - Tuned so a scram from full power with 30 rods in gives a brief ~+$0.16
-  bump (power up ~20%, then down). At 6% power the 15-rod rule is about
-  where a scram stops being survivable: 16 rods survives at r = $0.985,
-  12 rods goes prompt critical.
+  bump (power up ~20%, then down), and so that in a pit the 15-rod rule
+  is where a scram stops being survivable. From steady state, a scram
+  goes prompt critical at:
+
+  | Power | Fatal at | Survives |
+  |---|---|---|
+  | 6% | 14 rods (Xe 1.56) | 16 rods, peak $0.986 |
+  | 15% | 12 rods (Xe 1.86) | 14 rods, peak $0.985 |
+  | 30% | 10 rods (Xe 2.17) | 12 rods, peak $0.979 |
+
+  `tipXenon` was 2: the line then sat at 8–10 rods, so a player who
+  dipped to 10–14 rods in a pit (as the gentle headless operator does)
+  could scram safely and the rule cost nothing.
 - **Changed from the first sketch,** which had one bank with an S-shaped
   worth curve and a tip bump in normal operation too. With a single
   depth, "8 rods of margin" meant the bank sat too deep for the tip
@@ -165,9 +180,9 @@ dTf/dt    = (600 · n − (Tf − T_sat(P)) · h(alpha)) / 5 s
             (steady state: Tf = T_sat + 600 · n / h)
 ```
 
-- **`flow`** is main-pump flow, fixed at 1.0 in the first version. It's
-  there so a later turbine-test order (pumps coasting down → less flow →
-  more steam at the same power) needs no change to the physics.
+- **`flow`** is main-pump flow: 1.0 unless a plant upset has tripped
+  pumps ("Plant upsets"). A later turbine-test order (pumps coasting down)
+  can use it too.
 - **Why `n / (n + n0)`:** steam rises steeply with power at low power and
   flattens near full power. Paired with Doppler (linear in power), it
   makes the **power coefficient positive below roughly 25–35% power** and
@@ -230,6 +245,8 @@ dX/dt = yX · n + λI · I − λX · X − σ · n · X
   to, so the greedy operator ran at 8 rods for whole shifts unharmed.
   A bypass switch (step 4) will let the player block it, as the 1986
   crew blocked some trips.
+- **Plant upsets** don't end the shift by themselves. They make steam
+  surge, and a surge you don't catch with rods reaches the trip above.
 - **AZ-5**: rods drive in. If power then falls below ~1% without
   meltdown, the shift ends cleanly. Score = shift time. Scrammed from
   30 rods it's dull and safe. Scrammed from 5 rods in a xenon pit at low
@@ -237,6 +254,57 @@ dX/dt = yX · n + λI · I − λX · X − σ · n · X
 
 **Score** = total hours on shift. The rating already punishes time out of
 tolerance, so the score doesn't count it a second time.
+
+## Plant upsets
+
+Implemented in `src/upsets.js` (the schedule) and `sim.js` (`startUpset`,
+the flow profile). Main circulation pumps trip; flow falls, steam surges,
+and the period shortens. That's the 1986 trigger: the pumps coasting down
+during the turbine test.
+
+| Kind | How often | Flow lost | Profile (physics s) |
+|---|---|---|---|
+| Pump trip (one pump) | gaps 1 min–8 h: ~every 4 game hours | 10–15% | falls over 1 s, holds 5–15 s while the standby pump starts, recovers over 5 s |
+| Bus fault (a 6 kV bus and its pumps) | gaps 1 min–48 h: ~once a game day | 60–70% | falls over 1 s, holds 10–30 s, recovers over 5 s |
+
+- **Seed-only, like the inspector.** Each kind has its own RNG stream,
+  so tuning one doesn't move the other, and the orders and inspections
+  don't move at all. Start times are whole game minutes. `shift.js`
+  hands each upset to the reactor at the first tick at or after its
+  start, so co-op devices agree. Overlapping upsets add their losses
+  (flow never falls below 30%, natural circulation). An upset never
+  waits for another to end: that would hang on physics time, which
+  slow motion will make depend on the player.
+- **Rate is constant through the shift.** The tolerance and the trap
+  odds already harden it, and a constant hazard makes the margin matter
+  from the first hour.
+- **What it does depends on where you are.** At full power steam barely
+  rises (Doppler wins); a pump trip shifts the doubling time to minutes.
+  At low power steam rises steeply with flow, and with few rods in each
+  bit of steam is worth more (the low-margin void worth, above). Hands
+  off, a 15% pump trip at 15% power reaches a 78 s doubling time with 32
+  rods in and 28 s with 13 rods, in two seconds. Catch it with rods, or
+  the 10 s trip fires mid-surge, and in a pit below the rule that scram
+  is fatal.
+- **What the player sees:** `readouts()` has `flow` and `pumpLamp`.
+  `startUpset` returns an `upset` event and the sim emits `upsetEnd`;
+  the teletype will print them ("02:14 MCP-4 TRIPPED. STANDBY
+  STARTING.", "02:14 6 kV BUS 2 LOST. MCP-1,2,3 TRIPPED."). No warning
+  beforehand.
+- **Tried and dropped: a low-flow trip.** The real plant had AZ-5
+  signals on loss of pumps, so the first version tripped below 70% flow.
+  But a trip that fires on the upset itself fires at r ≈ 0, before the
+  surge: from almost any state it's a safe, shift-ending scram, so it
+  cost every operator the same and never told them apart. The period
+  trip fires at r ≈ $0.47, which is what makes a low margin fatal.
+- **Honest limit:** an operator who glances at the period meter every
+  half second (the headless ones) catches even a bus fault with rods,
+  from any margin: the whole surge is a few rods' worth and the rods
+  are faster than the steam (τ 2 s). In the headless runs upsets end
+  few shifts (2–7 of each operator's trips came during one). What makes
+  breaking the rule cost is the low-margin void worth and the stronger
+  tip effect; upsets are the trigger a human, slower than a bot, will
+  meet.
 
 ## Orders and rating
 
@@ -371,8 +439,10 @@ rbmk/
   src/audio.js              hum, alarms, slow-motion pitch
   test/sim.test.js          xenon pit timing, tip effect, prompt-critical threshold, scram outcomes
   test/orders.test.js       schedule, trap odds, rating, inspections
-  src/shift.js              fixed-tick loop: reactor + dispatcher, 30 ticks a second
-  tools/headless.js         CPU operators: cautious, greedy, idle
+  src/upsets.js             plant upsets (pump trips, bus faults): seed-only schedule
+  test/upsets.test.js       upset schedule
+  src/shift.js              fixed-tick loop: reactor + dispatcher + upsets, 30 ticks a second
+  tools/headless.js         CPU operators: cautious, greedy, gentle, idle
 ```
 
 - Fixed physics step (e.g. 20 ms of game time), with sub-steps whenever
@@ -383,9 +453,11 @@ rbmk/
 - **Headless checks:** the *cautious* operator keeps ≥ 15 rods, refuses
   impossible orders and scrams when deep. It should survive long but be
   sacked eventually. The *greedy* operator meets every order at any
-  cost and should melt down sometimes, usually after a pit. The *idle*
-  operator should be sacked fast. If the cautious operator dies or the
-  greedy one never does, the tuning is off.
+  cost and should melt down sometimes, usually after a pit. The *gentle*
+  operator breaks the rule smoothly and should melt down sometimes too.
+  The cautious mean score must beat every rule-breaker's: obeying the
+  rule pays. The *idle* operator's shifts should end fast. If the
+  cautious operator dies or the greedy one never does, the tuning is off.
 
 ## Headless tuning
 
@@ -399,32 +471,42 @@ moves rods by a rule of thumb ($0.20 a rod).
 
 - **cautious**: never below 16 rods, ramps no faster than a ~23 s
   doubling, scrams on any alarm. In a pit it aims high in the band and
-  trades pressure for steam.
+  trades pressure for steam. Its controller gain (`kp`) is 0.3, the same
+  as the rule-breakers', so the comparison is about the rule, not about
+  driving skill (it was 0.15, which cost it ~16 h by itself).
 - **greedy**: no rod floor, ramps at a ~11.5 s doubling, drops pressure
   when out of rods, AZ-5 on fuel damage.
+- **gentle**: greedy's habits ramping at a ~15 s doubling (`gmax`
+  0.045), so it never trips the period protection by ramping. The smooth
+  rule-breaker: it dips below 15 rods only when a deep pit demands it
+  (~3% of the shift), which is exactly when the rule binds.
 - **idle**: touches nothing.
 
 Results with the defaults (seeds 1–40 / 101–200):
 
-| | cautious | greedy | idle |
-|---|---|---|---|
-| Sacked | 39/40 · 94/100 | 0 · 0 | all |
-| Meltdown | 0 · 0 | 4 · 4 (all prompt, all after a pit) | 0 |
-| Trip (safe) | 0 · 0 | 33 · 92 | 0 |
-| Median hours | 36 · 44 | 26 · 26 | 4 · 4 |
-| Mean score (h) | 41 · 45 | 35 · 33 | 4 · 4 |
+| | cautious | greedy | gentle | idle |
+|---|---|---|---|---|
+| Sacked | 37/40 · 83/100 | 0 · 0 | 14 · 33 | 40 · 97 |
+| Meltdown | 0 · 0 | 7 · 19 (all prompt, all after a pit) | 8 · 16 (same) | 0 · 3 (fuel) |
+| Trip (safe) | 0 · 0 | 30 · 76 | 11 · 26 | 0 · 0 |
+| Reached the 96 h cap | 3 · 17 | 3 · 5 | 7 · 25 | 0 · 0 |
+| Median hours | 44 · 49 | 17 · 23 | 41 · 57 | 4 · 4 |
+| Mean score (h) | 47 · 51 | 28 · 29 | 42 · 48 | 4 · 4 |
 
-**(open)** A greedy operator that ramps more gently (≥ 14 s doubling,
-`greedy.gmax=0.045`) never trips, never melts down, and scores ~72 h,
-far above the cautious operator. Breaking the 15-rod rule is safe as
-long as nothing ever scrams, so the margin still doesn't matter to a
-smooth player. The inspector doesn't fix it (visits every ~2 h with a
-40-point reprimand still leave it at 58 h). **Decided, next PR:** plant
-upsets scheduled from the seed on their own RNG stream (a turbine or
-main pump trip cuts flow or pressure for some seconds). Steam surges
-and the period shortens: from a healthy margin you catch it with rods or
-the trip scrams safely; in a pit at low power with few rods in, it's
-fatal. That's the 1986 trigger, and it uses the existing `flow`.
+All checks pass on both seed sets. Obeying the rule pays, but against
+the gentle rule-breaker only by 3–5 h; it's the most fragile check.
+Idle can now melt down: untended, a pump trip nudges the reactor off
+equilibrium, xenon burns off and power creeps up over hours (xenon
+instability). Its check is "every shift over within 8 h".
+
+**How we got here** (the hole: gentle scored ~72 h with no meltdowns).
+Plant upsets alone didn't close it: with the old physics they left
+gentle at 72 h and cost cautious ~5 h (the bots catch every surge, see
+"Plant upsets"). What did: the low-margin void worth (gentle 72 → 44 h,
+5 meltdowns in 40) plus `tipXenon` 2 → 3 (greedy meltdowns 4–10% →
+~18%). A void gain above 4 didn't help: low-margin operators trip
+earlier, from safer states. The inspector doesn't fix it either (visits
+every ~2 h with a 40-point reprimand still left gentle at 58 h).
 
 ## Settings (presets, as in the other toys) (open)
 

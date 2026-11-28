@@ -29,7 +29,8 @@
  * @property {number} scramFrom   bank insertion when AZ-5 was pressed
  * @property {number} P           drum pressure, bar
  * @property {number} pTarget
- * @property {number} flow        main pump flow, 1 = nominal
+ * @property {number} flow        main pump flow, 1 = nominal (lowered by upsets)
+ * @property {ActiveUpset[]} upsets  plant upsets in progress
  * @property {number} alpha       steam (void) fraction
  * @property {number} Tf          fuel temperature, °C
  * @property {number} I           iodine-135, 1 = full-power equilibrium
@@ -42,9 +43,17 @@
  * @property {{ value: number, at: number }} printout  the last margin printout (rods, clock)
  * @property {{ value: number, at: number } | null} printing  the one being computed
  *
+ * @typedef {Object} ActiveUpset
+ * @property {'pump'|'bus'} kind
+ * @property {number} loss      share of flow lost at the bottom, 0..1
+ * @property {number} hold      physics s at the bottom
+ * @property {number} t         physics s since it started
+ *
  * @typedef {{ type: 'meltdown', cause: 'prompt'|'fuel' }
  *   | { type: 'shutdown' }
  *   | { type: 'trip' }
+ *   | { type: 'upset', kind: 'pump'|'bus', loss: number }
+ *   | { type: 'upsetEnd', kind: 'pump'|'bus' }
  *   | { type: 'relief', open: boolean }
  *   | { type: 'printout', value: number }
  *   | { type: 'dryout', on: boolean }} SimEvent
@@ -66,10 +75,15 @@ export const DEFAULTS = {
   // Reactivity, dollars
   rodWorth: 12,          // the whole bank, all rods in
   xenonWorth: 6,         // xenon at full-power equilibrium (~2.5–3% Δk at an RBMK's β ≈ 0.005)
-  voidWorth: 5,          // steam fraction 1.0
+  voidWorth: 5,          // steam fraction 1.0, with a healthy margin
+  // With fewer rods in, steam matters more (fewer absorbers compete for the
+  // neutrons it frees up): below voidLowRods the void worth grows, to
+  // (1 + voidLowGain) times as much with the bank fully out.
+  voidLowRods: 15,
+  voidLowGain: 4,
   dopplerWorth: 1.5,     // per 600 °C of fuel above T_ref
   tipWorth: 0.06,        // graphite displacer effect, per rod, as a fraction of its worth
-  tipXenon: 2,           // ...multiplied by 1 + this × (X − 1) when xenon is above equilibrium:
+  tipXenon: 3,           // ...multiplied by 1 + this × (X − 1) when xenon is above equilibrium:
                          // xenon poisons the middle of the core, pushing flux to the bottom,
                          // which is where the displacers arrive
   tipWidth: 0.3,         // the displacer effect is felt over this much of a rod's travel
@@ -77,6 +91,11 @@ export const DEFAULTS = {
   // Emergency protection: AZ-5 by itself when the doubling time falls below
   // this (game over if the scram comes from the wrong state). 0 = no trip.
   tripDoubling: 10,      // s
+  // Plant upsets (src/upsets.js schedules them): pump flow falls over upsetFall,
+  // stays down for the upset's hold, and comes back over upsetRise (physics s).
+  upsetFall: 1,
+  upsetRise: 5,
+  minFlow: 0.3,          // natural circulation: flow never falls below this
   // Rods
   strokeTime: 8,         // s for a rod's full travel (normal drive and scram alike)
   // Steam and temperature
@@ -190,10 +209,22 @@ function fuelReactivity(p) {
   return p.rodWorth * p.startRods + p.xenonWorth - p.voidWorth * a + p.dopplerWorth * (tf - p.tRef) / 600;
 }
 
+/**
+ * Void worth, dollars per unit steam fraction: higher with few rods in. On
+ * scram it stays where it was until the rods arrive (the tip effect covers that).
+ * @param {State} s
+ */
+export function voidWorth(s) {
+  const p = s.params;
+  const inserted = s.status === 'running' ? s.rods : s.scramFrom;
+  const low = Math.max(0, 1 - inserted * p.rodCount / p.voidLowRods);
+  return p.voidWorth * (1 + p.voidLowGain * low);
+}
+
 /** Total reactivity, dollars. @param {State} s */
 export function reactivity(s) {
   const p = s.params;
-  return fuelReactivity(p) + rodReactivity(s) - p.xenonWorth * s.X + p.voidWorth * s.alpha
+  return fuelReactivity(p) + rodReactivity(s) - p.xenonWorth * s.X + voidWorth(s) * s.alpha
     - p.dopplerWorth * (s.Tf - p.tRef) / 600;
 }
 
@@ -214,12 +245,18 @@ export function createReactor(params = {}, start = {}) {
   const s = {
     params: p, status: 'running', cause: null, clock: 0,
     C: n, n, r: 0, rods: 0, rodsTarget: 0, scramX: 0, scramFrom: 0,
-    P, pTarget: P, flow: 1, alpha, Tf: fuelEq(p, n, P, alpha),
+    P, pTarget: P, flow: 1, upsets: [], alpha, Tf: fuelEq(p, n, P, alpha),
     I: start.I ?? eq.I, X: start.X ?? eq.X, damage: 0, tripArmed: true, tripped: false, relief: false, reliefTime: 0,
     printout: { value: 0, at: 0 }, printing: null,
   };
-  // Rods are linear in normal operation, so solve r = 0 for them directly.
-  s.rods = clamp(reactivity(s) / p.rodWorth, 0, 1);
+  // Solve r = 0 for the rods. With few rods in the void worth depends on them
+  // too, so bisect: reactivity always falls as rods go in.
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 60; i++) {
+    s.rods = (lo + hi) / 2;
+    if (reactivity(s) > 0) lo = s.rods; else hi = s.rods;
+  }
+  s.rods = (lo + hi) / 2;
   s.rodsTarget = s.rods;
   s.r = reactivity(s);
   s.printout = { value: margin(s), at: 0 };
@@ -245,6 +282,31 @@ export function scram(s) {
   s.status = 'scramming';
   s.scramFrom = s.rods;
   s.scramX = 0;
+}
+
+/**
+ * A plant upset begins: main pumps trip and flow falls. Not a control: the
+ * shift loop hands these over from the seed's schedule (src/upsets.js).
+ * Upsets may overlap; their losses add. Ignored once the shift has ended.
+ * @param {State} s @param {{ kind: 'pump'|'bus', loss: number, hold: number }} u
+ * @returns {SimEvent[]}
+ */
+export function startUpset(s, u) {
+  if (s.status !== 'running' && s.status !== 'scramming') return [];
+  s.upsets.push({ kind: u.kind, loss: u.loss, hold: u.hold, t: 0 });
+  return [{ type: 'upset', kind: u.kind, loss: u.loss }];
+}
+
+/**
+ * How far down an upset has pulled the flow, 0..1 of its loss: a linear fall,
+ * a hold, a linear recovery.
+ * @param {Params} p @param {ActiveUpset} u
+ */
+export function upsetDepth(p, u) {
+  if (u.t < p.upsetFall) return u.t / p.upsetFall;
+  const up = u.t - p.upsetFall - u.hold;
+  if (up < 0) return 1;
+  return Math.max(0, 1 - up / p.upsetRise);
 }
 
 /**
@@ -278,6 +340,17 @@ function substep(s, h, events) {
     s.rods += clamp(d, -travel, travel);
   } else {
     s.scramX = Math.min(1, s.scramX + travel);
+  }
+
+  // Pump flow, lowered by any upsets in progress
+  if (s.upsets.length) {
+    let lost = 0;
+    for (const u of s.upsets) { u.t += h; lost += u.loss * upsetDepth(p, u); }
+    for (const u of s.upsets) {
+      if (u.t >= p.upsetFall + u.hold + p.upsetRise) events.push({ type: 'upsetEnd', kind: u.kind });
+    }
+    s.upsets = s.upsets.filter((u) => u.t < p.upsetFall + u.hold + p.upsetRise);
+    s.flow = Math.max(p.minFlow, 1 - lost);
   }
 
   // Pressure, steam, fuel temperature (first-order lags)
@@ -377,10 +450,16 @@ export function readouts(s) {
     relief: s.relief,
     tripArmed: s.tripArmed,
     tripped: s.tripped,
+    /** Main pump flow, 1 = nominal. */
+    flow: s.flow,
+    /** A pump has tripped (an upset is in progress). */
+    pumpLamp: s.upsets.length > 0,
   };
 }
 
 /** A copy of the state, for replay. @param {State} s @returns {State} */
 export function snapshot(s) {
-  return { ...s, printout: { ...s.printout }, printing: s.printing && { ...s.printing } };
+  return {
+    ...s, upsets: s.upsets.map((u) => ({ ...u })), printout: { ...s.printout }, printing: s.printing && { ...s.printing },
+  };
 }

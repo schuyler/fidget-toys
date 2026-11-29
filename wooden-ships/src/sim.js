@@ -229,7 +229,7 @@ export const PORT = 0, STARBOARD = 1;
  * @typedef {{
  *   fired: {ship: number, x: number, y: number, dx: number, dy: number}[],
  *   hits: {ship: number, by: number, x: number, y: number}[],
- *   splashes: {x: number, y: number, land: boolean}[],
+ *   splashes: {x: number, y: number, land: boolean, wreck?: boolean}[],
  *   struck: number[], bumps: {ship: number, x: number, y: number}[],
  *   rocks: {ship: number, x: number, y: number, kts: number, crew: number}[],
  *   shift: boolean, timedOut: boolean,
@@ -696,6 +696,117 @@ export function drawIn(game) {
   return Math.max(0, p.drawAfter - (game.tick - game.lastHit) / p.tickRate);
 }
 
+/**
+ * Online rematch: the same sea plays on (map, wind, tick and RNG carry over).
+ * Every ship that struck stays where she is as a hulk, and her side gets a
+ * fresh ship. The winner keeps her ship as she is, damage and all. With one
+ * new ship, she comes in startGap from the other, across the wind so neither
+ * has the weather gauge, heading to pass startOffset × 2 beside her. With two
+ * (both struck), they start as a new game's do, about the point between the
+ * hulks. A timeout draw, where nobody struck, brings red back to startGap
+ * from blue in the same way, keeping her crew. Call only once game.winner is
+ * set; it does nothing before.
+ * @param {Game} game
+ */
+export function nextRound(game) {
+  if (game.winner < 0) return;
+  const p = game.params;
+  const blue = game.ships[BLUE], red = game.ships[RED];
+  const both = blue.struck && red.struck;
+  for (const s of [blue, red]) {
+    if (!s.struck) continue;
+    const hulk = { ...s, id: game.ships.length, rudder: 0, batteries: s.batteries.map((b) => ({ ...b, firing: 0 })) };
+    game.ships.push(hulk);
+  }
+  const axis = (game.wind.dir + QUARTER) & MASK; // across the wind
+  if (both) {
+    const mx = fold(blue.x + wrapDelta(red.x - blue.x, game.seaW) / 2, game.seaW);
+    const my = fold(blue.y + wrapDelta(red.y - blue.y, game.seaH) / 2, game.seaH);
+    const at = respawnSpot(game, { x: mx, y: my }, axis, p.startGap / 2, p.startOffset, true);
+    game.ships[BLUE] = makeShip(game, BLUE, BLUE, blue.type, at.blue);
+    game.ships[RED] = makeShip(game, RED, RED, red.type, at.red);
+  } else {
+    // The loser (red in a timeout draw) comes in beside the other ship.
+    const lost = red.struck || !blue.struck ? RED : BLUE;
+    const stays = game.ships[1 - lost];
+    const at = respawnSpot(game, stays, axis, p.startGap, p.startOffset * 2, false, lost);
+    const spot = lost === BLUE ? at.blue : at.red;
+    if (game.ships[lost].struck) game.ships[lost] = makeShip(game, lost, lost, game.ships[lost].type, spot);
+    else {
+      const s = game.ships[lost];
+      Object.assign(s, { x: spot.x, y: spot.y, heading: spot.heading, rudder: 0,
+        vx: icos(spot.heading) * p.startSpeed, vy: isin(spot.heading) * p.startSpeed });
+    }
+  }
+  game.winner = -1;
+  game.ending = -1;
+  game.quiet = 0;
+  game.lastHit = game.tick;
+  game.timedOut = false;
+  game.balls = [];
+  game.stats = { fired: [0, 0], hits: [0, 0], rockCrew: [0, 0] };
+}
+
+/**
+ * Where nextRound puts new ships. Pair mode (both new): blue and red either
+ * side of `c`, `dist` from it along a line across the wind, each `off` to her
+ * own side, pointing past each other, blue on the south side. Single mode:
+ * the new ship (`lost`) `dist` from the ship at `c` along that line, `off` to
+ * one side, pointing back past her; blue prefers the south side, red the
+ * north. If that spot is near land, a rock or a ship, it tries the other side, then
+ * turns the line 15° at a time, then tries further out; failing everything
+ * (a sea of islands), the first spot.
+ * @param {Game} game @param {{x: number, y: number}} c @param {number} axis
+ * @param {number} dist @param {number} off @param {boolean} pair @param {number} [lost]
+ * @returns {{ blue: {x: number, y: number, heading: number}, red: {x: number, y: number, heading: number} }}
+ */
+function respawnSpot(game, c, axis, dist, off, pair, lost = RED) {
+  // Point the line's + end south (screen down for blue), so blue is usually at the bottom.
+  const base = isin(axis) >= 0 ? axis : (axis + HALF) & MASK;
+  const others = game.ships.filter((s) => pair || s.id !== lost);
+  /** @param {number} a @param {number} d @param {number} sign */
+  const at = (a, d, sign) => {
+    const ux = icos(a), uy = isin(a), wx = -uy, wy = ux; // u along the line, w across it
+    const put = (/** @type {number} */ k) => ({
+      x: fold(c.x + k * (ux * d + wx * off), game.seaW), y: fold(c.y + k * (uy * d + wy * off), game.seaH),
+      heading: k > 0 ? (a + HALF) & MASK : a,
+    });
+    const near = put(sign), far = put(-sign);
+    // sign +1: blue at the + (south) end.
+    return pair ? { blue: near, red: far } : lost === BLUE ? { blue: near, red: near } : { blue: far, red: far };
+  };
+  /** @param {{x: number, y: number}} q */
+  const clear = (q) => {
+    for (const s of others) {
+      const dx = wrapDelta(s.x - q.x, game.seaW), dy = wrapDelta(s.y - q.y, game.seaH);
+      if (dx * dx + dy * dy < 200 * 200) return false;
+    }
+    if (rockNear(game, q.x, q.y, 200)) return false; // as the starts are kept clear of rocks
+    for (let r = 0; r <= 160; r += 40) {
+      for (let k = 0; k < 16; k++) {
+        const a = (k * TURN) / 16;
+        if (terrainAt(game, q.x + icos(a) * r, q.y + isin(a) * r) === LAND) return false;
+      }
+    }
+    return true;
+  };
+  let first = null;
+  for (const d of [dist, dist * 1.3, dist * 1.7]) {
+    for (let step = 0; step <= 12; step++) {
+      for (const turn of step ? [step, -step] : [0]) {
+        const a = (base + turn * deg(15)) & MASK;
+        for (const sign of [1, -1]) {
+          const spot = at(a, d, sign);
+          first ??= spot;
+          const ok = pair ? clear(spot.blue) && clear(spot.red) : clear(lost === BLUE ? spot.blue : spot.red);
+          if (ok) return spot;
+        }
+      }
+    }
+  }
+  return /** @type {NonNullable<typeof first>} */ (first);
+}
+
 /** Sides that still have a ship afloat (not struck). @param {Game} game */
 function liveSides(game) {
   return new Set(game.ships.filter((s) => !s.struck).map((s) => s.side));
@@ -1005,11 +1116,14 @@ function moveBalls(game, ev) {
         // The ball as seen from this ship, the shortest way round.
         const hx = ship.x + wrapDelta(x - ship.x, game.seaW), hy = ship.y + wrapDelta(y - ship.y, game.seaH);
         if (!hullContains(ship, hx, hy)) continue;
+        gone = true;
+        // A struck ship stops the ball, but it's no hit: shooting a hulk
+        // mustn't pad the stats or hold off the draw clock.
+        if (ship.struck) { ev.splashes.push({ x, y, land: true, wreck: true }); break; }
         if (ship.crew > 0) ship.crew--;
         const by = game.ships[ball.owner];
         if (by) game.stats.hits[by.side]++;
         ev.hits.push({ ship: ship.id, by: ball.owner, x, y });
-        gone = true;
         break;
       }
       if (!gone && terrainAt(game, x, y) === LAND) {

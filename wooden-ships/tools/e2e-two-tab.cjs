@@ -164,6 +164,58 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   await guest.screenshot({ path: out('wooden-ships-net-guest.png') });
   console.log(`screenshots in ${process.env.SHOTS ?? os.tmpdir()}`);
 
+  // Matches on the same sea: strike a ship at the same tick on both devices,
+  // then each player taps for the next match; the score counts wins.
+  const strike = async (id) => {
+    const [x, y] = await Promise.all([dbg(host), dbg(guest)]);
+    const t = Math.max(x.tick, y.tick) + 30;
+    const c = { tick: t, ships: { [id]: { crew: 0, struck: true, rudder: 0 } }, game: { ending: t } };
+    await Promise.all([host, guest].map((p) => p.evaluate((c) => woodenShipsDebugAt(c), c)));
+    await Promise.all([host, guest].map((p) => p.waitForFunction(() => woodenShipsDebug().phase === 'over', null, { timeout: 10000 })));
+  };
+  await strike(1);
+  [a, b] = await Promise.all([dbg(host), dbg(guest)]);
+  check(a.overlay?.lines?.[0] === 'VICTORY!' && b.overlay?.lines?.[0] === 'DEFEAT!', `host wins, guest loses (${a.overlay?.lines}/${b.overlay?.lines})`);
+  check(JSON.stringify(a.overlay?.score) === '[1,0]' && JSON.stringify(b.overlay?.score) === '[1,0]', `both show BLUE 1 – RED 0 (${a.overlay?.score}/${b.overlay?.score})`);
+  check(a.hash === b.hash && a.tick === b.tick, `both end on the same tick and state (${a.tick}/${b.tick})`);
+  await host.screenshot({ path: out('wooden-ships-net-host-over.png') });
+  await host.waitForTimeout(1000); // the end screen ignores taps for 900 ms
+  await host.keyboard.press(' ');
+  await host.waitForTimeout(600);
+  [a, b] = await Promise.all([dbg(host), dbg(guest)]);
+  check(a.phase === 'over' && /waiting for red/.test(a.overlay?.sub ?? ''), `one tap isn't enough: host waits for red (${a.overlay?.sub})`);
+  check(/blue is ready/.test(b.overlay?.sub ?? ''), `guest sees blue is ready (${b.overlay?.sub})`);
+  await guest.screenshot({ path: out('wooden-ships-net-guest-over.png') });
+  const hulkAt = { x: a.ships[1].x, y: a.ships[1].y };
+  await guest.keyboard.press(' ');
+  await Promise.all([host, guest].map((p) => p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 8000 })));
+  [a, b] = await Promise.all([dbg(host), dbg(guest)]);
+  check(a.ships.length === 3 && b.ships.length === 3, `the red hulk stays (${a.ships.length}/${b.ships.length} ships)`);
+  check(a.ships[2].struck && Math.abs(a.ships[2].x - hulkAt.x) < 50 && Math.abs(a.ships[2].y - hulkAt.y) < 50, 'where she struck');
+  check(!a.ships[1].struck && a.ships[1].crew > 0 && !b.ships[1].struck, `red sails a fresh ship (crew ${a.ships[1].crew})`);
+  check(a.gameNo === 2 && b.gameNo === 2, `both on match 2 (${a.gameNo}/${b.gameNo})`);
+  await host.waitForTimeout(2500);
+  [a, b] = await Promise.all([dbg(host), dbg(guest)]);
+  {
+    const shared = Object.keys(a.hashes).filter((t) => t in b.hashes);
+    const differ = shared.filter((t) => a.hashes[t] !== b.hashes[t]);
+    check(shared.length > 20 && differ.length === 0 && a.desync < 0 && b.desync < 0,
+      `match 2 in step: ${shared.length} shared ticks, ${differ.length} differ, desync ${a.desync}/${b.desync}`);
+  }
+  await guest.screenshot({ path: out('wooden-ships-net-guest-match2.png') });
+  await strike(0);
+  [a, b] = await Promise.all([dbg(host), dbg(guest)]);
+  check(a.overlay?.lines?.[0] === 'DEFEAT!' && b.overlay?.lines?.[0] === 'VICTORY!', `now the guest wins (${a.overlay?.lines}/${b.overlay?.lines})`);
+  check(JSON.stringify(a.overlay?.score) === '[1,1]' && JSON.stringify(b.overlay?.score) === '[1,1]', `both show BLUE 1 – RED 1 (${a.overlay?.score}/${b.overlay?.score})`);
+  await guest.screenshot({ path: out('wooden-ships-net-guest-over2.png') });
+  await host.waitForTimeout(1000);
+  await guest.keyboard.press(' ');
+  await host.keyboard.press(' ');
+  await Promise.all([host, guest].map((p) => p.waitForFunction(() => woodenShipsDebug().phase !== 'over', null, { timeout: 8000 })))
+    .catch(async (e) => { for (const p of [host, guest]) { const d = await dbg(p); console.log(JSON.stringify({ dialog: await p.evaluate(() => document.querySelector('dialog[open]')?.id ?? null), focus: await p.evaluate(() => document.activeElement?.id), phase: d.phase, ready: d.ready, gameNo: d.gameNo, winner: d.winner, sub: d.overlay?.sub })); } throw e; });
+  [a, b] = await Promise.all([dbg(host), dbg(guest)]);
+  check(a.ships.length === 4 && b.ships.length === 4 && a.gameNo === 3, `match 3 starts with both hulks (${a.ships.length} ships, match ${a.gameNo})`);
+
   // Through a relay: leaving tells the other side (BroadcastChannel has no such event).
   if (RELAY !== 'bc') {
     await guest.click('#btn-menu');

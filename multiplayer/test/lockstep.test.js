@@ -13,11 +13,11 @@ const toy = {
 const newToy = (seats) => ({ tick: 0, total: 0, c: new Array(seats).fill(0) });
 
 /** N devices joined by an in-order network that delivers each message after `lag` frames. */
-function devices(seats, lag = 2) {
+function devices(seats, lag = 2, startTick = 0) {
   const inflight = Array.from({ length: seats }, () => []);
   let now = 0;
   const ds = Array.from({ length: seats }, (_, s) => {
-    const game = newToy(seats);
+    const game = { ...newToy(seats), tick: startTick };
     const ls = createLockstep(game, toy, s, (msg) => {
       for (let o = 0; o < seats; o++) if (o !== s) inflight[o].push({ at: now + lag, msg: JSON.parse(JSON.stringify(msg)) });
     }, { seats });
@@ -92,4 +92,17 @@ test('a hash mismatch from any seat is a desync', () => {
   assert.equal(ls.desyncAt, -1);
   ls.receive({ k: 'h', s: 2, t: 1, v: game.total + 1 });
   assert.equal(ls.desyncAt, 1);
+});
+
+test('a game that starts past tick 0 runs on (a match played on from the last)', () => {
+  const net = devices(2, 2, 509);
+  for (let f = 0; f < 100; f++) {
+    if (f % 7 === 0) net.ds[0].ls.queue(2);
+    if (f % 5 === 0) net.ds[1].ls.queue(3);
+    net.frame();
+  }
+  const [a, b] = net.ds;
+  assert.ok(a.game.tick > 580 && b.game.tick > 580, `ticks ${a.game.tick}/${b.game.tick}`);
+  assert.equal(a.ls.desyncAt, -1);
+  assert.equal(b.ls.desyncAt, -1);
 });

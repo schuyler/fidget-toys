@@ -625,7 +625,12 @@ export function createRenderer(canvas, assets) {
       if (r.crew && r.ship === view.local) shake = Math.min(1, shake + 0.15 + 0.05 * r.crew);
     }
     for (const s of ev.splashes) {
-      if (s.land) fx.push({ x: s.x, y: s.y, vx: 0, vy: 0, life: 0.6, max: 0.6, kind: 'dust', size: 5, rot: 0, spin: 0 });
+      if (s.wreck) {
+        for (let i = 0; i < 2; i++) {
+          const a = Math.random() * Math.PI * 2, v = 3 + Math.random() * 5;
+          fx.push({ x: s.x, y: s.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.7, max: 0.7, kind: 'wood', size: 3, rot: a, spin: (Math.random() - 0.5) * 12, sprite: `wood (${1 + Math.floor(Math.random() * 4)})` });
+        }
+      } else if (s.land) fx.push({ x: s.x, y: s.y, vx: 0, vy: 0, life: 0.6, max: 0.6, kind: 'dust', size: 5, rot: 0, spin: 0 });
       else fx.push({ x: s.x, y: s.y, vx: 0, vy: 0, life: 0.7, max: 0.7, kind: 'ring', size: 5, rot: 0, spin: 0 });
     }
     // wakes
@@ -1131,7 +1136,7 @@ export function createRenderer(canvas, assets) {
     ctx.closePath();
   }
 
-  /** @typedef {{lines: string[], color?: string, sub?: string, stats?: {names: string[], rows: [string, string|number, string|number][]}}} Overlay */
+  /** @typedef {{lines: string[], color?: string, sub?: string, score?: number[], stats?: {names: string[], rows: [string, string|number, string|number][]}}} Overlay */
 
   /** @param {Overlay} o */
   function drawOverlay(o) {
@@ -1150,15 +1155,33 @@ export function createRenderer(canvas, assets) {
       ctx.font = `800 ${big}px system-ui, sans-serif`;
       ctx.fillText(line, 0, (i - (o.lines.length - 1) / 2) * big * 1.1);
     });
+    // Online: matches won this session, "BLUE 3 – RED 2", each side in its colour.
+    let below = (o.lines.length / 2) * big * 1.1;
+    if (o.score) {
+      const fs = Math.round(big * 0.42);
+      ctx.shadowBlur = 0;
+      ctx.font = `700 ${fs}px system-ui, sans-serif`;
+      const parts = [[`BLUE ${o.score[0]}`, COLORS.players[0]], [' – ', COLORS.text], [`RED ${o.score[1]}`, COLORS.players[1]]];
+      const widths = parts.map(([t]) => ctx.measureText(t).width);
+      let x = -widths.reduce((a, b) => a + b, 0) / 2;
+      ctx.textAlign = 'left';
+      parts.forEach(([t, c], i) => {
+        ctx.fillStyle = c;
+        ctx.fillText(t, x, below + fs * 0.75);
+        x += widths[i];
+      });
+      ctx.textAlign = 'center';
+      below += fs * 1.4;
+    }
     if (o.sub) {
       ctx.shadowBlur = 0;
       ctx.fillStyle = COLORS.text;
       ctx.globalAlpha = 0.75;
       ctx.font = `500 ${Math.round(big * 0.3)}px system-ui, sans-serif`;
-      ctx.fillText(o.sub, 0, (o.lines.length / 2) * big * 1.1 + big * 0.3);
+      ctx.fillText(o.sub, 0, below + big * 0.3);
       ctx.globalAlpha = 1;
     }
-    if (o.stats) drawStats(o.stats, (o.lines.length / 2) * big * 1.1 + big * 0.85);
+    if (o.stats) drawStats(o.stats, below + big * 0.85);
     ctx.restore();
   }
 

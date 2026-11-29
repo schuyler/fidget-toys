@@ -78,6 +78,454 @@ pulled in from the corners on wide screens.
   as they're lost, in the spirit of Star Control's crew display. The
   sheet has `crew (1)` to `crew (6)` sprites that might do.
 
+## Ship types
+
+Only the frigate exists. `SHIP_TYPES` was written so more could be added
+as data. This section collects what other ships could look like and the
+one thing that has to change first.
+
+### What each number does
+
+| Field | What it controls |
+|---|---|
+| `lift`, `drag` | How close to the wind she sails. Drive is zero where `lift × sin a = drag × cos a`, so the no-go half-angle is `atan(drag / lift)`: 45° at 1/1, about 35° at `lift` 1.4, about 52° at `drag` 1.3. |
+| `bowDrag` | Top speed. At top speed drive equals `bowDrag × v²`, so top speed goes as `1 / √bowDrag`. |
+| `mass` | How fast she gathers way and loses it, not her top speed. A heavy ship is slow off the mark but carries her speed through a tack, which helps against irons. |
+| `keelDrag` | Leeway, and how much a hard turn slows her. |
+| `windage` | How quickly windage gets her out of irons, and how much she drifts downwind. |
+| `turnRate`, `steerSpeed` | Agility, and how much way she needs before the rudder works. |
+| `length`, `beam` | Size of target. Beam matters most: end-on she's beam-wide, and the ±3° spread is already ±16 m at 300 m. |
+| `gunsPerSide`, `gunSpan` | The broadside. |
+
+### Crew shouldn't come from guns
+
+`makeShip` sets crew to `crewPerGun × guns`. That started as a guideline
+for the duel's single ship and isn't meant as a rule. With more than one
+type it gets in the way.
+
+A short-handed ship shoots as well as a full one, so a fight is a race
+rather than a battle of attrition. A sinks B in `crew_B / fire_A`
+seconds, where `fire` is guns times the chance of a hit, so A wins
+when
+
+```
+fire_A × crew_A  >  fire_B × crew_B
+```
+
+If crew follows guns, a ship with twice the guns has twice the fire and
+twice the crew, and so about four times the fighting strength. No amount
+of speed or handling makes up for that in a duel. With crew as its own
+field (`type.crew`, falling back to the formula), guns × crew becomes the
+balance currency, and different ships can be built to the same value:
+
+| Type | Guns a side | Crew | Guns × crew | Character |
+|---|---|---|---|---|
+| Cutter | 2 | 48 | 96 | Small target, sails high, has to rake |
+| Frigate | 4 | 24 | 96 | As now |
+| Two-decker | 7 | 14 | 98 | Huge broadside, huge target, clumsy |
+
+The numbers are guesses. The product leaves out the chance of a hit,
+which is exactly where size and handling come in, so the real crew
+figures would come from headless runs: fix each type's guns and
+handling, then find the crew that wins about half its games against the
+frigate, in each wind preset. A type whose right crew moves a lot
+between steady and gusty wind is telling you something.
+
+Fourteen crew on a ship of the line is silly as history. Here crew
+means "fight left in her". If that grates, the meter could show hull
+instead, and crew could come back as a separate number for boarding and
+prizes.
+
+Separate crew also allows types the formula can't make:
+
+- **Privateer:** few guns, a big crew. Poor at broadsides, but she can
+  take punishment while closing to board, and she has men for prize
+  crews.
+- **Merchant:** few guns, small crew, cargo. Prey.
+- **Razee:** a cut-down two-decker. Frigate handling, heavy guns, thin
+  crew.
+
+One trap: once crew is separate, it's tempting to have losses silence
+guns (guns manned = `min(guns, crew / crewPerGun)`). That's realistic,
+but it turns the race into attrition, where the ship ahead pulls further
+ahead. Gunnery in RULES.md keeps a short-handed ship fighting at full
+strength so that a lead can always be overturned, and that should stay.
+
+The "Crew per gun" setting would become a multiplier on each type's
+crew.
+
+### What headless runs showed
+
+Tried in November 2026 with the scripts in `tools/experiments/`: the
+frigate against a variant with the frigate's hull, sails and handling
+but different guns and crew, hard CPU on both sides, 200 games each (100
+seeds, each played with the variant on both sides), default wind and
+islands, and before offshore rocks went in (#63). With 200 games a win
+rate is good to about ±7 points.
+Frigate against frigate came out 48/48 with 5% draws.
+
+**Guns × crew points the right way, and small differences decide
+games.** Same hull, current CPU:
+
+| Variant (guns × crew) | Guns × crew | Variant wins | Frigate wins |
+|---|---|---|---|
+| 4 × 30 | 120 | 81% | 19% |
+| 4 × 18 | 72 | 17% | 82% |
+| 8 × 24 | 192 | 92% | 8% |
+| 2 × 24 | 48 | 0% | 100% |
+
+Twenty-five per cent more crew on an identical ship turns an even fight
+into 81%. CPU accuracy is high (around 77%) and fights are short, so
+there's little luck to soften an edge. Balancing types by crew will need
+steps of a couple of crew, not round numbers.
+
+**Every reshaped ship lost at equal guns × crew,** and the CPU's firing
+rule turned out to be most of the reason. The hard CPU fires when it
+predicts at least 2 hits (`ai.js`). That suits 4 guns. A 2-gun ship
+waits for both to hit and hardly fires (95% accuracy, a low rate); an
+8-gun ship fires when a quarter of its guns will hit. Five rules were
+tried, both sides using the same one. Variant wins, frigate wins in
+brackets:
+
+| Rule | 2 × 48 | 3 × 32 | 6 × 16 | 8 × 12 |
+|---|---|---|---|---|
+| Current: ≥ 2 predicted hits | 38 (55) | 39 (54) | 36 (59) | 35 (58) |
+| Scaled: ≥ half the guns | 45 (52) | 39 (54) | 36 (58) | 37 (57) |
+| Crew lead (below) | 45 (51) | 40 (53) | 38 (57) | 39 (56) |
+| Lookahead (below) | 50 (45) | 45 (48) | 42 (53) | 37 (57) |
+| Lookahead + crew lead | 50 (45) | 45 (49) | 42 (52) | 39 (55) |
+
+- **Crew lead:** the scaled bar, times the ratio of time left
+  (`(my crew / her guns) / (her crew / my guns)`, held to 0.5–1.5), so a
+  ship that's behind takes worse shots. No effect bigger than the noise.
+  Not worth keeping.
+- **Lookahead:** the one worth keeping. Sketched below.
+
+In frigate-against-frigate games no rule made a difference: each new
+rule against the current one came out between 43/52 and 48/48. Adopting
+the lookahead wouldn't change today's duel noticeably.
+
+**Big broadsides are less efficient per gun, whatever the CPU does.**
+Under every rule the 8-gun ship landed about 2.8 hits per gun per minute
+to the frigate's 3.1. Two sim parameters account for it, 8 × 12 runs:
+
+| Change | Current rule | Lookahead |
+|---|---|---|
+| Defaults (`ripple` 0.1 s, `gunSpan` 30 m) | 35 (58) | 37 (57) |
+| `ripple` 0.02 s | 45 (52) | 45 (50) |
+| `gunSpan` 15 m | 40 (54) | 46 (49) |
+| `gunSpan` 60 m | 36 (57), 55% accuracy | 31 (64), 49% accuracy |
+
+An 8-gun ripple takes 0.8 s, so both ships move before the last guns
+fire, and a wide span spreads the balls along a 12 m target. Each cell is
+within noise, but they agree across both rules. That's fine as a trait:
+a big broadside costs efficiency per gun. It just belongs in each type's
+design (length, `gunSpan`, maybe a per-type `ripple`) rather than being
+patched over with crew.
+
+So the order would be: the lookahead firing rule and type-aware steering
+(below) first, then pick each type's guns, span and handling, then search
+for the crew that wins about half its games against the frigate. Check
+speed in human games too (see Size, speed and turning). The sample table above is untested and
+probably too hard on the ships with more guns.
+
+### Size, speed and turning
+
+In the sim, `length` and `beam` don't touch speed or turning. They're
+read only for the hit capsule, gun positions, land checks and
+collisions. A bigger hull is just a bigger target unless its handling
+numbers change with it.
+
+**Size alone is worth a lot.** Frigate handling, 4 guns, 24 crew, only
+the hull changed, current CPU, 200 games each:
+
+| Hull (length × beam) | Variant wins | Frigate wins | Frigate's accuracy against her |
+|---|---|---|---|
+| 25 × 8 | 78% | 19% | 69% |
+| 32 × 10 | 62% | 32% | 73% |
+| 40 × 12 (frigate) | 48% | 48% | 77% |
+| 48 × 14 | 35% | 60% | 79% |
+| 55 × 16 | 33% | 63% | 80% |
+
+Being a 25 m target is worth about as much as 25% more crew.
+
+**Two scaling rules** were tried, with `s = length / 40`:
+
+| Field | Scales as | Why |
+|---|---|---|
+| `lift`, `drag` | s² | Sail area. The no-go angle depends on their ratio, so it doesn't change |
+| `mass` | s³ | Displacement |
+| `bowDrag` | s ("fast") or s³ ("slow") | Top speed goes as √(drive / `bowDrag`), so roughly √s or 1/√s |
+| `keelDrag`, `windage` | s² | Lateral and topside area |
+| `turnRate` | 1 / s | Big ships turn slower |
+| `steerSpeed` | √s | And need more way before the rudder bites |
+
+"Fast" is closer to how hull speed works in real ships. "Slow" is closer
+to ships built for firepower, like many real ships of the line.
+
+What they do to handling, one ship alone in steady 14 kt wind, no CPU:
+
+| Length | Rule | Broad reach | Close-hauled (60°) | To 90% speed | Hard 90° turn |
+|---|---|---|---|---|---|
+| 25 m | fast | 12.6 kt | 3.7 kt | 1.1 s | 1.4 s |
+| 25 m | slow | 15.3 kt | 4.0 kt | 1.4 s | 1.4 s |
+| 40 m | (frigate) | 14.0 kt | 3.9 kt | 2.0 s | 2.3 s |
+| 55 m | fast | 14.9 kt | 4.0 kt | 3.0 s | 3.1 s |
+| 55 m | slow | 13.1 kt | 3.8 kt | 2.5 s | 3.1 s |
+
+Speed changes much less than √s predicts (−21% to +17% in theory,
+−10% to +6% on a reach, about ±3% close-hauled). Drive depends on the
+apparent wind, and the formula works out so that apparent wind cancels:
+steady speed solves
+
+```
+bowDrag × v² + drag × v = W × (lift × sin θ − drag × cos θ)
+```
+
+where W is the true wind and θ the heading off it. The `drag × v` term
+is the damping: a faster ship on a reach pulls the apparent wind forward
+and loses drive. Turning and gathering way scale as intended. Every ship
+keeps about 45% of her speed through a hard 90° turn.
+
+In the fights, variant wins with frigate wins in brackets, 4 guns and 24
+crew throughout. "Current CPU" is today's steering. "Type-aware" is the
+steering sketched below.
+
+| Hull | Size only | Fast | Slow | Size only, type-aware | Fast, type-aware | Slow, type-aware |
+|---|---|---|---|---|---|---|
+| 25 × 8 | 78 (19) | 89 (7) | 64 (31) | 74 (22) | 87 (8) | 65 (29) |
+| 32 × 10 | 62 (32) | 72 (22) | 52 (47) | 66 (31) | 65 (24) | 53 (44) |
+| 48 × 14 | 35 (60) | 36 (61) | 50 (46) | 39 (60) | 29 (70) | 42 (56) |
+| 55 × 16 | 33 (63) | 34 (63) | 44 (56) | 29 (69) | 18 (80) | 38 (61) |
+
+**The slower ship wins, and that isn't the CPU misjudging speed.** The
+small ships do best under "fast", where they're *slower*, and the big
+ships do best under "slow". The first guess was that the steering,
+tuned for the frigate's speeds, makes a faster ship overshoot. Type-aware
+steering didn't change it. A frigate-sized ship with only `bowDrag`
+changed (type-aware steering on both sides) shows it plainly:
+
+| `bowDrag` | Mean speed (her / frigate) | Her wins | Chase turn off |
+|---|---|---|---|
+| 0.025 | 12.1 / 11.3 kt | 30 (69) | 39 (56) |
+| 0.035 | 11.6 / 11.4 kt | 34 (63) | |
+| 0.05 (frigate) | | 48 (48) | 46 (46) |
+| 0.07 | 10.6 / 10.9 kt | 62 (35) | |
+| 0.1 | 9.9 / 10.7 kt | 75 (22) | 67 (29) |
+
+Part of it is the CPU's chase turn: the ship ahead with the enemy astern
+turns across and rakes her. With that turn off on both sides the effect
+shrinks but doesn't go away. The rest turned out to be that no ship can
+slow down. See Holding station, below.
+
+Type-aware steering made the big "fast" ships worse (55 m: 34% to 18%),
+presumably because their slow helm and long tacks are now honoured
+rather than hidden. It made no measurable difference between frigates:
+type-aware against current came out 45/51.
+
+### Holding station: sail control
+
+**Why the slower ship wins.** Sails trim themselves and there's no way to
+take any in, so nobody can slow down. The CPU steers for a spot alongside
+the enemy. If she's slower, the faster ship overshoots it, ends up ahead
+of her, and has to turn away and come back. Meanwhile the slower ship,
+just by falling behind, sits where the CPU's stern-rake spot is.
+Measured within 300 m of the enemy, frigate hulls, only `bowDrag`
+changed, type-aware steering:
+
+| | Faster ship | Slower ship |
+|---|---|---|
+| Time ahead of the enemy | 58–59% | 15% |
+| Time with hard rudder (whole game) | 42% | 35–36% |
+| Hits taken end-on | 24–36% | 16–17% |
+| Hits taken per game | 23.4–23.8 | 18.0–19.9 |
+
+Ruled out on the way: wind shadow (turning it off changed nothing), the
+approach (each lands the first hit about half the time), and accuracy
+(the same both ways). The difference was converting a lead: the slower
+ship won 86% of the games where she hit first, the faster ship 57%.
+
+**Sail control fixes it.** Tried with a `sail` input, 0 to 100%, that
+scales drive and changes by at most 50% per real second (a crew can't
+reef at once). The CPU uses it to keep station: within 300 m of the
+enemy and within some angle of her heading, shorten sail by
+`keepD × (metres ahead of her beam) + keepV × (m/s gaining on her)`.
+Wins for a frigate-sized ship with another `bowDrag` against the frigate:
+
+| Her `bowDrag` | No sail control | Gentle (1.2, 30, ≥ 25%, 45°) | Firm (6, 100, ≥ 0%, 120°) |
+|---|---|---|---|
+| 0.025 (faster) | 30 (69) | 44 (53) | 49 (45) |
+| 0.05 (frigate) | 48 (48) | | 48 (48) |
+| 0.1 (slower) | 75 (22) | 65 (32) | 50 (45) |
+
+With firm station-keeping, time ahead, end-on hits, rate of fire and
+accuracy all even out, chase turn on or off. Between two frigates, time
+with the enemy in the arc goes up from 34% to 57%, so fights become more
+broadside to broadside.
+
+**Speed is now neutral, not an advantage.** Our guess at why: the duel is
+symmetric, and both captains always want to close. Historically, speed
+gave a captain the choice of whether, when and at what range to fight,
+and a duel where nobody wants to avoid action never uses that choice.
+Speed should start to pay when the sides want different things:
+escaping, long guns against carronades (the faster ship picks the
+range), or holding the weather gauge. Not simulated yet.
+
+**As a player control.** Ships cleared for action often fought under
+reduced "battle sail", partly to make handling easier, so it fits the
+period. Open questions:
+
+- Three steps (full sail, battle sail, backed to stop) rather than a
+  slider. Easier on a phone beside the wheel and two fire buttons.
+- The rudder needs way. With little sail a ship drops below
+  `steerSpeed` and her helm goes soft, and taking in sail head to wind
+  puts her in irons. That's realistic, but the player needs to be able
+  to see it.
+- How fast sail comes in and out. 50% per second was a placeholder.
+- Online play: a new input type, carried like the rudder, as a whole
+  number so it stays deterministic. The experiment's sail state isn't in
+  `makeShip` or `stateHash` yet.
+- The CPU's station-keeper is about 15 lines. The firm gains worked and
+  the gentle ones didn't. They'll need tuning against a human.
+
+The patches and scripts are in `tools/experiments/` (see its README).
+
+### Type-aware steering
+
+For when there are several ship types. Each frigate-tuned constant in
+`steer` and `clearHeading` gets replaced:
+
+- **Speeds.** Replace the frigate's measured `POLAR` table and its
+  "1 knot per knot of wind" top speed with the closed form above, worked
+  out for `me.type` at the current wind (cached on type and wind speed).
+  For the frigate it matches the measured table to within 0.05 of top
+  speed, reading a little high near the wind, where leeway and windage
+  (left out) matter most. Arrival times, and so which spot to steer for
+  and how far to lead the enemy, use the ship's real speeds.
+- **Beating angle.** Instead of `BEAT` = 65°, the angle that maximises
+  `speed × cos θ`, from the same table: 66° for the frigate. It changes
+  only if `lift` and `drag` change in different proportions.
+- **Turn timing.** With `turnK = 40 / turnRate` (1 for the frigate):
+  the rudder reaches full at 25° / `turnK` off course rather than 25°;
+  the tack and wear timers (60, 90, 300, 400 ticks) and the 50 m
+  "arrived" radius are multiplied by `turnK`; the speed needed to tack
+  (1.2 m/s) scales with `steerSpeed / 3`.
+- **Land.** `clearHeading` looks `beam / 2 + 2` m to each side instead of
+  8 m, and its look-ahead distance is multiplied by `turnK`.
+
+Easy level is the same apart from its own delay and heavy helm.
+
+### The lookahead firing rule
+
+For when the CPU needs it. Hard level only; easy keeps firing on any
+predicted hit.
+
+```
+hits = predictHits(now)
+if hits < 1: hold
+best = hits
+for k in 5, 10, ... 45 ticks:
+    move both ships k ticks ahead: each turns with its current rudder
+    (turnRate × rudder × steering factor, as in sim.js), speed kept,
+    velocity along the new heading
+    best = max(best, predictHits(at those positions))
+fire if hits >= 0.8 × best
+```
+
+`predictHits` is the existing one. To aim at the moved enemy, give it a
+shallow copy of the game whose `ships` holds the moved copies, since
+`aimGun` finds its target through `game.ships`.
+
+What it does in practice: most of the time it fires where the current
+rule does, with all four guns predicted to hit now and later. The
+difference is a lone predicted hit with nothing better inside the
+horizon. The current rule passes on it and the lookahead takes it. That
+lowers accuracy (71% against 77% for the frigate), but it's exactly what
+a 2-gun ship needs. Neither the 0.8 (0.6 and 1.0 were tried) nor the
+horizon (20 and 90 ticks) made a difference worth measuring.
+
+Costs and loose ends:
+
+- It runs up to 9 extra ripple predictions per side per think when a
+  shot is possible. Headless runs were about 8× slower. Not yet checked
+  on a phone.
+- Adopting it is a CPU rule change: update The CPU section of RULES.md
+  (which says hard wants two predicted hits), add a test, run the
+  headless tool.
+- Only the frigate hull was tried, and only the default wind and
+  islands.
+
+### Scenarios rather than a menu
+
+Even balanced, mixed ships may work better as uneven scenarios than as
+a free choice:
+
+- **Escape:** cutter against two-decker. The cutter wins by getting far
+  enough away, or by surviving until the clock runs out. That turns
+  today's two-minutes-without-a-hit draw into a goal.
+- **Prize run:** a frigate against a merchant with a two-decker escort.
+
+### Needs new rules, not just numbers
+
+- **Light-air and heavy-weather ships.** Drive is linear in apparent
+  wind and drag goes as v², so every ship's speed goes as √wind and no
+  set of numbers makes one ship better in light air. A per-type cap on
+  usable wind (reefing) would: the cutter wins in 8 knots, the
+  two-decker in 20.
+- **Per-type guns:** long guns against carronades (half the range, 2 crew
+  a hit, which needs a per-hit damage figure), `traverse` per type, chase
+  guns as a third battery with a narrow arc.
+- **Draught,** which answers the open question in Running aground: a
+  cutter crosses shallows that ground a two-decker.
+- **Sweeps:** a little drive that ignores the wind, paid for in reload
+  time. A way out of irons and out of a wind shadow.
+
+### Drawing them
+
+The ship sprites should be drawn to scale. Size is what sets the types
+apart in play: the two-decker is a big target and the cutter is hard to
+hit end-on, and a player should be able to see that. For the same reason
+a small ship shouldn't be drawn bigger than she is to make her easier to
+see. The picture would then promise a bigger target than the sim checks.
+
+`drawShip` in `render.js` already scales hull, sail and flag with
+`length` (`px = L / 108 × scale`), so another length is drawn to scale
+already. Width is the problem: the scaling is uniform, so the width comes
+from the sprite's shape. `hullLarge` is 50 × 108 px, which draws the
+frigate about 18.5 m wide against a 12 m hit capsule. That's true today.
+With several types it gets worse, because a slim cutter and a broad
+two-decker would come out the same shape. There are two fixes:
+
+- **Stretch the width to `beam`.** Exact, but it squashes the art, and
+  the sail and flag need scaling apart from the hull.
+- **Pick the sprite by shape.** `hullSmall` is 40 × 108 px (0.37 against
+  `hullLarge`'s 0.46), closer to a slim hull, and has the same four
+  damage stages.
+
+Picking by shape seems better, along with bringing the frigate's drawn
+width and hit capsule into line. That changes how the current ship looks,
+so it's a decision of its own.
+
+On a phone (`VIEW_SHORT` puts the frigate at about 35 px) a 25 m cutter
+would be about 22 px and a 55 m two-decker about 48 px. That's small but
+probably readable. If not, the view could zoom according to the smallest
+ship at sea rather than drawing her bigger, but that changes how much sea
+you see, and so the tactics. Try it on a phone first.
+
+Scale only says bigger or smaller. The sheet can say what kind of ship
+it is, in the spirit of The look above:
+
+- **Masts and rig.** One square sail per mast, with mast positions part
+  of the ship type: three for a two-decker. A cutter could use
+  `sailSmall`, a long thin 42 × 9 sprite that might read from above as a
+  fore-and-aft sail (not yet tried), which fits her pointing higher.
+- **Guns on deck.** A small `cannon` sprite per gun along each side,
+  spread over `gunSpan`. Gun count and spread show at a glance, and
+  `gunSpan` turned out to matter in the headless runs.
+
+To scale, rigged right and with her guns showing, a cutter, a frigate
+and a two-decker should be told apart without a label.
+
 ## Rocks: what can be tuned
 
 Rocks went in before anyone played with them (see RULES.md, Hazards, for

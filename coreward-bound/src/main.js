@@ -431,7 +431,7 @@ function openCompare() {
     + row('Techs researched', `${a.techs.length}: ${techs(a)}`, `${b.techs.length}: ${techs(b)}`)
     + TECH_TYPES.map((k, t) => row(k, lvl(YOU, t), lvl(CPU, t))).join('')
     + row('Relics', `${a.relics}/3`, `${b.relics}/3`)
-    + `</tbody></table><p class="hint">Levels count techs and delivered relics (each relic is +1 to all four).</p>`;
+    + `</tbody></table><p class="hint">Levels count techs only. Delivered relics count toward the win, not toward any tech.</p>`;
   dlg('compare').showModal();
 }
 
@@ -466,7 +466,7 @@ function narrate(e) {
       else if (mine) toast(`Couldn't take it (rolled ${e.roll}, needed ${e.need}). Stay to try again next turn.`);
       break;
     case 'pickup': toast(mine ? 'Relic picked up! Get it to one of your settlements.' : 'The CPU picked up a relic!', 'gold'); break;
-    case 'deliver': toast(mine ? `Relic delivered: ${e.total}/3. +1 to everything.` : `The CPU delivered a relic: ${e.total}/3.`, 'gold'); break;
+    case 'deliver': toast(mine ? `Relic delivered: ${e.total}/3.` : `The CPU delivered a relic: ${e.total}/3.`, 'gold'); break;
     case 'drop': toast('A relic was dropped.', 'gold'); break;
     case 'respawn': toast('A new relic glows at the core.', 'gold'); break;
     case 'research':

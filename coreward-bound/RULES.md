@@ -197,8 +197,8 @@ There's no tech tree and no prerequisites.
     hex for a turn.
   - If the stack is lost in space, the relic goes back to a free hex at
     the centre, or waits for one to come free.
-- A **delivered relic** counts as a tech that gives +1 to all four types,
-  and it counts toward a relic win.
+- A **delivered relic** counts toward a relic win. It gives no tech
+  bonus.
 - Delivered relics can't be shared, traded or taken by conquest.
 - **Respawns.** Three rounds after a relic is picked up, a new one
   appears on a random hex among the centre and the six around it, never
@@ -340,6 +340,11 @@ After the first playtests:
 - **Voids can't be settled.**
 - **Names.** Nucleus is now the core, arm core is the arm, arm edge is
   the periphery; the old "core" relic hexes are gone.
+- **Relics don't give techs.** A delivered relic used to count as +1 to
+  all four tech types, so the first relic made the next one easier: in
+  CPU games whoever delivered first won 91–96% of the time. Without the
+  bonus that's 74–82%, games run 2–4 rounds longer (about 14–15), and
+  both civs end with about a third more settlements.
 
 ## Later
 

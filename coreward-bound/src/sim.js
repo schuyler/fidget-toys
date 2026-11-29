@@ -286,10 +286,10 @@ export function createGame(opts = {}) {
 
 // ---------------------------------------------------------------- queries
 
-/** Tech level of a type: techs of that type plus delivered relics. */
+/** Tech level of a type: the techs of that type a civ knows. Delivered relics don't count. */
 export function level(/** @type {Game} */ game, /** @type {number} */ c, /** @type {number} */ type) {
   const civ = game.civs[c];
-  let n = civ.relics;
+  let n = 0;
   for (const t of civ.techs) if (techType(t) === type) n++;
   return n;
 }

@@ -28,7 +28,8 @@ Plain ES modules, no build step, same layout as Dot Army.
 
 ## Rough edges
 
-- The sea is about 10 km square and wraps round, so a running fight can drift downwind for ever without hitting a wall. That also means nothing ends a chase: a person can run away, and a few CPU-vs-CPU games (about 1 in 20 with no islands) turn into a stern chase that's still going at 6 minutes. There's no time limit yet.
+- The sea is about 10 km square and wraps round, so a running fight can drift downwind for ever without hitting a wall. That also means nothing ends a chase. A chased CPU turns and rakes its pursuer, which ends CPU-vs-CPU chases, but a person who simply runs away is never caught. There's no time limit yet.
+- The easy CPU sometimes gets itself stuck in shallows against an island for minutes (about 1 game in 60 against the hard CPU).
 - The camera zoom (450 m across the screen's short side) is a first guess. Gun range is 300 m, two thirds of that, so the CPU can fire at you from just past the short edges of the screen. Its arrow shows the distance: under 300 m, it's in range.
 - Upwind is slow (about 2 knots made good against 14 downwind), which makes the weather gauge matter a lot. Whether that's fun is still to be found out.
 - The CPU doesn't play the weather gauge. Easy is a lot weaker than hard in CPU-vs-CPU games (hard wins about 90% on the big sea), but how it fares against people is untested.

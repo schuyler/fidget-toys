@@ -280,6 +280,12 @@ You're blue, and you have the whole screen.
   can reach soonest, given the wind, leading you by its time to get
   there. Close to the point, it lies alongside (beam) or crosses your
   line (rake).
+- **Chased,** it turns and rakes: when you're within 40° of dead astern
+  of it, it's within 35° of your bow (where your guns can't bear) and
+  you're within gun range plus 60 m, it turns square across your line.
+  Without this, two equal ships could follow each other round the sea
+  for ever: each steers for a point beside the other, and that point
+  moves as fast as she does, so neither ever arrives.
 - When that point is upwind, it beats close-hauled (65° off the wind),
   tacking only when it has the speed to get through (1.2 m/s). If it's
   too slow to tack for long, it wears instead (turns away, round through
@@ -290,7 +296,7 @@ You're blue, and you have the whole screen.
   assuming you hold your course: hard wants two predicted hits, easy
   one.
 - **Easy** reacts 1 s late, judges your position ±25 m, steers in coarse
-  steps and never rakes on purpose. **Hard** doesn't hold back.
+  steps and only rakes when it's being chased. **Hard** doesn't hold back.
 
 ## Settings
 
@@ -546,16 +552,19 @@ Each is a sketch, not a rule yet.
   minutes), the hard one 63–288 s, often only once she'd pinned herself
   on the edge of the sea. A stern chase between equal ships barely
   closes.
-- **On the wrapped 10 km sea** (40 games per row): defaults finish 100%
-  (mean 89 s), many islands 98% (95 s), no islands 95% (71 s), and easy
-  vs hard 93% (57 s, hard wins 88%). Over 100 games, no islands
-  finishes 95% and easy vs hard 97%, against 100% for both before the
-  sea wrapped. The games still going at 6 minutes are long chases the
-  wall used to end. In one, red sails 170–190 m dead ahead of blue, on
-  the same course at the same speed, for the whole six minutes, and
-  neither can bring her guns to bear. **(open: how to end a chase,
-  whether a CPU or a person is the one running: the chased ship turning
-  to rake her pursuer, a time limit, or something else)**
+- **On the wrapped 10 km sea**, wrapping alone left some games running
+  past 6 minutes (no islands finished 95% of 100 games, against 100%
+  with the wall): long chases the wall used to end. In one, red sailed
+  170–190 m dead ahead of blue, on the same course at the same speed,
+  for the whole six minutes, neither able to bring her guns to bear.
+  With the CPU turning to rake when it's chased (see The CPU), defaults
+  finish 100% (mean 70 s, 48% / 48%, 5% draws), many islands 100% (86 s),
+  gusty wind 100% (79 s), no islands 100% of 100 games (61 s, 9% draws),
+  and easy vs hard 96% of 100 (62 s, hard wins 88%). The easy-vs-hard
+  games that don't finish have the easy ship stuck in shallows against
+  an island for minutes; the code before wrapping did that as often (6
+  in 200 games, against 3 in 200 after). A person who runs away is still
+  never caught. **(open: a time limit, or something else)**
 
   | Settings | Finished in 6 min | Mean length | Blue / red wins |
   |---|---|---|---|

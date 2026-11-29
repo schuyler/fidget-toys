@@ -6,7 +6,11 @@
 // Plan (re-made every few ticks): pick a point beside the enemy — on her beam
 // to trade broadsides, or across her bow or stern to rake (hard only) — that
 // it can reach soonest given the wind; steer for it, beating when it's
-// upwind; dodge land; fire a side when a simulated ripple would hit.
+// upwind; dodge land; fire a side when a simulated ripple would hit. Chased,
+// with the enemy astern and itself off her bow, it turns across her bow to
+// rake her (both levels): otherwise two equal ships can follow each other
+// round the sea for ever, each steering for a point that moves as fast as
+// she does.
 
 import { createRng } from './rng.js';
 import {
@@ -16,9 +20,21 @@ import {
 
 /** Rough share of top speed at each angle off the true wind (measured headless at 14 kts). */
 const POLAR = [[0, 0], [45, 0], [50, 0.06], [55, 0.17], [60, 0.28], [65, 0.37], [70, 0.46], [80, 0.6], [90, 0.74], [110, 0.91], [135, 1], [180, 0.79]];
+/** Being chased: the enemy within this many degrees of dead astern... */
+const CHASED_ASTERN = deg(40);
+/** ...and us within this many degrees of her bow, where her guns can't bear (they swing 20° from square). */
+const OFF_HER_BOW = deg(35);
+/** ...and within this many metres beyond gun range. */
+const CHASE_MARGIN = 60;
 /** Close-hauled: degrees off the wind it beats at. */
 const BEAT = 65;
 const BEAT_U = deg(BEAT);
+
+/** Square across a ship's line (her heading ± 90°), whichever is nearer our heading. @param {number} hers @param {number} ours */
+function across(hers, ours) {
+  const a = (hers + TURN / 4) & (TURN - 1), b = (hers - TURN / 4) & (TURN - 1);
+  return Math.abs(angleDiff(ours, a)) < Math.abs(angleDiff(ours, b)) ? a : b;
+}
 
 /** @param {number} offDeg */
 function polar(offDeg) {
@@ -121,10 +137,17 @@ export function createAI(shipId, seed, opts = {}) {
     if (dist < 50) {
       // Arrived: lie alongside (beam) or across her line (rake).
       if (best.kind === 'beam') want = foe.heading;
-      else {
-        const a = (foe.heading + TURN / 4) & (TURN - 1), b = (foe.heading - TURN / 4) & (TURN - 1);
-        want = Math.abs(angleDiff(me.heading, a)) < Math.abs(angleDiff(me.heading, b)) ? a : b;
-      }
+      else want = across(foe.heading, me.heading);
+    }
+
+    // Chased: she's astern of us and we're off her bow, where her guns can't
+    // bear and ours can, if we turn. Cross her bow: lie across her line.
+    const rx = fx0 - me.x, ry = fy0 - me.y; // her, from us
+    const reach = game.params.gunRange + CHASE_MARGIN;
+    if (rx * rx + ry * ry < reach * reach
+      && Math.abs(angleDiff((me.heading + TURN / 2) & (TURN - 1), angleOf(rx, ry))) < CHASED_ASTERN
+      && Math.abs(angleDiff(foe.heading, angleOf(-rx, -ry))) < OFF_HER_BOW) {
+      want = across(foe.heading, me.heading);
     }
 
     const vf = forwardSpeed(me);

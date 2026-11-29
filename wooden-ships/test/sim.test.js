@@ -387,6 +387,25 @@ test('the CPU fights across the seam as it does in the middle of the sea', () =>
   }
 });
 
+test('chased, the CPU turns across her pursuer\'s bow and rakes her', () => {
+  for (const level of ['hard', 'easy']) {
+    // Red runs before the wind with blue 180 m dead astern on the same
+    // course. Blue holds it; her guns can't bear on a ship dead ahead.
+    const g = sea({ windDir: 180, two: true });
+    Object.assign(g.ships[0], { x: 1000, y: 1300, heading: 0, vx: 6, vy: 0 });
+    Object.assign(g.ships[1], { x: 1180, y: 1300, heading: 0, vx: 6, vy: 0 });
+    const ai = createAI(1, 5, { level });
+    let turned = 0;
+    for (let t = 0; t < 30 * 20 && g.ships[0].crew === 24; t++) {
+      for (const input of ai.think(g)) applyInput(g, 1, input);
+      step(g);
+      turned = Math.max(turned, Math.abs(angleDiff(g.ships[0].heading, g.ships[1].heading)));
+    }
+    assert.ok(turned > deg(60), `${level}: red turned ${Math.round(turned * 360 / TURN)}° off blue's course`);
+    assert.ok(g.ships[0].crew < 24, `${level}: and raked her within 20 s`);
+  }
+});
+
 test('CPU vs CPU games finish, and the CPU only acts through inputs', () => {
   for (const seed of [11, 12]) {
     const g = createGame({ seed });

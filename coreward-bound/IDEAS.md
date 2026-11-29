@@ -87,90 +87,38 @@ periphery hexes were ever visited.
 
 ## Neutrals
 
-- **Neutral systems.** Settlements nobody owns, sitting in the arms with
-  a garrison. Meant to put risk and reward in the arms, which today are
-  empty, and to give fights a reason to happen away from the core. The
-  design so far, all numbers untested:
-  - **Placement.** Two mirrored pairs per galaxy, fixed when the map is
-    made, so both civs face the same neutrals. Hidden until one of your
-    stacks lands on the hex, like potential values. In arm hexes, none
-    within about 3 hexes of a home (so no home starts inside one's
-    territory). Value equal to the hex's potential; garrison about
-    value + 1 fleets.
-  - **Attitude.** Each neutral holds one toward each civ, on a ladder:
-    Hostile ← Indifferent → Friendly → annexed. All start Indifferent.
-    Nothing is rolled; attitudes change only through what players do.
-  - **Territory.** Every hex within 2 of the neutral (19 hexes). Nobody
-    can found a settlement on the neutral's own hex, since it already
-    is one.
-  - **Infringement.** Attacking a neutral, or founding a settlement in
-    its territory, makes it Hostile toward that civ. Jumping through or
-    standing in its territory doesn't count, and neither does growing a
-    settlement that was there before.
-  - **Indifferent:** does nothing, but blocks its hex.
-  - **Hostile:** at the start of each round, gains a fleet if below a
-    cap (value + 3?). With 3 or more fleets, sends all but one at the
-    weakest settlement or stack of the offending civ inside its
-    territory, using the ordinary jump, scatter and combat rules. A
-    small routine in `sim.js` on the seeded RNG, so it stays
-    deterministic.
-  - **Friendly:** works like your own settlement for jumping (chaining,
-    +1 to aim at it, sight), but pays no RP, builds nothing and takes no
-    relic deliveries. You may found settlements in its territory without
-    offence, and if your rival founds one there, it turns Hostile toward
-    them: a Friendly neutral guards your frontier.
-  - **Courting.** Indifferent → Friendly: spend fleets equal to its
-    value, from fleets that began the turn in or next to it. Friendly →
-    annexed: pay RP equal to its value with one of your fleets present.
-    Fixed prices, no roll, like research.
-  - **Attacking.** Beat the garrison (it gets +1 defending, as at any
-    settlement), then the usual take roll. You get it at value − 1, not
-    working until your next turn, as with any taken settlement.
-
-  Courting should pay at least as well as attacking, because attacking
-  destroys what courting buys:
-
-  | | Attack and take | Court and annex |
-  |---|---|---|
-  | Cost | Fleets lost fighting the garrison, then the take roll | Fleets equal to its value, then RP equal to its value |
-  | Speed | A turn or two | At least two turns, in the open |
-  | Settlement | Value − 1, waits a turn | Full value, working at once |
-  | Garrison | Destroyed | Joins you |
-  | Its tech (if neutrals hold one) | Only on the conquest roll (5–6) | Yours for certain |
-  | Its territory | Nothing | Yours to settle |
-
-  For a value-4 neutral, courting costs about 5 fleets' worth (4 fleets
-  plus 4 RP) and returns a 5-fleet garrison, a value-4 settlement and its
-  territory. That may be too generous; what balances it is that courting
-  is slow and exposed. Attacking stays right for speed, for denial (your
-  rival is courting it, or it guards their border or carries their chain
-  coreward), and for a Hostile neutral you'd rather not pay off. So
-  courting is the way to grow and attacking is the way to interfere,
-  which makes neutrals something to fight over.
-
-  Open questions:
-  - **Winning back a Hostile neutral.** Perhaps hostility from founding
-    can be bought off (Hostile → Indifferent for twice its value in
-    fleets) while hostility from an attack is permanent. Otherwise one
-    careless settlement locks a neutral out for the game.
-  - **Your rival attacks a neutral that's Friendly to you.** Simplest:
-    an ordinary fight, it turns Hostile toward them, and if they take it
-    your courting is lost. Courting is a stake your rival can burn.
-  - **Friendly neutrals as a road to the core.** A Friendly link midway
-    up an arm is a free chain toward the core, which could feed the race.
-    Fixes: keep neutrals out of the inner third of the arms, or don't let
-    a relic carrier chain through one.
-  - **Reputation.** Attacking one neutral could make the others less
-    friendly toward you (Outreach's "domino effect", loosely). Probably
-    unnecessary with annexation already this much better; leave it out
-    at first.
-  - **The CPU** has to understand territory (don't found inside an
-    unfriendly one), court neutrals near its path, and attack the
-    rival's Friendly ones. Without that, headless runs measure nothing.
-    This is the biggest piece of work.
-  - **Interface:** each neutral needs a marker for its attitude toward
-    you. Its attitude toward your rival should probably stay hidden, as
-    stack sizes are.
+- **Neutral systems are now an optional rule** (the Neutrals setting; see
+  [RULES.md](RULES.md)): four garrisoned systems in the arms that raid
+  stacks in their territory and can be attacked and taken. Placement,
+  territory, raids and the take roll came from the design that used to be
+  here. What follows wasn't built. Each part was tried in design and
+  dropped for complexity: two design reviews kept finding bookkeeping and
+  fog-of-war holes in it, and the owner cut it down to "pirates only".
+  - **Attitudes.** Each neutral holds one toward each civ, on a ladder:
+    Hostile ← Indifferent → Friendly → annexed, changed only by what
+    players do. Attacking one, or founding in its territory, would make it
+    Hostile. Today founding there is simply refused and raids are the only
+    reaction.
+  - **Tribute and courting.** Paying a neutral to stop raiding, or
+    Indifferent → Friendly for fleets equal to its value and Friendly →
+    annexed for RP equal to its value, at fixed prices with no roll. It
+    would make passing through a territory a choice rather than a loss.
+    Revisit if playtests ask for it.
+  - **Friendly neutrals and transit.** A Friendly neutral would work like
+    your own settlement for jumping (chaining, +1 to aim at it, sight)
+    without paying RP, building or taking deliveries. The catch: a Friendly
+    link midway up an arm is a free road toward the core, which could feed
+    the race. Fixes would be keeping neutrals out of the inner third (done
+    here) or not letting a relic carrier chain through one.
+  - **Annexation and capture.** Courting is the way to grow and attacking
+    the way to interfere; courting would have to pay at least as well as
+    attacking, since attacking destroys the garrison. Today only attacking
+    exists, and the CPU takes neutrals almost never.
+  - **Other open questions.** Winning back a Hostile neutral, a rival
+    attacking a neutral that's Friendly to you, reputation across
+    neutrals, and a CPU that courts neutrals. Also an unbuilt interface
+    nicety: the Next button warning that a stack in a territory will be
+    raided.
 
 - **Dissolution, as one settlement breaking away.** Each turn, one of
   your settlements may break away and become an Indifferent neutral (as

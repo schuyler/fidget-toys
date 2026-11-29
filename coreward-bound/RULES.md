@@ -110,7 +110,9 @@ need = 2 + floor(distance / 3)
 ## Combat
 
 Combat happens when a stack lands in a hex holding a rival stack, on
-target or by scattering. It's fought to the finish:
+target or by scattering, or in a neutral system's hex (see Neutral
+systems). With neutral systems on, it also happens when a neutral raids a
+stack at the end of its owner's turn. It's fought to the finish:
 
 ```
 strength = fleets + Force (+1 when defending at your own settlement)
@@ -120,6 +122,8 @@ hits     = floor(strength * d6 / 10), minimum 1
 - Both sides roll and deal hits at the same time, round after round,
   until one side (or both) is gone. Each hit destroys one fleet.
 - A stack carrying a relic that's destroyed drops it in that hex.
+- A neutral system's garrison defends at +1, as at a settlement. A
+  raid's attackers have no Force.
 
 ### Taking settlements
 
@@ -129,13 +133,16 @@ hits     = floor(strength * d6 / 10), minimum 1
 - The attempt succeeds if `d6 + fleets + Force >= settlement value + 4`.
 - A settlement with a rival stack in it is **besieged**: it produces no
   RP and nothing can be built there.
+- The same goes for a neutral system once its garrison is gone, with
+  the number to beat set by the system's value (see Neutral systems).
 - A taken settlement becomes yours, with its value lowered by 1
   (minimum 0). Like a new one, it isn't working until your next turn:
   it can't build or grow, anchor chain or over-range jumps, or take
   delivery of a relic.
-- **Conquest roll:** each successful take also rolls for a tech. On a 5
-  or 6 you copy one random tech of the loser's that you don't already
-  have. Relics can't be taken this way.
+- **Conquest roll:** each successful take of a rival's settlement also
+  rolls for a tech. On a 5 or 6 you copy one random tech of the loser's
+  that you don't already have. Relics can't be taken this way. Taking a
+  neutral system has no conquest roll: there's no loser to copy from.
 
 ## Techs
 
@@ -234,7 +241,8 @@ Then, in any order:
     next turn.
   - **Found a settlement:** spend 2 fleets in a hex whose potential
     you've seen and that has no settlement, outside the void and the
-    core. Fleets that jumped in this turn can found it straight away. The new settlement has value
+    core, and (with neutral systems on) outside any neutral's territory.
+    Fleets that jumped in this turn can found it straight away. The new settlement has value
     1 (or 0 if that's the hex's potential).
   - **Grow:** spend 1 fleet for +1 value, up to the hex's potential. You
     can't grow a settlement in the turn it was founded, and you can't
@@ -242,7 +250,82 @@ Then, in any order:
     turn you built there).
   - **Research:** see Techs.
 
-Then end your turn. Your fleets in the core roll for the glare.
+Then end your turn. Your fleets in the core roll for the glare, and with
+neutral systems on, each neutral that can raid you does (see Neutral
+systems).
+
+With neutral systems on, once a round (at the same point as relic
+respawns) each neutral that no stack is sitting on earns its income and
+may build a fleet. That takes no input from anyone and isn't announced.
+
+## Neutral systems (optional)
+
+Settlements that nobody owns, sitting in the arms with a garrison. They
+put risk and reward in the arms, which are otherwise empty. This is a
+setting, **off by default**: with it off, none of this applies and games
+are exactly as described everywhere else. Every number here is an
+untested guess (`neutrals`, `neutralRange`, `neutralHomeGap`,
+`neutralGap`, `neutralGarrison` and `raidMin` in `DEFAULTS`).
+
+- **Placement.** Four per galaxy, in two mirrored pairs (the layout is
+  point-symmetric, so both civs face the same ones). Each is on an arm
+  hex, outside the inner third of the map, at least 4 hexes from either
+  home and at least 5 from each other. Its **value** is the hex's
+  potential, and its garrison starts at value + 1 fleets.
+- **Discovery.** A neutral is hidden until a stack of either civ lands
+  within 2 hexes of it, on target or by scattering, even if that stack is
+  destroyed on landing. It's then revealed to **both** civs: everyone sees
+  its value, and its garrison as a size band (none, 1, 2–3, 4–6, 7+).
+- **Territory.** Every hex within 2 of a neutral, its own hex included.
+  Nobody can found a settlement in a territory until the neutral is
+  taken, and then the territory goes with it. Homes are at least 4 away,
+  so no home starts inside one. On small galaxies a territory can reach
+  into the core. Stacks can still jump through and stand in a territory.
+- **Raids.** Right after a civ's turn ends, each neutral with 3 or more
+  fleets raids that civ's weakest stack inside its territory (fewest
+  fleets; a tie goes to the one nearer the neutral, then the lower hex).
+  It sends all but 1 fleet. The fight happens where the stack stands: no
+  jump, no scatter, and the stack gets its Force while the raiders get
+  none. Raiders that survive go home. A stack that lands in a territory
+  is safe for the rest of that turn and gets raided when the turn ends.
+  Raids never touch settlements (none can stand in a territory), and
+  there's no way to buy a neutral off.
+- **Attacking and taking.** Landing on a neutral's hex, aimed or
+  scattered, fights its garrison, which defends at +1. If you win, the
+  usual take roll follows: `d6 + fleets + Force >= value + 4`, with no
+  conquest roll. A neutral you take becomes your settlement at value − 1,
+  not working until your next turn, like any taken settlement. If the roll
+  fails, your stack stays and tries again at the start of each of your
+  turns. While a stack of either civ sits on its hex, the neutral is
+  **besieged**: no income, no new fleets.
+- **Its economy.** Once a round, a neutral that isn't besieged gains RP
+  equal to its value, pays 1 RP for each fleet beyond the third, and, with
+  3 RP and fewer than value + 3 fleets, builds one fleet (at most 1 a
+  round). So its garrison levels off at value + 3. Raids don't spend
+  RP, but a neutral that sent a raid is back at 1 fleet plus survivors and
+  rebuilds slowly.
+- **Setting.** The "Neutrals" choice in the settings, Off or On (On is
+  2 pairs). The CPU uses only neutrals that have been revealed, avoids
+  founding in or loitering in their territories, and attacks one when it
+  judges it can win.
+
+### First playtest numbers
+
+From 100 CPU-vs-CPU games per galaxy size with neutrals on (small /
+medium / large), `tools/headless.js`:
+
+- Raids happened about 2.5 / 1.4 / 0.9 times a game, almost always
+  killing the scout that found the neutral.
+- The CPU took a neutral 0.06 times a game on small galaxies and never on
+  medium or large. In practice neutrals mostly get routed around, not
+  cleared.
+- Civ-vs-civ fights in the arms didn't increase.
+- Games ran about 1 to 2 rounds longer.
+
+So the rule currently works as a hazard that makes the arms a little
+costlier to scout, and not yet as a prize worth fighting for. That may
+look different with a human taking neutrals on purpose. The numbers in
+`DEFAULTS` are untested guesses.
 
 ## Winning
 
@@ -362,5 +445,6 @@ network play and more civs, are in [IDEAS.md](IDEAS.md).
     system.
   - Relics are the only big prize.
   - There are no random disasters. The core's glare is the one random
-    loss, and you choose to risk it.
+    loss, and you choose to risk it. (With neutral systems on, a neutral's
+    raid is another, though you choose to enter its territory.)
   - Scatter odds are always shown before you commit.

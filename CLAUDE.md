@@ -68,7 +68,7 @@ the headless tool. Settings the player sees are the six presets in
   below). Keep them type-clean.
 - Coreward Bound: a rule change updates `src/sim.js`, `test/sim.test.js`,
   `RULES.md` and the How to play card in its `index.html`, then a headless
-  run. Its player settings are `CHOICES` in `main.js` (CPU, Galaxy).
+  run. Its player settings are `CHOICES` in `main.js` (CPU, Galaxy, Neutrals).
 - A rule change means updating, together: `sim.js`, a test in
   `test/sim.test.js`, `RULES.md`, and the How to play card in `index.html`.
   Then run the headless balance tool to check games still finish.

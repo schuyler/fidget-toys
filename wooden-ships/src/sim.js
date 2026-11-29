@@ -135,11 +135,11 @@ export const DEFAULTS = {
   /** lone rocks (each with its mirror image) in open sea per 1,000 tiles, with islands on */
   rocksOpen: 0.15,
   /** knots of closing speed a ship can strike a rock at without losing crew */
-  rockSafe: 3,
-  /** crew lost per knot of closing speed above rockSafe */
-  rockCrewPerKt: 1,
-  /** share of her way (along the rock) a ship keeps after striking one */
-  rockKeep: 0.3,
+  rockSafe: 4,
+  /** crew lost per knot of closing speed above rockSafe, for a ship of 24 crew (scaled to her crew, rounded) */
+  rockCrewPerKt: 0.5,
+  /** share of her way along the rock a ship keeps after striking one (her way toward it is lost) */
+  rockKeep: 0.6,
   /** a key of WIND_PRESETS */
   wind: 'shifty',
   /** knots */
@@ -868,8 +868,8 @@ function touchedRock(game, ship) {
 
 /**
  * Striking a rock: her move that tick is undone (her turn isn't), she loses
- * her way toward the rock and most of the rest, and if she struck it faster
- * than rockSafe she loses crew for every knot over.
+ * her way toward the rock and some of the rest, and if she struck it faster
+ * than rockSafe she loses crew for every knot over (rounded to whole crew).
  * @param {Game} game @param {Ship} ship @param {{x: number, y: number, heading: number}} prev
  * @param {Events} ev
  */
@@ -893,7 +893,7 @@ function rockCollision(game, ship, prev, ev) {
   ship.vx = tx * p.rockKeep - nx * p.bounce;
   ship.vy = ty * p.rockKeep - ny * p.bounce;
   const kts = along / KTS;
-  const lost = Math.min(ship.crew, Math.max(0, Math.round((kts - p.rockSafe) * p.rockCrewPerKt)));
+  const lost = Math.min(ship.crew, Math.max(0, Math.round(((kts - p.rockSafe) * p.rockCrewPerKt * ship.maxCrew) / 24)));
   ship.crew -= lost;
   game.stats.rockCrew[ship.side] += lost;
   const x = ship.x + t.rx - nx * t.rock.r, y = ship.y + t.ry - ny * t.rock.r;

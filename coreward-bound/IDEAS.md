@@ -25,8 +25,7 @@ periphery hexes were ever visited.
   nearly this rule and nothing grew). It also taxes big stacks, which are
   what fighting needs, more than it taxes a race, which needs few fleets.
 - **An economic win.** The first civ to reach some total settlement value
-  wins. A second road to victory rather than a tax on the first. Needs a
-  number, and a CPU that knows to chase it.
+  wins. Tested; see "A value win" under Relics.
 
 ## Relics
 
@@ -40,7 +39,7 @@ periphery hexes were ever visited.
   changed almost nothing. The CPU's dash to the core already builds a
   connected two- or three-link road home, so carriers chained home in the
   same turn and almost never walked. Even forbidding carriers long jumps
-  changed nothing measurable. It would only bite if roads had to be
+  (the carrier limit) changed nothing measurable. It would only bite if roads had to be
   longer or more fragile.
 - **Delivery only at your home, with no chaining.** Considered and
   rejected: carriers can't chain, so the trip from the core to the end
@@ -63,8 +62,9 @@ periphery hexes were ever visited.
   not a different win condition. Untested.
 - **One relic on the board at a time.** Should slow the race a lot
   (untested). The game keeps three at once for now.
-- **Are games long enough?** Still about 11 rounds in CPU games, almost
-  all ended by relics.
+- **Are games long enough?** About 14–15 rounds in CPU games since
+  relics stopped giving techs, almost all ended by relics. Needing 4 or 5
+  relics instead of 3 would make them longer (untested in the rules).
 - **Floor relics at your own settlement deliver themselves.** A relic
   lying in one of your working settlements (dropped by a carrier killed
   attacking it, or by the core hazard during a siege) is delivered at

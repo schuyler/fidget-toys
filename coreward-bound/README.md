@@ -31,7 +31,7 @@ node coreward-bound/tools/e2e.cjs           # in a browser; needs the repo serve
 
 This is the first playable version. Things I know about:
 
-- Games are short: about 14–15 rounds between two CPUs, nearly all won by relics. Whoever delivers the first relic still wins about three games in four. Most of the map never gets visited, and the two civs almost never fight outside the core. [IDEAS.md](IDEAS.md) lists the fixes we're considering.
+- Games are short: about 14–15 rounds between two CPUs, nearly all won by relics. Whoever delivers the first relic still wins three to four games in five. Most of the map never gets visited, and the two civs almost never fight outside the core. [IDEAS.md](IDEAS.md) lists the fixes we're considering.
 - The CPU rarely picks a fight it isn't sure of, so CPU-vs-CPU games average less than one battle. It also leaves its settlements thinly guarded, which a person can punish.
 - Hard is better than Easy, but not by a lot: Hard wins about two games in three against it.
 - Stances (cooperate, neutral, hostile), tech trading and network play aren't in the game yet. See [IDEAS.md](IDEAS.md).

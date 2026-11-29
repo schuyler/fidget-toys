@@ -66,6 +66,35 @@ function tileHash(i, j, salt) {
 }
 
 /**
+ * How far the grass is blended toward the sand's colour (0 is the sheet's
+ * own green, 1 is sand), so it sits more quietly with the sand and sea.
+ */
+const GRASS_SOFTEN = 0.4;
+
+/**
+ * A copy of the tile sheet with its greens blended toward sand, by how
+ * green each pixel is, so the anti-aliased edges blend smoothly too.
+ * @param {HTMLImageElement} tiles @param {number} k how far, 0–1
+ */
+function softGrassSheet(tiles, k) {
+  const c = document.createElement('canvas');
+  c.width = tiles.width;
+  c.height = tiles.height;
+  const x = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d', { willReadFrequently: true }));
+  x.drawImage(tiles, 0, 0);
+  if (k <= 0) return c;
+  const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+  for (let n = 0; n < p.length; n += 4) {
+    const w = k * Math.max(0, Math.min(1, (p[n + 1] - p[n]) / 158)); // the sheet's grass is (46, 204, 113): g − r = 158
+    p[n] += (250 - p[n]) * w;
+    p[n + 1] += (232 - p[n + 1]) * w;
+    p[n + 2] += (194 - p[n + 2]) * w;
+  }
+  x.putImageData(d, 0, 0);
+  return c;
+}
+
+/**
  * Each grass edge piece as the parts of tiles it's made from: one part each,
  * except a clearing's piece, whose two parts make one piece.
  * @returns {{dir: string, parts: [number, number, number, number, number][]}[]}
@@ -79,9 +108,10 @@ const grassEdgePieces = () => grassEdgeList().map((e) => e.parts);
  * The grass edge pieces on a sheet of their own: each kept part of its tile,
  * in its place, with the sand cleared, so that pieces laid over the same
  * sand tile add up. Piece n is at (n × 64, 0).
- * @param {HTMLImageElement} tiles
+ * @param {CanvasImageSource} tiles
  */
 function grassEdgeSheet(tiles) {
+  // (tiles is the softened sheet: sand is untouched by the softening, so it's still found and cleared below)
   const list = grassEdgePieces();
   const c = document.createElement('canvas');
   c.width = 64 * list.length;
@@ -166,7 +196,8 @@ export async function loadAssets(base) {
     atlas.set(String(el.getAttribute('name')).replace(/\.png$/, ''), { x: n('x'), y: n('y'), w: n('width'), h: n('height') });
   }
   const tilesImg = /** @type {HTMLImageElement} */ (tiles);
-  return { sheet: /** @type {HTMLImageElement} */ (sheet), tiles: tilesImg, grassEdges: grassEdgeSheet(tilesImg), arrow: /** @type {HTMLImageElement} */ (arrow), atlas };
+  const grassTiles = softGrassSheet(tilesImg, GRASS_SOFTEN);
+  return { sheet: /** @type {HTMLImageElement} */ (sheet), tiles: tilesImg, grassTiles, grassEdges: grassEdgeSheet(grassTiles), arrow: /** @type {HTMLImageElement} */ (arrow), atlas };
 }
 /** @typedef {Awaited<ReturnType<typeof loadAssets>>} Assets */
 
@@ -337,7 +368,8 @@ export function createRenderer(canvas, assets) {
     const piece = (/** @type {number} */ id, /** @type {number} */ i, /** @type {number} */ j, turn = 0, src = /** @type {CanvasImageSource} */ (assets.tiles)) => {
       const x0 = Math.round(i * t) - X0, y0 = Math.round(j * t) - Y0;
       const x1 = Math.round((i + 1) * t) - X0, y1 = Math.round((j + 1) * t) - Y0;
-      const sx = src === assets.tiles ? (id % 16) * 64 : id * 64, sy = src === assets.tiles ? Math.floor(id / 16) * 64 : 0;
+      const row = src === assets.grassEdges; // the edge sheet is one row; the others are the 16-wide tile sheet
+      const sx = row ? id * 64 : (id % 16) * 64, sy = row ? 0 : Math.floor(id / 16) * 64;
       if (!turn) { c.drawImage(src, sx, sy, 64, 64, x0, y0, x1 - x0, y1 - y0); return; }
       c.save();
       c.translate((x0 + x1) / 2, (y0 + y1) / 2);
@@ -374,7 +406,7 @@ export function createRenderer(canvas, assets) {
       for (let i = i0; i < i0 + ni; i++) {
         if (gi(i, j)) {
           const h = tileHash(i, j, 3) % 16;
-          piece(GRASS[h < 13 ? h % 4 : 4], i, j); // flowers on about 1 in 5
+          piece(GRASS[h < 13 ? h % 4 : 4], i, j, 0, assets.grassTiles); // flowers on about 1 in 5
           continue;
         }
         const n = gi(i, j - 1), e = gi(i + 1, j), s = gi(i, j + 1), w = gi(i - 1, j);

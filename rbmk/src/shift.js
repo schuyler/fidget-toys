@@ -24,7 +24,7 @@ export const TICK = 1 / 30;
  * @typedef {import('./orders.js').ShiftEvent} ShiftEvent
  * @typedef {import('./upsets.js').Upsets} Upsets
  * @typedef {{ reactor: Reactor, shift: Shift, upsets: Upsets, ticks: number }} Game
- * @typedef {{ rodsTarget?: number, pTarget?: number, tripArmed?: boolean, scram?: boolean }} Input
+ * @typedef {{ rodsTarget?: number, pTarget?: number, scram?: boolean }} Input
  */
 
 /**

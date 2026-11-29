@@ -106,10 +106,24 @@ export function createRenderer(canvas) {
   /** @type {{ t0: number, life: number, draw: (k: number) => void }[]} */
   let fx = [];
 
-  function setGame(/** @type {Game} */ g) {
+  /** The board turned round (the online guest, side 1, sees its own edge at the bottom). */
+  let flipped = false;
+
+  /**
+   * @param {Game} g
+   * @param {boolean} [flip] turn the board 180°: every cell's centre is mirrored
+   *   through the board's middle. Pointy-top hexes look the same turned round,
+   *   so only positions change; text and figures stay upright.
+   */
+  function setGame(g, flip = false) {
     game = g;
+    flipped = flip;
+    const b = boardSize(g.grid, 1);
     centres = [];
-    for (let i = 0; i < g.grid.N; i++) centres.push(/** @type {[number, number]} */ (cellCenter(g.grid, i, 1)));
+    for (let i = 0; i < g.grid.N; i++) {
+      const [x, y] = cellCenter(g.grid, i, 1);
+      centres.push(flip ? [b.w - x, b.h - y] : [x, y]);
+    }
     fx = [];
   }
 
@@ -185,7 +199,9 @@ export function createRenderer(canvas) {
   /** Cell under a screen point, or -1. */
   function cellAtPoint(/** @type {number} */ px, /** @type {number} */ py) {
     if (!game) return -1;
-    return pixelToCell(game.grid, px - ox, py - oy, size);
+    if (!flipped) return pixelToCell(game.grid, px - ox, py - oy, size);
+    const b = boardSize(game.grid, size);
+    return pixelToCell(game.grid, b.w - (px - ox), b.h - (py - oy), size);
   }
 
   // ---- Drawing ----

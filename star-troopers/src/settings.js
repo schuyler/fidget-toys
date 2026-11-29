@@ -1,7 +1,8 @@
 // @ts-check
-// The settings a player sees, and the game parameters they map onto. Six
+// The settings a player sees, and the game parameters they map onto. Seven
 // simple choices; everything else stays at the sim's defaults or is fixed
-// for playtesting.
+// for playtesting. The turn clock only applies online, where the host's
+// settings (all but CPU) are the ones both players play.
 
 /**
  * Squad sizes for Meeting, by faction. Not settled yet: these are the two
@@ -26,12 +27,13 @@ export const CHOICES = {
   forces: Object.keys(FORCES),
   terrain: ['open', 'some', 'dense'],
   swarms: ['off', 'on'],
+  clock: ['30', '60', '120', 'off'],
 };
 
-/** @typedef {{ you: string, enemy: string, cpu: string, forces: string, terrain: string, swarms: string }} Settings */
+/** @typedef {{ you: string, enemy: string, cpu: string, forces: string, terrain: string, swarms: string, clock: string }} Settings */
 
 /** @type {Settings} */
-export const DEFAULT_SETTINGS = { you: 'terrans', enemy: 'orrin', cpu: 'easy', forces: 'lighter', terrain: 'some', swarms: 'off' };
+export const DEFAULT_SETTINGS = { you: 'terrans', enemy: 'orrin', cpu: 'easy', forces: 'lighter', terrain: 'some', swarms: 'off', clock: '30' };
 
 /**
  * Settings from storage (or a form), with anything unknown replaced by the

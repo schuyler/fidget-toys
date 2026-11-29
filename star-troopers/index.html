@@ -14,6 +14,7 @@
   <header id="hud">
     <span id="hud-turn"></span>
     <span id="hud-hexes"></span>
+    <span id="hud-clock" hidden></span>
     <span class="spacer"></span>
     <button id="btn-log" class="chip-btn" title="What happened" aria-label="Log">Log</button>
     <button id="btn-menu" class="chip-btn" title="Menu" aria-label="Menu">☰</button>
@@ -38,6 +39,8 @@
     <p class="tagline">Every hit costs you points you'd rather spend.</p>
     <div class="pills">
       <button id="start-new" class="pill primary" autofocus>New game</button>
+      <button id="start-online" class="pill">Play online</button>
+      <button id="start-join" class="pill">Join with code</button>
       <button id="start-settings" class="pill">Settings</button>
       <button id="start-rules" class="pill">How to play</button>
     </div>
@@ -50,8 +53,11 @@
       <button id="pause-new" class="pill">New game</button>
       <button id="pause-settings" class="pill">Settings</button>
       <button id="pause-rules" class="pill">How to play</button>
+      <button id="pause-leave" class="pill" hidden>Leave game</button>
     </div>
   </dialog>
+
+  <dialog id="lobby" class="menu"></dialog>
 
   <dialog id="rules">
     <form method="dialog">
@@ -122,7 +128,16 @@
           <label><input type="radio" name="swarms" value="on"><span>On</span></label>
         </div>
       </div>
-      <p class="hint">Forces: Lighter is 4 Orrin, 6 Terrans or 6 Vell a side; Standard is 6, 8 or 8. Swarms let up to three Vell share a cell and plot as one; the CPU plays them badly for now.</p>
+      <div class="row">
+        <div class="row-name" id="lbl-clock">Turn clock</div>
+        <div class="opts" role="radiogroup" aria-labelledby="lbl-clock">
+          <label><input type="radio" name="clock" value="30"><span>30 s</span></label>
+          <label><input type="radio" name="clock" value="60"><span>60 s</span></label>
+          <label><input type="radio" name="clock" value="120"><span>2 min</span></label>
+          <label><input type="radio" name="clock" value="off"><span>Off</span></label>
+        </div>
+      </div>
+      <p class="hint">Forces: Lighter is 4 Orrin, 6 Terrans or 6 Vell a side; Standard is 6, 8 or 8. Swarms let up to three Vell share a cell and plot as one; the CPU plays them badly for now. Online, the host's settings apply (CPU aside), and the turn clock gives each side that long to commit once the other has.</p>
       <menu>
         <button value="reset" formnovalidate>Defaults</button>
         <button value="cancel" formnovalidate>Cancel</button>
@@ -158,6 +173,7 @@
     <h1 id="over-title"></h1>
     <p class="tagline" id="over-sub"></p>
     <table id="over-stats"></table>
+    <p class="hint" id="over-hint"></p>
     <div class="pills">
       <button id="over-new" class="pill primary">New game</button>
       <button id="over-log" class="pill">Last stage</button>

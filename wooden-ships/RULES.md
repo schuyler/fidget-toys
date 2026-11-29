@@ -710,8 +710,8 @@ Each is a sketch, not a rule yet.
     between grass on opposite sides, or in a corner of grass, becomes
     grass, because there are no pieces for those. Grass and debris are
     picked when the island layer is drawn, not by the sim: ships and
-    balls treat grass as land like any other. The grass is blended a
-    third of the way toward the sand's colour (`GRASS_SOFTEN` in `render.js`),
+    balls treat grass as land like any other. The grass is blended 40%
+    of the way toward the sand's colour (`GRASS_SOFTEN` in `render.js`),
     so it sits with the pale sea; the plants keep the sheet's green.
   - Palms and plants (69–71, 86, 87) stand on inland tiles: about 1 in
     14 sand tiles and 1 in 8 grass tiles, nudged off the tile's middle,

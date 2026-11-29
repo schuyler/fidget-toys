@@ -60,7 +60,7 @@ const PLANT_ODDS = { sand: 7, grass: 12 };
 // Rocks, the same way, on tiles without a plant: plain ones mostly on
 // sand, mossy ones (64–66) mostly on grass. 49 and 65 are the big ones.
 /** @type {[number, number, number, number][]} */
-const ROCKS = [[48, 3, 1, 1], [49, 2, 1, 0.85], [50, 3, 1, 0.95], [64, 1, 3, 1], [65, 1, 2, 0.85], [66, 1, 3, 0.95]];
+const ROCKS = [[48, 3, 1, 1.2], [49, 2, 1, 1], [50, 3, 1, 1.15], [64, 1, 3, 1.2], [65, 1, 2, 1], [66, 1, 3, 1.15]];
 const ROCK_ODDS = { sand: 9, grass: 7 };
 
 /** A small hash of a tile, for picking among pieces. @param {number} i @param {number} j @param {number} salt */
@@ -74,7 +74,7 @@ function tileHash(i, j, salt) {
  * How far the grass is blended toward the sand's colour (0 is the sheet's
  * own green, 1 is sand), so it sits more quietly with the sand and sea.
  */
-const GRASS_SOFTEN = 0.33;
+const GRASS_SOFTEN = 0.4;
 
 /**
  * A copy of the tile sheet with its greens blended toward sand, by how

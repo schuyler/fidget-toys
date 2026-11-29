@@ -249,7 +249,7 @@ function tap(/** @type {number} */ cell) {
     else toast('Not enough points for a bomb');
     return;
   }
-  if (cell < 0) { closePopover(); return; } // off the board
+  if (cell < 0) { select(-1); updateUI(); return; } // off the board: let go of the selection
   const mine = unitAt(cell);
   if (mine) {
     if (mine.lead === selected) { if (pop?.kind === 'unit') closePopover(); else openPopover({ kind: 'unit' }); }
@@ -265,9 +265,7 @@ function tap(/** @type {number} */ cell) {
     return;
   }
   if (u && selReach && selReach[cell] >= 0) { closePopover(); dropUnit(u.lead, cell); return; }
-  if (pop) { closePopover(); return; }
-  select(-1);
-  updateUI();
+  closePopover(); // anywhere else on the board: keep the selection
 }
 
 // ---------------------------------------------------------------------------

@@ -243,9 +243,9 @@ export function createRenderer(canvas) {
         ctx.fillStyle = 'rgba(5,7,16,0.45)';
         ctx.fill();
       }
-      if (scene.reach && scene.reach[i] >= 0) {
+      if (scene.sight && scene.sight[i] && t !== ROCK) {
         hexPath(x, y, size * 0.94);
-        ctx.fillStyle = 'rgba(61,139,255,0.16)';
+        ctx.fillStyle = 'rgba(120,170,255,0.26)'; // lighter, not just bluer, than plain ground
         ctx.fill();
       }
       const owner = vic.get(i);
@@ -261,6 +261,62 @@ export function createRenderer(canvas) {
         ctx.fillText('◆', x, y - size * 0.55);
       }
     }
+    if (scene.reach) drawReachOutline(scene.reach);
+  }
+
+  /**
+   * One line around the selection's move range: every edge of a reachable cell
+   * whose neighbour across it is out of reach or off the board. Drawn after all
+   * the fills so no cell paints over it, at full radius so it sits on the seam.
+   * @param {Int32Array} reach
+   */
+  function drawReachOutline(reach) {
+    if (!game) return;
+    const g = game;
+    const N = g.grid.N, nbr = g.grid.nbr;
+    // Only the outer edge: out-of-reach cells the range surrounds (a friendly
+    // trooper's cell, a boulder) count as inside. Flood the out-of-reach cells
+    // from the board's rim; any it can't get to are holes.
+    const outside = new Uint8Array(N);
+    const stack = [];
+    for (let i = 0; i < N; i++) {
+      if (reach[i] >= 0) continue;
+      for (let j = 0; j < 6; j++) if (nbr[i * 6 + j] < 0) { outside[i] = 1; stack.push(i); break; }
+    }
+    while (stack.length) {
+      const i = /** @type {number} */ (stack.pop());
+      for (let j = 0; j < 6; j++) {
+        const c = nbr[i * 6 + j];
+        if (c >= 0 && !outside[c] && reach[c] < 0) { outside[c] = 1; stack.push(c); }
+      }
+    }
+    const inside = (/** @type {number} */ c) => c >= 0 && !outside[c];
+    ctx.beginPath();
+    for (let i = 0; i < N; i++) {
+      if (!inside(i)) continue;
+      const [bx, by] = centres[i];
+      const x = sx(bx), y = sy(by);
+      if (x < -2 * size || x > cw + 2 * size || y < -2 * size || y > ch + 2 * size) continue;
+      for (let k = 0; k < 6; k++) {
+        // Edge k runs from corner k to corner k+1; the cell across it is √3 out
+        // along the edge's normal. Match by position, not by neighbour-table order.
+        const n = (k + 1) * Math.PI / 3;
+        const ex = bx + Math.sqrt(3) * Math.cos(n), ey = by + Math.sqrt(3) * Math.sin(n);
+        let across = -1;
+        for (let j = 0; j < 6; j++) {
+          const c = nbr[i * 6 + j];
+          if (c >= 0 && Math.abs(centres[c][0] - ex) < 0.1 && Math.abs(centres[c][1] - ey) < 0.1) { across = c; break; }
+        }
+        if (inside(across)) continue;
+        const a0 = Math.PI / 6 + k * Math.PI / 3, a1 = a0 + Math.PI / 3;
+        ctx.moveTo(x + size * Math.cos(a0), y + size * Math.sin(a0));
+        ctx.lineTo(x + size * Math.cos(a1), y + size * Math.sin(a1));
+      }
+    }
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(1.5, size * 0.07);
+    ctx.strokeStyle = 'rgba(158,195,255,0.8)'; // pale blue, softer than the white of a plotted move
+    ctx.stroke();
   }
 
   /** Small marks so terrain reads without colour alone. */
@@ -279,7 +335,14 @@ export function createRenderer(canvas) {
       ctx.moveTo(x + 0.1 * r, y - 0.35 * r); ctx.lineTo(x + 0.45 * r, y - 0.35 * r); ctx.lineTo(x + 0.45 * r, y);
       ctx.stroke();
     } else if (t === HIGH) {
+      // broken ground: a few stones
       ctx.strokeStyle = '#41517c';
+      for (const [dx, dy, s] of [[-0.3, 0.1, 0.16], [0.1, -0.2, 0.12], [0.25, 0.25, 0.14]]) {
+        ctx.beginPath(); ctx.arc(x + dx * r, y + dy * r, r * s, 0, Math.PI * 2); ctx.stroke();
+      }
+    } else if (t === ROCK) {
+      // impassable: peaks
+      ctx.strokeStyle = '#2a3150';
       ctx.beginPath();
       ctx.moveTo(x - 0.4 * r, y + 0.15 * r); ctx.lineTo(x - 0.1 * r, y - 0.2 * r); ctx.lineTo(x + 0.2 * r, y + 0.15 * r);
       ctx.moveTo(x, y + 0.35 * r); ctx.lineTo(x + 0.25 * r, y + 0.05 * r); ctx.lineTo(x + 0.5 * r, y + 0.35 * r);

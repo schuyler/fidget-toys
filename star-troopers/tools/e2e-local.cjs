@@ -102,6 +102,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.mouse.click(off[0], off[1]);
     await p.waitForTimeout(30);
     check(await popHidden(), 'pressing off the board closes the popover');
+    check((await dbg(p)).selected === -1, 'pressing off the board lets go of the selection');
     const unseen = (await dbg(p)).enemies.find((e) => !e.visible);
     check(!!unseen, 'there is an enemy this trooper cannot see');
     if (unseen) {
@@ -111,6 +112,26 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
       await p.mouse.click(fpos[0], fpos[1]);
       await p.waitForTimeout(30);
       check(await popHidden(), 'tapping an enemy it cannot see closes the popover');
+    }
+    // Empty ground out of reach does nothing: the trooper stays selected.
+    {
+      await p.click(`.unit-chip[data-lead="${u.lead}"]`);
+      const s = await dbg(p);
+      const taken = new Set([...s.units.map((x) => x.cell), ...s.enemies.map((x) => x.cell)]);
+      const reach = new Set(s.reach);
+      let far = -1;
+      for (let c = 0; c < 13 * 19 && far < 0; c++) {
+        if (reach.has(c) || taken.has(c)) continue;
+        if (onScreen(vp, await at(p, c))) far = c;
+      }
+      check(far >= 0, 'found empty ground out of reach on screen');
+      if (far >= 0) {
+        const pos = await at(p, far);
+        await p.mouse.click(pos[0], pos[1]);
+        await p.mouse.click(pos[0], pos[1]);
+        await p.waitForTimeout(30);
+        check((await dbg(p)).selected === u.lead, 'tapping empty ground out of reach keeps the trooper selected');
+      }
     }
     await ctx.close();
   }

@@ -62,7 +62,10 @@ pulled in from the corners on wide screens.
   about the Kelvin angle. Nothing below about 1.5 kts of forward speed,
   full size at about 14 kts, on a square-root curve so the drop from 10
   to 4 kts shows. Drawn fresh each frame from her forward speed, so it
-  answers at once rather than lagging like the wake's foam.
+  answers at once. The wake behind her went from foam blobs to waves in
+  the same style: one left at the stern every 9 m she sails, widening at
+  the Kelvin angle as she leaves it, bright at its ends and faint in the
+  middle, so the two arms of the wake show and bend where she turned.
 - **Wind shifts you can see.** Shifts come without warning, and that
   should stay. But when one happens, something at sea could show it: the
   sails flog for a moment, or the crests turn visibly, rather than a text

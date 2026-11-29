@@ -292,6 +292,52 @@ a free choice:
 - **Sweeps:** a little drive that ignores the wind, paid for in reload
   time. A way out of irons and out of a wind shadow.
 
+### Drawing them
+
+The ship sprites should be drawn to scale. Size is what sets the types
+apart in play: the two-decker is a big target and the cutter is hard to
+hit end-on, and a player should be able to see that. For the same reason
+a small ship shouldn't be drawn bigger than she is to make her easier to
+see. The picture would then promise a bigger target than the sim checks.
+
+`drawShip` in `render.js` already scales hull, sail and flag with
+`length` (`px = L / 108 × scale`), so another length is drawn to scale
+already. Width is the problem: the scaling is uniform, so the width comes
+from the sprite's shape. `hullLarge` is 50 × 108 px, which draws the
+frigate about 18.5 m wide against a 12 m hit capsule. That's true today.
+With several types it gets worse, because a slim cutter and a broad
+two-decker would come out the same shape. There are two fixes:
+
+- **Stretch the width to `beam`.** Exact, but it squashes the art, and
+  the sail and flag need scaling apart from the hull.
+- **Pick the sprite by shape.** `hullSmall` is 40 × 108 px (0.37 against
+  `hullLarge`'s 0.46), closer to a slim hull, and has the same four
+  damage stages.
+
+Picking by shape seems better, along with bringing the frigate's drawn
+width and hit capsule into line. That changes how the current ship looks,
+so it's a decision of its own.
+
+On a phone (`VIEW_SHORT` puts the frigate at about 35 px) a 25 m cutter
+would be about 22 px and a 55 m two-decker about 48 px. That's small but
+probably readable. If not, the view could zoom according to the smallest
+ship at sea rather than drawing her bigger, but that changes how much sea
+you see, and so the tactics. Try it on a phone first.
+
+Scale only says bigger or smaller. The sheet can say what kind of ship
+it is, in the spirit of The look above:
+
+- **Masts and rig.** One square sail per mast, with mast positions part
+  of the ship type: three for a two-decker. A cutter could use
+  `sailSmall`, a long thin 42 × 9 sprite that might read from above as a
+  fore-and-aft sail (not yet tried), which fits her pointing higher.
+- **Guns on deck.** A small `cannon` sprite per gun along each side,
+  spread over `gunSpan`. Gun count and spread show at a glance, and
+  `gunSpan` turned out to matter in the headless runs.
+
+To scale, rigged right and with her guns showing, a cutter, a frigate
+and a two-decker should be told apart without a label.
+
 ## Not decided
 
 - Whether the fight is still static once the controls are easier. The

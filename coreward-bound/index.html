@@ -14,11 +14,13 @@
   <header id="hud">
     <button type="button" class="civ you" id="civ-you" aria-label="Compare you and the CPU"><span class="dot"></span><span id="hud-you">You</span></button>
     <div id="hud-turn">Turn 1</div>
+    <span id="hud-clock" hidden></span>
     <button type="button" class="civ cpu" id="civ-cpu" aria-label="Compare you and the CPU"><span id="hud-cpu">CPU</span><span class="dot"></span></button>
     <button id="btn-menu" title="Menu" aria-label="Menu">☰</button>
   </header>
 
   <div id="toast" aria-live="polite"></div>
+  <div id="net-msg" hidden></div>
 
   <section id="panel" hidden>
     <div id="panel-body"></div>
@@ -27,6 +29,7 @@
   <footer id="bar">
     <button id="btn-home" class="chip" title="Centre on home">⌂ Home</button>
     <button id="btn-next" class="chip" title="Next stack or settlement with something to do">Next</button>
+    <button id="btn-leave" class="chip" hidden>Leave</button>
     <button id="btn-end" class="chip primary">End turn</button>
   </footer>
 
@@ -35,6 +38,8 @@
     <p class="tagline">Jump blind across the galaxy. Bring the relics back.</p>
     <div class="pills">
       <button id="start-new" class="pill primary" autofocus>New game</button>
+      <button id="start-online" class="pill">Play online</button>
+      <button id="start-join" class="pill">Join with code</button>
       <button id="start-settings" class="pill">Settings</button>
       <button id="start-rules" class="pill">How to play</button>
     </div>
@@ -47,12 +52,16 @@
       <button id="pause-new" class="pill">New game</button>
       <button id="pause-settings" class="pill">Settings</button>
       <button id="pause-rules" class="pill">How to play</button>
+      <button id="pause-leave" class="pill" hidden>Leave game</button>
     </div>
   </dialog>
+
+  <dialog id="lobby" class="menu"></dialog>
 
   <dialog id="over" class="menu">
     <h1 id="over-title">You win</h1>
     <p class="tagline" id="over-text"></p>
+    <p class="hint" id="over-hint"></p>
     <div class="pills">
       <button id="over-new" class="pill primary" autofocus>New game</button>
       <button id="over-look" class="pill">Look at the galaxy</button>
@@ -64,9 +73,9 @@
       <h2>How to play</h2>
       <section class="page">
         <h3>The goal</h3>
-        <p><b>Deliver three relics</b> to your settlements, or take every one of the CPU's. The relics lie at the centre of the galaxy. You're blue and you move first.</p>
+        <p><b>Deliver three relics</b> to your settlements, or take every one of your rival's. The relics lie at the centre of the galaxy. You're blue. Against the CPU you move first; online, the host does, and each turn has a clock (it ends your turn when it runs out).</p>
         <p>On your turn you can move as many stacks of fleets as you like, build, grow and research, then tap <b>End turn</b>. <b>Next</b> steps through the stacks and settlements that still have something to do; it greys out when you've seen them all.</p>
-        <p>Hex values are hidden until you land there. You see the CPU's stacks only roughly: 1, 2–3, 4–6 or 7+ fleets.</p>
+        <p>Hex values are hidden until you land there. You see your rival's stacks only roughly: 1, 2–3, 4–6 or 7+ fleets.</p>
       </section>
       <section class="page" hidden>
         <h3>Jumping</h3>
@@ -83,7 +92,7 @@
       </section>
       <section class="page" hidden>
         <h3>Relics, the core and fights</h3>
-        <p><b>Relics</b> appear on the centre hex and the six around it. Land on one and hold it through the CPU's turn to pick it up, then jump to any of your settlements. A stack carries one relic and can't chain-jump. A new relic appears 3 rounds after one is picked up.</p>
+        <p><b>Relics</b> appear on the centre hex and the six around it. Land on one and hold it through your rival's turn to pick it up, then jump to any of your settlements. A stack carries one relic and can't chain-jump. A new relic appears 3 rounds after one is picked up.</p>
         <p><b>The core</b> is the bright middle of the galaxy. Nothing can be settled there, and every fleet that ends a turn there is destroyed on a roll of 1 in 6.</p>
         <p><b>Fights</b> happen when you jump onto a rival stack, and go on until one side is gone. Land on an undefended rival settlement to try to take it; stay to keep trying.</p>
         <p><b>Dust lanes</b> (brown walls) block sight and jumps, except one-hex hops and jumps between your own settlements. Beacons make jumps aimed at them more accurate.</p>
@@ -128,7 +137,16 @@
           <label><input type="radio" name="galaxy" value="large"><span>Large</span></label>
         </div>
       </div>
-      <p class="hint">Changes apply to the next new game.</p>
+      <div class="row">
+        <div class="row-name" id="lbl-clock">Turn clock</div>
+        <div class="opts" role="radiogroup" aria-labelledby="lbl-clock">
+          <label><input type="radio" name="clock" value="30"><span>30 s</span></label>
+          <label><input type="radio" name="clock" value="60"><span>60 s</span></label>
+          <label><input type="radio" name="clock" value="120"><span>2 min</span></label>
+          <label><input type="radio" name="clock" value="off"><span>Off</span></label>
+        </div>
+      </div>
+      <p class="hint">Changes apply to the next new game. Online, the host's galaxy and turn clock apply, and the clock is how long each turn may take.</p>
       <menu>
         <button value="cancel">Cancel</button>
         <button value="save" class="primary">Save</button>

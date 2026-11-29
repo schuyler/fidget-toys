@@ -4,8 +4,11 @@ Small browser games, one per directory. No build step: plain ES modules,
 served as static files. The toys are `dot-army/`, `wooden-ships/`,
 `coreward-bound/` and `star-troopers/`, with `rbmk/` (Prompt Critical) in
 progress (design in `rbmk/DESIGN.md`); read a toy's `RULES.md` before
-touching its game logic, and Dot Army's `NETWORK.md` for online play (Dot
-Army and Wooden Ships play online; the shared parts are in `multiplayer/`).
+touching its game logic, and Dot Army's `NETWORK.md` for online play. All
+four two-player games play online; the shared parts are in `multiplayer/`
+(`lockstep.js` for the real-time ones, `session.js` and `turns.js` for
+Coreward Bound and Star Troopers). **No local multiplayer:** a game never
+puts two players on one device, so no pass-and-play or hot-seat modes.
 
 ## Running and checking
 
@@ -36,7 +39,9 @@ last two also need a relay: `node multiplayer/server.js`. Wooden Ships has
 `RELAY=ws://127.0.0.1:8788`, through a relay).
 `coreward-bound/tools/e2e.cjs` plays Coreward Bound turns and a whole game.
 `star-troopers/tools/e2e-local.cjs` plays a whole Star Troopers game through
-taps and drags (same server, no relay).
+taps and drags (same server, no relay). `coreward-bound/tools/e2e-two-tab.cjs`
+and `star-troopers/tools/e2e-two-tab.cjs` play online games between two
+tabs (with `RELAY=ws://127.0.0.1:8788`, through a relay).
 
 ## Rules for wooden-ships code
 
@@ -63,12 +68,14 @@ the headless tool. Settings the player sees are the five presets in
   never touch game state directly.
 - `// @ts-check` files: `sim.js`, `hex.js`, `rng.js`, `ai.js`, `lockstep.js`,
   `net.js`, and `multiplayer/room.js`, `relay.js`, `dice.js`, `lobby.js`, `netpanel.js`,
-  `lockstep.js`, `broadcast.js`; in Wooden Ships, `sim.js`, `ai.js`, `rng.js` and `net.js`; in `coreward-bound/`,
-  `sim.js`, `hex.js`, `rng.js` and `ai.js` (Star Troopers has its own list
+  `lockstep.js`, `broadcast.js`, `session.js`, `turns.js`; in Wooden Ships, `sim.js`, `ai.js`, `rng.js` and `net.js`; in `coreward-bound/`,
+  `sim.js`, `hex.js`, `rng.js`, `ai.js` and `net.js` (Star Troopers has its own list
   below). Keep them type-clean.
 - Coreward Bound: a rule change updates `src/sim.js`, `test/sim.test.js`,
   `RULES.md` and the How to play card in its `index.html`, then a headless
-  run. Its player settings are `CHOICES` in `main.js` (CPU, Galaxy).
+  run. Its player settings are `CHOICES` in `main.js` (CPU, Galaxy, Turn
+  clock). Online, actions go through `act()` on both devices and are
+  checked by stateHash after each one (`src/net.js`, `multiplayer/turns.js`).
 - A rule change means updating, together: `sim.js`, a test in
   `test/sim.test.js`, `RULES.md`, and the How to play card in `index.html`.
   Then run the headless balance tool to check games still finish.
@@ -87,11 +94,15 @@ the headless tool. Settings the player sees are the five presets in
   `settings.test.js`). `render.js`, `geom.js` (pixel geometry), `main.js`,
   `index.html` and `style.css` are presentation.
 - `// @ts-check` files: `sim.js`, `hex.js`, `rng.js`, `ai.js`, `plot.js`,
-  `playback.js`, `settings.js`.
+  `playback.js`, `settings.js`, `net.js`.
+- Online, each side's orders go through `src/net.js` (packed, then
+  checked with `checkOrder` on arrival) and both devices run
+  `resolveTurn` on the same orders (`test/net.test.js`).
 - A rule change means updating `sim.js`, a test, `RULES.md`, and the How
   to play card in `index.html` together, then running
   `node star-troopers/tools/headless.js` to check games still finish.
-- The player sees six settings (`src/settings.js`); the playtest rules
+- The player sees seven settings (`src/settings.js`; the turn clock is
+  online only); the playtest rules
   (dice, original defence, command, Meeting) are fixed there, and so are
   the squad sizes (`FORCES`).
 

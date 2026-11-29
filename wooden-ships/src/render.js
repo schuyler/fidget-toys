@@ -214,6 +214,10 @@ export async function loadAssets(base) {
 export const VIEW_SHORT = 450;
 /** Forward speeds (m/s) at which the bow wave starts, and reaches full size. */
 const BOW_WAVE_MIN = 0.8, BOW_WAVE_FULL = 7.2;
+/** After a wind shift: real seconds the sails flog, and the cat's paw takes to cross the view. */
+const FLOG_TIME = 1.2, PAW_TIME = 2;
+/** The cat's paw: how many ripples, and how deep its band is (metres, downwind). */
+const PAW_MARKS = 110, PAW_WIDTH = 80;
 /** Tiles per side of a pre-drawn chunk of islands, and how many chunks to keep. */
 const CHUNK = 16;
 const MAX_CHUNKS = 40;
@@ -260,6 +264,15 @@ export function createRenderer(canvas, assets) {
   /** @type {{x: number, y: number, len: number, life: number}[]} */ let streaks = [];
   let shake = 0;
   let time = 0;
+  /** real seconds of flogging sails left, after a wind shift */
+  let flog = 0;
+  /**
+   * A cat's paw: after a wind shift, a band of ruffled water already turned
+   * to the new wind sweeps across the view from upwind. t is real seconds
+   * since the shift; marks are its ripples, placed when it starts.
+   * @type {{t: number, ux: number, uy: number, marks: {a: number, b: number, len: number}[]}|null}
+   */
+  let paw = null;
   /** @type {'drag'|'wheel'} */ let steer = 'drag';
   /**
    * The view: flip turns the sea 180° about the screen's centre (an online
@@ -288,6 +301,8 @@ export function createRenderer(canvas, assets) {
     grass = grassMap(g);
     fx = [];
     streaks = [];
+    flog = 0;
+    paw = null;
     camReady = false;
     chunks.clear();
     snapshot();
@@ -597,6 +612,15 @@ export function createRenderer(canvas, assets) {
     const g = game;
     snapshot();
     const w = windAt(g);
+    // A wind shift isn't announced, but it shows: the sails flog and a cat's
+    // paw runs across the water, turned to where the wind is going.
+    if (ev.shift) {
+      flog = FLOG_TIME;
+      const to = g.wind.toDir;
+      const marks = [];
+      for (let i = 0; i < PAW_MARKS; i++) marks.push({ a: Math.random() * 2 - 1, b: (Math.random() - 0.5) * PAW_WIDTH, len: 8 + Math.random() * 9 });
+      paw = { t: 0, ux: -icos(to), uy: -isin(to), marks };
+    }
     for (const f of ev.fired) {
       const ship = g.ships[f.ship];
       fx.push({ x: f.x + f.dx * 2, y: f.y + f.dy * 2, vx: 0, vy: 0, life: 0.12, max: 0.12, kind: 'flash', size: 9, rot: Math.atan2(f.dy, f.dx), spin: 0 });
@@ -678,6 +702,8 @@ export function createRenderer(canvas, assets) {
     drawTerrain();
 
     drawStreaks(dt, ui.timeScale);
+    drawPaw(dt);
+    flog = Math.max(0, flog - dt);
     drawFx(dt, ui.timeScale, ['foam', 'ring']);
     const me = g.ships[ui.you];
     g.ships.forEach((s, i) => drawShip(s, poses[i]));
@@ -757,6 +783,42 @@ export function createRenderer(canvas, assets) {
     ctx.restore();
   }
 
+  /**
+   * The cat's paw after a wind shift: a band of small crests, turned to the
+   * new wind, sweeping downwind across the view and fading in and out. It's
+   * placed round the camera when drawn, so it crosses the screen whatever
+   * the ship does, and it's in world space, so the guest's turned view sees
+   * it come from upwind too. @param {number} dt
+   */
+  function drawPaw(dt) {
+    if (!paw || !game) return;
+    paw.t += dt;
+    const k = paw.t / PAW_TIME;
+    if (k >= 1) { paw = null; return; }
+    const vw = cw / scale, vh = ch / scale;
+    const span = Math.hypot(vw, vh) + 2 * PAW_WIDTH;
+    const { ux, uy } = paw, px = -uy, py = ux;
+    const along = (k - 0.5) * span; // band centre, from the view's centre, downwind
+    const a = Math.min(1, k * 5, (1 - k) * 4) * 0.85;
+    ctx.save();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 1.9;
+    for (const m of paw.marks) {
+      const cx = camX + ux * (along + m.b) + px * m.a * span / 2;
+      const cy = camY + uy * (along + m.b) + py * m.a * span / 2;
+      if (terrainAt(game, cx, cy) === LAND) continue;
+      const half = m.len, bow = half * 0.35;
+      // brightest in the middle of the band
+      ctx.globalAlpha = a * (1 - Math.abs(m.b) / (PAW_WIDTH / 2) * 0.7);
+      ctx.beginPath();
+      ctx.moveTo(sx(cx - px * half), sy(cy - py * half));
+      ctx.quadraticCurveTo(sx(cx + ux * bow), sy(cy + uy * bow), sx(cx + px * half), sy(cy + py * half));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   /** @param {string} name @param {number} x @param {number} y @param {number} w @param {number} h */
   function sprite(name, x, y, w, h) {
     const r = assets.atlas.get(name);
@@ -795,7 +857,13 @@ export function createRenderer(canvas, assets) {
     const c = icos(ship.heading), s = isin(ship.heading);
     const fromFwd = -(ax * c + ay * s), fromStbd = -(-ax * s + ay * c);
     const off = Math.atan2(Math.abs(fromStbd), fromFwd); // 0 head to wind … π dead aft
-    const brace = ship.struck ? 0.15 : Math.min(1.05, (Math.PI - off) / 2);
+    let brace = ship.struck ? 0.15 : Math.min(1.05, (Math.PI - off) / 2);
+    // flogging after a wind shift: the yard shakes and the canvas empties
+    // and fills, dying away; each ship out of step with the other
+    const fl = ship.struck ? 0 : flog / FLOG_TIME;
+    const phase = ship.side * 2.1;
+    brace += Math.sin(time * 26 + phase) * 0.22 * fl;
+    const belly = 1 - 0.45 * fl * (0.5 + 0.5 * Math.sin(time * 37 + phase));
     const sign = fromStbd >= 0 ? -1 : 1;
     const mast = -L * 0.12;
     ctx.save();
@@ -803,13 +871,13 @@ export function createRenderer(canvas, assets) {
     ctx.rotate(sign * brace);
     ctx.rotate(-Math.PI / 2);
     const sail = ship.struck ? 'sailLarge (1)' : ship.side === 0 ? 'sailLarge (5)' : 'sailLarge (3)';
-    sprite(sail, -33 * px, -2 * px, 66 * px, 47 * px);
+    sprite(sail, -33 * px, -2 * px, 66 * px, 47 * px * belly);
     ctx.restore();
     // ensign at the stern, streaming downwind; struck ships have hauled it down
     if (!ship.struck) {
       ctx.save();
       ctx.translate((-L / 2 + 3) * scale, 0);
-      ctx.rotate(Math.atan2(ay, ax) - heading - Math.PI / 2);
+      ctx.rotate(Math.atan2(ay, ax) - heading - Math.PI / 2 + Math.sin(time * 31 + phase) * 0.5 * fl);
       sprite(ship.side === 0 ? 'flag (5)' : 'flag (3)', -3 * px, 0, 6 * px * 1.4, 22 * px * 1.4);
       ctx.restore();
     }

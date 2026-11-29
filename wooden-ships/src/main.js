@@ -18,7 +18,7 @@ for (const type of ['gesturestart', 'gesturechange']) {
   document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
 }
 
-// The settings players see: six simple choices, each a preset. The tuning
+// The settings players see: five simple choices, each a preset. The tuning
 // parameters stay at the sim's DEFAULTS.
 const CHOICES = {
   mode: ['cpu-easy', 'cpu'],
@@ -26,16 +26,15 @@ const CHOICES = {
   wind: { steady: 'steady', shifty: 'shifty', gusty: 'gusty' },
   shadow: { off: false, on: true },
   crew: { '2': 2, '3': 3, '5': 5 },
-  steer: { drag: 'drag', wheel: 'wheel' },
 };
 const SETTINGS_KEY = 'wooden-ships-settings-v1';
-const defaultSettings = { mode: 'cpu-easy', islands: 'some', wind: 'shifty', shadow: 'on', crew: '3', steer: 'drag' };
+const defaultSettings = { mode: 'cpu-easy', islands: 'some', wind: 'shifty', shadow: 'on', crew: '3' };
 /** @param {any} raw */
 function sanitize(raw) {
   const out = { ...defaultSettings };
   if (!raw || typeof raw !== 'object') return out;
   if (CHOICES.mode.includes(raw.mode)) out.mode = raw.mode;
-  for (const k of /** @type {const} */ (['islands', 'wind', 'shadow', 'crew', 'steer'])) {
+  for (const k of /** @type {const} */ (['islands', 'wind', 'shadow', 'crew'])) {
     if (typeof raw[k] === 'string' && raw[k] in CHOICES[k]) out[k] = raw[k];
   }
   return out;
@@ -47,6 +46,8 @@ try {
 
 const query = new URLSearchParams(location.search);
 const debug = query.has('debug');
+/** Steering is the wheel, on every device. ?steer=drag brings back the old drag-anywhere steering (kept for comparison; not offered in Settings). @type {'drag'|'wheel'} */
+const steerMode = query.get('steer') === 'drag' ? 'drag' : 'wheel';
 /** ?debug: state hash after each of the last 300 ticks, so browser tests can compare two devices at the same tick. */
 const hashAt = new Map();
 /** Pixels of sideways drag for full rudder: about a thumb's width. */
@@ -117,7 +118,7 @@ function newGame(start = true, fixed) {
   hashAt.clear();
   if (net) net.ls = null; // the old game's lockstep is done; attachLockstep() makes the next
   ai = net ? null : createAI(RED, (d.seed * 7 + 3) >>> 0, { level: settings.mode === 'cpu' ? 'hard' : 'easy' });
-  renderer.setSteering(/** @type {'drag'|'wheel'} */ (settings.steer));
+  renderer.setSteering(steerMode);
   renderer.setView({ flip: !!net && net.local === RED, local: you() });
   renderer.setGame(game);
   gameSerial++;
@@ -139,8 +140,8 @@ function newGame(start = true, fixed) {
 }
 
 // ---------------------------------------------------------------------------
-// Input. Drag mode: drag sideways anywhere to steer. Wheel mode: drag round
-// the wheel at the bottom. Either way the rudder centres when you let go, and
+// Input. Wheel mode (the default): drag round the wheel at the bottom. Drag
+// mode (?steer=drag): drag sideways anywhere to steer. Either way the rudder centres when you let go, and
 // two fire buttons sit along the bottom of the screen.
 
 /** @type {Map<number, {x0: number, cur: number, flip: boolean}>} pointers steering, with where each started and how far it has dragged */
@@ -250,7 +251,7 @@ canvas.addEventListener('pointerdown', (e) => {
     fire(b);
     return;
   }
-  if (settings.steer === 'wheel') {
+  if (steerMode === 'wheel') {
     if (!wheelGrip && onWheel(e)) {
       canvas.setPointerCapture?.(e.pointerId);
       // Grabbing the hub itself gives no angle yet; the first move away from it sets one.
@@ -407,7 +408,7 @@ function overlay() {
     if (waitingShown()) return { lines: ['WAITING'], sub: 'for the other ship…' };
   }
   if (phase === 'countdown' && !paused) {
-    const how = settings.steer === 'wheel' ? 'turn the wheel to steer, cannons to fire' : 'drag to steer, buttons to fire';
+    const how = steerMode === 'wheel' ? 'turn the wheel to steer, cannons to fire' : 'drag to steer, buttons to fire';
     return { lines: [String(Math.ceil(countdown))], sub: `you are ${you() === BLUE ? 'blue' : 'red'} · ${how}` };
   }
   if (paused) return { lines: ['PAUSED'], sub: net ? 'tap to resume · the other ship waits for you' : 'tap to resume' };

@@ -6,9 +6,8 @@ Play it at <https://schuyler.info/fidget-toys/wooden-ships/>, or serve the repo 
 
 ## Playing
 
-- Drag sideways anywhere to steer: drag the way you want the bow to swing. Let go and the rudder centres.
-- Or pick the wheel in Settings (Steering): turn it clockwise and the ship turns clockwise, whichever way she's heading. A quarter turn is full rudder, and it spins back to centre when you let go.
-- The two buttons along the bottom fire the broadside facing that way on screen. The arrow (a cannon, with the wheel) shows where the guns point; the ring is the reload.
+- Turn the wheel at the bottom of the screen to steer: clockwise and the ship turns clockwise, whichever way she's heading. A quarter turn is full rudder, and it spins back to centre when you let go. It's the same on phones and desktops. The old drag-anywhere steering is still in the code: add `?steer=drag` to the URL.
+- The two buttons along the bottom fire the broadside facing that way on screen. The cannon shows where the guns point; the ring is the reload.
 - Waves roll downwind across the sea. Point your bow too close to where they're coming from and you stop: that's the no-go zone, 45° either side of the wind.
 - The sea is bigger than the screen and the view follows you. An arrow on the edge points at the enemy when she's out of sight.
 - Play online / Join with code works as in Dot Army: the host sails blue and picks the settings, the guest sails red.
@@ -34,7 +33,7 @@ Plain ES modules, no build step, same layout as Dot Army.
 - Upwind is slow (about 2 knots made good against 14 downwind), which makes the weather gauge matter a lot. Whether that's fun is still to be found out.
 - The CPU doesn't play the weather gauge. Easy is a lot weaker than hard in CPU-vs-CPU games (hard wins 93% on the big sea), but how it fares against people is untested.
 - Online play has only been tried between two tabs and through a relay on the same machine, not between two phones over the internet. The 133 ms input delay is a guess at what the deployed relay needs; `?delay=N` (in ticks) on the host's page tries others, and the guest plays whatever the host sends.
-- Drag steering flips when your ship heads down the screen (drag the way the bow should swing), and you hold the button through a turn. The wheel is the alternative, but hasn't been playtested yet, and neither has a phone. [IDEAS.md](IDEAS.md) has the ideas waiting their turn.
+- The wheel has had little playtesting on a desktop, and none on a wide screen with a mouse. Drag steering (`?steer=drag`) flips when your ship heads down the screen. [IDEAS.md](IDEAS.md) has the ideas waiting their turn.
 
 ## First two-phone test
 
@@ -43,8 +42,8 @@ Online play hasn't been tried between two phones over the deployed relay yet. Wh
 - **Setup.** The host opens `?debug` (add `&delay=N` to try another input delay; the guest's phone gets it from the host's). The shared link carries only the room code, so for the guest's corner panel too, the guest opens `?debug` and picks **Join with code** rather than tapping the link. Try one phone on Wi-Fi and one on mobile data at least once.
 - **Round trip.** The `?debug` corner panel shows the relay's `rtt`. An input takes effect 4 ticks (133 ms) after it's given, so going by the lockstep's design, inputs should arrive in time while the one-way trip (about half the `rtt`) plus its jitter stays under 133 ms. Note the `rtt` you see; that's the number for choosing a default.
 - **Stutter.** The game only steps a tick once the other phone's input for it has arrived, so a late packet shows up as a hitch: ships pause, then catch up. Watch for hitches while sailing in a straight line, not just in a fight. A stall over 600 ms shows WAITING. Count hitches over a minute or two at the default delay, then try `delay=6` (200 ms) and `delay=8` (267 ms).
-- **Feel.** Does 133 ms of rudder and gun lag feel sluggish? Is a longer delay that cures the hitches still tolerable? Is the wheel worse than drag steering?
-- **The turned view.** The guest's screen is turned round. Check both players start at the bottom, the fire buttons fire the side they're on, and drag steering swings the bow the way you drag.
+- **Feel.** Does 133 ms of rudder and gun lag feel sluggish? Is a longer delay that cures the hitches still tolerable? Is the wheel worse than `?steer=drag`?
+- **The turned view.** The guest's screen is turned round. Check both players start at the bottom, the fire buttons fire the side they're on, and clockwise on the wheel turns the guest's ship clockwise on the guest's screen too.
 - **Leaving and drops.** Switching apps or locking a phone pauses it, and the other shows WAITING. Check that coming back resumes the game, or, if the phone's OS dropped the connection meanwhile, that both say CONNECTION LOST or OPPONENT LEFT and don't hang. Airplane mode mid-game should do the same. Neither phone should ever say OUT OF SYNC; if one does, note the settings and what happened just before.
 
 ## Art

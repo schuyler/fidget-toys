@@ -10,10 +10,11 @@ import { createAI } from '../src/ai.js';
 
 /**
  * Open 13×19 board with the given troopers (and optional terrain, hexes).
- * One-stage turns unless asked, so each resolveTurn is a whole turn.
+ * One-stage turns unless asked, so each resolveTurn is a whole turn, and
+ * the tables' averages instead of dice unless asked, so losses are exact.
  */
 function board(troopers, extra = {}, params = {}) {
-  return createGame({ stages: 1, ...params }, { troopers, ...extra });
+  return createGame({ stages: 1, combat: 'mean', ...params }, { troopers, ...extra });
 }
 const C = (col, row) => cellAt(createGrid(DEFAULTS.width, DEFAULTS.height), col, row);
 /** Orders: { id: partial order } -> array by id. */
@@ -49,20 +50,26 @@ test('line of sight: ruins block, except to or from high ground', () => {
   assert.equal(los(brush, C(3, 9), C(7, 9)), true);
 });
 
-test('buildings block line of sight even from high ground, and give cover 3', () => {
+test('buildings block line of sight even from high ground, and give cover 6', () => {
   const game = board([{ side: 0, cell: C(8, 9) }, { side: 1, cell: C(5, 9) }],
     { terrain: [[C(4, 9), BUILDING], [C(7, 9), HIGH], [C(5, 9), BUILDING]] });
   assert.equal(los(game, C(3, 9), C(7, 9)), false); // seen from high ground, still blocked
   assert.equal(los(game, C(8, 9), C(5, 9)), true);  // the target's own building doesn't block
-  assert.equal(preview(game, game.troopers[0], game.troopers[1], 1).defence, 3 + 1);
+  assert.equal(preview(game, game.troopers[0], game.troopers[1], 1).defence, 6 + 1);
 });
 
-test('the original cover table: open ground 1, buildings 6', () => {
-  const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }], { terrain: [[C(6, 8), BUILDING]] }, { cover: 'original' });
-  // target in the open at range 4: cover 1 + range 2
-  assert.equal(preview(game, game.troopers[0], game.troopers[1], 1).defence, 1 + 2);
+test('cover is the original\'s terrain value, and range adds 1 per ten cells or part of ten', () => {
+  const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }], { terrain: [[C(6, 8), BUILDING]] });
+  // target in the open at range 4: cover 1 + range 1
+  assert.equal(preview(game, game.troopers[0], game.troopers[1], 1).defence, 1 + 1);
   game.troopers[1].cell = C(6, 8);
-  assert.equal(preview(game, game.troopers[0], game.troopers[1], 1).defence, 6 + 2);
+  assert.equal(preview(game, game.troopers[0], game.troopers[1], 1).defence, 6 + 1);
+  game.troopers[1].cell = C(2, 0);   // 9 cells
+  assert.equal(preview(game, game.troopers[0], game.troopers[1], 1).defence, 1 + 1);
+  game.troopers[1].cell = C(12, 9);  // 10 cells
+  assert.equal(preview(game, game.troopers[0], game.troopers[1], 1).defence, 1 + 1);
+  game.troopers[1].cell = C(12, 3);  // more than 10
+  assert.equal(preview(game, game.troopers[0], game.troopers[1], 1).defence, 1 + 2);
 });
 
 test('victory hexes are buildings by default', () => {
@@ -87,11 +94,12 @@ test('line of sight is the same in both directions', () => {
   }
 });
 
-test('the rules example: 6 points at range 4 deals 3, or 2 if the target dodges 2', () => {
-  for (const [dodge, expected] of [[0, 3], [2, 2]]) {
+test('a shot: attack is points x Aim, defence is cover + range + dodge x Aim, the loss is from the table', () => {
+  // 3 points at range 4 in the open: attack 6 against 1 + 1 is +4 (5 on average), or +2 (3) if it dodges 1
+  for (const [dodge, expected] of [[0, 5], [1, 3]]) {
     const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }], {}, { recoverWhenHit: 0 });
-    const ev = resolveTurn(game, orders(game, { 0: { target: 1, fire: 6 }, 1: { dodge } }));
-    assert.equal(ev.shots[0].attack, 12);
+    const ev = resolveTurn(game, orders(game, { 0: { target: 1, fire: 3 }, 1: { dodge } }));
+    assert.equal(ev.shots[0].attack, 6);
     assert.equal(ev.shots[0].defence, 2 + 2 * dodge);
     assert.equal(game.troopers[1].shock, expected);
   }
@@ -99,8 +107,8 @@ test('the rules example: 6 points at range 4 deals 3, or 2 if the target dodges 
 
 test('a shot misses when attack is below defence, and the preview says so', () => {
   const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }], { terrain: [[C(6, 9), RUINS]] });
-  // attack 2 against cover 2 + range 2 = 4
-  assert.deepEqual(preview(game, game.troopers[0], game.troopers[1], 1), { attack: 2, defence: 4, shock: 0, cancel: 0 });
+  // attack 2 against cover 2 + range 1 = 3
+  assert.deepEqual(preview(game, game.troopers[0], game.troopers[1], 1), { attack: 2, defence: 3, shock: 0, cancel: 0 });
   const ev = resolveTurn(game, orders(game, { 0: { target: 1, fire: 1 } }));
   assert.equal(ev.shots[0].miss, true);
   assert.equal(game.troopers[1].shock, 0);
@@ -168,15 +176,15 @@ test('only troopers that were not hit recover (rule 6.31)', () => {
     { side: 0, cell: C(2, 9), shock: 4 },
     { side: 1, cell: C(6, 9), shock: 4 },
   ]);
-  resolveTurn(game, orders(game, { 0: { target: 1, fire: 3 } }));
+  resolveTurn(game, orders(game, { 0: { target: 1, fire: 2 } }));
   assert.equal(game.troopers[0].shock, 1);      // Terrans recovers 3
-  assert.equal(game.troopers[1].shock, 4 + 1);  // attack 6 - range 2 = 4, divided by 3
+  assert.equal(game.troopers[1].shock, 4 + 3);  // attack 4 against 2: +2, 3 on average
 });
 
 test('the recoverWhenHit knob lets troopers recover even when hit', () => {
   const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9), shock: 4 }], {}, { recoverWhenHit: 1 });
-  resolveTurn(game, orders(game, { 0: { target: 1, fire: 3 } }));
-  assert.equal(game.troopers[1].shock, 4 + 1 - 3);
+  resolveTurn(game, orders(game, { 0: { target: 1, fire: 2 } }));
+  assert.equal(game.troopers[1].shock, 4 + 3 - 3);
 });
 
 test('dug in gives +1 defence until the trooper leaves its zone, even if it comes back', () => {
@@ -300,31 +308,31 @@ test('two stages: the turn limit counts game-turns, and recovery happens each st
 test('a guided bomb that lands: 30 on the hex, 15 next door, 5 two away, friends included', () => {
   const game = board([
     { side: 0, cell: C(2, 9) },            // launcher
-    { side: 1, cell: C(6, 9) },            // aimed at: 30 / 1 / 2.5 = 12, down
-    { side: 1, cell: C(7, 9) },            // adjacent: 15 / 1 / 2.5 = 6
-    { side: 1, cell: C(8, 9) },            // two away: 5 / 1 / 2.5 = 2
-    { side: 0, cell: C(5, 9) },            // a friend, adjacent: 6
-  ], {}, { blastOddsCap: 0 });
+    { side: 1, cell: C(6, 9), faction: 'vell' }, // aimed at: 30 to 1, 8 on average: down
+    { side: 1, cell: C(7, 9) },            // adjacent: 15 to 1, 3
+    { side: 1, cell: C(8, 9) },            // two away: 5 to 1, 1
+    { side: 0, cell: C(5, 9) },            // a friend, adjacent: 3
+  ]);
   const ev = resolveTurn(game, orders(game, { 0: { launch: 5, launchAt: C(6, 9) } }));
   assert.deepEqual(ev.launches, [{ from: 0, aimed: C(6, 9), landed: C(6, 9), sd: 10 - 1, die: 0 }]);
   assert.equal(game.troopers[1].down, true);
-  assert.deepEqual([2, 3, 4].map((i) => game.troopers[i].shock), [6, 2, 6]);
+  assert.deepEqual([2, 3, 4].map((i) => game.troopers[i].shock), [3, 1, 3]);
 });
 
-test('blast odds are capped: a direct hit in the open is 10 to 1, not 30 to 1', () => {
-  const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }, { side: 1, cell: C(8, 9) }], {}, { blastOddsCap: 10 });
+test('a direct hit in the open is 30 to 1, the table\'s top column (26 and up)', () => {
+  const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }, { side: 1, cell: C(8, 9) }]);
   resolveTurn(game, orders(game, { 0: { launch: 5, launchAt: C(6, 9) } }));
-  assert.equal(game.troopers[1].shock, 4);   // floor(10 / 2.5)
-  assert.equal(game.troopers[2].shock, 2);   // 5 to 1, under the cap
+  assert.equal(game.troopers[1].shock, 8);   // the 26+ column's average
+  assert.equal(game.troopers[2].shock, 1);   // 5 to 1: the 1-5 column
 });
 
-test('blasts are shielded by woods and buildings, and hit a building direct for 2', () => {
+test('blasts are shielded by woods and buildings, and a direct hit on a building is only 5 to 1', () => {
   const game = board([], { terrain: [[C(7, 9), BUILDING], [C(5, 9), BRUSH]] });
   const reach = blastCells(game, C(6, 9)).map((b) => b.cell);
   assert.ok(!reach.includes(C(7, 9)) && !reach.includes(C(5, 9)));
   const hit = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }], { terrain: [[C(6, 9), BUILDING]] });
   resolveTurn(hit, orders(hit, { 0: { launch: 5, launchAt: C(6, 9) } }));
-  assert.equal(hit.troopers[1].shock, 2);
+  assert.equal(hit.troopers[1].shock, 1);
 });
 
 test('bombs go off after movement, so a target that moves away escapes', () => {
@@ -340,7 +348,7 @@ test('launch orders are checked, and a blast counts as being hit (no recovery)',
   assert.equal(checkOrder(game, t, { ...idle(), launch: 6, launchAt: C(6, 9), dodge: 4 }), 'not enough points');
   assert.equal(checkOrder(game, t, { ...idle(), launch: 3, launchAt: -1 }), 'bad launch target');
   resolveTurn(game, orders(game, { 0: { launch: 5, launchAt: C(6, 9) } }));
-  assert.equal(game.troopers[1].shock, 2 + 2);   // two away, and no recovery
+  assert.equal(game.troopers[1].shock, 2 + 1);   // two away (5 to 1), and no recovery
 });
 
 test('bombs only scatter when the scatter differential is negative', () => {
@@ -401,8 +409,8 @@ test('the 1977 scatter table: landing chances, and scatter of up to three hexes'
   assert.ok([...far].every((d) => d >= 1 && d <= 3));
 });
 
-test('original defence: terrain value, 1 per ten hexes of range, 1 per point spent moving', () => {
-  const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }], { terrain: [[C(6, 9), BRUSH]] }, { defence: 'original' });
+test('defence: terrain value, 1 per ten hexes of range, 1 per point spent moving', () => {
+  const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }], { terrain: [[C(6, 9), BRUSH]] }, {});
   const t = game.troopers[1];
   assert.equal(defenceOf(game, t, C(2, 9), null), 3 + 1);
   assert.equal(defenceOf(game, t, C(2, 9), { ...idle(), path: [C(7, 9)], moveCost: 1, dodge: 2 }), 3 + 1 + 1 + 4);
@@ -491,7 +499,7 @@ test('a swarm pools its dodge, and pools a shot when all three plot the same one
   // the Terrans shoots back at one of them: two of the swarm dodging 1 each (x4) protects all three
   const dodge = mk();
   ev = resolveTurn(dodge, orders(dodge, { 0: { dodge: 1 }, 1: { dodge: 1 }, 3: { target: 2, fire: 6 } }));
-  assert.ok(ev.shots.every((x) => x.defence === 3 + 8));   // open 0 + range 3 (6 cells / 2) + pooled dodge 8
+  assert.ok(ev.shots.every((x) => x.defence === 2 + 8));   // open 1 + range 1 + pooled dodge 8
 });
 
 test('fire at a swarm hits every member, each separately', () => {
@@ -589,8 +597,8 @@ function playOut(params, seeds) {
 
 test('same seeds, same game; and the CPU only gives legal orders', () => {
   for (const scenario of ['meeting', 'assault']) {
-    const x = playOut({ seed: 42, scenario, noise: 1 }, [5, 6]).game;
-    const y = playOut({ seed: 42, scenario, noise: 1 }, [5, 6]).game;
+    const x = playOut({ seed: 42, scenario }, [5, 6]).game;
+    const y = playOut({ seed: 42, scenario }, [5, 6]).game;
     assert.equal(stateHash(x), stateHash(y));
   }
 });
@@ -599,7 +607,8 @@ test('no side advantage: identical CPUs on a mirrored map play mirror-image game
   // Without bombs: a scattering bomb picks its direction at random, so with
   // them on, the two sides' games stop being exact mirror images by chance.
   for (const seed of [11, 12, 13]) {
-    const { game, trace } = playOut({ seed, launched: 0 }, [99, 99]);
+    // And on the tables' averages: dice would differ between the sides too.
+    const { game, trace } = playOut({ seed, launched: 0, combat: 'mean' }, [99, 99]);
     const g = game.grid;
     const n = game.troopers.length / 2;
     for (const turn of trace) {
@@ -619,7 +628,7 @@ test('R14: a dice shot that hits records its two-dice roll, and the shock is tha
   const rolls = new Set();
   for (let seed = 1; seed <= 40; seed++) {
     // 6 points at Aim 2 = 12 against open ground (1) at range 4 (1): differential +10, column +9
-    const g = board([{ side: 0, cell: C(6, 12) }, { side: 1, cell: C(6, 8) }], {}, { combat: 'dice', defence: 'original', seed });
+    const g = board([{ side: 0, cell: C(6, 12) }, { side: 1, cell: C(6, 8) }], {}, { combat: 'dice', seed });
     const ev = resolveTurn(g, orders(g, { 0: { target: 1, fire: 6 } }));
     const shot = ev.shots[0];
     assert.ok(Number.isInteger(shot.roll) && shot.roll >= 2 && shot.roll <= 12, `roll ${shot.roll}`);
@@ -629,14 +638,14 @@ test('R14: a dice shot that hits records its two-dice roll, and the shock is tha
   assert.ok(rolls.size > 3);
 });
 
-test('R14: no dice, no roll: a miss under dice, and any shot under the formula, record roll 0', () => {
+test('R14: no dice, no roll: a miss under dice, and any shot on the averages, record roll 0', () => {
   // 1 point at Aim 2 = 2 against open (1) + range (1) + 3 dodge at Aim 2 (6): a miss
-  const miss = board([{ side: 0, cell: C(6, 12) }, { side: 1, cell: C(6, 8) }], {}, { combat: 'dice', defence: 'original' });
+  const miss = board([{ side: 0, cell: C(6, 12) }, { side: 1, cell: C(6, 8) }], {}, { combat: 'dice' });
   const ev = resolveTurn(miss, orders(miss, { 0: { target: 1, fire: 1 }, 1: { dodge: 3 } }));
   assert.equal(ev.shots[0].miss, true);
   assert.equal(ev.shots[0].roll, 0);
-  const formula = board([{ side: 0, cell: C(6, 12) }, { side: 1, cell: C(6, 8) }]);
-  assert.equal(resolveTurn(formula, orders(formula, { 0: { target: 1, fire: 6 } })).shots[0].roll, 0);
+  const mean = board([{ side: 0, cell: C(6, 12) }, { side: 1, cell: C(6, 8) }]);
+  assert.equal(resolveTurn(mean, orders(mean, { 0: { target: 1, fire: 6 } })).shots[0].roll, 0);
 });
 
 test('R14: blast shots record their roll and whether they stunned', () => {
@@ -671,7 +680,7 @@ test('R14: a launch records its scatter die: 1-6 when it needed a roll, 0 when i
 });
 
 test('R14: recording rolls changes nothing: a seeded CPU game ends in the same state as before', () => {
-  const g = createGame({ combat: 'dice', defence: 'original', command: 1, faction0: 'terrans', squad0: 6, faction1: 'vell', squad1: 6, swarm: 1, seed: 4242 });
+  const g = createGame({ combat: 'dice', command: 1, faction0: 'terrans', squad0: 6, faction1: 'vell', squad1: 6, swarm: 1, seed: 4242 });
   const ais = [createAI(0, 1), createAI(1, 2)];
   for (let n = 0; n < 9 && g.winner < 0; n++) {
     const o = [];
@@ -681,15 +690,11 @@ test('R14: recording rolls changes nothing: a seeded CPU game ends in the same s
   assert.equal(stateHash(g), 3009200969); // recorded before the change (re-recorded when maps got random victory hexes)
 });
 
-test('the preview\'s cancelling dodge follows the combat setting: under the tables a shot needs +1 to hurt', () => {
+test('the preview\'s cancelling dodge: under the tables a shot needs +1 to hurt', () => {
   // Terran (Aim 2) at a Terran in the open 4 cells away: original defence 1 + 1 = 2.
-  const dice = board([{ side: 0, cell: C(6, 12) }, { side: 1, cell: C(6, 8) }], {}, { combat: 'dice', defence: 'original' });
+  const dice = board([{ side: 0, cell: C(6, 12) }, { side: 1, cell: C(6, 8) }], {}, { combat: 'dice' });
   const [a, b] = dice.troopers;
   assert.equal(preview(dice, a, b, 1).cancel, 0);   // 2 against 2: already no loss
   assert.equal(preview(dice, a, b, 3).cancel, 2);   // 6 against 2: dodge 2 makes it 6 against 6
   assert.equal(preview(dice, a, b, 2).cancel, 1);   // 4 against 2: dodge 1 is enough
-  // the formula needs attack below defence
-  const formula = board([{ side: 0, cell: C(6, 12) }, { side: 1, cell: C(6, 8) }], {}, { defence: 'original' });
-  assert.equal(preview(formula, formula.troopers[0], formula.troopers[1], 1).cancel, 1);
-  assert.equal(preview(formula, formula.troopers[0], formula.troopers[1], 2).cancel, 2);
 });

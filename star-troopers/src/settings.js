@@ -15,7 +15,7 @@ export const FORCES = {
 };
 
 /** Fixed for playtesting: the original rules, in the Meeting scenario. */
-export const FIXED = /** @type {const} */ ({ scenario: 'meeting', combat: 'dice', defence: 'original', command: 1 });
+export const FIXED = /** @type {const} */ ({ scenario: 'meeting', command: 1 });
 
 const FACTION_KEYS = ['terrans', 'orrin', 'vell'];
 

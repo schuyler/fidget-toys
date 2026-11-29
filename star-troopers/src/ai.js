@@ -13,8 +13,18 @@
 import { createRng } from './rng.js';
 import { hexDist, reflect } from './hex.js';
 import {
-  living, usable, spendable, enterCost, blastCells, meanBlastShock, landChance, dodgeValue, BLAST, los, defenceOf, meanFireShock, occupant, held, ROCK, coverValue, isCover, idle, occupants, canShare,
+  living, usable, spendable, enterCost, blastCells, meanBlastShock, landChance, dodgeValue, BLAST, los, defenceOf, meanFireShock, occupant, held, ROCK, isCover, idle, occupants, canShare,
 } from './sim.js';
+
+// The CPU's own rough numbers for ranking cover and judging danger, kept
+// from the draft rules that came before the 1977 tables (cover 0-3, +1
+// defence per 2 cells of range, shock a third of the margin). They aren't
+// the rules (see defenceOf in sim.js); bringing them in line is a CPU
+// change, to be measured against this CPU before it's trusted.
+const GUESS_COVER = [0, 1, 2, 1, 0, 3];
+const GUESS_RANGE_STEP = 2;
+const GUESS_DIVISOR = 3;
+const guessCover = (/** @type {Game} */ game, /** @type {number} */ cell) => GUESS_COVER[game.terrain[cell]] * game.params.coverScale;
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').Trooper} Trooper */
@@ -99,7 +109,7 @@ export function createAI(side, seed, opts = {}) {
       reachable.filter((c) => hexDist(g, c, goal) <= 1).forEach((c) => ends.add(c));
       reachable
         .filter((c) => isCover(game, c) && foes.some((f) => see(c, f.cell)))
-        .sort((a, b) => coverValue(game, b) - coverValue(game, a) || gd[a] - gd[b])
+        .sort((a, b) => guessCover(game, b) - guessCover(game, a) || gd[a] - gd[b])
         .slice(0, 4).forEach((c) => ends.add(c));
       // The safest places to be next turn, and cover on the way to the goal.
       /** @type {Map<number, number>} */
@@ -177,7 +187,7 @@ export function createAI(side, seed, opts = {}) {
           // to the danger it will actually be in.
           if (sp.reserve) {
             const watchers = foes.filter((f) => see(f.cell, end)).length;
-            const saved = Math.min(/** @type {number} */ (threatAt.get(end)), (sp.reserve * t.aim * watchers) / p.damageDivisor);
+            const saved = Math.min(/** @type {number} */ (threatAt.get(end)), (sp.reserve * t.aim * watchers) / GUESS_DIVISOR);
             score += saved * 0.4 * (1 + (2 * t.shock) / t.pool);
           }
           cands.push({ order, score, target: bestTarget, dealt, end, bomb: launching });
@@ -404,8 +414,8 @@ function threatNextTurn(game, t, cell, foes, see, friendEnds) {
   let threat = 0;
   for (const f of foes) {
     if (!see(f.cell, cell)) continue;
-    const defence = coverValue(game, cell)
-      + Math.floor(hexDist(game.grid, f.cell, cell) / p.rangeStep)
+    const defence = guessCover(game, cell)
+      + Math.floor(hexDist(game.grid, f.cell, cell) / GUESS_RANGE_STEP)
       + (t.dugIn ? 1 : 0);
     // Next stage it could have up to a full stage's worth again.
     const next = p.stages === 2 ? Math.min(usable(f), p.stageCap) : usable(f);
@@ -507,7 +517,7 @@ function scoreOrder(game, t, order, end, goal, gd, foes, see, urgency, threat, t
   // Overwatch is worth something if enemies could walk into view.
   if (order.overwatch > 0) {
     const near = foes.filter((f) => hexDist(g, end, f.cell) <= p.overwatchRange + 3).length;
-    score += near > 0 ? Math.max(0, (order.overwatch * t.aim - 3) / p.damageDivisor) * 0.5 : -1;
+    score += near > 0 ? Math.max(0, (order.overwatch * t.aim - 3) / GUESS_DIVISOR) * 0.5 : -1;
   }
 
   // A little credit for dodge points, so leftovers aren't thrown away.

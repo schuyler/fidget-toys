@@ -2,16 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createGame, cellAt, idle, checkOrder, pathCost, preview, blastCells, landChance, meanBlastShock, los, spendable,
-  COVER_ORIGINAL, BLAST, ROCK, BRUSH, BUILDING, RUINS, DEFAULTS,
+  COVER, coverValue, BLAST, ROCK, BRUSH, BUILDING, RUINS, DEFAULTS,
 } from '../src/sim.js';
 import { createGrid, hexDist } from '../src/hex.js';
 import {
-  unitsFor, budget, used, free, reachable, route, visibleEnemies, setDestination, setFire, adjust, coverOf,
+  unitsFor, budget, used, free, reachable, route, visibleEnemies, setDestination, setFire, adjust,
   shotPreview, bombPreview, repeatLast, holdWatch, toCover, fallBack, bombAt, ordersFor, lastFor,
 } from '../src/plot.js';
 
 // The playtest rules (R2), two stages a turn.
-const RULES = { combat: 'dice', defence: 'original', command: 1 };
+const RULES = { command: 1 };
 const C = (col, row) => cellAt(createGrid(DEFAULTS.width, DEFAULTS.height), col, row);
 const make = (troopers, extra = {}, params = {}) => createGame({ ...RULES, ...params }, { troopers, ...extra });
 const unitOf = (game, id) => /** @type {any} */ (unitsFor(game, game.troopers[id].side).find((u) => u.ids.includes(id)));
@@ -230,9 +230,10 @@ test('R9: launch points can\'t be added before a cell is aimed at, and step betw
   assert.equal(adjust(g, u, draft(), 'fire', 1).fire, 0);
 });
 
-test('coverOf is the cover term the defence uses under the playtest rules: the original table', () => {
+test('cover is the original\'s terrain value: open 1, brush 3, building 6, ruins 2', () => {
   const g = make([], { terrain: [[C(1, 1), BRUSH], [C(2, 1), BUILDING], [C(3, 1), RUINS]] });
-  assert.deepEqual([C(0, 1), C(1, 1), C(2, 1), C(3, 1)].map((c) => coverOf(g, c)), [COVER_ORIGINAL[0], COVER_ORIGINAL[1], COVER_ORIGINAL[5], COVER_ORIGINAL[2]]);
+  assert.deepEqual([C(0, 1), C(1, 1), C(2, 1), C(3, 1)].map((c) => coverValue(g, c)), [1, 3, 6, 2]);
+  assert.deepEqual([COVER[0], COVER[1], COVER[5], COVER[2]], [1, 3, 6, 2]);
 });
 
 // ---- Previews (R8, R9) ----

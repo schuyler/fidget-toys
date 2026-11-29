@@ -26,12 +26,16 @@ what it borrows and what it changes.
 
   | Terrain | Move cost | Cover | Line of sight |
   |---|---|---|---|
-  | **Open** | 1 | 0 | clear |
-  | **Brush** | 2 | 1 | clear |
+  | **Open** | 1 | 1 | clear |
+  | **Brush** | 2 | 3 | clear |
   | **Ruins** | 2 | 2 | blocks |
-  | **High ground** | 2 to climb onto, 1 along or off | 1 | clear; see below |
+  | **High ground** | 2 to climb onto, 1 along | 3 | clear; see below |
   | **Rock** | impassable | — | blocks |
-  | **Building** | 2 | 3 | blocks, even from high ground |
+  | **Building** | 2 | 6 | blocks, even from high ground |
+
+  Cover is the original's terrain value (rule 12.6) for the terrain each
+  type stands for: clear 1, broken ground 2 (ruins), forest 3 (brush),
+  urban 6 (buildings). High ground is ours, at 3.
 
 - Some cells are **victory hexes** (see Scenarios). Every victory hex
   is a building: a depot, a relay station, something worth holding.
@@ -116,36 +120,44 @@ to last an entire Game-turn."
 
 ## Shooting
 
-This is the draft formula, the tuning tools' default. The browser game
-plays the 1977 rules instead (`combat=dice`, `defence=original`): the
-defence is the original's terrain value, +1 per 10 cells of range or part of 10, +1 per
-point plotted to be spent moving, plus dodge, and a shot that beats it by
-+1 or more rolls two dice on the original's results table (see Parameters
-and Notes).
+The original's fire combat (rules 9.6 and 26.1):
 
 ```
 attack  = fire points × Aim
 defence = cover            (of the cell the target is in when shot)
-        + floor(range / 2)
-        + floor(cells the target plotted to move / 2)
+        + 1 per 10 cells of range, or part of 10
+        + 1 per point the target plotted to spend moving
         + dodge points × Aim
         + 1 if the target is dug in (see Assault)
 ```
 
-- If `attack < defence`, the shot misses.
-- Otherwise it deals `floor((attack − defence) / 3)` shock.
-- **Noise (setting, off by default):** when it's on, a shot that didn't
-  miss also adds one of −1, 0, 0 or +1 to its shock, chosen at random
-  (minimum 0). The average stays the same. Near-threshold shots
-  sometimes land and marginal ones sometimes don't, so a dug-in trooper
-  is never entirely safe.
+- The difference, `attack − defence`, picks a column on the fire table,
+  from +1 to +9 (anything above +9 counts as +9). Under +1 the shot
+  misses.
+- Roll two dice and read the shock from that column:
+
+  | Dice | +1 | +2 | +3 | +4 | +5 | +6 | +7 | +8 | +9 |
+  |---|---|---|---|---|---|---|---|---|---|
+  | 2 | 8 | 10 | 12 | 12 | 12 | 12 | 12 | 12 | 12 |
+  | 3 | 6 | 8 | 10 | 12 | 12 | 12 | 12 | 12 | 12 |
+  | 4 | 4 | 6 | 8 | 10 | 11 | 12 | 12 | 12 | 12 |
+  | 5 | 2 | 4 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+  | 6 | 1 | 3 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+  | 7 | — | 2 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+  | 8 | — | 1 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+  | 9 | — | — | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+  | 10 | — | — | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+  | 11 | — | — | — | 1 | 2 | 2 | 3 | 3 | 3 |
+  | 12 | — | — | — | — | — | — | — | — | — |
+
 - There's no combined fire: every shot is worked out on its own, and
   their shock adds up.
 
-For example, a Terran trooper puts 6 points into a shot (attack 12)
-at another standing in the open 4 cells away (range 2). With no dodge,
-that's `floor(10 / 3) = 3` shock. If the target had put 2 points into
-dodging (+4), it would have taken `floor(6 / 3) = 2`.
+For example, a Terran trooper puts 6 points into a shot (attack 12) at
+another standing in the open 4 cells away (defence 1 + 1). That's +10,
+so the +9 column: about 9 points on average, which is likely to put a
+fresh Terran (pool 9) down. If the target had put 2 points into dodging
+(+4), it's +6: about 7.
 
 ### Line of sight
 
@@ -223,25 +235,37 @@ from direct fire, and lob bombs, which need no line of sight.
   `Aim × points − (range rating + countermeasures)`, where the range
   rating is 1 per 5 cells (rounded up) and the countermeasures are the
   dodge (points × Aim) of everyone, friend or enemy, within the blast
-  radius of the target cell. Zero or more and it lands. Below zero, roll
-  a die: at −1 it scatters on a 5 or 6, at −2 on a 4 or more, and so
-  on, down to 2 or more at −4 and worse. A bomb that scatters lands one
-  cell away in a random direction, or off the map. **(Stand-in: the
-  original's scatter table isn't available. This one agrees with the
-  rulebook's worked examples.)**
+  radius of the target cell (rule 10.12). Zero or more and it lands.
+  Below zero, roll a die on the original's scatter table (10.4):
+
+  | Die | −1 | −2 | −3 | −4 | −5 | −6 or less |
+  |---|---|---|---|---|---|---|
+  | 1 | — | — | — | — | — | 1 |
+  | 2 | — | — | — | — | 1 | 1 |
+  | 3 | — | — | 1 | 1 | 1 | 2 |
+  | 4 | — | 1 | 1 | 1 | 2 | 2 |
+  | 5 | 1 | 1 | 1 | 2 | 2 | 3 |
+  | 6 | 1 | 2 | 2 | 2 | 3 | 3 |
+
+  A dash means it lands where it was aimed; a number is how many cells
+  it scatters, in a straight line in a random direction. One that
+  scatters off the map is lost.
 - **The blast:** strength 30 in the cell where it goes off, 15 one cell
   away, 5 two cells away. It only spreads into cells within 2 points of
-  movement at the original's terrain costs, so it reaches into open
-  ground and ruins next door but not into brush or buildings, and only
-  open ground two cells away.
+  movement at the original's terrain costs (rule 10.3: the terrain
+  values below), so it reaches into open ground and ruins next door but
+  not into brush or buildings, and only open ground two cells away.
 - **Damage:** divide the strength by the original's terrain value of
   the trooper's cell (open 1, ruins 2, brush and high ground 3,
-  buildings 6) to get odds, count anything above 10 to 1 as 10 to 1,
-  and divide by 2.5, rounding down. A direct hit in the open deals 4; on
-  a building, 2. **(Stand-in for the original's results table, which
-  isn't available. It matches the rulebook's example, where 15 against
-  terrain 2 costs 3 points. The cap is an inference from the table's
-  banded columns, like "6-1 through 10-1".)**
+  buildings 6) to get odds.
+  - Roll two dice on the original's launched weapons table (26.2),
+    whose columns are 1–5, 6–10, 11–15, 16–20, 21–25 and 26 or more to
+    1. Odds under 1 to 1 do nothing. The result is points lost or a
+    **stun**: no shock, but no recovery that stage (rule 10.37). Each
+    trooper in the blast rolls separately (rule 10.32).
+  - A direct hit in the open (30 to 1) loses about 8 points on average,
+    and 9 or more on a roll of 7 or less. On a building it's 5 to 1,
+    the weakest column: under 1 point on average.
 - Blasts hit everyone, friends included, and count as being hit, so no
   recovery that stage.
 
@@ -405,10 +429,9 @@ The browser game has seven, remembered between visits:
 | Vell swarms | Off, On |
 | Turn clock | 30 s, 60 s, 2 min, Off (online only) |
 
-For playtesting, it plays Meeting with the 1977 rules: `combat=dice`,
-`defence=original`, `command=1`. The forces are the two best-measured
+For playtesting, it plays Meeting with Command on (`command=1`). The forces are the two best-measured
 candidates under those rules (see Notes) and live in one table in
-`src/settings.js`. Assault, map size and noise aren't offered yet.
+`src/settings.js`. Assault and map size aren't offered yet.
 
 ## Playing online
 
@@ -445,25 +468,18 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | Name | Default | Meaning |
 |---|---|---|
 | `squad` | 4 | Troopers in a squad (tuning default) |
-| `rangeStep` | 2 | Cells per +1 defence from range |
-| `motionStep` | 2 | Plotted cells moved per +1 defence |
-| `damageDivisor` | 3 | Shock = margin ÷ this, rounded down |
 | `stages` | 2 | Stages per game-turn (1 for a simpler, one-plot turn) |
 | `stageCap` | 6 | Most points a trooper spends in one stage |
 | `maxShot` | 0 | Tuning: most points in one shot (0 = no cap) |
 | `overwatchRange` | 6 | How far overwatch reaches |
 | `launched` | 1 | Launched weapons on (1) or off (0) |
 | `minLaunch` | 3 | Fewest points a launch takes |
-| `blastPer` | 2.5 | Stand-in: blast shock = odds ÷ this |
-| `blastOddsCap` | 10 | Stand-in: blast odds above this count as this |
 | `surplusPct` | 120 | Attacker's value as a percentage of the defender's |
 | `holdToWin` | 2 | Victory hexes the attacker needs in Assault |
 | `turnLimit` | 12 | Turns before a scenario is decided |
 | `swarm` | 0 | Vell swarms on (1) or off (0) |
 | `command` | 0 | Command Communication on (1) or off (0) |
-| `combat` | formula | Damage: `formula`, `dice` (the 1977 tables) or `mean` (their averages) |
-| `defence` | draft | `draft`, or `original` (terrain values, 1 per 10 cells of range or part of 10, 1 per point moved) |
-| `noise` | 0 | 0 = off, 1 = ±1 on shots that land |
+| `combat` | dice | Damage on the 1977 tables: `dice`, or `mean` (each column's average, rounded, with no stuns; for tests) |
 | `coverScale` | 1 | Tuning: multiplies every cover value |
 | `recoverWhenHit` | 0 | Tuning: 1 = troopers recover even when hit |
 | `hexTerrain` | building | Tuning: what victory hexes stand on (`building`, `ruins`, `brush`, `open`) |
@@ -548,14 +564,24 @@ None of this is in the first version, but it's the plan.
     pairings moved by less than the ±7-point noise. Starting one row in from the edge
     instead of two added a few tenths of a turn and didn't change
     faction balance.
-- **Tune the formulas, not the factions.** The faction numbers are the
-  original's and stay put. What the original turned into damage with
-  dice and a results table, this game does with a fixed formula, and
-  that changes the balance. The first draft made everything kill
-  everything: a Vell's 6 points at Aim 4 took down a fresh Terrans
-  trooper in one shot, and games were over by turn 5. Damage divided by
-  3 rather than 2, and range counting every 2 cells rather than 3,
-  slowed that down.
+- **Tune the rules around the factions, not the factions.** The faction
+  numbers are the original's and stay put.
+- **The draft formula (retired).** Before the original's charts turned
+  up, damage was worked out with a formula of our own: cover 0–3 (open
+  0, brush and high ground 1, ruins 2, buildings 3), +1 defence per 2
+  cells of range and per 2 cells moved, and a third of the margin by
+  which attack beat defence, rounded down, with no dice (an optional
+  ±1 of noise). Bombs did their odds, capped at 10 to 1, divided by
+  2.5. The first version made everything kill everything: a Vell's 6
+  points at Aim 4 took down a fresh Terran in one shot, and games were
+  over by turn 5, so the divisor went from 2 to 3 and the range step
+  from 3 to 2. The browser game always played the 1977 tables once
+  they were found; the formula stayed on as the tuning tools' default
+  until it was retired. Measurements below that don't say "1977
+  tables" were made with it. The CPU still ranks cover and judges
+  danger with its numbers (`ai.js`), which is its own heuristic, not
+  the rules **(open: bring the CPU's estimates in line with the 1977
+  rules, measured against the current CPU)**.
 - **Where balance stands (open).** Measured in CPU-vs-CPU games, 200 per
   pairing, half from each side of the map, so each figure is good to
   about ±7 points.
@@ -604,8 +630,8 @@ None of this is in the first version, but it's the plan.
     confirm. In List's points, those forces are 84, 84 and 84 if an
     Orrin is worth 21 and a Vell 10.5, against his 15 and 14. **(open:
     adopt as the Meeting forces)**
-  - **With the 1977 tables** (`combat=dice defence=original`; the charts
-    turned up after the measurements above): troopers spend about
+  - **With the 1977 tables** (the charts turned up after the
+    measurements above, which used the draft formula): troopers spend about
     two-thirds of their time in cover, and bombs and direct fire share
     the damage, much as the original describes. Force matching changes:
     - One Orrin is worth about 1.4 Terrans, which is the original's own
@@ -622,7 +648,7 @@ None of this is in the first version, but it's the plan.
       even all round. The best found are 6 Orrin / 8 Terrans / 8 Vell
       (53, 70 and 55: Orrin over Terrans, Vell over Terrans, Orrin over
       Vell) and 4 / 6 / 6 (38, 68, 54), over 300 games a pairing.
-    - **(open: adopt the 1977 tables as the default, and which forces)**
+    - The 1977 tables are now the only rules. **(open: which forces)**
   - **The CPU is now a big factor.** Teaching it that dodging and leaving
     the blast radius protect against bombs made it clearly better as the
     Terrans and the Orrin (beating the old CPU 148–52 and 133–65 in
@@ -642,15 +668,6 @@ None of this is in the first version, but it's the plan.
     ignored cover because victory hexes sat in open ground; they're
     buildings now, and troopers split into one taker per hex and
     supporters.
-- **Why noise starts off.** Not knowing the other side's orders is
-  already plenty of uncertainty, and the interesting kind. The worry
-  with pure arithmetic is that defence can become absolute: two squads
-  in cover, dodging, unable to hurt each other. That's a guess. Dot
-  Army's front-three facing produced exactly that kind of wall, but
-  recovery and objectives may be enough to break it here. Headless
-  games will tell: how often nobody deals shock for several turns
-  running, how long games last, and how often the side ahead at
-  half-time loses. If noise 0 doesn't stall, it stays off.
 - **The CPU varies its own orders.** It weighs a few candidate orders
   against what you're likely to do, then picks among the good ones at
   random (from the seeded generator), rather than always making the
@@ -685,11 +702,32 @@ None of this is in the first version, but it's the plan.
     orders was what reviewers complained about most.
   - Five tasks instead of the original's longer list (grounding,
     altitude, free-flight missiles, homing missiles, search and so on).
-    The one launched weapon is the guided bomb, and its scatter and
-    damage tables are stand-ins.
-  - By default, damage is a third of the margin by which attack beats
-    defence, with optional ±1 noise, instead of dice and a results
-    table. The browser game uses the original's tables.
+    The one launched weapon is the guided bomb, with the original's
+    scatter and damage tables.
+  - The terrain is our own, built on the original's terrain values
+    (rule 12.6: clear 1, broken 2, forest 3, mountain and urban 6, lake
+    and crater 2). Brush, ruins and buildings take the values of forest,
+    broken ground and urban, but not all their other rules:
+    - In the original a soldier on the ground pays the terrain value to
+      enter a hex (rule 8.11), so forest costs 3 and a city 6. Here
+      everything but open ground costs 2. Blasts still spread by the
+      original's costs.
+    - In the original, forest blocks the line of fire at ground level
+      and broken ground blocks nothing (12.6). Here it's the other way
+      round: ruins block and brush doesn't.
+    - High ground (cover 1, terrain value 3, sees over ruins) is ours.
+      The original's mountains are terrain value 6 and block the line of
+      fire; nothing on its map gives a better view. Height there belongs
+      to the soldier (next point). Rock, which can't be entered, is ours
+      too: nothing on the original's map is impassable.
+    - No lakes, and bombs don't leave craters (rule 10.36).
+  - No flight. In the original a soldier is on the ground, at Nap of
+    Earth (tree-top height) or at High Altitude, and pays task points to
+    change (rule 8.0). In the air it moves at ½ point a hex whatever the
+    terrain, but its countermeasures are halved (the Rame's are the
+    reverse: halved on the ground), and at High Altitude it sees and is
+    seen everywhere and its terrain value is always 1. Ground-level
+    blasts reach only the ground and Nap of Earth.
   - Two stages per game-turn with 6 points per stage, as in the
     original's Standard Game. Command Communication (troopers in contact
     with a leader fire first in each stage) is off by default, and on in

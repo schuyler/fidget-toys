@@ -243,9 +243,9 @@ export function createRenderer(canvas) {
         ctx.fillStyle = 'rgba(5,7,16,0.45)';
         ctx.fill();
       }
-      if (scene.reach && scene.reach[i] >= 0) {
+      if (scene.sight && scene.sight[i] && t !== ROCK) {
         hexPath(x, y, size * 0.94);
-        ctx.fillStyle = 'rgba(120,170,255,0.26)'; // lighter, not just bluer, than in-sight ground
+        ctx.fillStyle = 'rgba(120,170,255,0.26)'; // lighter, not just bluer, than plain ground
         ctx.fill();
       }
       const owner = vic.get(i);
@@ -261,6 +261,44 @@ export function createRenderer(canvas) {
         ctx.fillText('◆', x, y - size * 0.55);
       }
     }
+    if (scene.reach) drawReachOutline(scene.reach);
+  }
+
+  /**
+   * One line around the selection's move range: every edge of a reachable cell
+   * whose neighbour across it is out of reach or off the board. Drawn after all
+   * the fills so no cell paints over it, at full radius so it sits on the seam.
+   * @param {Int32Array} reach
+   */
+  function drawReachOutline(reach) {
+    if (!game) return;
+    const g = game;
+    ctx.beginPath();
+    for (let i = 0; i < g.grid.N; i++) {
+      if (reach[i] < 0) continue;
+      const [bx, by] = centres[i];
+      const x = sx(bx), y = sy(by);
+      if (x < -2 * size || x > cw + 2 * size || y < -2 * size || y > ch + 2 * size) continue;
+      for (let k = 0; k < 6; k++) {
+        // Edge k runs from corner k to corner k+1; the cell across it is √3 out
+        // along the edge's normal. Match by position, not by neighbour-table order.
+        const n = (k + 1) * Math.PI / 3;
+        const ex = bx + Math.sqrt(3) * Math.cos(n), ey = by + Math.sqrt(3) * Math.sin(n);
+        let across = -1;
+        for (let j = 0; j < 6; j++) {
+          const c = g.grid.nbr[i * 6 + j];
+          if (c >= 0 && Math.abs(centres[c][0] - ex) < 0.1 && Math.abs(centres[c][1] - ey) < 0.1) { across = c; break; }
+        }
+        if (across >= 0 && reach[across] >= 0) continue;
+        const a0 = Math.PI / 6 + k * Math.PI / 3, a1 = a0 + Math.PI / 3;
+        ctx.moveTo(x + size * Math.cos(a0), y + size * Math.sin(a0));
+        ctx.lineTo(x + size * Math.cos(a1), y + size * Math.sin(a1));
+      }
+    }
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(2, size * 0.09);
+    ctx.strokeStyle = COLORS.move;
+    ctx.stroke();
   }
 
   /** Small marks so terrain reads without colour alone. */

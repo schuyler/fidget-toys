@@ -22,10 +22,9 @@ test('at full speed every tick advances the same physics time, and the shift kee
 
 test('input reaches the reactor only through setControls and scram', () => {
   const g = createGame(1);
-  tick(g, { rodsTarget: 40, pTarget: 72, tripArmed: false });
+  tick(g, { rodsTarget: 40, pTarget: 72 });
   assert.equal(g.reactor.rodsTarget, 40 / 60);
   assert.equal(g.reactor.pTarget, 72);
-  assert.equal(g.reactor.tripArmed, false);
   tick(g, { scram: true });
   assert.equal(g.reactor.status, 'scramming');
   let n = 0;
@@ -45,7 +44,7 @@ test('the same seed and inputs give the same shift', () => {
 
 test('upsets reach the reactor on schedule, whatever the operator does', () => {
   const seen = (input) => {
-    const g = createGame(2, { pumpGap: [10, 30], tripDoubling: 0 });
+    const g = createGame(2, { pumpGap: [10, 30] });
     const out = [];
     for (let i = 0; i < 30 * 60 && !isOver(g); i++) {
       for (const e of tick(g, i % 90 === 0 ? input(i) : {}).sim) if (e.type === 'upset') out.push([e.kind, e.loss, g.reactor.clock]);

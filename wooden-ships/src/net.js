@@ -6,7 +6,7 @@ import { createLockstep as createShared } from '../../multiplayer/lockstep.js';
 import { applyInput, step, stateHash } from './sim.js';
 
 /** Bump when anything that affects the simulation or the protocol changes. */
-export const PROTOCOL = 3; // 2: the host's input delay travels in `start`; 3: both players tap for the next match on the same sea (`ready`, `next`)
+export const PROTOCOL = 4; // 2: the host's input delay travels in `start`; 3: offshore rocks; 4: both players tap for the next match on the same sea (`ready`, `next`)
 
 /**
  * Input delay in ticks: 4 at 30 ticks a second is 133 ms, which covers the

@@ -398,6 +398,10 @@ function tick() {
     audio.hit();
     if (ev.hits.some((h) => h.ship === you())) { try { navigator.vibrate?.(25); } catch { /* not supported */ } }
   }
+  if (ev.rocks.some((r) => r.crew)) {
+    audio.crunch();
+    if (ev.rocks.some((r) => r.crew && r.ship === you())) { try { navigator.vibrate?.(40); } catch { /* not supported */ } }
+  }
   if (net && net.ls && net.ls.desyncAt >= 0) {
     phase = 'over';
     net.status = 'desync';
@@ -759,7 +763,7 @@ if (debug) {
     buttons: renderer.buttonSpots(), wheel: renderer.wheelSpot(),
     wind: { ...game.wind },
     ships: game.ships.map((s) => ({ x: s.x, y: s.y, heading: s.heading, rudder: s.rudder, crew: s.crew, struck: s.struck, reload: s.batteries.map((b) => b.reloadLeft) })),
-    fired: [...game.stats.fired], sea: [game.seaW, game.seaH], view: renderer.view(),
+    fired: [...game.stats.fired], rockCrew: [...game.stats.rockCrew], rocks: game.rocks, sea: [game.seaW, game.seaH], view: renderer.view(),
     screen: game.ships.map((s) => renderer.toScreen(s.x, s.y)), size: [innerWidth, innerHeight],
   });
   /** For browser tests: set game fields, e.g. { lastHit } to run the draw clock down. */

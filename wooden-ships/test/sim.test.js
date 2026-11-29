@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createGame, nextRound, step, applyInput, stateHash, drawIn, isin, icos, angleOf, angleDiff, deg, TURN, KTS,
-  forwardSpeed, aimGun, terrainAt, wrapDelta, LAND, SHALLOW, DEEP, PORT, STARBOARD, BLUE, RED, DRAW,
+  forwardSpeed, aimGun, terrainAt, wrapDelta, rockNear, LAND, SHALLOW, DEEP, PORT, STARBOARD, BLUE, RED, DRAW,
 } from '../src/sim.js';
 import { createAI } from '../src/ai.js';
 
@@ -315,6 +315,179 @@ test('touching an island stops a ship dead without losing crew; shallows slow he
   assert.ok(speed(shoal.ships[0]) < speed(deep.ships[0]) * 0.85, `${speed(shoal.ships[0])} vs ${speed(deep.ships[0])}`);
 });
 
+/** Put a rock in by hand (one to a tile, as the generator does). */
+function putRock(g, x, y, r = 8) {
+  g.rocks.push({ x, y, r });
+  g.rockGrid[Math.floor(y / g.params.tile) * g.W + Math.floor(x / g.params.tile)] = g.rocks.length;
+}
+/** Ship 0 sailing east at `v` m/s, a rock dead ahead (or `off` metres to starboard), no wind to drive her. */
+function rockAhead({ v = 8, off = 0, gap = 10, ...params } = {}) {
+  const g = sea({ kts: 0, ...params });
+  const s = g.ships[0];
+  s.vx = v;
+  putRock(g, s.x + s.type.length / 2 + 8 + gap, s.y + off, 8);
+  return g;
+}
+/** Step until ship 0 first strikes a rock; that strike's event. */
+function firstStrike(g, ticks = 300) {
+  for (let t = 0; t < ticks; t++) {
+    const r = step(g).rocks.find((e) => e.ship === 0);
+    if (r) return r;
+  }
+  return null;
+}
+
+test('rocks: none without islands; with them, point-symmetric, in clear deep water, one to a tile, clear of the starts', () => {
+  assert.equal(createGame({ seed: 3, islands: 'none' }).rocks.length, 0);
+  for (const seed of [1, 2, 3]) {
+    const g = createGame({ seed, islands: 'many', width: 96, height: 96, rocksOpen: 2 });
+    assert.ok(g.rocks.length > 4, `seed ${seed}: ${g.rocks.length} rocks`);
+    const T = g.params.tile;
+    for (const r of g.rocks) {
+      assert.ok(g.rocks.some((m) => Math.abs(m.x - (g.seaW - r.x)) < 1e-9 && Math.abs(m.y - (g.seaH - r.y)) < 1e-9 && m.r === r.r), 'mirror image');
+      assert.ok(r.r >= 5 && r.r <= 9);
+      const ti = Math.floor(r.x / T), tj = Math.floor(r.y / T);
+      assert.ok(r.x - r.r >= ti * T && r.x + r.r <= (ti + 1) * T && r.y - r.r >= tj * T && r.y + r.r <= (tj + 1) * T, 'inside its tile');
+      assert.equal(g.rocks[g.rockGrid[tj * g.W + ti] - 1], r, 'in the grid');
+      for (let dj = -1; dj <= 2; dj++) for (let di = -1; di <= 2; di++) {
+        assert.equal(terrainAt(g, (ti + di) * T, (tj + dj) * T), DEEP, 'deep water round it');
+      }
+      for (const s of g.ships) assert.ok(Math.hypot(wrapDelta(r.x - s.x, g.seaW), wrapDelta(r.y - s.y, g.seaH)) > 150, 'near a start');
+      assert.equal(rockNear(g, r.x + r.r - 0.5, r.y), r);
+      assert.equal(rockNear(g, r.x + r.r + 3, r.y), null);
+      assert.equal(rockNear(g, r.x + r.r + 3, r.y, 4), r);
+    }
+    for (let k = 0; k < g.rockGrid.length; k++) {
+      if (!g.rockGrid[k]) continue;
+      const i = k % g.W, j = (k - i) / g.W;
+      for (const [di, dj] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) assert.equal(g.rockGrid[((j + dj + g.H) % g.H) * g.W + (i + di + g.W) % g.W], 0, 'rocks in neighbouring tiles');
+    }
+  }
+});
+
+test('rocks come from their own random stream: islands and wind are as they were without them', () => {
+  for (const seed of [5, 6]) {
+    const a = createGame({ seed }), b = createGame({ seed, reefOdds: 0, rocksOpen: 0 });
+    assert.ok(a.rocks.length > 0);
+    assert.equal(b.rocks.length, 0);
+    assert.deepEqual(a.corners, b.corners);
+    assert.deepEqual(a.wind, b.wind);
+    assert.equal(a.rng.state(), b.rng.state());
+    assert.notEqual(a.cornersHash, b.cornersHash, 'rocks are part of the terrain hash');
+  }
+});
+
+test('striking a rock at speed costs her way toward it and half a crew per knot over 4, rounded', () => {
+  const g = rockAhead({ v: 8 }); // about 15.5 kts
+  const s = g.ships[0];
+  const hit = firstStrike(g);
+  assert.ok(hit && hit.kts > 14 && hit.kts < 16, `closing ${hit?.kts}`);
+  assert.equal(hit.crew, Math.round((hit.kts - 4) * 0.5));
+  assert.equal(s.crew, 24 - hit.crew);
+  assert.equal(g.stats.rockCrew[0], hit.crew);
+  assert.ok(speed(s) <= g.params.bounce + 1e-9, `head-on, she keeps nothing but the push off: ${speed(s)}`);
+  assert.ok(s.vx < 0, 'pushed back off the rock');
+  assert.ok(g.balls.length === 0 && g.lastHit === 0, 'a rock is not a hit: the draw clock runs on');
+});
+
+test('a slow strike costs no crew, and pressing against a rock costs nothing more', () => {
+  const g = rockAhead({ v: 1.5 }); // about 3 kts
+  const hit = firstStrike(g);
+  assert.ok(hit && hit.kts < 4);
+  assert.equal(hit.crew, 0);
+  assert.equal(g.ships[0].crew, 24);
+  // Fast strike, then the wind keeps pushing her onto it for 10 s: no more crew lost.
+  const h = rockAhead({ v: 8, windDir: 180, kts: 14 });
+  const first = firstStrike(h);
+  const after = h.ships[0].crew;
+  assert.equal(after, 24 - first.crew);
+  let contacts = 0;
+  for (let t = 0; t < 300; t++) contacts += step(h).rocks.length;
+  assert.ok(contacts > 0, 'she keeps touching it');
+  assert.equal(h.ships[0].crew, after);
+});
+
+test('a glancing blow keeps 60% of her way along the rock and costs less than head-on', () => {
+  const head = rockAhead({ v: 8 }), glance = rockAhead({ v: 8, off: 11 });
+  const a = firstStrike(head), b = firstStrike(glance);
+  assert.ok(b.kts < a.kts && b.crew < a.crew, `glancing ${b.kts.toFixed(1)} kts ${b.crew} crew vs ${a.kts.toFixed(1)} kts ${a.crew}`);
+  const s = glance.ships[0];
+  assert.ok(speed(s) > 2 && speed(s) < 8 * 0.6 + glance.params.bounce, `glancing speed after ${speed(s)}`);
+  assert.ok(s.vx > 0, 'still going her way');
+});
+
+test('crew lost to a rock scales with the ship\'s crew', () => {
+  const g = rockAhead({ v: 8, crewPerGun: 5 }); // 40 crew
+  const hit = firstStrike(g);
+  assert.equal(g.ships[0].maxCrew, 40);
+  assert.equal(hit.crew, Math.round(((hit.kts - 4) * 0.5 * 40) / 24));
+});
+
+test('a rock can finish a ship: she strikes and the other side wins', () => {
+  const g = rockAhead({ v: 8 });
+  g.ships[0].crew = 2;
+  const hit = firstStrike(g);
+  assert.ok(hit.crew >= 2);
+  assert.equal(g.ships[0].crew, 0);
+  assert.ok(g.ships[0].struck);
+  run(g, 30 * 5);
+  assert.equal(g.winner, RED);
+});
+
+test('cannon balls fly over rocks', () => {
+  const g = sea({ two: true, kts: 0 });
+  const [a, b] = g.ships;
+  Object.assign(b, { x: a.x + 150, y: a.y, heading: deg(90) });
+  // Rocks all along the line of fire between them.
+  for (let x = a.x + 30; x < b.x - 20; x += 25) putRock(g, x, a.y, 9);
+  Object.assign(a, { heading: deg(270) }); // starboard side faces east
+  applyInput(g, 0, { type: 'fire', battery: STARBOARD });
+  let hits = 0;
+  for (let t = 0; t < 120; t++) hits += step(g).hits.length;
+  assert.ok(hits >= 3, `${hits} hits`);
+});
+
+test('the CPU, easy or hard, steers round a rock it sees in time', () => {
+  for (const level of ['easy', 'hard']) {
+    const g = sea({ two: true, windDir: 180 });
+    const [me, foe] = g.ships;
+    Object.assign(me, { x: 1000, y: 1300, heading: 0, vx: 5, vy: 0 });
+    Object.assign(foe, { x: 2200, y: 1300, heading: 0, vx: 0, vy: 0 });
+    putRock(g, 1100, 1300, 9);
+    const ai = createAI(0, 1, { level });
+    let struck = 0;
+    for (let t = 0; t < 30 * 4; t++) {
+      for (const input of ai.think(g)) if (input.type === 'rudder') applyInput(g, 0, input);
+      foe.x = 2200; foe.y = 1300; foe.vx = 0; foe.vy = 0;
+      struck += step(g).rocks.length;
+    }
+    assert.equal(struck, 0, `${level} struck the rock`);
+  }
+});
+
+test('easy sees rocks late: across rocks in her path it strikes more of them than hard', () => {
+  const strikes = { easy: 0, hard: 0 };
+  for (const level of ['easy', 'hard']) {
+    let n = 0;
+    for (const wind of [90, 180, 270]) for (const dist of [80, 120, 180]) for (const off of [-7, 0, 7]) for (const v of [6, 8]) {
+      const g = sea({ two: true, windDir: wind, kts: 16, seed: ++n });
+      const [me, foe] = g.ships;
+      Object.assign(me, { x: 600, y: 1300, heading: 0, vx: v, vy: 0 });
+      const at = { x: 1500, y: 1300 + off * 3, heading: deg(90), vx: 0, vy: 0 };
+      Object.assign(foe, at);
+      putRock(g, 600 + dist, 1300 + off, 8);
+      const ai = createAI(0, n, { level });
+      for (let t = 0; t < 30 * 8; t++) {
+        for (const input of ai.think(g)) if (input.type === 'rudder') applyInput(g, 0, input);
+        Object.assign(foe, at);
+        if (step(g).rocks.some((r) => r.kts > 1)) { strikes[level]++; break; }
+      }
+    }
+  }
+  assert.ok(strikes.hard <= 6, `hard struck ${strikes.hard} of 54`);
+  assert.ok(strikes.easy >= strikes.hard + 12, `easy struck ${strikes.easy} of 54, hard ${strikes.hard}`);
+});
+
 test('wind shadow: a ship just downwind of another gets less wind', () => {
   const make = (shadow) => {
     const g = sea({ windDir: 270, two: true, shadow }); // wind from the north, blowing south
@@ -501,7 +674,7 @@ test('next match: the loser is a hulk where she struck, a fresh ship comes in ac
   // She points back along that line, to pass 120 m off.
   assert.ok(Math.abs(icos(red.heading) * ux + isin(red.heading) * uy + 0.99) < 0.02, 'she heads back toward the winner');
   assert.ok(g.winner === -1 && g.ending === -1 && !g.timedOut && g.lastHit === tick && g.tick === tick);
-  assert.deepEqual(g.stats, { fired: [0, 0], hits: [0, 0] });
+  assert.deepEqual(g.stats, { fired: [0, 0], hits: [0, 0], rockCrew: [0, 0] });
   run(g, 30);
   assert.equal(g.tick, tick + 30, 'the sea plays on');
   assert.ok(g.ships.every((s) => Number.isFinite(s.x) && Number.isFinite(s.y)));
@@ -572,12 +745,13 @@ test('next match after a draw: both struck, both come in fresh about the hulks; 
   assert.ok(Math.abs(apart(t, t.ships[0], t.ships[1]).d - Math.hypot(700, 120)) < 1);
 });
 
-test('a new ship never comes in on or beside an island', () => {
+test('a new ship never comes in on or beside an island or a rock', () => {
   for (let seed = 1; seed <= 30; seed++) {
     const g = createGame({ seed, islands: 'many' });
     finish(g, RED);
     nextRound(g);
     const red = g.ships[1];
+    assert.equal(rockNear(g, red.x, red.y, 200), null, `seed ${seed}: no rock within 200 m`);
     for (let r = 0; r <= 160; r += 20) {
       for (let k = 0; k < 32; k++) {
         const a = (k * TURN) / 32;

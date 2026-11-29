@@ -8,8 +8,9 @@ centre of the galaxy lie relics of some older civilization. Carry three
 of them back to your settlements, or take every one of your rival's
 settlements, to win.
 
-Turn-based. You play one civ; the CPU plays the other. Built so that more
-civs and network play can be added later (see Later).
+Turn-based. You play one civ; the CPU or another person online plays the
+other (see Playing online). Built so that more civs can be added later
+(see Later).
 
 > **First version.** Every number here is a starting guess, tuned only
 > with headless CPU-vs-CPU games (`tools/headless.js`). The tuning knobs
@@ -209,8 +210,9 @@ There's no tech tree and no prerequisites.
 
 ## A turn
 
-Civs take whole turns, one after the other. You go first; the CPU starts
-with 1 extra RP to make up for it.
+Civs take whole turns, one after the other. Against the CPU you go first;
+online the host does. The civ going second starts with 1 extra RP to make
+up for it.
 
 At the start of your turn:
 
@@ -280,9 +282,36 @@ Then end your turn. Your fleets in the core roll for the glare.
   (flask) and relics delivered (◆ n/3). Tap either side to compare the
   two civs' tech levels.
 - **End turn.** It pulses when you've seen everything that can still act.
-- During the CPU's turn the camera follows its jumps if they're off
+- During your rival's turn the camera follows its jumps if they're off
   screen. Arrows at the screen edge point to rival stacks near your
   settlements that you can't see.
+
+## Playing online
+
+**Play online** makes a room and shows its code and a link; the other
+player opens the link or types the code under **Join with code**. Games
+go through the relay in [`multiplayer/`](../multiplayer/README.md).
+
+- The host plays civ 0 and goes first; the host's galaxy size and turn
+  clock apply. Each player sees their own civ in blue.
+- Every move travels as you make it, and your rival's device plays it
+  back at CPU pace, so you watch them move as you'd watch the CPU. Both
+  devices run the same game from the host's seed and check they agree
+  after every move.
+- **Turn clock** (30 s, 60 s, 2 min or off; 60 s unless the host picks
+  another). It runs from the start of each of your turns, except the
+  game's very first turn. When it runs out, your turn ends and the moves
+  you made stand. A civ with more stacks and settlements has more to do
+  in the same time, which gives one that's behind a little room.
+- If your rival goes quiet for their clock plus 30 seconds (a phone
+  asleep in a pocket stops sending), a **Leave** button appears.
+- Rematches go through the host.
+- **Honour system.** Every device holds the whole game: hidden hex values,
+  true stack sizes and the seed the dice come from. Anyone who opens the
+  browser's developer tools can see through the fog, or find which jumps
+  will land. Fine among friends; the fix is in
+  [multiplayer/README.md](../multiplayer/README.md) under "Problems
+  specific to turn-based games".
 
 ## Changes from the draft
 
@@ -348,8 +377,8 @@ After the first playtests:
 
 ## Later
 
-Ideas that came up and were set aside, including stances, tech sharing,
-network play and more civs, are in [IDEAS.md](IDEAS.md).
+Ideas that came up and were set aside, including stances, tech sharing
+and more civs, are in [IDEAS.md](IDEAS.md).
 
 ## Notes
 
@@ -357,7 +386,7 @@ network play and more civs, are in [IDEAS.md](IDEAS.md).
   state and a seeded random generator, and nothing else. The spiral is
   drawn by an integer turtle walk, not trigonometry, so every device
   builds the same galaxy from the same seed. That gives replays and
-  headless tuning, and later lockstep network play.
+  headless tuning, and lockstep network play.
 - The CPU sees what a player sees: potentials only where it has been,
   your stacks only as bands. It acts only through the same actions you
   do.

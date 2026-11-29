@@ -62,6 +62,10 @@ const PLANT_ODDS = { sand: 7, grass: 12 };
 /** @type {[number, number, number, number][]} */
 const ROCKS = [[48, 3, 1, 1], [49, 2, 1, 0.85], [50, 3, 1, 0.95], [64, 1, 3, 1], [65, 1, 2, 0.85], [66, 1, 3, 0.95]];
 const ROCK_ODDS = { sand: 9, grass: 7 };
+// Offshore rocks (the sim's, not scenery) use the plain grey ones. The rock
+// fills about this share of its 64 px square, so it's drawn bigger by that much.
+const OFFSHORE_ROCKS = [48, 49, 50];
+const ROCK_FILL = 0.7;
 
 /** A small hash of a tile, for picking among pieces. @param {number} i @param {number} j @param {number} salt */
 function tileHash(i, j, salt) {
@@ -465,6 +469,35 @@ export function createRenderer(canvas, assets) {
         c.restore();
       }
     }
+    // Offshore rocks: a pale patch of broken water, a ring of foam, then the
+    // rock, sized to the one the sim has. The ring of tiles round the chunk
+    // too, so a rock on a chunk's edge isn't cut off.
+    for (let j = j0 - 1; j <= j0 + nj; j++) {
+      for (let i = i0 - 1; i <= i0 + ni; i++) {
+        const wi = (i + g.W) % g.W, wj = (j + g.H) % g.H;
+        const k = g.rockGrid[wj * g.W + wi];
+        if (!k) continue;
+        const rock = g.rocks[k - 1];
+        const x = (rock.x + (i - wi) * g.params.tile) * ts - X0, y = (rock.y + (j - wj) * g.params.tile) * ts - Y0;
+        const rr = rock.r * ts;
+        c.fillStyle = 'rgba(205, 240, 250, 0.55)';
+        c.beginPath();
+        c.arc(x, y, rr + 5 * ts, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        c.lineWidth = 1.5 * ts;
+        c.beginPath();
+        c.arc(x, y, rr + 2 * ts, 0, Math.PI * 2);
+        c.stroke();
+        const id = OFFSHORE_ROCKS[tileHash(wi, wj, 12) % OFFSHORE_ROCKS.length];
+        const size = (2 * rr) / ROCK_FILL;
+        c.save();
+        c.translate(x, y);
+        c.rotate(((tileHash(wi, wj, 13) % 1000) / 1000) * Math.PI * 2);
+        c.drawImage(assets.tiles, (id % 16) * 64, Math.floor(id / 16) * 64, 64, 64, -size / 2, -size / 2, size, size);
+        c.restore();
+      }
+    }
     return { canvas: canvasEl, X0, Y0 };
   }
 
@@ -580,6 +613,16 @@ export function createRenderer(canvas, assets) {
         fx.push({ x: h.x, y: h.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.9, max: 0.9, kind: 'wood', size: 3, rot: a, spin: (Math.random() - 0.5) * 12, sprite: `wood (${1 + Math.floor(Math.random() * 4)})` });
       }
       if (h.ship === view.local) shake = Math.min(1, shake + 0.25);
+    }
+    // Striking a rock: broken water, and splinters for each crew lost.
+    for (const r of ev.rocks) {
+      if (r.kts < 1) continue; // just grinding against it
+      fx.push({ x: r.x, y: r.y, vx: 0, vy: 0, life: 0.7, max: 0.7, kind: 'ring', size: 6, rot: 0, spin: 0 });
+      for (let i = 0; i < Math.min(8, 2 * r.crew); i++) {
+        const a = Math.random() * Math.PI * 2, v = 3 + Math.random() * 6;
+        fx.push({ x: r.x, y: r.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.9, max: 0.9, kind: 'wood', size: 3, rot: a, spin: (Math.random() - 0.5) * 12, sprite: `wood (${1 + Math.floor(Math.random() * 4)})` });
+      }
+      if (r.crew && r.ship === view.local) shake = Math.min(1, shake + 0.15 + 0.05 * r.crew);
     }
     for (const s of ev.splashes) {
       if (s.wreck) {

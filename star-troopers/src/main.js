@@ -1,12 +1,17 @@
-// Wires the simulation, CPU, plotting, playback and renderer together.
+// Wires the simulation, the CPU (or the network), plotting, playback and
+// the renderer together.
 // The game only changes through resolveTurn; everything here is presentation.
 
-import { createGame, resolveTurn, checkOrder, inCommand, living, held, los, blastCells, DRAW, FACTIONS, idle } from './sim.js';
+import { createGame, resolveTurn, checkOrder, inCommand, living, held, los, blastCells, stateHash, DRAW, FACTIONS, idle } from './sim.js';
 import { createAI } from './ai.js';
 import { createRenderer, COLORS, BASE_SIZE } from './render.js';
 import * as plot from './plot.js';
 import { buildTimeline, stateAfter } from './playback.js';
 import { sanitize, paramsFor, DEFAULT_SETTINGS } from './settings.js';
+import { PROTOCOL, checkDeal, packOrders, unpackOrders } from './net.js';
+import { createOnline, STATUS_TEXT, ended } from '../../multiplayer/session.js';
+import { createSimultaneous, createClock, clockMs, STALL_GRACE_MS } from '../../multiplayer/turns.js';
+import { createNetPanel } from '../../multiplayer/netpanel.js';
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').Order} Order */
@@ -27,7 +32,8 @@ try { settings = sanitize(JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null
 
 const query = new URLSearchParams(location.search);
 const debug = query.has('debug');
-const ME = 0, CPU = 1;
+/** Your side and the other: 0 and 1, except for the online guest. */
+let me = 0, them = 1;
 
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const canvas = /** @type {HTMLCanvasElement} */ ($('board'));
@@ -35,7 +41,7 @@ const renderer = createRenderer(canvas);
 
 /** @type {Game} */ let game;
 /** @type {ReturnType<typeof createAI>} */ let cpu;
-/** @type {'menu'|'plot'|'playback'|'over'} */ let phase = 'menu';
+/** waiting: online, your orders are in and the other side's aren't. @type {'menu'|'plot'|'waiting'|'playback'|'over'} */ let phase = 'menu';
 /** This stage's units (one per trooper, or per swarm). @type {Unit[]} */ let units = [];
 /** Drafts for this stage, by unit lead. @type {Map<number, Order>} */ let drafts = new Map();
 /** Each trooper's last committed orders, by trooper id. @type {Map<number, Order>} */ let last = new Map();
@@ -56,14 +62,36 @@ let plotStart = 0, plotTaps = 0;
  */
 let show = null;
 
+/**
+ * A game against another person, or null against the CPU. `stage` numbers
+ * the orders exchanged (1, 2, 3… for every stage resolved); `committedAt`
+ * is when this side committed this stage's orders; `playEnd` is when the
+ * last stage's playback would finish if watched in full, which is roughly
+ * when the other player's clock can start.
+ * @type {null | {
+ *   session: import('../../multiplayer/session.js').Session<import('./net.js').Deal>,
+ *   sync: ReturnType<typeof createSimultaneous<import('./net.js').Packed>>,
+ *   clock: ReturnType<typeof createClock>,
+ *   stage: number, committedAt: number, playEnd: number,
+ * }}
+ */
+let net = null;
+
+
 // ---------------------------------------------------------------------------
 // Game setup
 
-function newGame(start = true) {
-  const seed = query.has('seed') ? Number(query.get('seed')) >>> 0 : (Math.random() * 2 ** 31) >>> 0;
-  game = createGame(paramsFor(settings, seed));
-  cpu = createAI(CPU, (seed ^ 0x5bd1e995) >>> 0, { level: settings.cpu === 'hard' ? 'hard' : 'easy' });
-  renderer.setGame(game);
+/**
+ * @param {boolean} [start] go straight to plotting (else the board sits behind a menu)
+ * @param {import('./net.js').Deal} [deal] online: the host's seed and settings
+ */
+function newGame(start = true, deal) {
+  const seed = deal ? deal.seed : query.has('seed') ? Number(query.get('seed')) >>> 0 : (Math.random() * 2 ** 31) >>> 0;
+  game = createGame(paramsFor(deal ? deal.settings : settings, seed));
+  me = net ? net.session.seat : 0;
+  them = 1 - me;
+  cpu = createAI(them, (seed ^ 0x5bd1e995) >>> 0, { level: settings.cpu === 'hard' ? 'hard' : 'easy' });
+  renderer.setGame(game, me === 1);
   layout();
   renderer.home(BASE_SIZE);
   last = new Map();
@@ -72,16 +100,18 @@ function newGame(start = true) {
   renderer.effects.clear();
   caption.hidden = true;
   hideOver();
-  if (start) beginPlot(); else { phase = 'menu'; units = plot.unitsFor(game, ME); drafts = new Map(); updateUI(); }
+  if (start) beginPlot(); else { phase = 'menu'; units = plot.unitsFor(game, me); drafts = new Map(); updateUI(); }
 }
 
 function beginPlot() {
   phase = 'plot';
-  units = plot.unitsFor(game, ME);
+  units = plot.unitsFor(game, me);
   drafts = new Map();
   select(-1);
   plotStart = performance.now();
   plotTaps = 0;
+  // Online, if the other side has already committed, your clock starts now.
+  if (net && net.sync.committed(net.stage, them)) startClock(performance.now());
   updateUI();
 }
 
@@ -239,7 +269,7 @@ function dragLabel(/** @type {number} */ cell) {
   if (!u || cell < 0 || !selReach) return '';
   if (cell === u.cell) return 'stay';
   if (selReach[cell] < 0) return 'out of reach';
-  const seen = living(game, CPU).filter((f) => los(game, f.cell, cell)).length;
+  const seen = living(game, them).filter((f) => los(game, f.cell, cell)).length;
   return `${selReach[cell]} pts · ${seen ? `seen by ${seen}` : 'unseen'}`;
 }
 
@@ -274,7 +304,7 @@ function tap(/** @type {number} */ cell) {
     else { select(mine.lead); updateUI(); }
     return;
   }
-  const foe = living(game, CPU).find((t) => t.cell === cell);
+  const foe = living(game, them).find((t) => t.cell === cell);
   if (foe && u) {
     if (!selVisible.has(foe.id)) { closePopover(); toast(`${nameOf(u.lead)} can't see it from here`); return; }
     const d = draftOf(u);
@@ -434,12 +464,14 @@ function updateUI() {
   chips.innerHTML = units.map((u, i) => {
     const t = game.troopers[u.lead];
     const g = FACTIONS[t.faction].name[0];
-    return `<button class="unit-chip ${drafts.has(u.lead) ? 'done' : ''} ${u.lead === selected ? 'selected' : ''}" data-lead="${u.lead}">${g}${game.troopers.filter((x) => x.side === ME).indexOf(t) + 1}${u.ids.length > 1 ? `×${u.ids.length}` : ''}${drafts.has(u.lead) ? ' ✓' : ''}</button>`;
+    return `<button class="unit-chip ${drafts.has(u.lead) ? 'done' : ''} ${u.lead === selected ? 'selected' : ''}" data-lead="${u.lead}">${g}${game.troopers.filter((x) => x.side === me).indexOf(t) + 1}${u.ids.length > 1 ? `×${u.ids.length}` : ''}${drafts.has(u.lead) ? ' ✓' : ''}</button>`;
   }).join('');
 
   const sel = $('sel');
   const u = unitByLead(selected);
-  if (phase !== 'plot') {
+  if (phase === 'waiting') {
+    sel.innerHTML = waitingText();
+  } else if (phase !== 'plot') {
     sel.textContent = phase === 'playback' ? 'Watching… tap the board to skip.' : '';
   } else if (aiming) {
     sel.innerHTML = '<b>Tap a cell to bomb.</b> No line of sight needed. <button id="aim-cancel" class="chip-btn">Cancel</button>';
@@ -572,11 +604,9 @@ function snapshot() {
 }
 
 function commit() {
-  const mine = plot.ordersFor(game, ME, drafts);
-  const theirs = cpu.plan(game); // the CPU never sees our drafts
-  const orders = game.troopers.map((t) => (t.side === ME ? mine[t.id] : theirs[t.id]));
-  for (const t of living(game)) {
-    const why = checkOrder(game, t, { ...idle(), ...(orders[t.id] ?? {}) });
+  const mine = plot.ordersFor(game, me, drafts);
+  for (const t of living(game, me)) {
+    const why = checkOrder(game, t, { ...idle(), ...(mine[t.id] ?? {}) });
     if (why) { toast(`Can't commit: ${nameOf(t.id)}: ${why}`); return; }
   }
   stats.plots++;
@@ -586,12 +616,53 @@ function commit() {
     const d = drafts.get(u.lead);
     if (d) for (const id of u.ids) last.set(id, d);
   }
+  if (net) {
+    // Online: lock the orders in and wait for the other side's.
+    const now = performance.now();
+    net.sync.commit(net.stage, packOrders(game, me, mine), now);
+    net.committedAt = now;
+    net.clock.stop();
+    if (confirmDialog.open) { confirmDialog.returnValue = ''; confirmDialog.close(); }
+    phase = 'waiting';
+    select(-1);
+    tryResolve();
+    updateUI();
+    return;
+  }
+  const theirs = cpu.plan(game); // the CPU never sees our drafts
+  resolve(game.troopers.map((t) => (t.side === me ? mine[t.id] : theirs[t.id])), theirs);
+}
+
+/** Online: once both sides' orders for this stage are in, play it. */
+function tryResolve() {
+  if (!net || phase !== 'waiting' || !net.sync.ready(net.stage)) return;
+  const packed = net.sync.take(net.stage);
+  // Both devices resolve from the same packed orders, its own included.
+  const sides = [0, 1].map((side) => unpackOrders(game, side, packed[side]));
+  const [o0, o1] = sides;
+  if (!o0 || !o1) { net.session.desync(); return; }
+  if (!resolve(game.troopers.map((t) => (t.side === 0 ? o0 : o1)[t.id]), sides[them] ?? [])) { net.session.desync(); return; }
+  net.sync.resolved(net.stage, stateHash(game));
+  net.stage++;
+  net.playEnd = performance.now() + (show ? show.beats.reduce((ms, b) => ms + beatDuration(b), 0) : 0);
+}
+
+/**
+ * Play a stage from both sides' orders, indexed by trooper id.
+ * @param {(Order|null)[]} orders @param {(Order|null)[]} theirs the other side's, for the log
+ */
+function resolve(orders, theirs) {
+  for (const t of living(game)) {
+    const why = checkOrder(game, t, { ...idle(), ...(orders[t.id] ?? {}) });
+    if (why) { toast(`Can't play the stage: ${nameOf(t.id)}: ${why}`); return false; }
+  }
   const before = snapshot();
   const cmd = game.params.command ? new Set(living(game).filter((t) => inCommand(game, t)).map((t) => t.id)) : null;
   const ev = resolveTurn(game, orders);
   show = { before, beats: buildTimeline(before, ev, cmd), ev, cpuOrders: theirs, k: 0, t0: 0, started: false, replaying: false };
   select(-1);
   startPlayback();
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -620,11 +691,13 @@ function skipPlayback() {
 function finishPlayback() {
   caption.hidden = true;
   if (show?.replaying) {
-    // A replay ends back where it started: plotting (drafts intact) or the end screen.
+    // A replay ends back where it started: plotting (drafts intact), waiting
+    // for the other side online, or the end screen.
     show.replaying = false;
-    phase = game.winner >= 0 ? 'over' : 'plot';
+    phase = game.winner >= 0 ? 'over' : replayFrom;
     updateUI();
     if (phase === 'over') showOver();
+    if (phase === 'waiting') tryResolve();
     return;
   }
   if (game.winner >= 0) { phase = 'over'; updateUI(); showOver(); return; }
@@ -673,7 +746,7 @@ function startBeat(/** @type {Beat} */ b, /** @type {number} */ now) {
   } else if (b.kind === 'end') {
     caption.textContent = b.captures.length ? 'Hexes change hands' : 'Recovery';
     for (const r of b.recovered) fx.text(at.cell[r.id], `+${r.amount}`, '#7dffb0', now);
-    for (const c of b.captures) fx.text(c.cell, c.to === ME ? 'yours' : 'theirs', COLORS.sides[c.to], now, 1);
+    for (const c of b.captures) fx.text(c.cell, c.to === me ? 'yours' : 'theirs', COLORS.sides[c.to], now, 1);
   }
 }
 
@@ -712,11 +785,11 @@ function piecesNow(/** @type {number} */ now) {
       if (t.pool - shock < prev.pool - prev.shock) { prev.shock = shock; prev.pool = t.pool; }
       continue;
     }
-    const unit = phase === 'plot' && t.side === ME ? units.find((x2) => x2.ids.includes(t.id)) : null;
+    const unit = phase === 'plot' && t.side === me ? units.find((x2) => x2.ids.includes(t.id)) : null;
     byPos.set(key, {
       id: t.id, x, y, side: t.side, faction: t.faction, shock, pool: t.pool, leader: t.leader, count: 1,
       selected: !!u && u.ids.includes(t.id),
-      dim: !!u && t.side === CPU && !selVisible.has(t.id),
+      dim: !!u && t.side === them && !selVisible.has(t.id),
       done: !!unit && drafts.has(unit.lead),
     });
   }
@@ -728,7 +801,7 @@ function scene(/** @type {number} */ now) {
   const u = unitByLead(selected);
   const owners = show && phase === 'playback' ? stateAfter(show.before, show.beats, Math.max(-1, show.k - 1)).owner : game.victory.map((v) => v.owner);
   /** @type {import('./render.js').Scene['plans']} */
-  const plans = plotting ? units.filter((x) => drafts.has(x.lead)).map((x) => ({ from: x.cell, d: draftOf(x), side: ME, selected: x.lead === selected })) : [];
+  const plans = plotting ? units.filter((x) => drafts.has(x.lead)).map((x) => ({ from: x.cell, d: draftOf(x), side: me, selected: x.lead === selected })) : [];
   let aim = null;
   if (plotting && u && aiming && hoverCell >= 0) aim = { cell: hoverCell, cells: blastCells(game, hoverCell).map((b) => b.cell) };
   else if (plotting && u && pop?.kind === 'bomb') {
@@ -761,6 +834,7 @@ function frame(/** @type {number} */ now) {
       }
       if (show.k >= show.beats.length) finishPlayback();
     }
+    if (net) netFrame(now); else lobbyFrame();
     renderer.draw(scene(now), now);
   }
   requestAnimationFrame(frame);
@@ -770,6 +844,7 @@ function frame(/** @type {number} */ now) {
 // Log and replay
 
 const logDialog = /** @type {HTMLDialogElement} */ ($('log'));
+/** Where a replay goes back to when it ends. @type {'plot'|'waiting'} */ let replayFrom = 'plot';
 const who = (/** @type {number} */ id) => `<span class="who-${game.troopers[id].side}">${nameOf(id)}</span>`;
 const cellName = (/** @type {number} */ c) => `(${c % game.grid.W + 1}, ${Math.floor(c / game.grid.W) + 1})`;
 
@@ -805,12 +880,12 @@ function renderLog() {
     }
     if (b.kind === 'end') {
       html += b.recovered.length ? `<h4>Recovery</h4>${b.recovered.map((r) => `<p>${who(r.id)} +${r.amount}</p>`).join('')}` : '';
-      html += b.captures.map((c) => `<p>${c.to === ME ? 'You take' : 'The CPU takes'} the hex at ${cellName(c.cell)}</p>`).join('');
+      html += b.captures.map((c) => `<p>${c.to === me ? 'You take' : net ? 'They take' : 'The CPU takes'} the hex at ${cellName(c.cell)}</p>`).join('');
     }
   }
-  html += '<h4>The CPU\'s orders</h4>';
+  html += `<h4>${net ? 'Their' : 'The CPU\'s'} orders</h4>`;
   for (const t of game.troopers) {
-    if (t.side !== CPU || show.before.down[t.id]) continue;
+    if (t.side !== them || show.before.down[t.id]) continue;
     const o = cpuOrders[t.id];
     if (!o) { html += `<p>${who(t.id)}: nothing</p>`; continue; }
     const parts = [];
@@ -828,6 +903,7 @@ $('btn-log').addEventListener('click', () => { renderLog(); logDialog.returnValu
 logDialog.addEventListener('close', () => {
   if (logDialog.returnValue === 'replay' && show && phase !== 'playback') {
     show.replaying = true;
+    replayFrom = phase === 'waiting' ? 'waiting' : 'plot';
     hideOver();
     startPlayback();
   }
@@ -839,19 +915,33 @@ logDialog.addEventListener('close', () => {
 const overDialog = /** @type {HTMLDialogElement} */ ($('over'));
 function showOver() {
   const w = game.winner;
-  $('over-title').textContent = w === DRAW ? 'Draw' : w === ME ? 'You win' : 'CPU wins';
+  $('over-title').textContent = w === DRAW ? 'Draw' : w === me ? 'You win' : net ? 'They win' : 'CPU wins';
   $('over-title').style.color = w === DRAW ? '' : COLORS.sides[w];
-  $('over-sub').textContent = `Turn ${game.last?.turn ?? game.turn} · hexes held ${held(game, ME)}–${held(game, CPU)} · troopers left ${living(game, ME).length}–${living(game, CPU).length}`;
+  $('over-sub').textContent = `Turn ${game.last?.turn ?? game.turn} · hexes held ${held(game, me)}–${held(game, them)} · troopers left ${living(game, me).length}–${living(game, them).length}`;
   const n = Math.max(1, stats.plots);
   $('over-stats').innerHTML = [
     ['Plots', stats.plots],
     ['Seconds per plot', (stats.ms / n / 1000).toFixed(0)],
     ['Taps per plot', (stats.taps / n).toFixed(1)],
   ].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+  setOverButtons();
   if (!overDialog.open) overDialog.showModal();
 }
 function hideOver() { if (overDialog.open) overDialog.close(); }
-$('over-new').addEventListener('click', () => newGame());
+/** The end screen's main button: New game, or online Rematch (host), Leave (guest) or Menu (session over). */
+function setOverButtons() {
+  const s = online.session;
+  const b = $('over-new');
+  b.textContent = !s ? 'New game' : ended(s.status) ? 'Menu' : s.role === 'host' ? 'Rematch' : 'Leave';
+  $('over-hint').textContent = s && !ended(s.status) && s.role === 'guest' ? 'The host can start a rematch.' : '';
+  $('over-log').hidden = !show;
+}
+$('over-new').addEventListener('click', () => {
+  const s = online.session;
+  if (!s) newGame();
+  else if (ended(s.status) || s.role === 'guest') online.leave();
+  else s.start(deal()); // rematch
+});
 $('over-log').addEventListener('click', () => { hideOver(); renderLog(); logDialog.returnValue = ''; logDialog.showModal(); });
 $('over-board').addEventListener('click', () => hideOver());
 
@@ -898,21 +988,180 @@ form.addEventListener('submit', (e) => {
 function openSettingsSoon() { setTimeout(openSettings, 0); }
 
 $('start-new').addEventListener('click', () => { startDialog.close(); newGame(); });
+$('start-online').addEventListener('click', () => { startDialog.close(); online.host(); });
+$('start-join').addEventListener('click', () => { startDialog.close(); online.join(); });
 $('start-settings').addEventListener('click', () => detour(startDialog, openSettings));
 $('start-rules').addEventListener('click', () => detour(startDialog, () => rulesDialog.showModal()));
 startDialog.addEventListener('cancel', (e) => { e.preventDefault(); $('start-new').click(); });
 
-$('btn-menu').addEventListener('click', () => { closePopover(); pauseDialog.showModal(); });
+$('btn-menu').addEventListener('click', () => {
+  closePopover();
+  // Online the host's settings rule and new games go through rematches.
+  const live = !!online.session;
+  $('pause-new').hidden = live;
+  $('pause-settings').hidden = live;
+  $('pause-leave').hidden = !live;
+  pauseDialog.showModal();
+});
+$('pause-leave').addEventListener('click', () => { pauseDialog.close(); online.leave(); });
 $('pause-resume').addEventListener('click', () => pauseDialog.close());
 $('pause-new').addEventListener('click', () => { pauseDialog.close(); newGame(); });
 $('pause-settings').addEventListener('click', () => detour(pauseDialog, openSettings));
 $('pause-rules').addEventListener('click', () => detour(pauseDialog, () => rulesDialog.showModal()));
 
 // ---------------------------------------------------------------------------
+// Network play. The host (side 0, blue, at the bottom) deals: a seed and
+// its settings. The guest (side 1) sees the board turned round, so its own
+// edge is at the bottom too. Each stage both sides commit orders, which
+// travel as soon as they're locked in and sit unseen on the other device
+// (on the honour system: see multiplayer/turns.js) until both are in.
+// Once the other side has committed and your playback has finished, your
+// turn clock runs; when it runs out, your orders as they stand are
+// committed for you, and troopers without orders stand idle.
+
+/** The host's deal for a new game. @returns {import('./net.js').Deal} */
+const deal = () => ({ seed: (Math.random() * 2 ** 31) >>> 0, settings: { ...settings } });
+
+const online = createOnline({
+  game: 'star-troopers', protocol: PROTOCOL, lobby: /** @type {HTMLDialogElement} */ ($('lobby')), checkDeal, query, debug,
+  onReady(session) { session.start(deal()); },
+  onStart(d, session) {
+    net = {
+      session,
+      sync: createSimultaneous(2, session.seat, (m) => session.send(m)),
+      clock: createClock(clockMs(d.settings.clock)),
+      stage: 1, committedAt: 0, playEnd: performance.now(),
+    };
+    caption.hidden = true;
+    for (const dl of [confirmDialog, logDialog, pauseDialog, startDialog, settingsDialog, rulesDialog]) if (dl.open) dl.close();
+    newGame(true, d);
+    const mine = game.troopers.find((t) => t.side === me);
+    toast(`You're ${me === 0 ? 'blue' : 'red'}: ${mine ? FACTIONS[mine.faction].name : ''}, from the bottom edge`);
+  },
+  onMessage(m) { onNetMessage(m); },
+  onStatus(st) { if (ended(st)) netEnded(st); },
+  onBack: backToMenu,
+});
+
+/** Back to the start menu after leaving (or never reaching) a network game. */
+function backToMenu() {
+  net = null;
+  caption.hidden = true;
+  hideOver();
+  newGame(false);
+  if (!startDialog.open) startDialog.showModal();
+}
+
+/** @param {any} m */
+function onNetMessage(m) {
+  if (!net) return;
+  const now = performance.now();
+  if (!net.sync.receive(them, m, now) || net.sync.desyncAt >= 0) { net.session.desync(); return; }
+  if (m && m.k === 'o' && m.t === net.stage) {
+    if (phase === 'plot') startClock(now);
+    tryResolve();
+    updateUI();
+  }
+}
+
+/** The other side has committed: your clock starts (once per stage). @param {number} now */
+function startClock(now) {
+  if (!net || net.clock.running) return;
+  net.clock.start(now);
+  toast(net.clock.ms ? `Their orders are in: ${net.clock.ms / 1000} s to commit yours` : 'Their orders are in');
+}
+
+/** Time's up: commit the orders as they stand. */
+function clockRanOut() {
+  if (phase === 'playback' && show?.replaying) skipPlayback();
+  if (phase !== 'plot') return;
+  aiming = false;
+  closePopover();
+  toast('Time\'s up: orders committed as they stood');
+  commit();
+  if (phase === 'plot') { drafts = new Map(); commit(); } // a draft that no longer checks out: everyone stands idle
+}
+
+/** When the other side's clock started, as near as this device can tell, or -1 with no clock. */
+function theirClockStart() {
+  if (!net || !net.clock.ms) return -1;
+  // It starts when our orders reach them and they've seen the last stage
+  // play out (they may skip it, so this is the latest it could be).
+  return Math.max(net.committedAt, net.playEnd);
+}
+
+function waitingText() {
+  if (!net) return '';
+  const start = theirClockStart();
+  const now = performance.now();
+  const stalled = start >= 0 && now > start + net.clock.ms + STALL_GRACE_MS;
+  return stalled
+    ? 'They\'ve gone quiet: their device may be asleep. <button id="net-leave" class="chip-btn">Leave</button>'
+    : 'Orders in. Waiting for the other side…';
+}
+$('sel').addEventListener('click', (e) => {
+  if (/** @type {HTMLElement} */ (e.target).closest('#net-leave')) online.leave();
+});
+
+let clockShown = '', waitShown = '';
+/** Once a frame, online: the clock, and what the bar says while waiting. @param {number} now */
+function netFrame(now) {
+  if (!net || ended(net.session.status) || game.winner >= 0) { showClock(''); return; }
+  if (net.clock.expired(now) && (phase === 'plot' || (phase === 'playback' && show?.replaying && replayFrom === 'plot'))) clockRanOut();
+  const left = net.clock.left(now);
+  const start = theirClockStart();
+  if (left !== null && phase !== 'waiting') showClock(`⏱ ${Math.ceil(left / 1000)}`, left <= 10000);
+  else if (phase === 'waiting' && start >= 0) showClock(`⏱ ${Math.max(0, Math.ceil((start + net.clock.ms - now) / 1000))}`, false, true);
+  else showClock('');
+  if (phase === 'waiting') {
+    const w = waitingText();
+    if (w !== waitShown) { waitShown = w; $('sel').innerHTML = w; }
+  } else waitShown = '';
+}
+/** @param {string} text @param {boolean} [warn] under 10 s @param {boolean} [theirs] an estimate of the other side's clock */
+function showClock(text, warn = false, theirs = false) {
+  const key = `${text}|${warn}|${theirs}`;
+  if (key === clockShown) return;
+  clockShown = key;
+  const el = $('hud-clock');
+  el.textContent = text;
+  el.hidden = !text;
+  el.classList.toggle('warn', warn);
+  el.classList.toggle('theirs', theirs);
+  el.title = theirs ? 'About how long they have left' : 'Time left to commit';
+}
+
+/** A network session ended: say why, and offer the way back to the menu. @param {import('../../multiplayer/session.js').Status} st */
+function netEnded(st) {
+  if (net) net.clock.stop();
+  showClock('');
+  caption.hidden = true;
+  closePopover();
+  for (const dl of [confirmDialog, logDialog, pauseDialog]) if (dl.open) dl.close();
+  if (phase === 'plot' || phase === 'waiting' || phase === 'playback') phase = 'over';
+  updateUI();
+  $('over-title').textContent = st === 'left' ? 'They left' : st === 'desync' ? 'Out of step' : 'Can\'t go on';
+  $('over-title').style.color = '';
+  $('over-sub').textContent = STATUS_TEXT[st];
+  $('over-stats').innerHTML = '';
+  setOverButtons();
+  if (!overDialog.open) overDialog.showModal();
+}
+
+/** While a guest waits for the host, the caption says so. */
+function lobbyFrame() {
+  const s = online.session;
+  if (net || !s || s.role !== 'guest' || s.status !== 'lobby') return;
+  caption.hidden = false;
+  caption.textContent = s.noHost() ? 'No one is hosting that code yet. Still waiting…' : 'Joining…';
+}
+
+// ---------------------------------------------------------------------------
 // Start
 
 newGame(false);
-startDialog.showModal();
+if (!online.fromQuery()) startDialog.showModal();
+if (debug) createNetPanel(() => online.session?.stats() ?? null);
 requestAnimationFrame(frame);
 
 if (debug) {
@@ -920,9 +1169,17 @@ if (debug) {
   /** @type {any} */ (window).starTroopersDebug = () => ({
     phase, turn: game.turn, stage: game.stage, winner: game.winner, selected, aiming, pop: pop?.kind ?? null,
     units: units.map((u) => ({ lead: u.lead, ids: u.ids, cell: u.cell, done: drafts.has(u.lead) })),
-    enemies: living(game, CPU).map((t) => ({ id: t.id, cell: t.cell, visible: selVisible.has(t.id) })),
+    enemies: living(game, them).map((t) => ({ id: t.id, cell: t.cell, visible: selVisible.has(t.id) })),
     reach: selReach ? [...selReach].map((c, i) => (c >= 0 ? i : -1)).filter((i) => i >= 0) : [],
-    size: renderer.size, stats,
+    size: renderer.size, stats, me, hash: stateHash(game), seed: game.params.seed,
+    net: online.session ? {
+      role: online.session.role, status: online.session.status, gameNo: online.session.gameNo,
+      stage: net?.stage ?? 0, clock: net ? net.clock.left(performance.now()) : null, clockMs: net?.clock.ms ?? 0,
+      theirsIn: net ? net.sync.committed(net.stage, them) : false,
+    } : null,
+    over: overDialog.open ? { title: $('over-title').textContent, button: $('over-new').textContent } : null,
   });
   /** @type {any} */ (window).starTroopersCell = (/** @type {number} */ c) => renderer.toScreen(c);
+  /** For browser tests: this device's turn clock, in ms (enforced here only, as every clock is). */
+  /** @type {any} */ (window).starTroopersDebugClock = (/** @type {number} */ ms) => { if (net) net.clock = createClock(ms); };
 }

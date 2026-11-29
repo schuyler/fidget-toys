@@ -130,6 +130,16 @@ export const DEFAULTS = {
   /** island blobs (each with its mirror image) per 1,000 tiles of sea, for 'some' and 'many' */
   islandsSome: 0.8,
   islandsMany: 1.6,
+  /** chance out of 100 that an island has a reef of rocks off it */
+  reefOdds: 60,
+  /** lone rocks (each with its mirror image) in open sea per 1,000 tiles, with islands on */
+  rocksOpen: 0.15,
+  /** knots of closing speed a ship can strike a rock at without losing crew */
+  rockSafe: 4,
+  /** crew lost per knot of closing speed above rockSafe, for a ship of 24 crew (scaled to her crew, rounded) */
+  rockCrewPerKt: 0.5,
+  /** share of her way along the rock a ship keeps after striking one (her way toward it is lost) */
+  rockKeep: 0.6,
   /** a key of WIND_PRESETS */
   wind: 'shifty',
   /** knots */
@@ -178,6 +188,8 @@ export const DEFAULTS = {
 /** @typedef {typeof DEFAULTS} Params */
 
 export const DEEP = 0, SHALLOW = 1, LAND = 2;
+/** metres: rocks are 5 to 9 m in radius, so one fits in a tile with water round it */
+const ROCK_MIN = 5, ROCK_MAX = 9;
 export const BLUE = 0, RED = 1;
 /** game.winner when every ship has struck */
 export const DRAW = 2;
@@ -194,6 +206,7 @@ export const PORT = 0, STARBOARD = 1;
  * }} Ship
  *   rudder: −100 (hard to port) … +100 (hard to starboard)
  * @typedef {{ x: number, y: number, vx: number, vy: number, life: number, owner: number }} Ball
+ * @typedef {{ x: number, y: number, r: number }} Rock
  * @typedef {{
  *   dir: number, speed: number, fromDir: number, fromSpeed: number,
  *   toDir: number, toSpeed: number, ease: number, next: number,
@@ -203,12 +216,14 @@ export const PORT = 0, STARBOARD = 1;
  *   params: Params, rng: import('./rng.js').Rng, tick: number,
  *   W: number, H: number, seaW: number, seaH: number,
  *   corners: Uint8Array, cornersHash: number, wind: Wind,
+ *   rocks: Rock[], rockGrid: Int32Array,
  *   ships: Ship[], balls: Ball[], winner: number,
  *   ending: number, quiet: number, lastHit: number, timedOut: boolean,
- *   stats: { fired: number[], hits: number[] },
+ *   stats: { fired: number[], hits: number[], rockCrew: number[] },
  * }} Game
  *   corners: W × H, row by row; corner (W, j) is corner (0, j), as the sea wraps.
  *   cornersHash: the terrain's share of stateHash, worked out once (terrain never changes).
+ *   rockGrid: W × H tiles, row by row: 1 + the index of the rock in that tile, or 0.
  *   lastHit: the tick a ball last hit a ship (0 until one does). timedOut: the game ended
  *   because none had for drawAfter seconds, so it's a draw.
  * @typedef {{
@@ -216,6 +231,7 @@ export const PORT = 0, STARBOARD = 1;
  *   hits: {ship: number, by: number, x: number, y: number}[],
  *   splashes: {x: number, y: number, land: boolean, wreck?: boolean}[],
  *   struck: number[], bumps: {ship: number, x: number, y: number}[],
+ *   rocks: {ship: number, x: number, y: number, kts: number, crew: number}[],
  *   shift: boolean, timedOut: boolean,
  * }} Events
  * @typedef {{ type: 'rudder', value: number } | { type: 'fire', battery: number }} Input
@@ -237,10 +253,10 @@ export function createGame(overrides = {}) {
   /** @type {Game} */
   const game = {
     params, rng, tick: 0, W, H, seaW, seaH,
-    corners: new Uint8Array(W * H), cornersHash: 0,
+    corners: new Uint8Array(W * H), cornersHash: 0, rocks: [], rockGrid: new Int32Array(W * H),
     wind: { dir: 0, speed: 0, fromDir: 0, fromSpeed: 0, toDir: 0, toSpeed: 0, ease: 0, next: 0 },
     ships: [], balls: [], winner: -1, ending: -1, quiet: 0, lastHit: 0, timedOut: false,
-    stats: { fired: [0, 0], hits: [0, 0] },
+    stats: { fired: [0, 0], hits: [0, 0], rockCrew: [0, 0] },
   };
 
   // Blue at the bottom (portrait) or left (landscape), red point-symmetric.
@@ -253,8 +269,9 @@ export function createGame(overrides = {}) {
   const starts = [blue, { x: seaW - blue.x, y: seaH - blue.y, heading: (blue.heading + HALF) & MASK }];
   for (let i = 0; i < 2; i++) game.ships.push(makeShip(game, i, i, SHIP_TYPES.frigate, starts[i]));
 
-  generateIslands(game, starts);
-  game.cornersHash = hashCorners(game.corners);
+  const isles = generateIslands(game, starts);
+  placeRocks(game, starts, isles);
+  game.cornersHash = hashTerrain(game);
 
   // The wind starts across the line between the ships: neither has the weather gauge.
   const across = portrait ? 0 : QUARTER;
@@ -340,6 +357,8 @@ function generateIslands(game, starts) {
   const blobs = Math.round((density * W * H) / 1000);
   const keepOut = 160; // metres of clear water around each start, beyond the island's radius
   let placed = 0;
+  /** @type {{i: number, j: number, r: number}[]} */
+  const isles = [];
   for (let tries = 0; placed < blobs && tries < 50 * blobs; tries++) {
     const ci = rng.int(W), cj = rng.int(H);
     const r = (3 + rng.int(6)) / 2; // 1.5 to 4 tiles
@@ -354,6 +373,7 @@ function generateIslands(game, starts) {
     if (mx * mx + my * my < (r + 3) * (r + 3)) clear = false;
     if (!clear) continue;
     placed++;
+    isles.push({ i: ci, j: cj, r });
     const R = Math.ceil(r + 1);
     for (let j = cj - R; j <= cj + R; j++) {
       for (let i = ci - R; i <= ci + R; i++) {
@@ -384,6 +404,85 @@ function generateIslands(game, starts) {
     }
   }
   smoothDiagonals(game, SHALLOW);
+  return isles;
+}
+
+/**
+ * Rocks: reefs of one to three off some islands, a few tiles beyond the
+ * shallows, and a few lone ones in open sea. Each has its mirror image.
+ * They come from their own random stream, so adding them didn't change the
+ * wind of any seed. A rock sits in deep water with deep water all round
+ * its tile, at most one to a tile and none in the tiles next to it.
+ * @param {Game} game @param {{x: number, y: number}[]} starts
+ * @param {{i: number, j: number, r: number}[]} isles
+ */
+function placeRocks(game, starts, isles) {
+  const { params, W, H, corners, rockGrid } = game;
+  if (params.islands !== 'some' && params.islands !== 'many') return;
+  const rng = createRng((params.seed ^ 0x52c0c4) >>> 0);
+  const T = params.tile;
+  /** Try to put a rock (and its mirror) in tile (ti, tj). @param {number} ti @param {number} tj */
+  const tryAt = (ti, tj) => {
+    ti = wrapIndex(ti, W); tj = wrapIndex(tj, H);
+    const mi = W - 1 - ti, mj = H - 1 - tj;
+    if (Math.abs(wrapDelta(mi - ti, W)) <= 2 && Math.abs(wrapDelta(mj - tj, H)) <= 2) return false;
+    for (const [i, j] of [[ti, tj], [mi, mj]]) {
+      for (let dj = -1; dj <= 2; dj++) for (let di = -1; di <= 2; di++) {
+        if (corners[cornerAt(game, i + di, j + dj)] !== DEEP) return false;
+      }
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (rockGrid[wrapIndex(j + dj, H) * W + wrapIndex(i + di, W)]) return false;
+      }
+      for (const s of starts) {
+        const dx = wrapDelta((i + 0.5) * T - s.x, game.seaW), dy = wrapDelta((j + 0.5) * T - s.y, game.seaH);
+        if (dx * dx + dy * dy < 200 * 200) return false;
+      }
+    }
+    const r = ROCK_MIN + rng.int(ROCK_MAX - ROCK_MIN + 1);
+    const room = T - 2 * r;
+    const x = ti * T + r + (rng.int(5) * room) / 4, y = tj * T + r + (rng.int(5) * room) / 4;
+    game.rocks.push({ x, y, r }, { x: game.seaW - x, y: game.seaH - y, r });
+    rockGrid[tj * W + ti] = game.rocks.length - 1;
+    rockGrid[mj * W + mi] = game.rocks.length;
+    return true;
+  };
+  for (const isle of isles) {
+    if (rng.int(100) >= params.reefOdds) continue;
+    // A reef off one side: rocks a step apart along a line out from the island.
+    const a = rng.int(TURN), c = icos(a), s = isin(a);
+    const n = 1 + rng.int(3);
+    let d = isle.r + 3 + rng.int(3);
+    for (let k = 0; k < n; k++, d += 1.5 + rng.int(2)) {
+      const side = rng.int(3) - 1;
+      tryAt(Math.round(isle.i + c * d - s * side - 0.5), Math.round(isle.j + s * d + c * side - 0.5));
+    }
+  }
+  const lone = Math.round((params.rocksOpen * W * H) / 1000);
+  for (let placed = 0, tries = 0; placed < lone && tries < 50 * lone; tries++) {
+    if (tryAt(rng.int(W), rng.int(H))) placed++;
+  }
+}
+
+/**
+ * The rock within `margin` metres of a point, if any.
+ * @param {Game} game @param {number} x @param {number} y @param {number} [margin]
+ * @returns {Rock | null}
+ */
+export function rockNear(game, x, y, margin = 0) {
+  const T = game.params.tile;
+  const ti = Math.round(x / T - 0.5), tj = Math.round(y / T - 0.5);
+  const reach = Math.ceil(margin / T) + 1;
+  for (let dj = -reach; dj <= reach; dj++) {
+    for (let di = -reach; di <= reach; di++) {
+      const k = game.rockGrid[wrapIndex(tj + dj, game.H) * game.W + wrapIndex(ti + di, game.W)];
+      if (!k) continue;
+      const rock = game.rocks[k - 1];
+      const dx = wrapDelta(rock.x - x, game.seaW), dy = wrapDelta(rock.y - y, game.seaH);
+      const m = rock.r + margin;
+      if (dx * dx + dy * dy < m * m) return rock;
+    }
+  }
+  return null;
 }
 
 /**
@@ -538,18 +637,19 @@ export const forwardSpeed = (ship) => ship.vx * icos(ship.heading) + ship.vy * i
  */
 export function step(game) {
   /** @type {Events} */
-  const ev = { fired: [], hits: [], splashes: [], struck: [], bumps: [], shift: false, timedOut: false };
+  const ev = { fired: [], hits: [], splashes: [], struck: [], bumps: [], rocks: [], shift: false, timedOut: false };
   if (game.winner >= 0) return ev;
   updateWind(game, ev);
   const prev = game.ships.map((s) => ({ x: s.x, y: s.y, heading: s.heading }));
   for (const ship of game.ships) sail(game, ship);
   for (let i = 0; i < game.ships.length; i++) landCollision(game, game.ships[i], prev[i], ev);
+  for (let i = 0; i < game.ships.length; i++) rockCollision(game, game.ships[i], prev[i], ev);
   shipCollisions(game, prev, ev);
   for (const ship of game.ships) { ship.x = fold(ship.x, game.seaW); ship.y = fold(ship.y, game.seaH); }
   for (const ship of game.ships) fireBatteries(game, ship, ev);
   moveBalls(game, ev);
 
-  if (ev.hits.length) {
+  if (ev.hits.length || ev.rocks.length) {
     for (const ship of game.ships) {
       if (!ship.struck && ship.crew <= 0) {
         ship.struck = true;
@@ -644,7 +744,7 @@ export function nextRound(game) {
   game.lastHit = game.tick;
   game.timedOut = false;
   game.balls = [];
-  game.stats = { fired: [0, 0], hits: [0, 0] };
+  game.stats = { fired: [0, 0], hits: [0, 0], rockCrew: [0, 0] };
 }
 
 /**
@@ -653,7 +753,7 @@ export function nextRound(game) {
  * own side, pointing past each other, blue on the south side. Single mode:
  * the new ship (`lost`) `dist` from the ship at `c` along that line, `off` to
  * one side, pointing back past her; blue prefers the south side, red the
- * north. If that spot is near land or a ship, it tries the other side, then
+ * north. If that spot is near land, a rock or a ship, it tries the other side, then
  * turns the line 15° at a time, then tries further out; failing everything
  * (a sea of islands), the first spot.
  * @param {Game} game @param {{x: number, y: number}} c @param {number} axis
@@ -681,6 +781,7 @@ function respawnSpot(game, c, axis, dist, off, pair, lost = RED) {
       const dx = wrapDelta(s.x - q.x, game.seaW), dy = wrapDelta(s.y - q.y, game.seaH);
       if (dx * dx + dy * dy < 200 * 200) return false;
     }
+    if (rockNear(game, q.x, q.y, 200)) return false; // as the starts are kept clear of rocks
     for (let r = 0; r <= 160; r += 40) {
       for (let k = 0; k < 16; k++) {
         const a = (k * TURN) / 16;
@@ -845,6 +946,73 @@ function landCollision(game, ship, prev, ev) {
 }
 
 /**
+ * The point of a hull's spine nearest (px, py), relative to the ship's
+ * centre (px, py are relative to it too).
+ * @param {Ship} ship @param {number} px @param {number} py
+ */
+function nearestOnSpine(ship, px, py) {
+  const [ax, ay, bx, by] = spine(ship, 0, 0);
+  const ux = bx - ax, uy = by - ay;
+  const t = Math.max(0, Math.min(1, ((px - ax) * ux + (py - ay) * uy) / (ux * ux + uy * uy)));
+  return { x: ax + ux * t, y: ay + uy * t };
+}
+
+/** The rock a ship's hull touches, if any. @param {Game} game @param {Ship} ship */
+function touchedRock(game, ship) {
+  const B = ship.type.beam / 2;
+  const reach = Math.ceil((ship.type.length / 2 + ROCK_MAX) / game.params.tile) + 1;
+  const T = game.params.tile;
+  const ti = Math.round(ship.x / T - 0.5), tj = Math.round(ship.y / T - 0.5);
+  for (let dj = -reach; dj <= reach; dj++) {
+    for (let di = -reach; di <= reach; di++) {
+      const k = game.rockGrid[wrapIndex(tj + dj, game.H) * game.W + wrapIndex(ti + di, game.W)];
+      if (!k) continue;
+      const rock = game.rocks[k - 1];
+      const rx = wrapDelta(rock.x - ship.x, game.seaW), ry = wrapDelta(rock.y - ship.y, game.seaH);
+      const q = nearestOnSpine(ship, rx, ry);
+      const dx = rx - q.x, dy = ry - q.y, m = rock.r + B;
+      if (dx * dx + dy * dy < m * m) return { rock, rx, ry, q };
+    }
+  }
+  return null;
+}
+
+/**
+ * Striking a rock: her move that tick is undone (her turn isn't), she loses
+ * her way toward the rock and some of the rest, and if she struck it faster
+ * than rockSafe she loses crew for every knot over (rounded to whole crew).
+ * @param {Game} game @param {Ship} ship @param {{x: number, y: number, heading: number}} prev
+ * @param {Events} ev
+ */
+function rockCollision(game, ship, prev, ev) {
+  const t = touchedRock(game, ship);
+  if (!t) return;
+  const p = game.params;
+  // Normal from the hull's nearest point to the rock.
+  let nx = t.rx - t.q.x, ny = t.ry - t.q.y;
+  const d = Math.sqrt(nx * nx + ny * ny);
+  if (d > 0) { nx /= d; ny /= d; } else { nx = t.rx; ny = t.ry; const e = Math.sqrt(nx * nx + ny * ny) || 1; nx /= e; ny /= e; }
+  const closing = ship.vx * nx + ship.vy * ny; // m per game s, toward the rock
+  ship.x = prev.x;
+  ship.y = prev.y;
+  for (let k = 0; k < 8 && touchedRock(game, ship); k++) {
+    ship.x -= nx;
+    ship.y -= ny;
+  }
+  const along = Math.max(0, closing);
+  const tx = ship.vx - along * nx, ty = ship.vy - along * ny;
+  ship.vx = tx * p.rockKeep - nx * p.bounce;
+  ship.vy = ty * p.rockKeep - ny * p.bounce;
+  const kts = along / KTS;
+  const lost = Math.min(ship.crew, Math.max(0, Math.round(((kts - p.rockSafe) * p.rockCrewPerKt * ship.maxCrew) / 24)));
+  ship.crew -= lost;
+  game.stats.rockCrew[ship.side] += lost;
+  const x = ship.x + t.rx - nx * t.rock.r, y = ship.y + t.ry - ny * t.rock.r;
+  ev.bumps.push({ ship: ship.id, x, y });
+  ev.rocks.push({ ship: ship.id, x, y, kts, crew: lost });
+}
+
+/**
  * Closest distance² between two segments (the hulls' spines).
  * @param {number} ax @param {number} ay @param {number} bx @param {number} by
  * @param {number} cx @param {number} cy @param {number} dx @param {number} dy
@@ -1001,9 +1169,11 @@ export function stateHash(game) {
   return h >>> 0;
 }
 
-/** The terrain's fingerprint, for stateHash. @param {Uint8Array} corners */
-function hashCorners(corners) {
+/** The terrain's fingerprint (corners and rocks), for stateHash. @param {Game} game */
+function hashTerrain(game) {
+  const { corners } = game;
   let h = 0x811c9dc5;
   for (let i = 0; i < corners.length; i++) h = Math.imul(h ^ corners[i], 16777619);
+  for (const r of game.rocks) for (const v of [r.x, r.y, r.r]) h = Math.imul(h ^ Math.round(v * 16), 16777619);
   return h >>> 0;
 }

@@ -1,0 +1,238 @@
+--- a/ai.js
++++ b/ai.js
+@@ -15,7 +15,7 @@
+ import { createRng } from './rng.js';
+ import {
+   TURN, deg, isin, icos, angleOf, angleDiff, aimGun, forwardSpeed, terrainAt,
+-  hullDistance2, wrapDelta, rockNear, LAND, SHALLOW, STARBOARD, PORT,
++  hullDistance2, wrapDelta, rockNear, LAND, SHALLOW, STARBOARD, PORT, KTS,
+ } from './sim.js';
+ 
+ /** Rough share of top speed at each angle off the true wind (measured headless at 14 kts). */
+@@ -60,7 +60,7 @@
+ /**
+  * @param {number} shipId
+  * @param {number} seed
+- * @param {{ level?: 'easy'|'hard', rockLook?: number }} [opts] rockLook: metres ahead it looks for rocks (default: as far as for land when hard, EASY_ROCK_LOOK when easy)
++ * @param {{ level?: 'easy'|'hard', rockLook?: number, aware?: boolean, noChase?: boolean, keep?: boolean, fire?: string, look?: number, horizon?: number }} [opts] rockLook: metres ahead it looks for rocks (default: as far as for land when hard, EASY_ROCK_LOOK when easy)
+  */
+ export function createAI(shipId, seed, opts = {}) {
+   const rng = createRng(seed);
+@@ -72,12 +72,100 @@
+   /** @type {{at: number, input: import('./sim.js').Input}[]} */
+   const queue = [];
+   let rudder = 0;
++  let sailSet = 100;
++  /** Station-keeping: shorten sail when ahead of her beam or gaining on her, close by and roughly parallel. */
++  function keepStation(game, me, foe) {
++    const dx = wrapDelta(me.x - foe.x, game.seaW), dy = wrapDelta(me.y - foe.y, game.seaH);
++    if (dx * dx + dy * dy > 300 * 300) return 100;
++    if (Math.abs(angleDiff(me.heading, foe.heading)) > deg(opts.keepAng ?? 45)) return 100;
++    const ux = icos(foe.heading), uy = isin(foe.heading);
++    const d = dx * ux + dy * uy; // metres I'm ahead of her beam
++    const dv = (me.vx - foe.vx) * ux + (me.vy - foe.vy) * uy; // m per game s I'm gaining
++    const v = 100 - (opts.keepD ?? 1.2) * d - (opts.keepV ?? 30) * dv;
++    return Math.max(opts.keepMin ?? 25, Math.min(100, Math.round(v / 5) * 5));
++  }
+   /** Which tack it's on: +1 = heading clockwise of the wind, −1 anticlockwise. */
+   let tack = 1;
+   let tackSince = 0;
+   let wearing = 0; // ticks left of a wear (turning downwind round to the other tack)
+   let wearDir = 1;
+ 
++
++  const fire = opts.fire ?? 'abs';
++  const look = opts.look ?? 0.8;
++  const horizon = opts.horizon ?? 45;
++  const aware = !!opts.aware;
++  /** Constants below were tuned on the frigate: 40°/s turn, rudder bites at 3 kts, 12 m beam. */
++  const REF_TURN = 40, REF_STEER = 3;
++  /** Steady speed (m per game s) on a heading offDeg off the wind: bowDrag·v² + drag·v = W·(lift·sinθ − drag·cosθ). */
++  function speedAt(t, W, offDeg) {
++    const D = W * (t.lift * isin(deg(offDeg)) - t.drag * icos(deg(offDeg)));
++    if (D <= 0) return 0;
++    return (-t.drag + Math.sqrt(t.drag * t.drag + 4 * t.bowDrag * D)) / (2 * t.bowDrag);
++  }
++  let cacheKey = '', beatDeg = BEAT, speeds = /** @type {number[]} */ ([]);
++  function sailing(game, t) {
++    const key = t.lift + ',' + t.drag + ',' + t.bowDrag + ',' + game.wind.speed;
++    if (key === cacheKey) return;
++    cacheKey = key;
++    const W = game.wind.speed * KTS;
++    speeds = [];
++    for (let a = 0; a <= 180; a++) speeds.push(speedAt(t, W, a));
++    let bv = 0; beatDeg = BEAT;
++    for (let a = 40; a <= 90; a++) { const m = speeds[a] * icos(deg(a)); if (m > bv) { bv = m; beatDeg = a; } }
++  }
++  /** m per game s made good along a bearing offDeg off the wind, beating if need be. */
++  function madeGoodAware(offDeg) {
++    const a = Math.min(180, Math.max(0, Math.round(offDeg)));
++    if (a >= beatDeg) return speeds[a];
++    return speeds[beatDeg] * icos(deg(beatDeg - a));
++  }
++
++  /** Ticks for one side to land all its crew-killing on the other at full broadsides: a rough "time left". */
++  function lead(me, foe) {
++    const mine = me.crew / foe.type.gunsPerSide, theirs = foe.crew / me.type.gunsPerSide;
++    return Math.max(0.5, Math.min(1.5, mine / theirs));
++  }
++  /** Both ships moved k ticks ahead, turning with their current rudders, velocity kept along the heading. */
++  function ahead(game, s, k) {
++    const t = s.type, p = game.params, dt = p.timeScale / p.tickRate;
++    const perTick = (t.turnRate * TURN) / 360 / p.tickRate;
++    let { x, y, heading } = s;
++    const sp = Math.sqrt(s.vx * s.vx + s.vy * s.vy);
++    const vf = forwardSpeed(s);
++    const steerK = Math.max(-1, Math.min(1, vf / (t.steerSpeed * KTS)));
++    let vx = s.vx, vy = s.vy;
++    for (let i = 0; i < k; i += 5) {
++      heading = (heading + Math.round((s.rudder / 100) * perTick * steerK * 5)) & (TURN - 1);
++      const sg = vf >= 0 ? 1 : -1;
++      vx = icos(heading) * sp * sg; vy = isin(heading) * sp * sg;
++      x += vx * dt * 5; y += vy * dt * 5;
++    }
++    return { ...s, x, y, heading, vx, vy };
++  }
++  function predictAt(game, me, foe, b, k) {
++    if (k === 0) return predictHits(game, me, foe, b);
++    const m = ahead(game, me, k), f = ahead(game, foe, k);
++    const g2 = { ...game, ships: game.ships.map((s) => (s === me ? m : s === foe ? f : s)) };
++    return predictHits(g2, m, f, b);
++  }
++  function shouldFire(game, me, foe, b) {
++    const hits = predictHits(game, me, foe, b);
++    if (!hard) return hits >= 1;
++    const g = me.type.gunsPerSide, half = Math.max(1, Math.ceil(g / 2));
++    if (fire === 'abs') return hits >= 2;
++    if (fire === 'scaled') return hits >= half;
++    if (fire === 'crew') return hits >= Math.max(1, Math.round(half * lead(me, foe)));
++    if (fire === 'look' || fire === 'lookcrew') {
++      if (hits < 1) return false;
++      let best = hits;
++      for (let k = 5; k <= horizon; k += 5) best = Math.max(best, predictAt(game, me, foe, b, k));
++      const f = fire === 'lookcrew' ? look * Math.min(1, lead(me, foe)) : look;
++      return hits >= f * best;
++    }
++    throw new Error('fire mode ' + fire);
++  }
++
+   /** @param {import('./sim.js').Game} game */
+   function think(game) {
+     /** @type {import('./sim.js').Input[]} */
+@@ -91,13 +179,16 @@
+     }
+ 
+     if (game.tick % period === 0) {
++      if (opts.keep) {
++        const v = keepStation(game, me, foe);
++        if (v !== sailSet) { sailSet = v; queue.push({ at: game.tick + delay, input: { type: 'sail', value: v } }); }
++      }
+       const r = steer(game, me, foe);
+       if (r !== rudder) { rudder = r; queue.push({ at: game.tick + delay, input: { type: 'rudder', value: r } }); }
+       for (const b of [PORT, STARBOARD]) {
+         const bat = me.batteries[b];
+         if (bat.reloadLeft > 0 || bat.firing > 0) continue;
+-        const hits = predictHits(game, me, foe, b);
+-        if (hits >= (hard ? 2 : 1)) queue.push({ at: game.tick + delay, input: { type: 'fire', battery: b } });
++        if (shouldFire(game, me, foe, b)) queue.push({ at: game.tick + delay, input: { type: 'fire', battery: b } });
+       }
+     }
+     while (queue.length && queue[0].at <= game.tick) out.push(/** @type {any} */ (queue.shift()).input);
+@@ -112,6 +203,10 @@
+   function steer(game, me, foe) {
+     const wf = game.wind.dir; // wind blows FROM here
+     const top = Math.max(1, game.wind.speed * 0.5144); // rough top speed, m per game s
++    const t = me.type;
++    if (aware) sailing(game, t);
++    const turnK = aware ? REF_TURN / t.turnRate : 1; // >1: turns slower than the frigate
++    const beatU = aware ? deg(beatDeg) : BEAT_U;
+     const fc = icos(foe.heading), fs = isin(foe.heading);
+     // The sea wraps round: work with the enemy where she is the shortest way from us.
+     const fx0 = me.x + wrapDelta(foe.x - me.x, game.seaW), fy0 = me.y + wrapDelta(foe.y - me.y, game.seaH);
+@@ -132,7 +227,7 @@
+         gx = px; gy = py;
+         const dx = gx - me.x, dy = gy - me.y;
+         const off = Math.abs(angleDiff(wf, angleOf(dx, dy))) * 360 / TURN;
+-        eta = Math.sqrt(dx * dx + dy * dy) / (top * Math.max(0.05, madeGood(off)));
++        eta = Math.sqrt(dx * dx + dy * dy) / (aware ? Math.max(0.05 * top, madeGoodAware(off)) : top * Math.max(0.05, madeGood(off)));
+       }
+       // On land: not a real option.
+       if (terrainAt(game, gx, gy) === LAND) eta += 1000;
+@@ -142,7 +237,7 @@
+     const dx = best.x - me.x, dy = best.y - me.y;
+     const dist = Math.sqrt(dx * dx + dy * dy);
+     let want = angleOf(dx, dy);
+-    if (dist < 50) {
++    if (dist < 50 * turnK) {
+       // Arrived: lie alongside (beam) or across her line (rake).
+       if (best.kind === 'beam') want = foe.heading;
+       else want = across(foe.heading, me.heading);
+@@ -152,7 +247,7 @@
+     // bear and ours can, if we turn. Cross her bow: lie across her line.
+     const rx = fx0 - me.x, ry = fy0 - me.y; // her, from us
+     const reach = game.params.gunRange + CHASE_MARGIN;
+-    if (rx * rx + ry * ry < reach * reach
++    if (!opts.noChase && rx * rx + ry * ry < reach * reach
+       && Math.abs(angleDiff((me.heading + TURN / 2) & (TURN - 1), angleOf(rx, ry))) < CHASED_ASTERN
+       && Math.abs(angleDiff(foe.heading, angleOf(-rx, -ry))) < OFF_HER_BOW) {
+       want = across(foe.heading, me.heading);
+@@ -164,24 +259,24 @@
+     const wantOff = angleDiff(wf, want);
+     if (wearing > 0) {
+       wearing -= period;
+-      if (Math.abs(angleDiff(wf, me.heading)) < BEAT_U && Math.sign(myOff) === tack) wearing = 0;
++      if (Math.abs(angleDiff(wf, me.heading)) < beatU && Math.sign(myOff) === tack) wearing = 0;
+       else return wearDir * 100 * (vf < 0 ? -1 : 1);
+     }
+-    if (Math.abs(wantOff) < BEAT_U) {
++    if (Math.abs(wantOff) < beatU) {
+       const here = Math.sign(myOff) || 1;
+-      if (here !== tack && game.tick - tackSince > 60) tack = here;
+-      const onTack = (wf + tack * BEAT_U) & (TURN - 1);
+-      const other = (wf - tack * BEAT_U) & (TURN - 1);
++      if (here !== tack && game.tick - tackSince > 60 * turnK) tack = here;
++      const onTack = (wf + tack * beatU) & (TURN - 1);
++      const other = (wf - tack * beatU) & (TURN - 1);
+       const gain = Math.abs(angleDiff(onTack, want)) - Math.abs(angleDiff(other, want));
+-      if (gain > deg(30) && game.tick - tackSince > 90) {
+-        if (vf > 1.2) { tack = -tack; tackSince = game.tick; }
+-        else if (game.tick - tackSince > 300) {
++      if (gain > deg(30) && game.tick - tackSince > 90 * turnK) {
++        if (vf > 1.2 * (aware ? t.steerSpeed / REF_STEER : 1)) { tack = -tack; tackSince = game.tick; }
++        else if (game.tick - tackSince > 300 * turnK) {
+           // Too slow to tack: wear round instead (turn away through downwind).
+-          tack = -tack; tackSince = game.tick; wearing = 400; wearDir = -tack;
++          tack = -tack; tackSince = game.tick; wearing = Math.round(400 * turnK); wearDir = -tack;
+           return wearDir * 100 * (vf < 0 ? -1 : 1);
+         }
+       }
+-      want = (wf + tack * BEAT_U) & (TURN - 1);
++      want = (wf + tack * beatU) & (TURN - 1);
+     }
+ 
+     want = clearHeading(game, me, want);
+@@ -189,7 +284,7 @@
+     // In irons (stopped, bow near the wind): steer for the tack's side, and
+     // remember a ship going backwards steers the other way.
+     if (Math.abs(vf) < 0.3 && Math.abs(myOff) < deg(50)) diff = (Math.sign(myOff) || tack) * deg(90);
+-    let r = Math.max(-100, Math.min(100, Math.round((diff / deg(25)) * 100)));
++    let r = Math.max(-100, Math.min(100, Math.round((diff / (deg(25) / turnK)) * 100)));
+     if (vf < 0) r = -r;
+     if (!hard) r = Math.round(r / 20) * 20; // easy is a little heavy-handed on the helm
+     return r;
+@@ -203,11 +298,13 @@
+    */
+   function clearHeading(game, me, want) {
+     const speed = Math.max(2, Math.sqrt(me.vx * me.vx + me.vy * me.vy));
+-    const look = Math.min(220, 40 + speed * 18);
++    const turnK = aware ? REF_TURN / me.type.turnRate : 1;
++    const look = Math.min(220 * turnK, (40 + speed * 18) * turnK);
++    const half = aware ? me.type.beam / 2 + 2 : 8;
+     const blocked = (/** @type {number} */ h, /** @type {boolean} */ strict) => {
+       const c = icos(h), s = isin(h);
+       for (let d = 30; d <= look; d += 20) {
+-        for (const side of [-8, 0, 8]) {
++        for (const side of [-half, 0, half]) {
+           const x = me.x + c * d - s * side, y = me.y + s * d + c * side;
+           const t = terrainAt(game, x, y);
+           if (t === LAND || (strict && t === SHALLOW)) return true;

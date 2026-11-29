@@ -56,6 +56,11 @@ button:disabled { opacity: 0.4; cursor: default; }
 #hud > * { pointer-events: auto; }
 #hud .spacer { flex: 1; pointer-events: none; }
 #hud-hexes { letter-spacing: 2px; }
+/* Online: your turn clock, or an estimate of theirs while you wait. */
+#hud-clock { font-variant-numeric: tabular-nums; color: var(--muted); }
+#hud-clock.warn { color: var(--red); font-weight: 700; }
+#hud-clock.theirs { opacity: 0.6; font-style: italic; }
+#lobby input { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 10px; border: 1px solid var(--edge); background: var(--bg); color: var(--text); font: inherit; }
 .hex-0 { color: var(--blue); }
 .hex-1 { color: var(--red); }
 .hex-n { color: var(--muted); }

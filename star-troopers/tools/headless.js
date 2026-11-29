@@ -1,4 +1,4 @@
-// Runs CPU-vs-CPU games without a browser, to tune the shared formulas.
+// Runs CPU-vs-CPU games without a browser, to tune the rules and check balance.
 //
 // Usage: node star-troopers/tools/headless.js [games] [key=value ...] [-v]
 //
@@ -95,4 +95,4 @@ for (const combo of combos(axes)) {
 }
 console.table(rows);
 console.log(`${games} games per row. Percentages except turns/firstDown. oneShot = shots at an unhurt trooper that took it down;`);
-console.log(`miss = shots where attack < defence; stalls = games with ${STALL}+ turns in a row of no damage.`);
+console.log(`miss = shots that beat defence by less than +1; stalls = games with ${STALL}+ turns in a row of no damage.`);

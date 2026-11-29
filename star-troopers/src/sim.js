@@ -13,25 +13,21 @@ export const DRAW = 2;
 
 /** Terrain types. */
 export const OPEN = 0, BRUSH = 1, RUINS = 2, HIGH = 3, ROCK = 4, BUILDING = 5;
-/** Cover by terrain type. Buildings are the best cover, as urban terrain was in the original. */
-export const COVER = [0, 1, 2, 1, 0, 3];
 /**
- * The original's terrain values, mapped onto ours: Clear 1 (open),
- * Broken/Crater 2 (ruins), Organic 3 (brush), Urban 6 (buildings). High
- * ground sits between broken ground and the original's mountains (6).
+ * Cover by terrain type: the original's terrain values (rule 12.6), mapped
+ * onto ours: Clear 1 (open), Broken 2 (ruins), Organic 3 (brush), Urban 6
+ * (buildings). High ground (ours) is 3. Rock can't hold a trooper.
  */
-export const COVER_ORIGINAL = [1, 3, 2, 3, 0, 6];
+export const COVER = [1, 3, 2, 3, 0, 6];
 
-/** Cover value of a cell under the game's settings. */
+/** Cover value of a cell: its terrain value, times the coverScale tuning knob. */
 export function coverValue(/** @type {Game} */ game, /** @type {number} */ cell) {
-  const table = game.params.cover === 'original' ? COVER_ORIGINAL : COVER;
-  return table[game.terrain[cell]] * game.params.coverScale;
+  return COVER[game.terrain[cell]] * game.params.coverScale;
 }
 
 /** Does a cell give more cover than open ground? */
 export function isCover(/** @type {Game} */ game, /** @type {number} */ cell) {
-  const table = game.params.cover === 'original' ? COVER_ORIGINAL : COVER;
-  return table[game.terrain[cell]] > table[OPEN];
+  return COVER[game.terrain[cell]] > COVER[OPEN];
 }
 
 /**
@@ -66,11 +62,7 @@ export const DEFAULTS = {
   squad: 4,
   squad0: 0,                // tuning: side 0's squad size, overriding squad (0 = use squad)
   squad1: 0,                // tuning: side 1's squad size, overriding squad (0 = use squad)
-  rangeStep: 2,
-  motionStep: 2,
-  cover: 'draft',           // tuning knob: 'draft' or 'original' (the 1977 game's terrain values)
   coverScale: 1,            // tuning knob: multiplies every cover value
-  damageDivisor: 3,
   stages: 2,                // stages per game-turn: 2 as in the original's Standard Game, or 1
   stageCap: 6,              // most points a trooper spends in one stage (two-stage turns)
   maxShot: 0,               // tuning knob: most points in one shot, 0 = no cap
@@ -78,17 +70,13 @@ export const DEFAULTS = {
   overwatchRange: 6,
   launched: 1,              // launched weapons (guided bombs) on or off
   minLaunch: 3,             // fewest points a launch takes (rule 10.1)
-  blastPer: 2.5,            // stand-in for the LW results table: shock = odds / this
-  blastOddsCap: 10,         // stand-in: odds above this count as this (the table's columns top out)
   surplusPct: 120,
   holdToWin: 2,
   turnLimit: 12,
   hexTerrain: 'building',   // what victory hexes stand on: 'building' | 'ruins' | 'brush' | 'open'
-  combat: 'formula',        // damage: 'formula' (margin / damageDivisor), 'dice' (the 1977 tables, 2d6) or 'mean' (the tables' averages)
-  defence: 'draft',         // 'draft' or 'original' (terrain values, +1 per 10 hexes of range, +1 per point spent moving)
+  combat: 'dice',           // damage on the 1977 tables: 'dice' (two dice) or 'mean' (each column's average, rounded; for tests)
   swarm: 0,                 // Killer Swarm (rule 23.1): 1 = up to 3 Vell share a cell, pooling dodge and fire
   command: 0,               // Command Communication (rule 16): 1 = troopers in command fire and launch first
-  noise: 0,
   dodgeAimCap: 0,           // tuning knob: dodge counts at most this much per point (0 = full Aim)
   recoverWhenHit: 0,        // tuning knob: 1 = troopers recover even when hit (the original: only if not hit)
   seed: 1,
@@ -490,27 +478,14 @@ export function los(/** @type {Game} */ game, /** @type {number} */ a, /** @type
  * @param {Order|undefined|null} order  the target's orders this turn
  */
 export function defenceOf(game, target, fromCell, order) {
-  const p = game.params;
   const dist = hexDist(game.grid, fromCell, target.cell);
-  if (p.defence === 'original') {
-    // Rule 9.62: range attenuation is 1 for every ten hexes or part of ten,
-    // and the movement effect is 1 per point plotted to be spent moving.
-    return COVER_ORIGINAL[game.terrain[target.cell]] * p.coverScale
-      + Math.ceil(dist / 10)
-      + (order?.moveCost ?? order?.path.length ?? 0)
-      + dodgeValue(game, target, order?.dodge ?? 0)
-      + (target.dugIn ? 1 : 0);
-  }
+  // Rule 9.62: range attenuation is 1 for every ten hexes or part of ten,
+  // and the movement effect is 1 per point plotted to be spent moving.
   return coverValue(game, target.cell)
-    + Math.floor(dist / p.rangeStep)
-    + Math.floor((order?.path.length ?? 0) / p.motionStep)
+    + Math.ceil(dist / 10)
+    + (order?.moveCost ?? order?.path.length ?? 0)
     + dodgeValue(game, target, order?.dodge ?? 0)
     + (target.dugIn ? 1 : 0);
-}
-
-/** Shock from a shot before noise; -1 means a miss. */
-export function baseShock(/** @type {Params} */ p, /** @type {number} */ attack, /** @type {number} */ defence) {
-  return attack < defence ? -1 : Math.floor((attack - defence) / p.damageDivisor);
 }
 
 // ---- The 1977 results tables ----
@@ -587,18 +562,13 @@ function roll2d6(/** @type {Game} */ game) {
 }
 
 /**
- * Points a shot takes, by the game's combat setting. A miss is a shot that
- * can't hurt: attack below defence for the formula, a differential under
- * +1 on the tables.
+ * Points a shot takes on the 1977 fire table (26.1). A miss is a shot that
+ * can't hurt: a differential under +1.
  * @param {Game} game @param {number} attack @param {number} defence
  * @returns {{shock: number, miss: boolean, roll: number}}  roll: the two dice, or 0 if none were rolled
  */
 export function fireLoss(game, attack, defence) {
   const p = game.params;
-  if (p.combat !== 'dice' && p.combat !== 'mean') {
-    const s = baseShock(p, attack, defence);
-    return s < 0 ? { shock: 0, miss: true, roll: 0 } : { shock: s, miss: false, roll: 0 };
-  }
   const diff = attack - defence;
   if (diff < 1) return { shock: 0, miss: true, roll: 0 };
   const col = Math.min(diff, 9) - 1;
@@ -615,7 +585,6 @@ export function fireLoss(game, attack, defence) {
  * @param {Params} p @param {number} attack @param {number} defence
  */
 export function meanFireShock(p, attack, defence) {
-  if (p.combat !== 'dice' && p.combat !== 'mean') return Math.max(0, baseShock(p, attack, defence));
   const diff = attack - defence;
   if (diff < 1) return 0;
   const m = FIRE_MEAN[Math.min(diff, 9) - 1];
@@ -631,18 +600,16 @@ export function preview(game, shooter, target, points) {
   const attack = points * shooter.aim;
   const still = defenceOf(game, target, shooter.cell, null);
   const shock = meanFireShock(game.params, attack, still);
-  return { attack, defence: still, shock, cancel: cancelDodge(game.params, attack, still, target.aim) };
+  return { attack, defence: still, shock, cancel: cancelDodge(attack, still, target.aim) };
 }
 
 /**
  * Dodge points (at the target's Aim) that would leave a shot unable to
- * hurt: attack below defence for the formula, a differential under +1 on
- * the tables.
- * @param {Params} p @param {number} attack @param {number} defence @param {number} aim
+ * hurt: a differential under +1 on the table.
+ * @param {number} attack @param {number} defence @param {number} aim
  */
-export function cancelDodge(p, attack, defence, aim) {
-  if (p.combat === 'dice' || p.combat === 'mean') return attack <= defence ? 0 : Math.ceil((attack - defence) / aim);
-  return attack < defence ? 0 : Math.floor((attack - defence) / aim) + 1;
+export function cancelDodge(attack, defence, aim) {
+  return attack <= defence ? 0 : Math.ceil((attack - defence) / aim);
 }
 
 /**
@@ -711,8 +678,6 @@ function lwColumn(/** @type {number} */ odds) {
  * Points a blast of the given strength takes from a trooper in `cell`, and
  * whether it's stunned, by the game's combat setting. The odds are the
  * strength over the original's terrain value (rule 10.3).
- * - formula: a stand-in from before the table was found: odds (capped at
- *   blastOddsCap) over blastPer.
  * - dice: the 1977 table, two dice.
  * - mean: the table column's average, rounded; no stuns.
  * @param {Game} game @param {number} blast @param {number} cell
@@ -721,10 +686,6 @@ function lwColumn(/** @type {number} */ odds) {
 export function blastLoss(game, blast, cell) {
   const p = game.params;
   const odds = blast / TERRAIN_VALUE[game.terrain[cell]];
-  if (p.combat !== 'dice' && p.combat !== 'mean') {
-    const capped = p.blastOddsCap > 0 ? Math.min(odds, p.blastOddsCap) : odds;
-    return { shock: Math.floor(capped / p.blastPer), stun: false, roll: 0 };
-  }
   const col = lwColumn(odds);
   if (col < 0) return { shock: 0, stun: false, roll: 0 };
   if (p.combat === 'mean') return { shock: Math.round(LW_MEAN[col]), stun: false, roll: 0 };
@@ -736,7 +697,6 @@ export function blastLoss(game, blast, cell) {
 /** The shock a blast can be expected to take, before any dice. */
 export function meanBlastShock(/** @type {Game} */ game, /** @type {number} */ blast, /** @type {number} */ cell) {
   const p = game.params;
-  if (p.combat !== 'dice' && p.combat !== 'mean') return blastLoss(game, blast, cell).shock;
   const col = lwColumn(blast / TERRAIN_VALUE[game.terrain[cell]]);
   if (col < 0) return 0;
   return p.combat === 'mean' ? Math.round(LW_MEAN[col]) : LW_MEAN[col];
@@ -832,8 +792,7 @@ export function resolveTurn(game, orders) {
         if (m.id !== to.id && canShare(game, [m, to])) defence += dodgeValue(game, m, ord[m.id].dodge);
       }
     }
-    let { shock, miss, roll } = fireLoss(game, attack, defence);
-    if (!miss && p.noise > 0) shock = Math.max(0, shock + [-1, 0, 0, 1][game.rng.int(4)] * p.noise);
+    const { shock, miss, roll } = fireLoss(game, attack, defence);
     pending[to.id] += shock;
     ev.shots.push({ kind, from: from.id, to: to.id, attack, defence, shock, miss, shockBefore: shockBefore[to.id], step, roll, stun: false });
   };

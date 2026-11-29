@@ -34,7 +34,7 @@ function eachStage(params, stages, fn) {
   }
 }
 
-const PLAYTEST = { combat: 'dice', defence: 'original', command: 1 };
+const PLAYTEST = { command: 1 };
 
 test('R13: after the last beat, playback shows exactly the game the stage left behind', () => {
   let stages = 0;
@@ -91,7 +91,7 @@ test('R13: with command on, troopers in command fire in their own wave, first', 
 });
 
 test('R13: without command, all fire is one wave', () => {
-  eachStage({ combat: 'dice', defence: 'original', faction0: 'terrans', faction1: 'orrin', seed: 3 }, 20, ({ beats }) => {
+  eachStage({ faction0: 'terrans', faction1: 'orrin', seed: 3 }, 20, ({ beats }) => {
     for (const b of beats) if (b.kind === 'fire') assert.equal(b.wave, 'all');
     assert.ok(beats.filter((b) => b.kind === 'fire').length <= 1);
   });

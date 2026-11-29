@@ -6,7 +6,7 @@
 
 import {
   living, spendable, pathCost, enterCost, los, occupants, canShare, idle, defenceOf, meanFireShock, cancelDodge,
-  dodgeValue, blastCells, meanBlastShock, landChance, coverValue, BLAST, ROCK, OPEN, COVER, COVER_ORIGINAL,
+  dodgeValue, blastCells, meanBlastShock, landChance, coverValue, BLAST, ROCK, OPEN, COVER,
 } from './sim.js';
 import { hexDist } from './hex.js';
 
@@ -186,13 +186,7 @@ export function adjust(game, u, d, key, delta) {
   return { ...d, [key]: Math.max(0, Math.min(cur + room, cur + delta)) };
 }
 
-/** The cover term a shot's defence uses for this cell, under the game's defence setting. */
-export function coverOf(/** @type {Game} */ game, /** @type {number} */ cell) {
-  return game.params.defence === 'original'
-    ? COVER_ORIGINAL[game.terrain[cell]] * game.params.coverScale
-    : coverValue(game, cell);
-}
-const openCover = (/** @type {Game} */ game) => (game.params.defence === 'original' ? COVER_ORIGINAL[OPEN] : COVER[OPEN]) * game.params.coverScale;
+const openCover = (/** @type {Game} */ game) => COVER[OPEN] * game.params.coverScale;
 
 /**
  * What a shot would do if the target stood still and didn't dodge. A swarm
@@ -212,7 +206,7 @@ export function shotPreview(game, u, targetId, points) {
   let shock = 0;
   for (const v of victims) shock += shots * meanFireShock(game.params, attack, defenceOf(game, v, shooter.cell, null));
   const defence = defenceOf(game, target, shooter.cell, null);
-  return { attack, defence, shock, cancel: cancelDodge(game.params, attack, defence, target.aim), victims: victims.map((v) => v.id) };
+  return { attack, defence, shock, cancel: cancelDodge(attack, defence, target.aim), victims: victims.map((v) => v.id) };
 }
 
 /** Where each of a side's troopers will end the stage, by its draft (or where it stands). */
@@ -280,9 +274,9 @@ export function toCover(game, u) {
   const near = (/** @type {number} */ c) => (hexes.length ? Math.min(...hexes.map((h) => hexDist(game.grid, c, h))) : 0);
   let best = -1;
   for (let c = 0; c < game.grid.N; c++) {
-    if (cost[c] < 0 || coverOf(game, c) <= openCover(game)) continue;
+    if (cost[c] < 0 || coverValue(game, c) <= openCover(game)) continue;
     if (best < 0 || near(c) < near(best) || (near(c) === near(best)
-      && (coverOf(game, c) > coverOf(game, best) || (coverOf(game, c) === coverOf(game, best) && cost[c] < cost[best])))) best = c;
+      && (coverValue(game, c) > coverValue(game, best) || (coverValue(game, c) === coverValue(game, best) && cost[c] < cost[best])))) best = c;
   }
   return best < 0 ? null : moveAndDodge(game, u, best);
 }
@@ -302,7 +296,7 @@ export function fallBack(game, u) {
   for (let c = 0; c < game.grid.N; c++) {
     if (cost[c] < 0 || foes.some((f) => los(game, f.cell, c))) continue;
     if (best < 0) { best = c; continue; }
-    const dc = coverOf(game, c) - coverOf(game, best);
+    const dc = coverValue(game, c) - coverValue(game, best);
     if (dc > 0 || (dc === 0 && (cost[c] < cost[best] || (cost[c] === cost[best] && away(c) > away(best))))) best = c;
   }
   return best < 0 ? null : moveAndDodge(game, u, best);

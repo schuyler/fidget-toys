@@ -3,11 +3,10 @@ import assert from 'node:assert/strict';
 import { sanitize, paramsFor, DEFAULT_SETTINGS, FORCES } from '../src/settings.js';
 import { squadSizes, DEFAULTS } from '../src/sim.js';
 
-test('R2: every settings choice plays the original rules: dice, original defence, command, Meeting', () => {
+test('R2: every settings choice plays the 1977 rules (the defaults), with command, Meeting', () => {
   for (const you of ['terrans', 'orrin', 'vell']) for (const swarms of ['off', 'on']) {
     const p = paramsFor({ ...DEFAULT_SETTINGS, you, swarms }, 7);
-    assert.equal(p.combat, 'dice');
-    assert.equal(p.defence, 'original');
+    assert.equal(p.combat ?? DEFAULTS.combat, 'dice');
     assert.equal(p.command, 1);
     assert.equal(p.scenario, 'meeting');
     assert.equal(p.seed, 7);

@@ -390,6 +390,81 @@ period. Open questions:
 
 The patches and scripts are in `tools/experiments/` (see its README).
 
+### Sail control: a playtest plan
+
+Not decided. A plan for trying it without touching the interface most
+people see, written down so it's ready if wanted.
+
+**Is it worth it?** With one ship type, both ships have the same speed,
+so the overshoot problem it fixes barely comes up. Its main effect in
+frigate-against-frigate CPU games is pacing (enemy in the arc 34% → 57%
+of close time), which may make fights more static rather than better. It
+would also be a third thing to manage beside the wheel and two cannons.
+It earns its place once ship types differ in speed. Until then, the
+cheapest test is a build behind a URL flag with no new button.
+
+**Two steps are enough, if battle sail is deep.** Station-keeping
+limited to a few sail settings, same runs as above (variant wins,
+frigate wins in brackets):
+
+| Sail settings | Faster (`bowDrag` 0.025) | Slower (`bowDrag` 0.1) |
+|---|---|---|
+| None | 30 (69) | 75 (22) |
+| Any, 0–100% | 49 (45) | 50 (45) |
+| Full or 50% | 38 (59) | 64 (34) |
+| Full or 30% | 49 (49) | 56 (42) |
+| Full, 60% or 25% | 40 (57) | 55 (41) |
+
+Half sail can't drop the faster ship far enough below the enemy's speed
+to fall back alongside. A three-step control does no better than two.
+
+**The plan:**
+
+- **Behind `?sail=1`.** Without it the game plays exactly as now. The
+  host's flag travels in the online `start` message, as the input delay
+  does.
+- **Two settings:** full, and battle sail at 30% of drive (about a third
+  of top speed on a reach), easing between them at 50% a real second
+  (about 1.4 s).
+- **Control:** tap your own ship to switch. Keys: ↓/S battle sail,
+  ↑/W full. If tapping a moving 35 px ship is too fiddly mid-fight, the
+  fallback is a small sail button above the wheel.
+- **Shown on both ships:** the sail drawn shortened while battle sail is
+  set, so you can see the enemy's too.
+- **Sim:** `DEFAULTS` gains `sail` (the flag), `battleSail` (30) and
+  `sailRate` (50). Ships get `sailSet` and `sail`, whole numbers from 0 to
+  100, in `makeShip`, the typedef and `stateHash`. A
+  `{ type: 'sail', value: 0 | 1 }` input, ignored without the flag or by
+  a struck ship. Drive × `sail / 100`. Nothing else in the physics
+  changes: less way softens the helm through the existing `steerSpeed`
+  rule.
+- **Network:** `merge()` lets a newer sail input replace one still
+  waiting, like the rudder. Bump `PROTOCOL`.
+- **CPU, both levels, only with the flag:** the two-step station-keeper
+  (within 300 m and 120° of her heading, battle sail when
+  `6 × metres ahead of her beam + 100 × m/s gaining ≥ 25`), and a guard:
+  full sail when close-hauled or slower than 1.5 × `steerSpeed`. Easy
+  uses it through its usual delay. If easy never used it, the
+  overshoot-and-rake trick would beat the default opponent every time.
+- **Docs and tests:** RULES.md (Sailing, Controls, The CPU, Parameters);
+  leave the How to play card alone while it's flag-only. Sim tests: no
+  effect without the flag, easing rate, less drive, `stateHash` covers
+  it, struck ships ignore it. Add mean game length to the headless
+  report and compare with and without. e2e: `?sail=1` in
+  `e2e-local.cjs` (tap and keys) and once in `e2e-two-tab.cjs`.
+
+**Things that could go wrong:** a tap on your ship read as the start of
+a wheel drag; a player drifting into irons after taking in sail while
+beating, with nothing on screen to say why; the CPU switching back and
+forth between settings (needs separate thresholds or a minimum hold);
+sail state missing from `stateHash`, which would desync online play
+without a word.
+
+**Playtest questions:** Do you use it without being told? Does the
+overshoot-and-rake trick work on the CPU, and does the CPU's own use of
+it feel fair? Are fights better or worse paced? Does tapping your ship
+work on a phone mid-fight?
+
 ### Type-aware steering
 
 For when there are several ship types. Each frigate-tuned constant in

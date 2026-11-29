@@ -450,6 +450,15 @@ rbmk/
   r nears $1.
 - The doubling-time readout uses `Math.log`, but that's presentation,
   outside `sim.js`.
+- **No page zoom on phones.** iOS Safari ignores the viewport's
+  `user-scalable=no`, so a pinch anywhere on the panel zooms the whole
+  page, and the player can get stuck zoomed in mid-shift. Do what the
+  other toys do: `touch-action: pan-x pan-y` on `html, body` in
+  `style.css`, `touch-action: none` on anything dragged (rod lever,
+  pressure knob, canvas), and `preventDefault` on `gesturestart` and
+  `gesturechange` in `main.js`. Things that scroll, like the teletype
+  and printer paper, still need to pan. Check it on a real iPhone:
+  Playwright on Linux can't reproduce Safari's page zoom.
 - **Headless checks:** the *cautious* operator keeps ≥ 15 rods, refuses
   impossible orders and scrams when deep. It should survive long but be
   sacked eventually. The *greedy* operator meets every order at any

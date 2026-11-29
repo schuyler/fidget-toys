@@ -13,6 +13,14 @@ import { sanitize, paramsFor, DEFAULT_SETTINGS } from './settings.js';
 /** @typedef {import('./plot.js').Unit} Unit */
 /** @typedef {import('./playback.js').Beat} Beat */
 
+// iOS Safari ignores the viewport's user-scalable=no, so a pinch that starts
+// on a panel or button (anywhere outside the canvas, which handles its own
+// pinches) would zoom the whole page, and pinches on the canvas can't undo
+// it. style.css limits the page to panning; this catches what that misses.
+for (const type of ['gesturestart', 'gesturechange']) {
+  document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+}
+
 const SETTINGS_KEY = 'star-troopers-settings-v1';
 let settings = { ...DEFAULT_SETTINGS };
 try { settings = sanitize(JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null')); } catch { /* storage unavailable */ }

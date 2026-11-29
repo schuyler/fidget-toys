@@ -12,6 +12,14 @@ import { within } from './hex.js';
 /** @typedef {import('./sim.js').GameEvent} GameEvent */
 /** @typedef {import('./sim.js').Action} Action */
 
+// iOS Safari ignores the viewport's user-scalable=no, so a pinch that starts
+// on a panel or button (anywhere outside the canvas, which handles its own
+// pinches) would zoom the whole page, and pinches on the canvas can't undo
+// it. style.css limits the page to panning; this catches what that misses.
+for (const type of ['gesturestart', 'gesturechange']) {
+  document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+}
+
 const YOU = 0, CPU = 1;
 
 // Settings the player sees: two presets.

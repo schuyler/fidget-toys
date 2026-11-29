@@ -24,6 +24,8 @@ html, body {
   font-family: system-ui, -apple-system, sans-serif;
   overflow: hidden;
   overscroll-behavior: none;
+  /* Pan only: no pinch or double-tap page zoom (iOS ignores user-scalable=no). */
+  touch-action: pan-x pan-y;
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;

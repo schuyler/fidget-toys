@@ -352,11 +352,23 @@ You're blue, and you have the whole screen.
   also from shallows when it can), and gets itself out of irons. It
   still strikes a rock now and then, mostly turning hard in a fight:
   0.25–0.45 times a game in hard-vs-hard games.
+  - Looking out for rocks helps it rather than costing it the fight: over
+    1,200 hard-vs-hard games (sides swapped half the time), a CPU that
+    avoids rocks beat one that ignores them 613 to 530. That one doesn't
+    try to lead its rival onto rocks, though, so this says nothing about a
+    player who does.
 - It fires a side when a simulated ripple from that side would hit you,
   assuming you hold your course: hard wants two predicted hits, easy
   one.
 - **Easy** reacts 1 s late, judges your position ±25 m, steers in coarse
-  steps and only rakes when it's being chased. **Hard** doesn't hold back.
+  steps, only rakes when it's being chased, and looks for rocks only 70 m
+  ahead (land as far as hard does), so it spots them late. With a rock
+  put on or near its line, at 4–8 m/s, in 180 runs: hard struck 6 (6
+  crew lost); easy looking as far as for land struck 34 (45 crew), at
+  70 m 58 (98 crew), at 50 m 127 (195 crew), and with no look at all
+  about 130 (375 crew, at 10 kts median). It samples every 20 m from
+  30 m, so only 50, 70 and 90 m are different steps. In whole easy-vs-
+  hard games it rarely meets a rock either way (0.11–0.15 a game). **Hard** doesn't hold back.
 
 ## Settings
 

@@ -447,7 +447,7 @@ test('cannon balls fly over rocks', () => {
   assert.ok(hits >= 3, `${hits} hits`);
 });
 
-test('the CPU steers round a rock in her way', () => {
+test('the CPU, easy or hard, steers round a rock it sees in time', () => {
   for (const level of ['easy', 'hard']) {
     const g = sea({ two: true, windDir: 180 });
     const [me, foe] = g.ships;
@@ -463,6 +463,29 @@ test('the CPU steers round a rock in her way', () => {
     }
     assert.equal(struck, 0, `${level} struck the rock`);
   }
+});
+
+test('easy sees rocks late: across rocks in her path it strikes more of them than hard', () => {
+  const strikes = { easy: 0, hard: 0 };
+  for (const level of ['easy', 'hard']) {
+    let n = 0;
+    for (const wind of [90, 180, 270]) for (const dist of [80, 120, 180]) for (const off of [-7, 0, 7]) for (const v of [6, 8]) {
+      const g = sea({ two: true, windDir: wind, kts: 16, seed: ++n });
+      const [me, foe] = g.ships;
+      Object.assign(me, { x: 600, y: 1300, heading: 0, vx: v, vy: 0 });
+      const at = { x: 1500, y: 1300 + off * 3, heading: deg(90), vx: 0, vy: 0 };
+      Object.assign(foe, at);
+      putRock(g, 600 + dist, 1300 + off, 8);
+      const ai = createAI(0, n, { level });
+      for (let t = 0; t < 30 * 8; t++) {
+        for (const input of ai.think(g)) if (input.type === 'rudder') applyInput(g, 0, input);
+        Object.assign(foe, at);
+        if (step(g).rocks.some((r) => r.kts > 1)) { strikes[level]++; break; }
+      }
+    }
+  }
+  assert.ok(strikes.hard <= 6, `hard struck ${strikes.hard} of 54`);
+  assert.ok(strikes.easy >= strikes.hard + 12, `easy struck ${strikes.easy} of 54, hard ${strikes.hard}`);
 });
 
 test('wind shadow: a ship just downwind of another gets less wind', () => {

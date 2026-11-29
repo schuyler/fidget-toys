@@ -26,6 +26,13 @@ const CHASED_ASTERN = deg(40);
 const OFF_HER_BOW = deg(35);
 /** ...and within this many metres beyond gun range. */
 const CHASE_MARGIN = 60;
+/**
+ * Metres ahead easy looks for rocks (land it sees as far as hard does), so
+ * it spots them late and clips some. It samples every 20 m from 30 m, so
+ * this only matters in steps: 50 is nearly blind, 90 hardly differs from
+ * looking as far as for land.
+ */
+const EASY_ROCK_LOOK = 70;
 /** Close-hauled: degrees off the wind it beats at. */
 const BEAT = 65;
 const BEAT_U = deg(BEAT);
@@ -53,11 +60,12 @@ function madeGood(offDeg) {
 /**
  * @param {number} shipId
  * @param {number} seed
- * @param {{ level?: 'easy'|'hard' }} [opts]
+ * @param {{ level?: 'easy'|'hard', rockLook?: number }} [opts] rockLook: metres ahead it looks for rocks (default: as far as for land when hard, EASY_ROCK_LOOK when easy)
  */
 export function createAI(shipId, seed, opts = {}) {
   const rng = createRng(seed);
   const hard = opts.level !== 'easy';
+  const rockLook = opts.rockLook ?? (hard ? Infinity : EASY_ROCK_LOOK);
   const period = hard ? 5 : 10;
   /** Easy reacts a second late: its inputs wait in this queue. */
   const delay = hard ? 0 : 30;
@@ -189,7 +197,8 @@ export function createAI(shipId, seed, opts = {}) {
 
   /**
    * The nearest heading to `want` that doesn't run onto land or a rock in
-   * the next few lengths (hard also avoids shallows when it can).
+   * the next few lengths (hard also avoids shallows when it can; easy only
+   * sees rocks close ahead).
    * @param {import('./sim.js').Game} game @param {import('./sim.js').Ship} me @param {number} want
    */
   function clearHeading(game, me, want) {
@@ -203,7 +212,7 @@ export function createAI(shipId, seed, opts = {}) {
           const t = terrainAt(game, x, y);
           if (t === LAND || (strict && t === SHALLOW)) return true;
           // Rocks: samples are 20 m apart, so look 12 m round each (half a step, and half a beam).
-          if (side === 0 && rockNear(game, x, y, 12)) return true;
+          if (side === 0 && d <= rockLook && rockNear(game, x, y, 12)) return true;
         }
       }
       return false;

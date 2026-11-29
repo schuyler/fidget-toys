@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createGame, step, applyInput, stateHash, isin, icos, angleOf, angleDiff, deg, TURN, KTS,
+  createGame, step, applyInput, stateHash, drawIn, isin, icos, angleOf, angleDiff, deg, TURN, KTS,
   forwardSpeed, aimGun, terrainAt, wrapDelta, LAND, SHALLOW, DEEP, PORT, STARBOARD, BLUE, RED, DRAW,
 } from '../src/sim.js';
 import { createAI } from '../src/ai.js';
@@ -217,6 +217,49 @@ test('after the fight is decided the loser drifts rudderless, the winner steers 
   run(g, 60);
   assert.equal(lose.heading, h, 'a struck ship does not turn');
   assert.ok(Math.hypot(lose.x - x, lose.y - y) > 0, 'but she keeps drifting');
+});
+
+test('two minutes without a hit is a draw; every hit resets the clock', () => {
+  // Far apart, nobody firing: a draw once 120 s pass, and the end screen 3 s later.
+  const g = sea({ two: false });
+  assert.equal(drawIn(g), 120);
+  run(g, 120 * 30);
+  assert.equal(g.ending, -1, 'not yet');
+  assert.equal(drawIn(g), 0);
+  const ev = step(g); // the tick at 120 s
+  assert.ok(ev.timedOut && g.timedOut, 'timed out');
+  assert.equal(g.ending, 120 * 30, 'at 120 s');
+  assert.equal(drawIn(g), Infinity, 'no clock once the game is ending');
+  applyInput(g, 0, { type: 'fire', battery: STARBOARD });
+  assert.equal(g.ships[0].batteries[STARBOARD].firing, 0, 'no new shots after it');
+  run(g, 3 * 30 + 1);
+  assert.equal(g.winner, DRAW);
+
+  // A broadside that lands at 100 s puts the draw off to 120 s after it.
+  const h = gunnery(0, 150, 0);
+  run(h, 100 * 30);
+  applyInput(h, 0, { type: 'fire', battery: STARBOARD });
+  let hitAt = -1;
+  for (let t = 0; t < 90; t++) if (step(h).hits.length) hitAt = h.tick - 1;
+  assert.equal(h.lastHit, hitAt, 'the last hit restarts the clock');
+  assert.ok(Math.abs(drawIn(h) - (120 - (h.tick - hitAt) / 30)) < 1e-9);
+  while (h.ending < 0 && h.tick < 400 * 30) step(h);
+  assert.equal(h.ending, hitAt + 120 * 30, 'draw 120 s after the last hit');
+  assert.ok(h.timedOut && h.ships[1].crew === 24 - 4);
+
+  // Off with drawAfter: 0.
+  const off = sea({ drawAfter: 0 });
+  run(off, 130 * 30);
+  assert.ok(off.ending < 0 && drawIn(off) === Infinity);
+});
+
+test('the draw clock waits for balls in the air: one could still land', () => {
+  const g = gunnery(0, 150, 0, { gunRange: 300 });
+  g.lastHit = -(120 * 30) + 5; // 5 ticks from a draw...
+  applyInput(g, 0, { type: 'fire', battery: STARBOARD }); // ...with a ripple on its way
+  let timedOut = false;
+  for (let t = 0; t < 90 && !timedOut; t++) timedOut = step(g).timedOut;
+  assert.ok(!g.timedOut && g.lastHit > 0, 'the broadside landed and reset the clock');
 });
 
 test('islands are point-symmetric, ringed by shallows, clear of the starts, with no diagonal-only tiles, across the seam too', () => {

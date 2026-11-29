@@ -6,7 +6,7 @@
 // from the camera (sx, sy), so the seam where coordinates jump is always
 // half a sea away from the middle of the screen, never on it.
 
-import { icos, isin, toRad, angleDiff, batteryDir, windAt, terrainAt, wrapDelta, LAND, SHALLOW } from './sim.js';
+import { icos, isin, toRad, angleDiff, batteryDir, windAt, terrainAt, wrapDelta, drawIn, LAND, SHALLOW } from './sim.js';
 
 /** @typedef {import('./sim.js').Game} Game @typedef {import('./sim.js').Events} Events */
 /** @typedef {{x: number, y: number, w: number, h: number}} Rect */
@@ -84,6 +84,8 @@ export function createRenderer(canvas, assets) {
   let camX = 0, camY = 0, camReady = false;
   /** where the off-screen enemy arrow was last drawn, for tests */
   /** @type {{x: number, y: number, dist: number}|null} */ let arrow = null;
+  /** the draw countdown last drawn, for tests */
+  /** @type {string|null} */ let clock = null;
   let safe = { top: 0, bottom: 0, left: 0, right: 0 };
   /** @type {Game|null} */ let game = null;
   /** island layer chunks, least recently used first */
@@ -402,6 +404,7 @@ export function createRenderer(canvas, assets) {
     drawEnemyArrow(poses, ui.you);
     drawCompass();
     drawCrew(ui.you);
+    drawClock();
     if (steer === 'wheel' && ui.wheel) drawWheel(ui.wheel, dt);
     for (const b of ui.buttons) drawButton(b, me);
     if (ui.rudder !== null && steer === 'drag') drawRudder(ui.rudder);
@@ -724,6 +727,33 @@ export function createRenderer(canvas, assets) {
     ctx.restore();
   }
 
+  /** Seconds before the draw countdown shows. */
+  const CLOCK_SHOWN = 60;
+
+  /**
+   * In the last minute before a draw for want of a hit, a countdown under
+   * the crew meters. Any hit takes it away again.
+   */
+  function drawClock() {
+    clock = null;
+    if (!game) return;
+    const left = drawIn(game);
+    if (left > CLOCK_SHOWN) return;
+    const s = Math.ceil(left);
+    clock = `Draw in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const y = 12 + safe.top + 22 + 8, w = 104, h = 20;
+    ctx.save();
+    ctx.fillStyle = 'rgba(13,16,32,0.55)';
+    roundRect(cw / 2 - w / 2, y, w, h, 10);
+    ctx.fill();
+    ctx.fillStyle = s <= 10 ? '#ffd27a' : '#fff';
+    ctx.font = '700 12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(clock, cw / 2, y + h / 2 + 0.5);
+    ctx.restore();
+  }
+
   /**
    * A fire button: an arrow the way that side's guns point on screen right
    * now, and an arc that fills as it reloads.
@@ -988,7 +1018,7 @@ export function createRenderer(canvas, assets) {
     setGame, setSteering, setView, layout, onTick, draw, buttonSpots, wheelSpot, toScreen,
     /** The sea on screen, in metres, and the enemy arrow if one is showing (for tests). */
     view() {
-      return { x: -ox / scale, y: -oy / scale, w: cw / scale, h: ch / scale, flip: view.flip, arrow };
+      return { x: -ox / scale, y: -oy / scale, w: cw / scale, h: ch / scale, flip: view.flip, arrow, clock };
     },
   };
 }

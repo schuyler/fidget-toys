@@ -1,7 +1,7 @@
 // Checks Wooden Ships in a browser: menus, a CPU game in portrait and
 // landscape, steering (drag, keys and the wheel), the screen-relative fire
 // buttons, the camera and its off-screen arrow (across the seam of the
-// wrapped sea too), and the end screen.
+// wrapped sea too), the draw clock, and the end screen.
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1)
 // and Playwright (preinstalled in Claude Code cloud sessions).
@@ -224,6 +224,24 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const done = await p.waitForFunction(() => woodenShipsDebug().phase === 'over', null, { timeout: 60000 }).then(() => true, () => false);
     const d = await dbg(p);
     check(done && d.winner >= 0, `game finishes against the hard CPU with nobody steering blue (winner ${d.winner}, ${Math.round(d.tick / 30)} s)`);
+  }
+
+  // 6. Two minutes without a hit: a countdown for the last minute, then a draw.
+  {
+    const p = await page({ width: 390, height: 780 }, '&seed=4');
+    await p.click('#start-new');
+    await p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 6000 });
+    let d = await dbg(p);
+    check(d.view.clock === null, `no draw countdown at the start (got ${d.view.clock})`);
+    await p.evaluate(() => woodenShipsDebugGame({ lastHit: woodenShipsDebug().tick - 30 * 65 }));
+    await p.waitForTimeout(300);
+    d = await dbg(p);
+    check(/^Draw in 0:5\d$/.test(d.view.clock ?? ''), `countdown shows in the last minute (got ${d.view.clock})`);
+    await p.screenshot({ path: '/tmp/wooden-ships-draw-clock.png' });
+    await p.evaluate(() => woodenShipsDebugGame({ lastHit: woodenShipsDebug().tick - 30 * 120 }));
+    const over = await p.waitForFunction(() => woodenShipsDebug().phase === 'over', null, { timeout: 8000 }).then(() => true, () => false);
+    d = await dbg(p);
+    check(over && d.winner === 2 && d.timedOut, `no hits for two minutes ends in a draw (phase ${d.phase}, winner ${d.winner}, timed out ${d.timedOut})`);
   }
 
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);

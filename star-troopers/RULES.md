@@ -38,14 +38,13 @@ what it borrows and what it changes.
   Holding an objective means holding the best cover on the map, as
   urban terrain was the strongest cover in the original.
 - Maps are mirror images top to bottom, reflected across the centre
-  row, so in Meeting games neither side has an advantage. (Not rotated
-  180°: on this grid a rotated map has no cell at its centre, so it
-  couldn't have three victory hexes on its centre line.) Assault maps
-  use the same mirrored terrain, but have a defender's half and an
-  attacker's half.
-- Each squad starts in a deployment zone along its own edge (the three
-  rows nearest it). Troopers are placed automatically, mirrored where the
-  map is. **(open: let the player place them)**
+  row. (Not rotated 180°: on this grid a rotated map has no cell at its
+  centre.) Assault maps use the same mirrored terrain, but have a
+  defender's half and an attacker's half.
+- Each squad starts one row in from its own edge, inside a deployment
+  zone of the three rows nearest that edge. Troopers are placed
+  automatically, mirrored where the map is. **(open: let the player
+  place them)**
 
 ## Troopers
 
@@ -299,8 +298,19 @@ A game-turn is two stages, and each stage runs the whole sequence below.
 
 ### Meeting
 
-Equal squads, symmetric map. Three victory hexes on the centre line,
-starting neutral.
+Equal squads, symmetric map. Three victory hexes, starting neutral,
+placed at random each game within three rows of the centre row and at
+least three cells apart.
+
+- The set is fair by distance: taken together, the hexes are the same
+  distances from both sides' starting rows. One is on the centre row,
+  equally far from both. The other two are a pair: one nearer you and
+  one nearer the enemy, each as far from its near side as the other is
+  from its own. They needn't be in the same column. (Distance here is
+  the average over every cell of a side's starting row, so it doesn't
+  depend on squad sizes.)
+- A victory hex off the centre row has a plain building at its mirror
+  cell, so the terrain stays a mirror image even when the hexes aren't.
 
 - Hold all three at the end of a turn to win.
 - At the end of turn 12, whoever holds more wins. Equal holdings are a
@@ -490,6 +500,25 @@ None of this is in the first version, but it's the plan.
   list sweeps a parameter, so `faction0=terrans,orrin,vell
   faction1=terrans,orrin,vell` plays every pairing. The CPU is crude,
   so these numbers find broken settings, not good ones.
+- **Random victory hexes (open).** Before, Meeting's hexes sat at fixed
+  places on the centre line. Measured with hard CPUs on the browser
+  settings (200 games per pairing, half from each side):
+  - Every random set is fair by the distance rule, and over many games
+    neither side is favoured, since a layout and its mirror image are
+    equally likely.
+  - Single layouts can lean, though. In mirror matches, 20 games on each
+    of 60 maps, the spread of per-map win rates was 1.5–1.6 times what
+    chance gives, against 0.7–1.25 on the old, exactly symmetric maps.
+    A rough reading: a typical map favours one side by about 8 points.
+    Distance doesn't capture everything about a hex's surroundings, and
+    no simple feature tried (column, nearby cover, distance to the
+    centre hex) explained much of it.
+  - Fewer games end with one side holding all three (21–36%, was
+    29–63%); more end in elimination. Games run 0.6–1.6 turns longer.
+  - The Orrin do better against the Terrans (Lighter: Terrans won 57%,
+    was 64%; Standard: 36%, was 47%). The other pairings barely moved.
+  - Starting one row in from the edge instead of two added a few
+    tenths of a turn and didn't change faction balance.
 - **Tune the formulas, not the factions.** The faction numbers are the
   original's and stay put. What the original turned into damage with
   dice and a results table, this game does with a fixed formula, and

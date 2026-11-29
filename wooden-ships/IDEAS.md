@@ -154,6 +154,119 @@ strength so that a lead can always be overturned, and that should stay.
 The "Crew per gun" setting would become a multiplier on each type's
 crew.
 
+### What headless runs showed
+
+Tried in November 2026 with a scratch harness (not committed): the
+frigate against a variant with the frigate's hull, sails and handling
+but different guns and crew, hard CPU on both sides, 200 games each (100
+seeds, each played with the variant on both sides), default wind and
+islands. With 200 games a win rate is good to about ±7 points.
+Frigate against frigate came out 48/48 with 5% draws.
+
+**Guns × crew points the right way, and small differences decide
+games.** Same hull, current CPU:
+
+| Variant (guns × crew) | Guns × crew | Variant wins | Frigate wins |
+|---|---|---|---|
+| 4 × 30 | 120 | 81% | 19% |
+| 4 × 18 | 72 | 17% | 82% |
+| 8 × 24 | 192 | 92% | 8% |
+| 2 × 24 | 48 | 0% | 100% |
+
+Twenty-five per cent more crew on an identical ship turns an even fight
+into 81%. CPU accuracy is high (around 77%) and fights are short, so
+there's little luck to soften an edge. Balancing types by crew will need
+steps of a couple of crew, not round numbers.
+
+**Every reshaped ship lost at equal guns × crew,** and the CPU's firing
+rule turned out to be most of the reason. The hard CPU fires when it
+predicts at least 2 hits (`ai.js`). That suits 4 guns. A 2-gun ship
+waits for both to hit and hardly fires (95% accuracy, a low rate); an
+8-gun ship fires when a quarter of its guns will hit. Five rules were
+tried, both sides using the same one. Variant wins, frigate wins in
+brackets:
+
+| Rule | 2 × 48 | 3 × 32 | 6 × 16 | 8 × 12 |
+|---|---|---|---|---|
+| Current: ≥ 2 predicted hits | 38 (55) | 39 (54) | 36 (59) | 35 (58) |
+| Scaled: ≥ half the guns | 45 (52) | 39 (54) | 36 (58) | 37 (57) |
+| Crew lead (below) | 45 (51) | 40 (53) | 38 (57) | 39 (56) |
+| Lookahead (below) | 50 (45) | 45 (48) | 42 (53) | 37 (57) |
+| Lookahead + crew lead | 50 (45) | 45 (49) | 42 (52) | 39 (55) |
+
+- **Crew lead:** the scaled bar, times the ratio of time left
+  (`(my crew / her guns) / (her crew / my guns)`, held to 0.5–1.5), so a
+  ship that's behind takes worse shots. No effect bigger than the noise.
+  Not worth keeping.
+- **Lookahead:** the one worth keeping. Sketched below.
+
+In frigate-against-frigate games no rule made a difference: each new
+rule against the current one came out between 43/52 and 48/48. Adopting
+the lookahead wouldn't change today's duel noticeably.
+
+**Big broadsides are less efficient per gun, whatever the CPU does.**
+Under every rule the 8-gun ship landed about 2.8 hits per gun per minute
+to the frigate's 3.1. Two sim parameters account for it, 8 × 12 runs:
+
+| Change | Current rule | Lookahead |
+|---|---|---|
+| Defaults (`ripple` 0.1 s, `gunSpan` 30 m) | 35 (58) | 37 (57) |
+| `ripple` 0.02 s | 45 (52) | 45 (50) |
+| `gunSpan` 15 m | 40 (54) | 46 (49) |
+| `gunSpan` 60 m | 36 (57), 55% accuracy | 31 (64), 49% accuracy |
+
+An 8-gun ripple takes 0.8 s, so both ships move before the last guns
+fire, and a wide span spreads the balls along a 12 m target. Each cell is
+within noise, but they agree across both rules. That's fine as a trait:
+a big broadside costs efficiency per gun. It just belongs in each type's
+design (length, `gunSpan`, maybe a per-type `ripple`) rather than being
+patched over with crew.
+
+So the order would be: lookahead CPU first, then pick each type's guns,
+span and handling, then search for the crew that wins about half its
+games against the frigate. The sample table above is untested and
+probably too hard on the ships with more guns.
+
+### The lookahead firing rule
+
+For when the CPU needs it. Hard level only; easy keeps firing on any
+predicted hit.
+
+```
+hits = predictHits(now)
+if hits < 1: hold
+best = hits
+for k in 5, 10, ... 45 ticks:
+    move both ships k ticks ahead: each turns with its current rudder
+    (turnRate × rudder × steering factor, as in sim.js), speed kept,
+    velocity along the new heading
+    best = max(best, predictHits(at those positions))
+fire if hits >= 0.8 × best
+```
+
+`predictHits` is the existing one. To aim at the moved enemy, give it a
+shallow copy of the game whose `ships` holds the moved copies, since
+`aimGun` finds its target through `game.ships`.
+
+What it does in practice: most of the time it fires where the current
+rule does, with all four guns predicted to hit now and later. The
+difference is a lone predicted hit with nothing better inside the
+horizon. The current rule passes on it and the lookahead takes it. That
+lowers accuracy (71% against 77% for the frigate), but it's exactly what
+a 2-gun ship needs. Neither the 0.8 (0.6 and 1.0 were tried) nor the
+horizon (20 and 90 ticks) made a difference worth measuring.
+
+Costs and loose ends:
+
+- It runs up to 9 extra ripple predictions per side per think when a
+  shot is possible. Headless runs were about 8× slower. Not yet checked
+  on a phone.
+- Adopting it is a CPU rule change: update The CPU section of RULES.md
+  (which says hard wants two predicted hits), add a test, run the
+  headless tool.
+- Only the frigate hull was tried, and only the default wind and
+  islands.
+
 ### Scenarios rather than a menu
 
 Even balanced, mixed ships may work better as uneven scenarios than as

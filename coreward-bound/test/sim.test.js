@@ -329,13 +329,30 @@ test('research: two techs on offer, cost 2 + techs / 3, less 1 if the rival know
   assert.equal(researchCost(game, 0, game.civs[0].offer[0]), 3);
 });
 
-test('a tech is +1 to its type, and a relic is +1 to every type', () => {
+test('a tech is +1 to its type, and a delivered relic adds nothing to any type', () => {
   const game = board();
   game.civs[0].techs.push(0, 1, 18);
   assert.equal(level(game, 0, REACH), 2);
   assert.equal(level(game, 0, FORCE), 1);
   game.civs[0].relics = 1;
-  assert.deepEqual([REACH, FOCUS, INDUSTRY, FORCE].map((t) => level(game, 0, t)), [3, 1, 1, 2]);
+  assert.deepEqual([REACH, FOCUS, INDUSTRY, FORCE].map((t) => level(game, 0, t)), [2, 0, 0, 1]);
+});
+
+test('delivering a relic counts toward the win but leaves every tech level as it was', () => {
+  const home = at(board(), 0, 9);
+  const a = at(board(), 0, 8);
+  const game = board({ towns: [[home, 0, 3]], stacks: [[a, 0, 2, 1]] });
+  game.civs[0].techs.push(0, 6);
+  const before = [REACH, FOCUS, INDUSTRY, FORCE].map((t) => level(game, 0, t));
+  const ev = jump(game, a, home);
+  assert.ok(Array.isArray(ev) && ev.some((e) => e.type === 'deliver'), 'delivered');
+  assert.equal(game.civs[0].relics, 1);
+  assert.deepEqual([REACH, FOCUS, INDUSTRY, FORCE].map((t) => level(game, 0, t)), before);
+  game.civs[0].relics = 2;
+  const b = at(game, 1, 8);
+  game.stacks.push({ owner: 0, cell: b, fleets: 2, ready: 2, idle: 2, relics: 1 });
+  const win = jump(game, b, home);
+  assert.ok(win.some((e) => e.type === 'win' && e.civ === 0 && e.by === 'relics'), 'three relics still win');
 });
 
 test('relics: hold the core hex through the rival turn, then carry it home', () => {

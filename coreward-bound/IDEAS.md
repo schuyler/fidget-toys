@@ -25,8 +25,7 @@ periphery hexes were ever visited.
   nearly this rule and nothing grew). It also taxes big stacks, which are
   what fighting needs, more than it taxes a race, which needs few fleets.
 - **An economic win.** The first civ to reach some total settlement value
-  wins. A second road to victory rather than a tax on the first. Needs a
-  number, and a CPU that knows to chase it.
+  wins. Tested; see "A value win" under Relics.
 
 ## Relics
 
@@ -36,19 +35,37 @@ periphery hexes were ever visited.
   you walk. Taking a settlement in the middle of a rival's chain cuts
   their road. Rewards exactly the expansion the race skips, and gives
   fights a point. Pairs well with supply upkeep.
+  Tested in a throwaway experiment (100 CPU games per galaxy size): it
+  changed almost nothing. The CPU's dash to the core already builds a
+  connected two- or three-link road home, so carriers chained home in the
+  same turn and almost never walked. Even forbidding carriers long jumps
+  (the carrier limit) changed nothing measurable. It would only bite if
+  roads had to be longer or more fragile.
 - **Delivery only at your home, with no chaining.** Considered and
   rejected: carriers can't chain, so the trip from the core to the end
   of an arm is 4–6 risky single jumps.
-- **Relics don't give techs.** Today a delivered relic is +1 to all four
-  tech types, so the leader gets stronger and, through Focus, safer in
-  the core. That 95% first-deliverer win rate is the snowball. Easy to
-  measure: add a switch to `DEFAULTS` and sweep it with `tools/headless.js`.
-- **Relics give everything except Focus.** A milder version: the core
-  stays dangerous for the leader.
+- **Relics give everything except Focus.** A middle ground, if relics
+  that give nothing (now the rule) feel too flat: the leader gets
+  stronger but the core stays dangerous for it.
+- **A value win.** Whoever's settlements first total some value wins,
+  alongside the relic win. Tested at 12 / 12 / 15 (small / medium /
+  large): games got shorter and peaceful, going first became a 62–74%
+  edge, and the CPU reached the threshold just by growing normally. At
+  16 / 16 / 20 wins split evenly between relics and value, still with no
+  fights in the arms.
+- **Why the arms stay quiet.** None of the victory experiments put the
+  two civs in contact away from the core. Each civ starts at the end of
+  its own arm and the relics are at the centre, so nothing on the
+  rival's arm is worth the trip. Fights in the arms probably need
+  something worth contesting between the civs (relics that sometimes
+  appear in the arms, neutrals both can reach, arms that come close),
+  not a different win condition. Untested.
 - **One relic on the board at a time.** Should slow the race a lot
   (untested). The game keeps three at once for now.
-- **Are games long enough?** Still about 11 rounds in CPU games, almost
-  all ended by relics.
+- **Are games long enough?** About 14–15 rounds in CPU games since
+  relics stopped giving techs, almost all ended by relics. Headless runs
+  needing 4 or 5 relics ran longer (medium: about 16 and 18 rounds) and
+  the first relic decided less; not tried in play.
 - **Floor relics at your own settlement deliver themselves.** A relic
   lying in one of your working settlements (dropped by a carrier killed
   attacking it, or by the core hazard during a siege) is delivered at

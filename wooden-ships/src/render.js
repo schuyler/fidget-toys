@@ -899,7 +899,7 @@ export function createRenderer(canvas, assets) {
           ctx.fill();
           break;
         case 'foam':
-          ctx.globalAlpha = 0.5 * (1 - k);
+          ctx.globalAlpha = 0.3 * (1 - k);
           ctx.fillStyle = '#ffffff';
           ctx.beginPath();
           ctx.arc(x, y, r * (0.8 + 2.2 * k), 0, Math.PI * 2);

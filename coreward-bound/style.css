@@ -62,6 +62,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #hud-you, #hud-cpu { display: inline-flex; align-items: center; gap: 4px; }
 @media (max-width: 520px) { #hud { font-size: 12px; gap: 4px; } #hud-you, #hud-cpu { gap: 3px; } }
 #hud-turn { color: var(--muted); white-space: nowrap; }
+/* Online: your turn clock, or an estimate of your rival's while you wait. */
+#hud-clock { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#hud-clock.warn { color: var(--bad); font-weight: 700; }
+#hud-clock.theirs { opacity: 0.6; font-style: italic; }
+#net-msg { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: rgba(12, 14, 30, 0.92); border: 1px solid var(--edge); font-size: 14px; pointer-events: none; white-space: nowrap; }
+#lobby input { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 10px; border: 1px solid var(--edge); background: var(--bg); color: var(--text); font: inherit; }
 #hud b { color: var(--gold); font-weight: 600; }
 #btn-menu {
   pointer-events: auto;

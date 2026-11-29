@@ -38,6 +38,7 @@
  * @property {number} damage      fuel damage 0..1
  * @property {boolean} tripArmed  emergency protection: AZ-5 fires by itself on a short period
  * @property {boolean} tripped    AZ-5 was pressed by the protection, not the operator
+ * @property {number} slow        slow motion: physics seconds per real second, 1 normally (as of the last advance)
  * @property {boolean} relief     relief valves open
  * @property {number} reliefTime  game seconds the relief valves have been open
  * @property {{ value: number, at: number }} printout  the last margin printout (rods, clock)
@@ -91,6 +92,13 @@ export const DEFAULTS = {
   // Emergency protection: AZ-5 by itself when the doubling time falls below
   // this (game over if the scram comes from the wrong state). 0 = no trip.
   tripDoubling: 10,      // s
+  // Slow motion: as the doubling time falls from slowDoubling to slowFull, time
+  // eases from full speed down to slowMin, so a person gets a few more seconds
+  // near the edge. Worked out here from r, not by the interface, so two devices
+  // stepping the same ticks agree. slowMin 1 turns it off.
+  slowDoubling: 20,      // s
+  slowFull: 10,          // s (the trip)
+  slowMin: 0.25,
   // Plant upsets (src/upsets.js schedules them): pump flow falls over upsetFall,
   // stays down for the upset's hold, and comes back over upsetRise (physics s).
   upsetFall: 1,
@@ -246,7 +254,7 @@ export function createReactor(params = {}, start = {}) {
     params: p, status: 'running', cause: null, clock: 0,
     C: n, n, r: 0, rods: 0, rodsTarget: 0, scramX: 0, scramFrom: 0,
     P, pTarget: P, flow: 1, upsets: [], alpha, Tf: fuelEq(p, n, P, alpha),
-    I: start.I ?? eq.I, X: start.X ?? eq.X, damage: 0, tripArmed: true, tripped: false, relief: false, reliefTime: 0,
+    I: start.I ?? eq.I, X: start.X ?? eq.X, damage: 0, tripArmed: true, tripped: false, slow: 1, relief: false, reliefTime: 0,
     printout: { value: 0, at: 0 }, printing: null,
   };
   // Solve r = 0 for the rods. With few rods in the void worth depends on them
@@ -267,13 +275,17 @@ export function createReactor(params = {}, start = {}) {
 export const margin = (s) => s.rods * s.params.rodCount;
 
 /**
- * The player's controls. Ignored once AZ-5 is pressed.
- * @param {State} s @param {{ rodsTarget?: number, pTarget?: number }} c rodsTarget in rods (0..rodCount), pTarget in bar
+ * The player's controls. Ignored once AZ-5 is pressed. `tripArmed` false is
+ * the bypass switch: it blocks the emergency protection (as the 1986 crew
+ * blocked some trips).
+ * @param {State} s
+ * @param {{ rodsTarget?: number, pTarget?: number, tripArmed?: boolean }} c rodsTarget in rods (0..rodCount), pTarget in bar
  */
 export function setControls(s, c) {
   if (s.status !== 'running') return;
   if (c.rodsTarget !== undefined) s.rodsTarget = clamp(c.rodsTarget / s.params.rodCount, 0, 1);
   if (c.pTarget !== undefined) s.pTarget = clamp(c.pTarget, s.params.pMin, s.params.pMax);
+  if (c.tripArmed !== undefined) s.tripArmed = c.tripArmed;
 }
 
 /** Press AZ-5: every rod drives in, and the controls lock. @param {State} s */
@@ -310,7 +322,33 @@ export function upsetDepth(p, u) {
 }
 
 /**
- * Advance the physics by dt seconds (already slowed by any slow motion; the
+ * Slow motion: physics seconds per real second, from the growth rate. Linear
+ * in λr/(1−r) between the doubling times slowDoubling and slowFull (no log).
+ * @param {State} s
+ */
+export function slowFactor(s) {
+  const p = s.params;
+  if (p.slowMin >= 1) return 1;
+  const g = p.lambda * s.r / (1 - s.r);
+  const g1 = LN2 / p.slowDoubling, g2 = LN2 / p.slowFull;
+  return 1 - (1 - p.slowMin) * clamp((g - g1) / (g2 - g1), 0, 1);
+}
+
+/**
+ * Advance by dt real seconds: physics time is dt slowed by slow motion,
+ * worked out once from the reactivity at the start. This is what the shift
+ * loop calls; `step` is the physics underneath.
+ * @param {State} s @param {number} dt
+ * @returns {SimEvent[]}
+ */
+export function advance(s, dt) {
+  if (s.status !== 'running' && s.status !== 'scramming') return [];
+  s.slow = slowFactor(s);
+  return step(s, dt * s.slow);
+}
+
+/**
+ * Advance the physics by dt seconds (slow motion is `advance`'s job; the
  * shift clock advances dt × xenonScale). Returns what happened.
  * @param {State} s @param {number} dt
  * @returns {SimEvent[]}
@@ -450,6 +488,8 @@ export function readouts(s) {
     relief: s.relief,
     tripArmed: s.tripArmed,
     tripped: s.tripped,
+    /** Slow motion: 1 at full speed, down to slowMin near the edge. */
+    slow: s.slow,
     /** Main pump flow, 1 = nominal. */
     flow: s.flow,
     /** A pump has tripped (an upset is in progress). */

@@ -2,6 +2,7 @@
 // Usage: node rbmk/tools/headless.js [shifts] [key=value ...]
 //   op=cautious|greedy|gentle|idle|all (default all), hours=N (cap, default 96 game hours),
 //   seed=N (first seed, default 1), trace=SEED (an hourly timeline of that seed),
+//   glance=physics|real (default physics: see "Glances" below),
 //   any DEFAULTS (sim.js), ORDER_DEFAULTS (orders.js) or UPSET_DEFAULTS (upsets.js) key; arrays comma-separated
 //   (e.g. lowMWe=200,450), and operator habits as op.key=N (e.g. greedy.gmax=0.05; see OPS).
 //
@@ -9,7 +10,7 @@
 // rating and the teletype. They act only through tick()'s input (setControls
 // and scram). The tool reads hidden state (xenon, reactivity, true margin)
 // only to report on the shift afterwards.
-import { createGame, tick, isOver } from '../src/shift.js';
+import { createGame, tick, isOver, TICK } from '../src/shift.js';
 import { readouts, margin } from '../src/sim.js';
 
 const HOUR = 3600;
@@ -33,13 +34,14 @@ const args = process.argv.slice(2);
 const count = Number(args[0] ?? 40);
 /** @type {Record<string, any>} */
 const overrides = {};
-let ops = ['cautious', 'greedy', 'gentle', 'idle'], hours = 96, firstSeed = 1, trace = -1;
+let ops = ['cautious', 'greedy', 'gentle', 'idle'], hours = 96, firstSeed = 1, trace = -1, glance = 'physics';
 for (const kv of args.slice(1)) {
   const [k, v] = kv.split('=');
   if (k === 'op') ops = v === 'all' ? ops : v.split(',');
   else if (k === 'hours') hours = Number(v);
   else if (k === 'seed') firstSeed = Number(v);
   else if (k === 'trace') trace = Number(v);
+  else if (k === 'glance') glance = v;
   else if (k.includes('.')) { const [op, key] = k.split('.'); OPS[op][key] = Number(v); }
   else overrides[k] = v.includes(',') ? v.split(',').map(Number) : Number(v);
 }
@@ -141,8 +143,19 @@ function runShift(name, seed) {
     /** @type {string[]} */ lines: [],
   };
   let nextTrace = 0;
+  // Glances: by default an operator looks every `look` ticks of *physics* time
+  // (look × TICK × xenonScale game seconds), so slow motion doesn't give it more
+  // looks near the edge. The bots already read the period meter exactly and never
+  // hesitate; slow motion is there to bring a person closer to that, and counting
+  // it for the bots too would make them four times faster where it matters.
+  // glance=real looks every `look` real ticks instead, as a person's eye would.
+  const lookTicks = OPS[name]?.look ?? LOOK;
+  const lookGame = lookTicks * TICK * s.params.xenonScale;
+  let nextLook = 0;
   while (!isOver(g) && s.clock < cap) {
-    if (g.ticks % (OPS[name]?.look ?? LOOK) === 0 && s.status === 'running') {
+    const due = glance === 'real' ? g.ticks % lookTicks === 0 : s.clock >= nextLook;
+    if (due && s.status === 'running') {
+      if (glance !== 'real') nextLook = s.clock + lookGame - 1e-9;
       input = op.think({ panel: readouts(s), order: sh.order, rating: sh.rating, teletype });
       teletype = [];
       if (input.scram) { rec.scramRods = margin(s); rec.scramX = s.X; rec.scramN = s.n; }
@@ -205,7 +218,7 @@ for (const name of ops) {
   }
 }
 
-console.log(`\n${count} shifts each, cap ${hours} game h, ${JSON.stringify(overrides)}`);
+console.log(`\n${count} shifts each, cap ${hours} game h, glances on ${glance} time, ${JSON.stringify(overrides)}`);
 /** @type {[string, boolean][]} */
 const checks = [];
 /** @type {Record<string, number>} */

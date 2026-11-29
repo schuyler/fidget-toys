@@ -1,0 +1,150 @@
+/* Prompt Critical: a plain test panel. The control-room look is step 5. */
+:root {
+  --bg: #1b1f1c;
+  --panel: #262c27;
+  --edge: #3a423b;
+  --ink: #d9dccf;
+  --dim: #8d9486;
+  --digits: #ffb547;
+  --ok: #7ccf6a;
+  --warn: #ffb547;
+  --bad: #ff5a47;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.35 system-ui, sans-serif;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+button {
+  font: inherit;
+  color: var(--ink);
+  background: var(--edge);
+  border: 1px solid #535d54;
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.4; cursor: default; }
+button.primary { background: #4b6b45; }
+small { color: var(--dim); }
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--edge);
+}
+header h1 { font-size: 18px; margin: 0; flex: 1; letter-spacing: 0.04em; }
+header .home { color: var(--dim); text-decoration: none; font-size: 20px; }
+
+.digits { font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--digits); font-variant-numeric: tabular-nums; }
+.label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); }
+
+#panel {
+  display: grid;
+  gap: 12px;
+  padding: 12px 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    "order    teletype"
+    "gauges   teletype"
+    "lamps    teletype"
+    "controls teletype"
+    "debug    debug";
+  max-width: 1100px;
+  margin: 0 auto;
+}
+#panel > section { background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; padding: 10px 12px; }
+
+.order { grid-area: order; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center; }
+#order { font-size: 18px; }
+#order-status { grid-column: 2; }
+#order-status.in { color: var(--ok); }
+#order-status.out { color: var(--bad); }
+.rating { position: relative; height: 18px; background: #151815; border-radius: 4px; overflow: hidden; }
+#rating-bar { height: 100%; width: 100%; background: var(--ok); transition: width 0.2s; }
+#rating-bar.low { background: var(--bad); }
+.rating span { position: absolute; right: 6px; top: 0; font-size: 12px; line-height: 18px; }
+
+.gauges { grid-area: gauges; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.gauge { min-width: 0; }
+.gauge .digits { font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gauge .digits small { display: block; font-size: 12px; line-height: 1.2; }
+#period-box.amber .digits { color: var(--warn); }
+#period-box.red { background: #4a1f1a; border-radius: 4px; }
+#period-box.red .digits { color: var(--bad); }
+
+.lamps { grid-area: lamps; display: flex; flex-wrap: wrap; gap: 6px; }
+.lamp {
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: #1f241f;
+  color: #555d55;
+  border: 1px solid var(--edge);
+}
+.lamp.on { background: var(--bad); color: #fff; border-color: var(--bad); }
+.lamp.on.amber { background: var(--warn); color: #222; border-color: var(--warn); }
+
+.controls { grid-area: controls; display: grid; gap: 12px; }
+.ctl { display: grid; gap: 4px; }
+.ctl .row { display: flex; gap: 8px; align-items: center; }
+.ctl input[type=range] { flex: 1; min-width: 0; accent-color: var(--digits); height: 28px; }
+.ctl b { color: var(--digits); font-family: ui-monospace, Menlo, Consolas, monospace; }
+.switches { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+.switch { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.az5 { display: inline-flex; gap: 10px; align-items: center; }
+#az5 { background: #8a1e14; border-color: #c03526; font-weight: 700; letter-spacing: 0.08em; padding: 10px 18px; }
+
+.teletype { grid-area: teletype; display: flex; flex-direction: column; min-height: 0; }
+#teletype {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace;
+  overflow-y: auto;
+  flex: 1;
+  max-height: 70vh;
+}
+#teletype li { padding: 1px 0; white-space: pre-wrap; }
+#teletype li.bad { color: var(--bad); }
+#teletype li.good { color: var(--ok); }
+#teletype li.order { color: var(--digits); }
+
+.debug { grid-area: debug; font: 12px ui-monospace, Menlo, Consolas, monospace; color: var(--dim); }
+
+dialog {
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 16px 20px;
+}
+dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+dialog h2 { margin: 0 0 8px; }
+dialog menu { display: flex; gap: 10px; justify-content: flex-end; padding: 0; margin: 16px 0 0; }
+.tagline { color: var(--digits); margin-top: 0; }
+.hint { color: var(--dim); font-size: 13px; }
+.rules { padding-left: 18px; }
+.rules li { margin-bottom: 6px; }
+#end-title.bad { color: var(--bad); }
+#end-stats { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; }
+#end-stats dt { color: var(--dim); }
+#end-stats dd { margin: 0; }
+
+@media (max-width: 760px) {
+  #panel {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "order" "gauges" "lamps" "controls" "teletype" "debug";
+    padding: 10px 16px;
+  }
+  .gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #teletype { max-height: 30vh; }
+  header h1 { font-size: 16px; }
+}

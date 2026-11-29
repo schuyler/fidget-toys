@@ -12,7 +12,7 @@ test('parameters go to the reactor or the dispatcher; unknown ones are refused',
   assert.throws(() => createGame(1, { nonsense: 1 }), /unknown parameter/);
 });
 
-test('every tick advances the same physics time, and the shift keeps up', () => {
+test('at full speed every tick advances the same physics time, and the shift keeps up', () => {
   const g = createGame(1);
   for (let i = 0; i < 300; i++) tick(g);
   assert.equal(g.ticks, 300);
@@ -22,9 +22,10 @@ test('every tick advances the same physics time, and the shift keeps up', () => 
 
 test('input reaches the reactor only through setControls and scram', () => {
   const g = createGame(1);
-  tick(g, { rodsTarget: 40, pTarget: 72 });
+  tick(g, { rodsTarget: 40, pTarget: 72, tripArmed: false });
   assert.equal(g.reactor.rodsTarget, 40 / 60);
   assert.equal(g.reactor.pTarget, 72);
+  assert.equal(g.reactor.tripArmed, false);
   tick(g, { scram: true });
   assert.equal(g.reactor.status, 'scramming');
   let n = 0;

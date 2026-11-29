@@ -15,7 +15,11 @@ Questions still open are marked **(open)**.
 > Status: the simulation (`src/sim.js`), the orders and rating
 > (`src/orders.js`), plant upsets (`src/upsets.js`) and the fixed-tick
 > shift loop (`src/shift.js`) are built and tested, and `tools/headless.js` plays whole shifts with CPU
-> operators (results under "Headless tuning"). No UI yet.
+> operators (results under "Headless tuning"). A plain test panel
+> (`index.html`, `src/main.js`: numbers and sliders, step 4) is playable
+> at `/rbmk/`, with slow motion and the trip bypass. **The balance is
+> broken**: one headless check fails, because the meltdowns it relied on
+> were partly a step-size artifact (see "Integration step").
 
 ## Name
 
@@ -38,7 +42,7 @@ poisoned low-power state the game is built around).
 | Rod bank (target) | 0–60 rods inserted | Rods move one after another toward the target at a fixed speed. A rod's full stroke takes ~18 s on the real plant; 8 s here. |
 | Coolant pressure (target) | 55–80 bar | Moves toward the target with a lag of a few seconds. Nominal is 70 bar. |
 | AZ-5 | button | Drives all rods in at the normal rod speed (on the real plant scram rods weren't faster) and locks the controls. The game ends when power has fallen, or melts down. |
-| Trip bypass | switch (step 4) | Blocks the emergency protection (below). Not built yet: the reactor state has `tripArmed` for it. |
+| Trip bypass | switch | Blocks the emergency protection (below): `setControls({ tripArmed: false })`. Locks with the other controls after AZ-5. |
 
 One bank of 60 instead of 211 individual rods. The number inserted is
 the operational reactivity margin (ORM); the real rule was 15 rods
@@ -379,6 +383,16 @@ multiplier eases from 1 down to ~0.25 (sound drops in pitch, alarms
 sound). The player gets a few extra seconds to react near the edge. Past
 prompt critical it's over, in slow motion.
 
+Built as `slowFactor` and `advance` in `sim.js`. The factor is linear in
+the growth rate λr/(1−r) (no log), from 1 at a 20 s doubling time
+(`slowDoubling`) to 0.25 (`slowMin`) at the 10 s trip (`slowFull`), and it
+stays at 0.25 for anything shorter, a scram's tip excursion included.
+`advance(s, dt)` works it out once from the last step's r and steps `dt ×
+slow` of physics; `shift.js` calls it every tick, so a tick is always the
+same real time and two devices agree. `slowMin` 1 turns it off. In the
+browser, pulling every rod at full power stretches the run-up and the
+trip to about 4 real seconds.
+
 ## After the game
 
 The sim is deterministic, so the whole shift can be replayed from its
@@ -465,7 +479,11 @@ rbmk/
 operator (seeds 1..N, cap 96 game hours) and prints PASS/FAIL against
 the goals. Operators see only `readouts()`, the order, the rating and
 the teletype, and act only through `tick()`'s input. They glance at the
-panel every half second, as a person would. The shared controller turns
+panel every half second of *physics* time. Slow motion would otherwise
+give them four times as many looks near the edge, on top of reading the
+period meter exactly; it's there to bring a person closer to the bots,
+not to make the bots faster (`glance=real` counts it anyway: greedy then
+scores ~44 h, close to cautious). The shared controller turns
 the gap to the order into a wanted growth rate on the period meter and
 moves rods by a rule of thumb ($0.20 a rod).
 
@@ -482,7 +500,8 @@ moves rods by a rule of thumb ($0.20 a rod).
   (~3% of the shift), which is exactly when the rule binds.
 - **idle**: touches nothing.
 
-Results with the defaults (seeds 1–40 / 101–200):
+Results with the defaults before slow motion (seeds 1–40 / 101–200;
+with it, see "Integration step" below):
 
 | | cautious | greedy | gentle | idle |
 |---|---|---|---|---|
@@ -507,6 +526,38 @@ gentle at 72 h and cost cautious ~5 h (the bots catch every surge, see
 ~18%). A void gain above 4 didn't help: low-margin operators trip
 earlier, from safer states. The inspector doesn't fix it either (visits
 every ~2 h with a 40-point reprimand still left gentle at 58 h).
+
+### Integration step (open)
+
+Slow motion moved the meltdown counts, and the reason is the physics
+step, not slow motion. `step` uses explicit Euler with sub-steps of up to
+20 ms (`maxDt`). Snapshotting every greedy trip in seeds 1–40 and
+replaying only the scram at finer steps:
+
+- All 7 of greedy's meltdowns are scrams whose peak reactivity, at a
+  converged step, is $0.987–0.993: just under the $0.995 cutoff. At
+  20 ms Euler overshoots by $0.01–0.02 and tips them over. By 5 ms the
+  peaks have converged and all 7 are safe.
+- The clear-cut cases (the `sim.test.js` scrams in a deep pit) melt at
+  every step size, so the trap itself is real; its *margin* was
+  numerical.
+- Slow motion takes a quarter-size step during the excursion, so it
+  lands near the converged answer. With it on, greedy melts 4/40 and
+  12/100, gentle 3/40 and 10/100, and the check "greedy: meltdown in
+  15–60%" fails on both seed sets. Every other check passes; cautious
+  still beats both rule-breakers (47 h against 29 and 44; 51 against 30
+  and 49).
+- With slow motion off and `maxDt` 0.002 (converged), greedy and gentle
+  melt 0/40.
+- `tipXenon` 4 or 5 at a converged step only reaches 2–4/40 for greedy:
+  the tip alone won't restore it.
+
+So the game as tuned rests on a numerical overshoot, and the browser
+(slowed near the edge) would disagree with the headless tool if slow
+motion were left off there. Fixing it means converging the step (`maxDt`
+0.005, `maxRateDt` 0.0125: runs stay fast, 40 shifts in about a second
+per operator) and retuning the trap (tip, void worth, cutoff, or the
+operators) until breaking the rule costs again. Not done yet.
 
 ## Settings (presets, as in the other toys) (open)
 
@@ -553,7 +604,9 @@ built for it yet, but steps 2 and 4 should keep it cheap.
 3. `tools/headless.js` with the cautious, greedy and idle operators.
    Tune `DEFAULTS` until they behave as described above.
 4. A plain playable UI: numbers and sliders, real-time loop, time
-   scaling, slow motion. Check the feel in a browser.
+   scaling, slow motion. Check the feel in a browser. *Built* (the
+   panel, slow motion, the bypass, `tools/e2e.cjs`); the feel hasn't
+   been playtested by a person yet.
 5. The control-panel look: gauges, core map, teletype, printer.
 6. The cutaway mimic board.
 7. End screen: replay chart and point of no return.
@@ -567,6 +620,13 @@ pressure needs a reason not to sit at maximum.
 
 - Visual details of the comic style, once there's something to look at.
 - Settings presets (see above).
+- **Retune at a converged step** (see "Integration step"). Blocks
+  trusting any balance number.
+- **The wait after AZ-5.** The shift ends when power falls below 1%,
+  about 35 real seconds after a scram (8 s of rods, then decay on the
+  delayed-neutron time scale, ~12 s per factor of e). On the test panel
+  that's half a minute of nothing. Options: end at "rods fully in and
+  power falling", or speed time up once the reactor is subcritical.
 - **The rod readout is the true margin.** Rods go in one at a time and
   fully, so `readouts().rods` equals the margin the inspector checks,
   and the printout tells the player nothing new. Real ORM was a

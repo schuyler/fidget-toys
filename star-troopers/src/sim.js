@@ -277,12 +277,9 @@ function generate(game) {
   const counts = { open: 3, some: 11, dense: 16 };
   const features = counts[/** @type {keyof typeof counts} */ (params.terrain)] ?? 7;
   const vcols = [Math.round((grid.W - 1) / 6), (grid.W - 1) >> 1, grid.W - 1 - Math.round((grid.W - 1) / 6)];
-  const vcells = params.scenario === 'assault'
-    ? vcols.map((c) => cellAt(grid, c, game.defender === 1 ? 4 : grid.H - 5))
-    : placeVictory(game) ?? vcols.map((c) => cellAt(grid, c, mid));
-  // Meeting hexes off the centre line get a plain building at their mirror
-  // cell, so the terrain stays a mirror image.
-  const decoys = params.scenario === 'assault' ? [] : vcells.map((c) => reflect(grid, c)).filter((c) => !vcells.includes(c));
+  const ht = { open: OPEN, brush: BRUSH, ruins: RUINS, building: BUILDING }[/** @type {'open'|'brush'|'ruins'|'building'} */ (params.hexTerrain)] ?? BUILDING;
+  /** @type {number[]} */
+  let vcells = [];
 
   for (let attempt = 0; attempt < 30; attempt++) {
     game.terrain.fill(OPEN);
@@ -303,11 +300,17 @@ function generate(game) {
     for (let i = 0; i < grid.N; i++) {
       if (rowOf(grid, i) > mid) game.terrain[i] = game.terrain[reflect(grid, i)];
     }
-    const ht = { open: OPEN, brush: BRUSH, ruins: RUINS, building: BUILDING }[/** @type {'open'|'brush'|'ruins'|'building'} */ (params.hexTerrain)] ?? BUILDING;
-    for (const v of vcells) game.terrain[v] = ht;
-    for (const d of decoys) game.terrain[d] = ht;
-    if (connected(game, vcells)) break;
     if (attempt === 29) for (let i = 0; i < grid.N; i++) if (game.terrain[i] === ROCK) game.terrain[i] = OPEN;
+    if (params.scenario === 'assault') {
+      vcells = vcols.map((c) => cellAt(grid, c, game.defender === 1 ? 4 : grid.H - 5));
+      for (const v of vcells) game.terrain[v] = ht;
+    } else {
+      // placeVictory leaves the hexes (and their mirror buildings) on the map.
+      const placed = placeVictory(game, ht);
+      vcells = placed ?? vcols.map((c) => cellAt(grid, c, mid));
+      if (!placed) for (const v of vcells) game.terrain[v] = ht;
+    }
+    if (connected(game, vcells)) break;
   }
 
   game.victory = vcells.map((cell) => ({ cell, owner: game.defender }));
@@ -340,16 +343,42 @@ export function startRow(/** @type {Grid} */ grid, /** @type {number} */ side) {
 }
 
 /**
- * How far a cell is from a side: the total hex distance to every cell of
- * its start row. Measured from the row rather than the troopers so it
- * doesn't depend on squad sizes.
- * @param {Grid} grid @param {number} side @param {number} cell
+ * How costly every cell is to reach from a side: for each cell, the sum
+ * over every cell of the side's start row of the cheapest path cost from
+ * there (brush, ruins, buildings and climbing high ground cost 2; rock is
+ * impassable). -1 where a cell can't be reached. Measured from the whole
+ * row rather than the troopers so it doesn't depend on squad sizes.
+ * @param {Game} game @param {number} side
+ * @returns {Int32Array}
  */
-export function sideDistance(grid, side, cell) {
+export function approachCosts(game, side) {
+  const { grid, terrain } = game;
   const row = startRow(grid, side);
-  let sum = 0;
-  for (let col = 0; col < grid.W; col++) sum += hexDist(grid, cell, cellAt(grid, col, row));
-  return sum;
+  const total = new Int32Array(grid.N);
+  const dist = new Int32Array(grid.N);
+  const BIG = 1 << 20;
+  for (let col = 0; col < grid.W; col++) {
+    const src = cellAt(grid, col, row);
+    dist.fill(BIG);
+    if (terrain[src] === ROCK) continue;
+    dist[src] = 0;
+    // Steps cost 1 or 2, so a bucket per cost is a complete Dijkstra queue.
+    /** @type {number[][]} */
+    const buckets = [[src]];
+    for (let d = 0; d < buckets.length; d++) {
+      for (const c of buckets[d] ?? []) {
+        if (dist[c] !== d) continue;
+        for (let k = 0; k < 6; k++) {
+          const n = grid.nbr[c * 6 + k];
+          if (n < 0 || terrain[n] === ROCK) continue;
+          const nd = d + (terrain[n] === OPEN ? 1 : terrain[n] === HIGH && terrain[c] === HIGH ? 1 : 2);
+          if (nd < dist[n]) { dist[n] = nd; (buckets[nd] ??= []).push(n); }
+        }
+      }
+    }
+    for (let i = 0; i < grid.N; i++) total[i] = total[i] < 0 || dist[i] === BIG ? -1 : total[i] + dist[i];
+  }
+  return total;
 }
 
 /** Rows either side of the centre that Meeting victory hexes may sit in. */
@@ -358,36 +387,65 @@ export const VICTORY_BAND = 3;
 export const VICTORY_SPACING = 3;
 
 /**
- * Three random Meeting victory hexes, fair as a set: the distances from
- * side 0 are the same as from side 1, hex for hex in some order. With three
- * hexes that means one is equally far from both sides and the other two
- * swap distances. They needn't be mirror images: they can be in different
- * columns. Null if no set turns up (the caller falls back to the centre line).
- * @param {Game} game
+ * Are these victory hexes fair, with the terrain as it stands? The costs
+ * of reaching them from side 0 are the same as from side 1, hex for hex in
+ * some order, and both sides can reach all of them.
+ * @param {Game} game @param {number[]} cells
+ */
+export function victoryFair(game, cells) {
+  const [c0, c1] = [approachCosts(game, 0), approachCosts(game, 1)];
+  const a = cells.map((c) => c0[c]), b = cells.map((c) => c1[c]);
+  if (a.some((x) => x < 0) || b.some((x) => x < 0)) return false;
+  a.sort((x, y) => x - y); b.sort((x, y) => x - y);
+  return a.every((x, i) => x === b[i]);
+}
+
+/**
+ * Three random Meeting victory hexes, fair as a set: what it costs to reach
+ * them, terrain included, is the same from side 0 as from side 1, hex for
+ * hex in some order (see victoryFair). With three hexes that means one is
+ * equally costly for both sides and the other two swap costs. They needn't
+ * be mirror images. Each is set to terrain `ht`, with a plain building of
+ * the same kind at its mirror cell so the terrain stays a mirror image;
+ * costs are checked with those in place. Null, with the terrain as it was,
+ * if no set turns up (the caller falls back to the centre line).
+ * @param {Game} game @param {number} ht
  * @returns {number[] | null}
  */
-function placeVictory(game) {
-  const { grid, rng } = game;
+function placeVictory(game, ht) {
+  const { grid, rng, terrain } = game;
   const mid = (grid.H - 1) >> 1;
+  const base = terrain.slice();
   /** @type {number[]} */
   const band = [];
   for (let row = mid - VICTORY_BAND; row <= mid + VICTORY_BAND; row++) {
     for (let col = 0; col < grid.W; col++) band.push(cellAt(grid, col, row));
   }
-  const d0 = band.map((c) => sideDistance(grid, 0, c));
-  const d1 = band.map((c) => sideDistance(grid, 1, c));
-  const even = band.map((_, i) => i).filter((i) => d0[i] === d1[i]);
+  const stamp = (/** @type {number[]} */ cells) => {
+    terrain.set(base);
+    for (const c of cells) terrain[c] = terrain[reflect(grid, c)] = ht;
+  };
   const apart = (/** @type {number} */ c, /** @type {number[]} */ taken) =>
     taken.every((t) => hexDist(grid, c, t) >= VICTORY_SPACING);
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const e = band[even[rng.int(even.length)]];
-    const ai = rng.int(band.length);
-    const a = band[ai];
+  const centre = band.filter((c) => rowOf(grid, c) === mid);
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const e = centre[rng.int(centre.length)];
+    const a = band[rng.int(band.length)];
     if (!apart(a, [e])) continue;
-    const partners = band.filter((b, bi) => d0[bi] === d1[ai] && d1[bi] === d0[ai] && apart(b, [e, a]));
-    if (!partners.length) continue;
-    return [e, a, partners[rng.int(partners.length)]];
+    // Shortlist partners by costs with e and a in place, then check each
+    // with its own buildings added, since they can change the costs.
+    stamp([e, a]);
+    const [c0, c1] = [approachCosts(game, 0), approachCosts(game, 1)];
+    if (c0[a] < 0 || c1[a] < 0 || c0[e] !== c1[e]) continue;
+    const near = (/** @type {number} */ x, /** @type {number} */ y) => Math.abs(x - y) <= 2 * grid.W;
+    const partners = band.filter((b) => b !== a && apart(b, [e, a]) && c0[b] >= 0 && near(c0[b], c1[a]) && near(c1[b], c0[a]));
+    for (let tries = 0; tries < 12 && partners.length; tries++) {
+      const b = partners.splice(rng.int(partners.length), 1)[0];
+      stamp([e, a, b]);
+      if (victoryFair(game, [e, a, b])) return [e, a, b];
+    }
   }
+  terrain.set(base);
   return null;
 }
 

@@ -226,8 +226,8 @@ patched over with crew.
 So the order would be: the lookahead firing rule and type-aware steering
 (below) first, then pick each type's guns, span and handling, then search
 for the crew that wins about half its games against the frigate. Check
-speed in human games too (see Size, speed and turning). The sample table above is untested and
-probably too hard on the ships with more guns.
+speed in human games too (see Size, speed and turning). The sample table
+above was a guess; Heavy or light, below, has measured figures.
 
 ### Size, speed and turning
 

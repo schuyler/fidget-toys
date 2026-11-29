@@ -128,7 +128,7 @@ first step.
 - **Reef shape** (fixed, in `placeRocks`): 1–3 rocks, the first 3–5
   tiles from the island's middle, then 1.5–2.5 tiles apart, each up to a
   tile to either side of the line. Longer reefs make headlands to round;
-  closer ones sit in the island's shallows' shadow.
+  closer ones hug the shallows and read as part of the island.
 - **`rocksOpen`** (0.15 per 1,000 tiles): lone rocks in open sea. You
   can't plan round them, so they may be surprise more than decision;
   0 is worth trying.

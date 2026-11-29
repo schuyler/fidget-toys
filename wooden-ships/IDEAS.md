@@ -222,9 +222,10 @@ a big broadside costs efficiency per gun. It just belongs in each type's
 design (length, `gunSpan`, maybe a per-type `ripple`) rather than being
 patched over with crew.
 
-So the order would be: lookahead CPU first, then pick each type's guns,
-span and handling, then search for the crew that wins about half its
-games against the frigate. The sample table above is untested and
+So the order would be: the lookahead firing rule and type-aware steering
+(below) first, then pick each type's guns, span and handling, then search
+for the crew that wins about half its games against the frigate. Check
+speed in human games too (see Size, speed and turning). The sample table above is untested and
 probably too hard on the ships with more guns.
 
 ### Size, speed and turning
@@ -273,37 +274,84 @@ What they do to handling, one ship alone in steady 14 kt wind, no CPU:
 
 Speed changes much less than √s predicts (−21% to +17% in theory,
 −10% to +6% on a reach, about ±3% close-hauled). Drive depends on the
-apparent wind, and a faster ship on a reach pulls the apparent wind
-forward and gets less drive. Speed differences damp themselves out.
-Turning and gathering way scale as intended. Every ship keeps about 45%
-of her speed through a hard 90° turn.
+apparent wind, and the formula works out so that apparent wind cancels:
+steady speed solves
 
-In the fights (variant wins, frigate wins in brackets; 4 guns and 24 crew
-throughout):
+```
+bowDrag × v² + drag × v = W × (lift × sin θ − drag × cos θ)
+```
 
-| Hull | Size only | Fast | Slow |
+where W is the true wind and θ the heading off it. The `drag × v` term
+is the damping: a faster ship on a reach pulls the apparent wind forward
+and loses drive. Turning and gathering way scale as intended. Every ship
+keeps about 45% of her speed through a hard 90° turn.
+
+In the fights, variant wins with frigate wins in brackets, 4 guns and 24
+crew throughout. "Current CPU" is today's steering. "Type-aware" is the
+steering sketched below.
+
+| Hull | Size only | Fast | Slow | Size only, type-aware | Fast, type-aware | Slow, type-aware |
+|---|---|---|---|---|---|---|
+| 25 × 8 | 78 (19) | 89 (7) | 64 (31) | 74 (22) | 87 (8) | 65 (29) |
+| 32 × 10 | 62 (32) | 72 (22) | 52 (47) | 66 (31) | 65 (24) | 53 (44) |
+| 48 × 14 | 35 (60) | 36 (61) | 50 (46) | 39 (60) | 29 (70) | 42 (56) |
+| 55 × 16 | 33 (63) | 34 (63) | 44 (56) | 29 (69) | 18 (80) | 38 (61) |
+
+**The slower ship wins, and that isn't the CPU misjudging speed.** The
+small ships do best under "fast", where they're *slower*, and the big
+ships do best under "slow". The first guess was that the steering,
+tuned for the frigate's speeds, makes a faster ship overshoot. Type-aware
+steering didn't change it. A frigate-sized ship with only `bowDrag`
+changed (type-aware steering on both sides) shows it plainly:
+
+| `bowDrag` | Mean speed (her / frigate) | Her wins | Chase turn off |
 |---|---|---|---|
-| 25 × 8 | 78 (19) | 89 (7) | 64 (31) |
-| 32 × 10 | 62 (32) | 72 (22) | 52 (47) |
-| 48 × 14 | 35 (60) | 36 (61) | 50 (46) |
-| 55 × 16 | 33 (63) | 34 (63) | 44 (56) |
+| 0.025 | 12.1 / 11.3 kt | 30 (69) | 39 (56) |
+| 0.035 | 11.6 / 11.4 kt | 34 (63) | |
+| 0.05 (frigate) | | 48 (48) | 46 (46) |
+| 0.07 | 10.6 / 10.9 kt | 62 (35) | |
+| 0.1 | 9.9 / 10.7 kt | 75 (22) | 67 (29) |
 
-The unexpected part: the small ships do best under "fast", where they're
-*slower*. The two rules differ only in `bowDrag`. The 25 m ship wins 89%
-at 12.6 kt and 64% at 15.3 kt, and the frigate lands 9 hits a minute on
-the slower one against 14.5 on the faster. Likewise, the big ships do
-better when they're slower. I don't know why yet. A guess, not tested:
-the CPU's steering is tuned for the frigate (its `POLAR` table and its
-estimate of top speed are fixed), so a ship faster than it expects
-overshoots her firing positions and gives the frigate more angles. If
-that's right, these numbers say as much about the CPU as about the
-ships, the same lesson as the firing rule. Neither rule changed how
-often ships stopped head to wind (1–2% of the time either way).
+Part of it is the CPU's chase turn. A ship with the enemy astern and
+herself off the enemy's bow turns across and rakes her. The faster ship
+is usually the one closing from astern, so she's the one raked. With that
+turn switched off on both sides the effect shrinks, but the slower ship
+still wins. The rest is unexplained. Things to look at next: whether
+guns that aim at where the enemy is rather than where she's going favour
+the ship that changes the range more slowly; and the time each ship spends
+with the other inside her arc. Until then, extra speed is a cost, not a
+benefit, in CPU games. It should be checked in human games before any
+balance rests on it. A human may well use speed better than the CPU does.
 
-Before tuning types against these: give the CPU each ship's own speeds
-(measure a polar per type, or scale `POLAR` and the top-speed estimate),
-then run the series again. The firing rule and the steering should both
-be type-aware before the crew figures mean much.
+Type-aware steering made the big "fast" ships worse (55 m: 34% to 18%),
+presumably because their slow helm and long tacks are now honoured
+rather than hidden. It made no measurable difference between frigates:
+type-aware against current came out 45/51.
+
+### Type-aware steering
+
+For when there are several ship types. Each frigate-tuned constant in
+`steer` and `clearHeading` gets replaced:
+
+- **Speeds.** Replace the frigate's measured `POLAR` table and its
+  "1 knot per knot of wind" top speed with the closed form above, worked
+  out for `me.type` at the current wind (cached on type and wind speed).
+  For the frigate it matches the measured table to within 0.05 of top
+  speed, reading a little high near the wind, where leeway and windage
+  (left out) matter most. Arrival times, and so which spot to steer for
+  and how far to lead the enemy, use the ship's real speeds.
+- **Beating angle.** Instead of `BEAT` = 65°, the angle that maximises
+  `speed × cos θ`, from the same table: 66° for the frigate. It changes
+  only if `lift` and `drag` change in different proportions.
+- **Turn timing.** With `turnK = 40 / turnRate` (1 for the frigate):
+  the rudder reaches full at 25° / `turnK` off course rather than 25°;
+  the tack and wear timers (60, 90, 300, 400 ticks) and the 50 m
+  "arrived" radius are multiplied by `turnK`; the speed needed to tack
+  (1.2 m/s) scales with `steerSpeed / 3`.
+- **Land.** `clearHeading` looks `beam / 2 + 2` m to each side instead of
+  8 m, and its look-ahead distance is multiplied by `turnK`.
+
+Easy level is the same apart from its own delay and heavy helm.
 
 ### The lookahead firing rule
 

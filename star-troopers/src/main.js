@@ -249,7 +249,7 @@ function tap(/** @type {number} */ cell) {
     else toast('Not enough points for a bomb');
     return;
   }
-  if (cell < 0) return; // off the board
+  if (cell < 0) { closePopover(); return; } // off the board
   const mine = unitAt(cell);
   if (mine) {
     if (mine.lead === selected) { if (pop?.kind === 'unit') closePopover(); else openPopover({ kind: 'unit' }); }
@@ -258,7 +258,7 @@ function tap(/** @type {number} */ cell) {
   }
   const foe = living(game, CPU).find((t) => t.cell === cell);
   if (foe && u) {
-    if (!selVisible.has(foe.id)) { toast(`${nameOf(u.lead)} can't see it from here`); return; }
+    if (!selVisible.has(foe.id)) { closePopover(); toast(`${nameOf(u.lead)} can't see it from here`); return; }
     const d = draftOf(u);
     const points = d.target === foe.id && d.fire > 0 ? d.fire : plot.free(game, u, { ...d, fire: 0 });
     if (setDraft(u, plot.setFire(game, u, d, foe.id, Math.max(1, points)))) openPopover({ kind: 'fire', target: foe.id });
@@ -368,6 +368,15 @@ function placePopover() {
   popEl.style.left = `${px}px`;
   popEl.style.top = `${py}px`;
 }
+
+// A press anywhere outside the popover closes it. Presses on the board are left
+// to tap(), which needs to know whether the popover was open (tapping the
+// selected trooper again toggles it).
+document.addEventListener('pointerdown', (e) => {
+  const t = /** @type {Node} */ (e.target);
+  if (!pop || popEl.contains(t) || t === canvas) return;
+  closePopover();
+}, true);
 
 popEl.addEventListener('click', (e) => {
   const b = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest('button'));

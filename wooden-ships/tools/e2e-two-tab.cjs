@@ -35,7 +35,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   const q = `&debug&relay=${encodeURIComponent(RELAY)}`;
   await host.goto(`${BASE}?room=${room}&host${q}&delay=5`);
   await host.waitForFunction(() => typeof woodenShipsDebug === 'function');
-  await guest.goto(`${BASE}?room=${room}${q}`);
+  await guest.goto(`${BASE}?room=${room}${q}&steer=drag`);
   const dbg = (p) => p.evaluate(() => woodenShipsDebug());
 
   // The countdown says which ship is yours.

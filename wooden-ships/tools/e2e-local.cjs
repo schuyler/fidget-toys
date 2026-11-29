@@ -26,19 +26,18 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   };
   const dbg = (p) => p.evaluate(() => woodenShipsDebug());
 
-  // 1. Settings offer the six presets.
+  // 1. Settings offer the five presets (steering isn't one: it's the wheel).
   {
     const p = await page({ width: 390, height: 780 });
     await p.click('#start-settings');
     const groups = await p.$$eval('#settings-form .opts', (els) => els.map((e) => [...e.querySelectorAll('input')].map((i) => `${i.name}=${i.value}`).join(',')));
-    check(groups.length === 6, `six settings rows (got ${groups.length})`);
+    check(groups.length === 5, `five settings rows (got ${groups.length})`);
     check(groups[0] === 'mode=cpu-easy,mode=cpu', `opponents are CPU easy and hard (got ${groups[0]})`);
-    check(groups[5] === 'steer=drag,steer=wheel', `steering is drag or wheel (got ${groups[5]})`);
   }
 
   // 2. A game runs in portrait and landscape, on the same sea.
   for (const vp of [{ width: 390, height: 780 }, { width: 900, height: 480 }]) {
-    const p = await page(vp, '&seed=42');
+    const p = await page(vp, '&seed=42&steer=drag');
     await p.click('#start-new');
     await p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 6000 });
     const a = await dbg(p);
@@ -92,7 +91,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   // 2b. Wheel steering: drag round the wheel; clockwise is starboard whichever
   // way she heads, and it centres when let go. Dragging the sea does nothing.
   for (const vp of [{ width: 1280, height: 720 }, { width: 390, height: 780 }]) {
-    const p = await page(vp, '&seed=42', { mode: 'cpu-easy', islands: 'some', wind: 'shifty', shadow: 'on', crew: '3', steer: 'wheel' });
+    const p = await page(vp, '&seed=42', { mode: 'cpu-easy', islands: 'some', wind: 'shifty', shadow: 'on', crew: '3' });
     await p.click('#start-new');
     await p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 6000 });
     const d0 = await dbg(p);

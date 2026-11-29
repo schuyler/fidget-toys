@@ -220,9 +220,10 @@ Getting upwind of your rival lets you steal their wind. **(open)**
 
 You're blue, and you have the whole screen.
 
-- **Steering** is one of two ways, picked in Settings. Either way, let go
-  and the rudder centres.
-- **Drag** (the default): drag sideways anywhere. How far you drag from
+- **Steering** is the wheel, on every device. Let go and the rudder
+  centres. There's no setting for it.
+- **Drag** (off by default; add `?steer=drag` to the URL to use it, kept
+  for comparison): drag sideways anywhere. How far you drag from
   where you first touched sets the rudder, up to full lock at about a
   thumb's width (48 px).
   - Drag the way you want the **bow to swing on screen**. With your ship
@@ -232,7 +233,7 @@ You're blue, and you have the whole screen.
   - It uses the same 15° rule as the buttons for when it swaps, and it's
     fixed for as long as your finger stays down, so a turn across the
     screen doesn't reverse halfway through.
-- **Wheel:** a ship's wheel at the bottom of the screen. Drag round it:
+- **Wheel** (the default): a ship's wheel at the bottom of the screen. Drag round it:
   a quarter turn either way is full rudder, and turning past that does
   nothing more. Let go and it spins back to centre, so you never have to
   remember to straighten up. Dragging the open sea doesn't steer.
@@ -260,7 +261,7 @@ You're blue, and you have the whole screen.
   bow within 45° of where they're coming from and you lose way. See
   [IDEAS.md](IDEAS.md) for the look the interface is aiming for.
 - On a keyboard: → (or D) is always starboard rudder (clockwise) and ←
-  (or A) port, as on the wheel, in either steering mode; Z (or Q) and X
+  (or A) port, as on the wheel; Z (or Q) and X
   (or E) are the left and right buttons.
 - The camera keeps your own ship above the controls along the bottom.
 
@@ -292,7 +293,6 @@ You're blue, and you have the whole screen.
 | Wind | Steady, Shifty (default), Gusty |
 | Wind shadow | Off, On |
 | Crew per gun | 2, 3 (default), 5 |
-| Steering | Drag (default), Wheel |
 
 *Steady* never shifts. *Gusty* shifts twice as often, by up to 45° and
 6 kts.
@@ -343,8 +343,7 @@ fast enough to feel like a fidget toy)**
   a link to send. The other player opens the link, or picks **Join with
   code** and types the code. The game starts when they arrive.
 - The host sails blue and picks the settings (islands, wind, wind
-  shadow, crew); the guest sails red. Steering style stays each
-  player's own. There's no CPU. The guest's view is turned round, so
+  shadow, crew); the guest sails red. There's no CPU. The guest's view is turned round, so
   each player starts at the bottom of their own screen, heading up.
 - Both devices run the same game from the same seed, and only rudder
   and fire inputs cross the network, through the repo's shared relay and

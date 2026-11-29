@@ -1,6 +1,7 @@
 // Checks Wooden Ships in a browser: menus, a CPU game in portrait and
 // landscape, steering (drag, keys and the wheel), the screen-relative fire
-// buttons, the camera and its off-screen arrow, and the end screen.
+// buttons, the camera and its off-screen arrow (across the seam of the
+// wrapped sea too), and the end screen.
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1)
 // and Playwright (preinstalled in Claude Code cloud sessions).
@@ -49,7 +50,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
       await p.waitForTimeout(200);
       b = await dbg(p);
     }
-    check(a.sea[0] === 2992 && a.sea[1] === 2992, `${vp.width}x${vp.height}: sea is 136 × 136 tiles whatever the screen (got ${a.sea.join('×')} m)`);
+    check(a.sea[0] === 9856 && a.sea[1] === 9856, `${vp.width}x${vp.height}: sea is 448 × 448 tiles whatever the screen (got ${a.sea.join('×')} m)`);
     check(b.tick > a.tick + 30, `${vp.width}x${vp.height}: game advances (${a.tick} → ${b.tick})`);
     check(acted(b), `${vp.width}x${vp.height}: CPU steers or fires`);
 
@@ -143,16 +144,19 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/wheel-${vp.width}x${vp.height}.png` });
   }
 
-  // 3. The camera follows your ship; an arrow points at the CPU when it's off screen.
+  // 3. The camera follows your ship; an arrow points at the CPU when it's off
+  // screen. The sea wraps round, so "in view" and distances go the short way.
   {
     const p = await page({ width: 390, height: 844 }, '&seed=5');
     await p.click('#start-new');
     await p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 6000 });
-    const inView = (d, s) => s.x > d.view.x && s.x < d.view.x + d.view.w && s.y > d.view.y && s.y < d.view.y + d.view.h;
+    const wrap = (v, size) => v - Math.round(v / size) * size;
+    const inView = (d, s) => Math.abs(wrap(s.x - (d.view.x + d.view.w / 2), d.sea[0])) < d.view.w / 2
+      && Math.abs(wrap(s.y - (d.view.y + d.view.h / 2), d.sea[1])) < d.view.h / 2;
     let d = await dbg(p);
     check(Math.abs(d.view.w - 450) < 1, `zoomed: 450 m across the short side (got ${Math.round(d.view.w)})`);
     check(d.view.w < d.sea[0] || d.view.h < d.sea[1], 'the sea is bigger than the screen');
-    await p.evaluate(() => { const s = woodenShipsDebug().sea; woodenShipsDebugSet(1, { x: 150, y: 150 }); woodenShipsDebugSet(0, { x: s[0] - 200, y: s[1] - 300 }); });
+    await p.evaluate(() => { const s = woodenShipsDebug().sea; woodenShipsDebugSet(1, { x: 150, y: 150 }); woodenShipsDebugSet(0, { x: s[0] / 2, y: s[1] / 2 + 2000 }); });
     await p.waitForTimeout(2500);
     d = await dbg(p);
     check(inView(d, d.ships[0]), 'camera has followed your ship across the sea');
@@ -161,6 +165,33 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.waitForTimeout(1500);
     d = await dbg(p);
     check(inView(d, d.ships[1]) && !d.view.arrow, 'no arrow once the CPU is on screen');
+
+    // Across the seam: the CPU 600 m west of you, the short way, over the left edge.
+    await p.evaluate(() => { const s = woodenShipsDebug().sea; woodenShipsDebugSet(0, { x: 200, y: s[1] / 2 }); woodenShipsDebugSet(1, { x: s[0] - 400, y: s[1] / 2 }); });
+    await p.waitForTimeout(2500);
+    d = await dbg(p);
+    check(!!d.view.arrow && Math.abs(d.view.arrow.dist - 600) <= 20 && d.view.arrow.x < d.size[0] / 2,
+      `arrow points west across the seam, 600 m (got ${d.view.arrow && Math.round(d.view.arrow.x)} px, ${d.view.arrow && d.view.arrow.dist} m)`);
+
+    // Sailing over the seam: she stays on screen and the camera doesn't whip across the sea.
+    // The CPU is parked well east of her (not half a sea away, where "toward
+    // the enemy" would flip as she crosses and swing the camera's lead).
+    await p.evaluate(() => { const s = woodenShipsDebug().sea; woodenShipsDebugSet(1, { x: 1500, y: s[1] / 2 - 1500 }); woodenShipsDebugSet(0, { x: 80, y: s[1] / 2, heading: 32768, vx: -10, vy: 0 }); });
+    await p.waitForTimeout(1200); // let the camera settle on her (she was 120 m east)
+    let last = await dbg(p), always = true, biggest = 0, crossed = false;
+    for (let i = 0; i < 40 && !(crossed && i > 30); i++) {
+      await p.waitForTimeout(120);
+      d = await dbg(p);
+      if (!inView(d, d.ships[0])) always = false;
+      // the camera keeps step with her: no lurch, and no flight the long way round
+      const lurch = Math.abs(wrap(d.view.x - last.view.x, d.sea[0]) - wrap(d.ships[0].x - last.ships[0].x, d.sea[0]));
+      biggest = Math.max(biggest, lurch);
+      if (d.ships[0].x > d.sea[0] / 2) crossed = true;
+      last = d;
+    }
+    check(crossed, `she sailed over the left edge (x now ${Math.round(d.ships[0].x)})`);
+    check(always, 'she stays in view all the way over the seam');
+    check(biggest < 20, `the camera keeps step with her over the seam (largest lurch ${biggest.toFixed(1)} m)`);
   }
 
   // 4. Pause menu pauses and resumes.

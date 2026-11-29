@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createGame, step, applyInput, stateHash, isin, icos, angleOf, angleDiff, deg, TURN, KTS,
-  forwardSpeed, aimGun, terrainAt, LAND, SHALLOW, DEEP, PORT, STARBOARD, BLUE, RED, DRAW,
+  forwardSpeed, aimGun, terrainAt, wrapDelta, LAND, SHALLOW, DEEP, PORT, STARBOARD, BLUE, RED, DRAW,
 } from '../src/sim.js';
 import { createAI } from '../src/ai.js';
 
@@ -219,29 +219,30 @@ test('after the fight is decided the loser drifts rudderless, the winner steers 
   assert.ok(Math.hypot(lose.x - x, lose.y - y) > 0, 'but she keeps drifting');
 });
 
-test('islands are point-symmetric, ringed by shallows, clear of the starts, with no diagonal-only tiles', () => {
+test('islands are point-symmetric, ringed by shallows, clear of the starts, with no diagonal-only tiles, across the seam too', () => {
   for (const seed of [1, 2, 3, 4, 5]) {
     const g = createGame({ seed, islands: 'many', width: 45, height: 90 });
-    const N = g.corners.length, cw = g.W + 1;
+    assert.equal(g.corners.length, g.W * g.H, 'W × H corners: the sea wraps, so corner W is corner 0');
+    // Corner (i, j) for any whole i, j: the grid wraps round.
+    const at = (i, j) => g.corners[(((j % g.H) + g.H) % g.H) * g.W + (((i % g.W) + g.W) % g.W)];
     let land = 0;
-    for (let i = 0; i < N; i++) {
-      assert.equal(g.corners[i], g.corners[N - 1 - i], `symmetry at ${i}`);
-      if (g.corners[i] === LAND) land++;
+    for (let j = 0; j < g.H; j++) for (let i = 0; i < g.W; i++) {
+      assert.equal(at(i, j), at(g.W - i, g.H - j), `symmetry at ${i},${j}`);
+      if (at(i, j) === LAND) land++;
     }
     assert.ok(land > 0, 'many islands means some land');
-    for (let j = 0; j <= g.H; j++) {
-      for (let i = 0; i <= g.W; i++) {
-        if (g.corners[j * cw + i] !== LAND) continue;
+    for (let j = 0; j < g.H; j++) {
+      for (let i = 0; i < g.W; i++) {
+        if (at(i, j) !== LAND) continue;
         for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
-          const ii = i + di, jj = j + dj;
-          if (ii >= 0 && jj >= 0 && ii <= g.W && jj <= g.H) assert.notEqual(g.corners[jj * cw + ii], DEEP, 'land next to deep water');
+          assert.notEqual(at(i + di, j + dj), DEEP, `land next to deep water at ${i},${j}`);
         }
       }
     }
     for (const level of [SHALLOW, LAND]) {
       for (let j = 0; j < g.H; j++) for (let i = 0; i < g.W; i++) {
-        const up = (k) => g.corners[k] >= level;
-        const tl = j * cw + i, tr = tl + 1, bl = tl + cw, br = bl + 1;
+        const up = (c) => c >= level;
+        const tl = at(i, j), tr = at(i + 1, j), bl = at(i, j + 1), br = at(i + 1, j + 1);
         assert.ok(!(up(tl) && up(br) && !up(tr) && !up(bl)) && !(up(tr) && up(bl) && !up(tl) && !up(br)), `diagonal at ${i},${j}`);
       }
     }
@@ -256,8 +257,8 @@ test('islands are point-symmetric, ringed by shallows, clear of the starts, with
 test('touching an island stops a ship dead without losing crew; shallows slow her down', () => {
   const g = sea({ windDir: 180 }); // wind from the west: sail east
   const s = g.ships[0];
-  const cw = g.W + 1, i0 = Math.round(s.x / g.params.tile) + 6, j0 = Math.round(s.y / g.params.tile);
-  for (let j = j0 - 3; j <= j0 + 3; j++) for (let i = i0; i <= i0 + 3; i++) g.corners[j * cw + i] = LAND;
+  const i0 = Math.round(s.x / g.params.tile) + 6, j0 = Math.round(s.y / g.params.tile);
+  for (let j = j0 - 3; j <= j0 + 3; j++) for (let i = i0; i <= i0 + 3; i++) g.corners[j * g.W + i] = LAND;
   s.vx = 4;
   let bumped = false;
   for (let t = 0; t < 300 && !bumped; t++) bumped = step(g).bumps.length > 0;
@@ -296,6 +297,113 @@ test('the wind starts across the line between the ships, and shifts on schedule'
   assert.notEqual(g.wind.dir, start);
   const s = createGame({ seed: 3, wind: 'steady' });
   for (let t = 0; t < 30 * 120; t++) assert.equal(step(s).shift, false);
+});
+
+test('the sea wraps round: a ship sails off one side and on at the other, unchanged', () => {
+  for (const [dx, dy, heading] of [[1, 0, 0], [0, 1, 90], [-1, 0, 180], [0, -1, 270]]) {
+    // Two ships on the same course with the same way on, one in the middle
+    // and one just short of the edge she's sailing toward. Wind dead astern.
+    const g = sea({ windDir: (heading + 180) % 360 });
+    const [mid, edge] = g.ships;
+    const v = { vx: dx * 4, vy: dy * 4, heading: deg(heading) };
+    Object.assign(mid, v, { x: 1300, y: 1300 });
+    Object.assign(edge, v, {
+      x: dx > 0 ? g.seaW - 10 : dx < 0 ? 10 : 600, y: dy > 0 ? g.seaH - 10 : dy < 0 ? 10 : 600,
+    });
+    const x0 = edge.x, y0 = edge.y;
+    run(g, 150);
+    assert.equal(edge.vx, mid.vx, 'same speed after the seam');
+    assert.equal(edge.vy, mid.vy);
+    assert.ok(edge.x >= 0 && edge.x < g.seaW && edge.y >= 0 && edge.y < g.seaH, `inside the sea: ${edge.x}, ${edge.y}`);
+    const moved = Math.hypot(wrapDelta(edge.x - x0, g.seaW), wrapDelta(edge.y - y0, g.seaH));
+    assert.ok(Math.abs(moved - Math.hypot(mid.x - 1300, mid.y - 1300)) < 1e-6, 'and as far, the short way round');
+    assert.ok(moved > 50, `she crossed the seam (${moved.toFixed(0)} m)`);
+  }
+});
+
+test('terrain repeats with the sea: the same at x and x + seaW', () => {
+  const g = createGame({ seed: 4, islands: 'many', width: 45, height: 90 });
+  for (let k = 0; k < 2000; k++) {
+    const x = ((k * 7919) % 10007) / 10007 * g.seaW, y = ((k * 104729) % 10009) / 10009 * g.seaH;
+    const t = terrainAt(g, x, y);
+    assert.equal(terrainAt(g, x + g.seaW, y), t);
+    assert.equal(terrainAt(g, x, y - g.seaH), t);
+    assert.equal(terrainAt(g, x - g.seaW, y + 2 * g.seaH), t);
+  }
+});
+
+test('across the seam, wind shadow, collisions and broadsides go the short way round', () => {
+  // Wind shadow: wind from the north, red 100 m upwind of blue across the top edge.
+  const sh = sea({ windDir: 270, two: true, shadow: true });
+  Object.assign(sh.ships[1], { x: 1300, y: sh.seaH - 50, heading: deg(90) });
+  Object.assign(sh.ships[0], { x: 1300, y: 50, heading: deg(90) });
+  run(sh, 30);
+  assert.ok(sh.ships[0].shadowed, 'shadowed from across the seam');
+
+  // Collision: bow to bow across the left edge, and the same in mid-sea.
+  const collide = (x) => {
+    const co = sea({ kts: 0, two: true });
+    Object.assign(co.ships[0], { x: x + 15, y: 1300, heading: deg(180), vx: -3, vy: 0 });
+    Object.assign(co.ships[1], { x: x - 15, y: 1300, heading: 0, vx: 3, vy: 0 });
+    co.ships[1].x = (co.ships[1].x + co.seaW) % co.seaW;
+    let t = 0;
+    while (t < 60 && !step(co).bumps.length) t++;
+    return { t, v: co.ships.map((s) => s.vx) };
+  };
+  const seam = collide(0), mid = collide(1300);
+  assert.ok(seam.t < 60, 'they collide across the seam');
+  assert.equal(seam.t, mid.t, 'on the same tick as in mid-sea');
+  seam.v.forEach((v, i) => assert.ok(Math.abs(v - mid.v[i]) < 1e-9, `ship ${i} ends at ${v} m/s, ${mid.v[i]} in mid-sea`));
+
+  // Broadside: a target 150 m to starboard, which is across the bottom edge.
+  const gu = sea({ kts: 0, two: true, spread: 0 });
+  Object.assign(gu.ships[0], { x: 1300, y: gu.seaH - 60, heading: 0 });
+  Object.assign(gu.ships[1], { x: 1300, y: 90, heading: 0 });
+  const aim = aimGun(gu, gu.ships[0], STARBOARD, 0);
+  assert.ok(aim.dy > 0.9, 'the guns aim the short way, south across the seam');
+  applyInput(gu, 0, { type: 'fire', battery: STARBOARD });
+  run(gu, 90);
+  assert.equal(gu.ships[1].crew, 24 - 4, 'every ball lands');
+});
+
+test('the CPU fights across the seam as it does in the middle of the sea', () => {
+  // The same game twice, once with the starts moved so the seam runs
+  // between the ships. Both should be a fight, not a long chase round.
+  for (const seed of [21, 22]) {
+    const lengths = [0, 0].map((_, shifted) => {
+      const g = createGame({ seed, islands: 'none', width: 120, height: 120 });
+      if (shifted) for (const s of g.ships) { s.x = (s.x + g.seaW / 2) % g.seaW; s.y = (s.y + g.seaH / 2) % g.seaH; }
+      if (shifted) assert.ok(Math.abs(g.ships[0].y - g.ships[1].y) > g.seaH / 2, 'the seam is between them');
+      const ais = [createAI(0, seed), createAI(1, seed + 1)];
+      while (g.winner < 0 && g.tick < 30 * 360) {
+        for (const ai of ais) for (const input of ai.think(g)) applyInput(g, ai.ship, input);
+        step(g);
+      }
+      assert.ok(g.winner >= 0, `seed ${seed}${shifted ? ', shifted' : ''} unfinished`);
+      assert.ok(g.stats.hits[0] + g.stats.hits[1] >= 24, 'a real fight');
+      return g.tick / 30;
+    });
+    assert.ok(lengths[1] < 240, `seed ${seed}: ${lengths[0]} s in the middle, ${lengths[1]} s across the seam`);
+  }
+});
+
+test('chased, the CPU turns across her pursuer\'s bow and rakes her', () => {
+  for (const level of ['hard', 'easy']) {
+    // Red runs before the wind with blue 180 m dead astern on the same
+    // course. Blue holds it; her guns can't bear on a ship dead ahead.
+    const g = sea({ windDir: 180, two: true });
+    Object.assign(g.ships[0], { x: 1000, y: 1300, heading: 0, vx: 6, vy: 0 });
+    Object.assign(g.ships[1], { x: 1180, y: 1300, heading: 0, vx: 6, vy: 0 });
+    const ai = createAI(1, 5, { level });
+    let turned = 0;
+    for (let t = 0; t < 30 * 20 && g.ships[0].crew === 24; t++) {
+      for (const input of ai.think(g)) applyInput(g, 1, input);
+      step(g);
+      turned = Math.max(turned, Math.abs(angleDiff(g.ships[0].heading, g.ships[1].heading)));
+    }
+    assert.ok(turned > deg(60), `${level}: red turned ${Math.round(turned * 360 / TURN)}° off blue's course`);
+    assert.ok(g.ships[0].crew < 24, `${level}: and raked her within 20 s`);
+  }
 });
 
 test('CPU vs CPU games finish, and the CPU only acts through inputs', () => {

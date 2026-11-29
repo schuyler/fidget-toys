@@ -8,6 +8,10 @@
 // from a table built here with + and × only, and angles of attack come from
 // dot and cross products, never from atan2. Randomness is the seeded RNG.
 //
+// The sea wraps round (a torus): sail off one side and you come back on the
+// other. Positions stay in [0, seaW) × [0, seaH), and anything measured
+// between two points goes the shortest way round (wrapDelta).
+//
 // Units: metres, and metres per *game* second for ship and wind velocities.
 // One tick is 1/tickRate real seconds and timeScale/tickRate game seconds.
 // Gunnery, turning and reloads are set in real seconds (see RULES.md, Scale).
@@ -114,9 +118,13 @@ export const DEFAULTS = {
   timeScale: 4,
   /** metres per terrain tile */
   tile: 22,
-  /** sea size in tiles: 136 × 22 m is about 3 km, 75 ship lengths. The same on every screen. */
-  width: 136,
-  height: 136,
+  /**
+   * sea size in tiles: 448 × 22 m is about 10 km, 250 ship lengths, and it
+   * wraps round. The same on every screen. A multiple of 16 keeps the
+   * renderer's island chunks whole, but any size works.
+   */
+  width: 448,
+  height: 448,
   /** 'none' | 'some' | 'many' */
   islands: 'some',
   /** island blobs (each with its mirror image) per 1,000 tiles of sea, for 'some' and 'many' */
@@ -158,7 +166,7 @@ export const DEFAULTS = {
   startOffset: 60,
   /** metres per game second of way on at the start */
   startSpeed: 3,
-  /** metres per game second a ship is pushed off land, the edge or another ship */
+  /** metres per game second a ship is pushed off land or another ship */
   bounce: 1,
 };
 /** @typedef {typeof DEFAULTS} Params */
@@ -188,11 +196,13 @@ export const PORT = 0, STARBOARD = 1;
  * @typedef {{
  *   params: Params, rng: import('./rng.js').Rng, tick: number,
  *   W: number, H: number, seaW: number, seaH: number,
- *   corners: Uint8Array, wind: Wind,
+ *   corners: Uint8Array, cornersHash: number, wind: Wind,
  *   ships: Ship[], balls: Ball[], winner: number,
  *   ending: number, quiet: number,
  *   stats: { fired: number[], hits: number[] },
  * }} Game
+ *   corners: W × H, row by row; corner (W, j) is corner (0, j), as the sea wraps.
+ *   cornersHash: the terrain's share of stateHash, worked out once (terrain never changes).
  * @typedef {{
  *   fired: {ship: number, x: number, y: number, dx: number, dy: number}[],
  *   hits: {ship: number, by: number, x: number, y: number}[],
@@ -219,7 +229,7 @@ export function createGame(overrides = {}) {
   /** @type {Game} */
   const game = {
     params, rng, tick: 0, W, H, seaW, seaH,
-    corners: new Uint8Array((W + 1) * (H + 1)),
+    corners: new Uint8Array(W * H), cornersHash: 0,
     wind: { dir: 0, speed: 0, fromDir: 0, fromSpeed: 0, toDir: 0, toSpeed: 0, ease: 0, next: 0 },
     ships: [], balls: [], winner: -1, ending: -1, quiet: 0,
     stats: { fired: [0, 0], hits: [0, 0] },
@@ -236,6 +246,7 @@ export function createGame(overrides = {}) {
   for (let i = 0; i < 2; i++) game.ships.push(makeShip(game, i, i, SHIP_TYPES.frigate, starts[i]));
 
   generateIslands(game, starts);
+  game.cornersHash = hashCorners(game.corners);
 
   // The wind starts across the line between the ships: neither has the weather gauge.
   const across = portrait ? 0 : QUARTER;
@@ -278,18 +289,35 @@ function nextShiftTick(game) {
 // ---------------------------------------------------------------------------
 // The map: terrain at tile corners (see RULES.md, The sea)
 
-/** Corner index → index of its 180° mirror image. */
-const mirrorOf = (/** @type {Game} */ game, /** @type {number} */ i) => game.corners.length - 1 - i;
+/**
+ * The shortest way round from one coordinate to another on a sea `size`
+ * across: d folded into [−size/2, size/2]. Only − × ÷ and Math.round, so
+ * it's exact enough to be deterministic. @param {number} d @param {number} size
+ */
+export const wrapDelta = (d, size) => d - Math.round(d / size) * size;
+
+/** A coordinate folded back into [0, size). @param {number} v @param {number} size */
+const fold = (v, size) => v - Math.round(v / size - 0.5) * size;
+
+/** A whole number folded into [0, n). @param {number} i @param {number} n */
+const wrapIndex = (i, n) => ((i % n) + n) % n;
+
+/** Corner (i, j), any whole numbers, as an index into game.corners. @param {Game} game @param {number} i @param {number} j */
+const cornerAt = (game, i, j) => wrapIndex(j, game.H) * game.W + wrapIndex(i, game.W);
+
+/** Corner index → index of its 180° mirror image about the centre. @param {Game} game @param {number} k */
+const mirrorOf = (game, k) => {
+  const i = k % game.W, j = (k - i) / game.W;
+  return cornerAt(game, game.W - i, game.H - j);
+};
 
 /**
- * Terrain at a point: that of the nearest tile corner. Outside the sea is LAND
- * as far as ships and balls are concerned.
+ * Terrain at a point: that of the nearest tile corner. Any point will do:
+ * the sea wraps round.
  * @param {Game} game @param {number} x @param {number} y
  */
 export function terrainAt(game, x, y) {
-  if (x < 0 || y < 0 || x > game.seaW || y > game.seaH) return LAND;
-  const i = Math.round(x / game.params.tile), j = Math.round(y / game.params.tile);
-  return game.corners[j * (game.W + 1) + i];
+  return game.corners[cornerAt(game, Math.round(x / game.params.tile), Math.round(y / game.params.tile))];
 }
 
 /**
@@ -300,18 +328,17 @@ export function terrainAt(game, x, y) {
  */
 function generateIslands(game, starts) {
   const { rng, params, W, H, corners } = game;
-  const cw = W + 1;
   const density = params.islands === 'many' ? params.islandsMany : params.islands === 'some' ? params.islandsSome : 0;
   const blobs = Math.round((density * W * H) / 1000);
   const keepOut = 160; // metres of clear water around each start, beyond the island's radius
   let placed = 0;
   for (let tries = 0; placed < blobs && tries < 50 * blobs; tries++) {
-    const ci = 1 + rng.int(W - 1), cj = 1 + rng.int(H - 1);
+    const ci = rng.int(W), cj = rng.int(H);
     const r = (3 + rng.int(6)) / 2; // 1.5 to 4 tiles
     const reach = (r + 1) * params.tile + keepOut;
     let clear = true;
     for (const s of starts) {
-      const dx = ci * params.tile - s.x, dy = cj * params.tile - s.y;
+      const dx = wrapDelta(ci * params.tile - s.x, game.seaW), dy = wrapDelta(cj * params.tile - s.y, game.seaH);
       if (dx * dx + dy * dy < reach * reach) clear = false;
     }
     // Keep the middle open too, so the ships always meet somewhere.
@@ -322,11 +349,10 @@ function generateIslands(game, starts) {
     const R = Math.ceil(r + 1);
     for (let j = cj - R; j <= cj + R; j++) {
       for (let i = ci - R; i <= ci + R; i++) {
-        if (i < 0 || j < 0 || i > W || j > H) continue;
         const d2 = (i - ci) * (i - ci) + (j - cj) * (j - cj);
         const rr = r + (rng.int(3) - 1) * 0.5;
         if (d2 <= rr * rr) {
-          const k = j * cw + i;
+          const k = cornerAt(game, i, j);
           corners[k] = LAND;
           corners[mirrorOf(game, k)] = LAND;
         }
@@ -336,15 +362,14 @@ function generateIslands(game, starts) {
   smoothDiagonals(game, LAND);
   // Shallows: every corner within one step of land.
   const land = corners.slice();
-  for (let j = 0; j <= H; j++) {
-    for (let i = 0; i <= W; i++) {
-      const k = j * cw + i;
+  for (let j = 0; j < H; j++) {
+    for (let i = 0; i < W; i++) {
+      const k = j * W + i;
       if (land[k] === LAND) continue;
       let near = false;
       for (let dj = -1; dj <= 1 && !near; dj++) {
         for (let di = -1; di <= 1; di++) {
-          const ii = i + di, jj = j + dj;
-          if (ii >= 0 && jj >= 0 && ii <= W && jj <= H && land[jj * cw + ii] === LAND) { near = true; break; }
+          if (land[cornerAt(game, i + di, j + dj)] === LAND) { near = true; break; }
         }
       }
       if (near) corners[k] = SHALLOW;
@@ -361,7 +386,6 @@ function generateIslands(game, starts) {
  */
 function smoothDiagonals(game, level) {
   const { W, H, corners } = game;
-  const cw = W + 1;
   const up = (/** @type {number} */ k) => corners[k] >= level;
   const raise = (/** @type {number} */ k) => {
     corners[k] = level;
@@ -371,7 +395,8 @@ function smoothDiagonals(game, level) {
     changed = false;
     for (let j = 0; j < H; j++) {
       for (let i = 0; i < W; i++) {
-        const tl = j * cw + i, tr = tl + 1, bl = tl + cw, br = bl + 1;
+        const tl = cornerAt(game, i, j), tr = cornerAt(game, i + 1, j);
+        const bl = cornerAt(game, i, j + 1), br = cornerAt(game, i + 1, j + 1);
         if (up(tl) && up(br) && !up(tr) && !up(bl)) { raise(tr); changed = true; }
         else if (up(tr) && up(bl) && !up(tl) && !up(br)) { raise(tl); changed = true; }
       }
@@ -439,7 +464,7 @@ export function aimGun(game, ship, battery, g) {
   let dx = rx, dy = ry;
   const target = nearestEnemy(game, ship, x, y);
   if (target) {
-    const tx = target.x - x, ty = target.y - y;
+    const tx = wrapDelta(target.x - x, game.seaW), ty = wrapDelta(target.y - y, game.seaH);
     const d = Math.sqrt(tx * tx + ty * ty);
     if (d > 0) {
       const ux = tx / d, uy = ty / d;
@@ -466,7 +491,7 @@ function nearestEnemy(game, ship, x, y) {
   let bd = Infinity;
   for (const o of game.ships) {
     if (o.side === ship.side || o.struck) continue;
-    const dx = o.x - x, dy = o.y - y, d = dx * dx + dy * dy;
+    const dx = wrapDelta(o.x - x, game.seaW), dy = wrapDelta(o.y - y, game.seaH), d = dx * dx + dy * dy;
     if (d < bd) { bd = d; best = o; }
   }
   return best;
@@ -512,6 +537,7 @@ export function step(game) {
   for (const ship of game.ships) sail(game, ship);
   for (let i = 0; i < game.ships.length; i++) landCollision(game, game.ships[i], prev[i], ev);
   shipCollisions(game, prev, ev);
+  for (const ship of game.ships) { ship.x = fold(ship.x, game.seaW); ship.y = fold(ship.y, game.seaH); }
   for (const ship of game.ships) fireBatteries(game, ship, ev);
   moveBalls(game, ev);
 
@@ -584,7 +610,7 @@ function inShadow(game, ship, wind) {
   const tanHalf = isin(halfCone) / icos(halfCone);
   for (const o of game.ships) {
     if (o === ship) continue;
-    const dx = ship.x - o.x, dy = ship.y - o.y;
+    const dx = wrapDelta(ship.x - o.x, game.seaW), dy = wrapDelta(ship.y - o.y, game.seaH);
     const along = dx * ux + dy * uy;
     if (along <= 0 || along > p.shadowRange) continue;
     if (Math.abs(dx * uy - dy * ux) <= along * tanHalf) return true;
@@ -635,7 +661,7 @@ function sail(game, ship) {
 }
 
 /**
- * Points around the hull that are checked against land and the sea's edge.
+ * Points around the hull that are checked against land.
  * @param {Ship} ship
  */
 function hullPoints(ship) {
@@ -652,8 +678,8 @@ function touchesLand(game, ship) {
 }
 
 /**
- * Touching an island or the edge stops a ship dead and pushes her clear,
- * away from where she touched.
+ * Touching an island stops a ship dead and pushes her clear, away from
+ * where she touched.
  * @param {Game} game @param {Ship} ship @param {{x: number, y: number, heading: number}} prev
  * @param {Events} ev
  */
@@ -697,16 +723,20 @@ function segDist2(ax, ay, bx, by, cx, cy, dx, dy) {
   return px * px + py * py;
 }
 
-/** @param {Ship} ship */
-function spine(ship) {
+/** A hull's spine, centred on (x, y). @param {Ship} ship @param {number} x @param {number} y */
+function spine(ship, x, y) {
   const half = (ship.type.length - ship.type.beam) / 2;
   const c = icos(ship.heading) * half, s = isin(ship.heading) * half;
-  return [ship.x + c, ship.y + s, ship.x - c, ship.y - s];
+  return [x + c, y + s, x - c, y - s];
 }
 
-/** @param {Ship} a @param {Ship} b */
-function shipsTouch(a, b) {
-  const [ax, ay, bx, by] = spine(a), [cx, cy, dx, dy] = spine(b);
+/** Where ship b is, seen from ship a: the shortest way round. @param {Game} game @param {Ship} a @param {Ship} b */
+const offset = (game, a, b) => ({ x: wrapDelta(b.x - a.x, game.seaW), y: wrapDelta(b.y - a.y, game.seaH) });
+
+/** @param {Game} game @param {Ship} a @param {Ship} b */
+function shipsTouch(game, a, b) {
+  const o = offset(game, a, b);
+  const [ax, ay, bx, by] = spine(a, 0, 0), [cx, cy, dx, dy] = spine(b, o.x, o.y);
   const r = (a.type.beam + b.type.beam) / 2;
   return segDist2(ax, ay, bx, by, cx, cy, dx, dy) < r * r;
 }
@@ -720,18 +750,19 @@ function shipCollisions(game, prev, ev) {
   for (let i = 0; i < ships.length; i++) {
     for (let j = i + 1; j < ships.length; j++) {
       const a = ships[i], b = ships[j];
-      if (!shipsTouch(a, b)) continue;
+      if (!shipsTouch(game, a, b)) continue;
       const nowA = { x: a.x, y: a.y }, nowB = { x: b.x, y: b.y };
       a.x = prev[i].x; a.y = prev[i].y; // undo the moves, keep the turns
       b.x = prev[j].x; b.y = prev[j].y;
-      if (shipsTouch(a, b)) { Object.assign(a, nowA); Object.assign(b, nowB); } // already tangled: let them drift apart
-      let nx = a.x - b.x, ny = a.y - b.y;
+      if (shipsTouch(game, a, b)) { Object.assign(a, nowA); Object.assign(b, nowB); } // already tangled: let them drift apart
+      const o = offset(game, b, a);
+      let nx = o.x, ny = o.y;
       const d = Math.sqrt(nx * nx + ny * ny);
       if (d > 0) { nx /= d; ny /= d; } else { nx = 1; ny = 0; }
       const k = game.params.bounce / 2;
       a.vx = a.vx * 0.2 + nx * k; a.vy = a.vy * 0.2 + ny * k;
       b.vx = b.vx * 0.2 - nx * k; b.vy = b.vy * 0.2 - ny * k;
-      ev.bumps.push({ ship: a.id, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+      ev.bumps.push({ ship: a.id, x: b.x + o.x / 2, y: b.y + o.y / 2 });
     }
   }
 }
@@ -774,7 +805,10 @@ function moveBalls(game, ev) {
     for (const f of [0.5, 1]) {
       const x = ball.x + ball.vx * f, y = ball.y + ball.vy * f;
       for (const ship of game.ships) {
-        if (ship.id === ball.owner || !hullContains(ship, x, y)) continue;
+        if (ship.id === ball.owner) continue;
+        // The ball as seen from this ship, the shortest way round.
+        const hx = ship.x + wrapDelta(x - ship.x, game.seaW), hy = ship.y + wrapDelta(y - ship.y, game.seaH);
+        if (!hullContains(ship, hx, hy)) continue;
         if (ship.crew > 0) ship.crew--;
         const by = game.ships[ball.owner];
         if (by) game.stats.hits[by.side]++;
@@ -783,14 +817,14 @@ function moveBalls(game, ev) {
         break;
       }
       if (!gone && terrainAt(game, x, y) === LAND) {
-        if (x >= 0 && y >= 0 && x <= game.seaW && y <= game.seaH) ev.splashes.push({ x, y, land: true });
+        ev.splashes.push({ x, y, land: true });
         gone = true;
       }
       if (gone) break;
     }
     if (gone) continue;
-    ball.x += ball.vx;
-    ball.y += ball.vy;
+    ball.x = fold(ball.x + ball.vx, game.seaW);
+    ball.y = fold(ball.y + ball.vy, game.seaH);
     if (--ball.life <= 0) {
       ev.splashes.push({ x: ball.x, y: ball.y, land: false });
       continue;
@@ -821,6 +855,13 @@ export function stateHash(game) {
     for (const b of s.batteries) { mixInt(b.firing); mixInt(b.reloadLeft); }
   }
   for (const b of game.balls) { mix(b.x); mix(b.y); mix(b.vx); mix(b.vy); mixInt(b.life); }
-  for (let i = 0; i < game.corners.length; i++) mixInt(game.corners[i]);
+  mixInt(game.cornersHash);
+  return h >>> 0;
+}
+
+/** The terrain's fingerprint, for stateHash. @param {Uint8Array} corners */
+function hashCorners(corners) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < corners.length; i++) h = Math.imul(h ^ corners[i], 16777619);
   return h >>> 0;
 }

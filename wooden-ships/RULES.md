@@ -18,16 +18,26 @@ device, so playing another person waits for network play (see Later).
 
 ## The sea
 
-- A square 136 tiles of 22 m on a side, about 3 km or 75 ship lengths,
-  far bigger than the screen and the same on every screen. Blue starts
-  south of the centre, red north of it.
+- A square 448 tiles of 22 m on a side, about 10 km or 250 ship
+  lengths, far bigger than the screen and the same on every screen. Blue
+  starts south of the centre, red north of it.
+- **The sea wraps round:** sail off the east edge and you come back at
+  the west, and the same north and south (a torus). There's no edge to
+  hit. Everything measured between two things (aim, range, wind shadow,
+  collisions, the off-screen arrow) goes the shortest way round, so the
+  enemy is never more than about 7 km away.
+  - Why: a running fight drifts downwind, about 1 km a minute in
+    headless hard-vs-hard games, so on the old 3 km sea with a wall
+    round it, a long fight reached the wall even while both ships were
+    still engaging. The sea is big so a drifting fight doesn't come back
+    round to the same islands for about ten minutes.
 - **The camera** shows 450 m across the screen's short side (about 11
   ship lengths) and follows your ship, leading a little the way you're
   moving. When the enemy is near, it pans toward the point between you so
   both fit, but never so far that your ship leaves the middle 60% of the
-  screen. It stops at the edges of the sea.
+  screen. It follows you over the seam: there's no edge for it to stop at.
 - When the enemy is off screen, an arrow on the screen's edge points at
-  her, with how far away she is.
+  her, the shortest way round, with how far away she is.
 - The sea is laid out on a grid of square tiles, 22 m on a side, drawn
   with the prototype's terrain tiles (see Art).
 - The ships start 700 m apart, either side of the centre, each 60 m to its own
@@ -36,7 +46,8 @@ device, so playing another person waits for network play (see Later).
 - If the phone turns during a game, the camera shows 450 m across the
   new short side.
 - **Islands:** none, some (the default), or many. Generated from the
-  game's seed, point-symmetric (rotated 180° about the centre), and kept
+  game's seed, point-symmetric (rotated 180° about the centre), free to
+  straddle the seam, and kept
   clear of the start positions. The number of blobs scales with the
   sea's area: 0.8 per 1,000 tiles for *some* (15 on the default sea,
   each with its mirror image) and 1.6 for *many* (30). Each is 1.5–4
@@ -56,8 +67,6 @@ device, so playing another person waits for network play (see Later).
   its mirror image, which keeps the map symmetric).
 - For ships and balls, the terrain at a point is the terrain of the
   nearest tile corner.
-- The edge of the sea is a wall: a ship that reaches it stops dead, as
-  if it had hit an island. **(open: wrap around instead)**
 
 ## The wind
 
@@ -188,8 +197,7 @@ Getting upwind of your rival lets you steal their wind. **(open)**
 
 - **Shallows:** `bowDrag` and `keelDrag` are tripled. You can sail
   through, slowly.
-- **Islands:** a ship that touches an island (or the edge of the sea)
-  stops dead and is pushed clear: her move that tick is undone (her
+- **Islands:** a ship that touches an island stops dead and is pushed clear: her move that tick is undone (her
   turn isn't, so she can't get pinned) and she's left drifting away
   from where she touched at `bounce` (1 m/s). It loses no crew. The cost is the speed it lost and the time it
   takes to get going again. Balls hit islands and
@@ -272,6 +280,12 @@ You're blue, and you have the whole screen.
   can reach soonest, given the wind, leading you by its time to get
   there. Close to the point, it lies alongside (beam) or crosses your
   line (rake).
+- **Chased,** it turns and rakes: when you're within 40° of dead astern
+  of it, it's within 35° of your bow (where your guns can't bear) and
+  you're within gun range plus 60 m, it turns square across your line.
+  Without this, two equal ships could follow each other round the sea
+  for ever: each steers for a point beside the other, and that point
+  moves as fast as she does, so neither ever arrives.
 - When that point is upwind, it beats close-hauled (65° off the wind),
   tacking only when it has the speed to get through (1.2 m/s). If it's
   too slow to tack for long, it wears instead (turns away, round through
@@ -282,7 +296,7 @@ You're blue, and you have the whole screen.
   assuming you hold your course: hard wants two predicted hits, easy
   one.
 - **Easy** reacts 1 s late, judges your position ±25 m, steers in coarse
-  steps and never rakes on purpose. **Hard** doesn't hold back.
+  steps and only rakes when it's being chased. **Hard** doesn't hold back.
 
 ## Settings
 
@@ -320,8 +334,8 @@ You're blue, and you have the whole screen.
 | `shallowsDrag` | 3 | Hull drags are multiplied by this in shallows |
 | `shadowRange`, `shadowCone`, `shadowFactor` | 160 m, 30°, 0.5 | Wind shadow: how far downwind, how wide, how much wind is left |
 | `startGap`, `startOffset`, `startSpeed` | 700 m, 60 m, 3 m/s | Where and how the ships start |
-| `bounce` | 1 m/s | How hard land, the edge or another ship pushes a ship off |
-| `width`, `height` | 136, 136 tiles | Size of the sea (22 m tiles) |
+| `bounce` | 1 m/s | How hard land or another ship pushes a ship off |
+| `width`, `height` | 448, 448 tiles | Size of the sea (22 m tiles), which wraps round |
 | `islandsSome`, `islandsMany` | 0.8, 1.6 | Island blobs per 1,000 tiles of sea |
 | `seed` | random | Same seed and same inputs = same game |
 
@@ -537,8 +551,20 @@ Each is a sketch, not a rule yet.
   CPU took 80–534 s to beat her over 12 seeds (one still going after 10
   minutes), the hard one 63–288 s, often only once she'd pinned herself
   on the edge of the sea. A stern chase between equal ships barely
-  closes. **(open: how to stop a person simply running away: a time
-  limit, a smaller sea, or something else)**
+  closes.
+- **On the wrapped 10 km sea**, wrapping alone left some games running
+  past 6 minutes (no islands finished 95% of 100 games, against 100%
+  with the wall): long chases the wall used to end. In one, red sailed
+  170–190 m dead ahead of blue, on the same course at the same speed,
+  for the whole six minutes, neither able to bring her guns to bear.
+  With the CPU turning to rake when it's chased (see The CPU), defaults
+  finish 100% (mean 70 s, 48% / 48%, 5% draws), many islands 100% (86 s),
+  gusty wind 100% (79 s), no islands 100% of 100 games (61 s, 9% draws),
+  and easy vs hard 96% of 100 (62 s, hard wins 88%). The easy-vs-hard
+  games that don't finish have the easy ship stuck in shallows against
+  an island for minutes; the code before wrapping did that as often (6
+  in 200 games, against 3 in 200 after). A person who runs away is still
+  never caught. **(open: a time limit, or something else)**
 
   | Settings | Finished in 6 min | Mean length | Blue / red wins |
   |---|---|---|---|

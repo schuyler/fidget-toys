@@ -6,19 +6,35 @@
 // Plan (re-made every few ticks): pick a point beside the enemy — on her beam
 // to trade broadsides, or across her bow or stern to rake (hard only) — that
 // it can reach soonest given the wind; steer for it, beating when it's
-// upwind; dodge land; fire a side when a simulated ripple would hit.
+// upwind; dodge land; fire a side when a simulated ripple would hit. Chased,
+// with the enemy astern and itself off her bow, it turns across her bow to
+// rake her (both levels): otherwise two equal ships can follow each other
+// round the sea for ever, each steering for a point that moves as fast as
+// she does.
 
 import { createRng } from './rng.js';
 import {
   TURN, deg, isin, icos, angleOf, angleDiff, aimGun, forwardSpeed, terrainAt,
-  hullDistance2, LAND, SHALLOW, STARBOARD, PORT,
+  hullDistance2, wrapDelta, LAND, SHALLOW, STARBOARD, PORT,
 } from './sim.js';
 
 /** Rough share of top speed at each angle off the true wind (measured headless at 14 kts). */
 const POLAR = [[0, 0], [45, 0], [50, 0.06], [55, 0.17], [60, 0.28], [65, 0.37], [70, 0.46], [80, 0.6], [90, 0.74], [110, 0.91], [135, 1], [180, 0.79]];
+/** Being chased: the enemy within this many degrees of dead astern... */
+const CHASED_ASTERN = deg(40);
+/** ...and us within this many degrees of her bow, where her guns can't bear (they swing 20° from square). */
+const OFF_HER_BOW = deg(35);
+/** ...and within this many metres beyond gun range. */
+const CHASE_MARGIN = 60;
 /** Close-hauled: degrees off the wind it beats at. */
 const BEAT = 65;
 const BEAT_U = deg(BEAT);
+
+/** Square across a ship's line (her heading ± 90°), whichever is nearer our heading. @param {number} hers @param {number} ours */
+function across(hers, ours) {
+  const a = (hers + TURN / 4) & (TURN - 1), b = (hers - TURN / 4) & (TURN - 1);
+  return Math.abs(angleDiff(ours, a)) < Math.abs(angleDiff(ours, b)) ? a : b;
+}
 
 /** @param {number} offDeg */
 function polar(offDeg) {
@@ -89,6 +105,8 @@ export function createAI(shipId, seed, opts = {}) {
     const wf = game.wind.dir; // wind blows FROM here
     const top = Math.max(1, game.wind.speed * 0.5144); // rough top speed, m per game s
     const fc = icos(foe.heading), fs = isin(foe.heading);
+    // The sea wraps round: work with the enemy where she is the shortest way from us.
+    const fx0 = me.x + wrapDelta(foe.x - me.x, game.seaW), fy0 = me.y + wrapDelta(foe.y - me.y, game.seaH);
     const R = 120;
     /** @type {{x: number, y: number, kind: 'beam'|'rake'}[]} */
     const spots = [
@@ -98,17 +116,17 @@ export function createAI(shipId, seed, opts = {}) {
     if (hard) spots.push({ x: fc * R * 1.2, y: fs * R * 1.2, kind: 'rake' }, { x: -fc * R * 1.2, y: -fs * R * 1.2, kind: 'rake' });
     let best = null, bestEta = Infinity;
     for (const s of spots) {
-      let gx = foe.x + s.x, gy = foe.y + s.y;
+      let gx = fx0 + s.x, gy = fy0 + s.y;
       let eta = 0;
       for (let k = 0; k < 2; k++) { // lead the enemy by our time to get there
         const lead = Math.min(eta, 25);
-        const px = foe.x + foe.vx * lead + s.x, py = foe.y + foe.vy * lead + s.y;
+        const px = fx0 + foe.vx * lead + s.x, py = fy0 + foe.vy * lead + s.y;
         gx = px; gy = py;
         const dx = gx - me.x, dy = gy - me.y;
         const off = Math.abs(angleDiff(wf, angleOf(dx, dy))) * 360 / TURN;
         eta = Math.sqrt(dx * dx + dy * dy) / (top * Math.max(0.05, madeGood(off)));
       }
-      // Off the map or on land: not a real option.
+      // On land: not a real option.
       if (terrainAt(game, gx, gy) === LAND) eta += 1000;
       if (eta < bestEta) { bestEta = eta; best = { x: gx, y: gy, kind: s.kind }; }
     }
@@ -119,10 +137,17 @@ export function createAI(shipId, seed, opts = {}) {
     if (dist < 50) {
       // Arrived: lie alongside (beam) or across her line (rake).
       if (best.kind === 'beam') want = foe.heading;
-      else {
-        const a = (foe.heading + TURN / 4) & (TURN - 1), b = (foe.heading - TURN / 4) & (TURN - 1);
-        want = Math.abs(angleDiff(me.heading, a)) < Math.abs(angleDiff(me.heading, b)) ? a : b;
-      }
+      else want = across(foe.heading, me.heading);
+    }
+
+    // Chased: she's astern of us and we're off her bow, where her guns can't
+    // bear and ours can, if we turn. Cross her bow: lie across her line.
+    const rx = fx0 - me.x, ry = fy0 - me.y; // her, from us
+    const reach = game.params.gunRange + CHASE_MARGIN;
+    if (rx * rx + ry * ry < reach * reach
+      && Math.abs(angleDiff((me.heading + TURN / 2) & (TURN - 1), angleOf(rx, ry))) < CHASED_ASTERN
+      && Math.abs(angleDiff(foe.heading, angleOf(-rx, -ry))) < OFF_HER_BOW) {
+      want = across(foe.heading, me.heading);
     }
 
     const vf = forwardSpeed(me);
@@ -207,6 +232,8 @@ export function createAI(shipId, seed, opts = {}) {
     const r = foe.type.beam / 2;
     const slop = hard ? 0 : 25;
     const ox = slop ? (rng.next() - 0.5) * 2 * slop : 0, oy = slop ? (rng.next() - 0.5) * 2 * slop : 0;
+    // The enemy the shortest way round from us (the sea wraps).
+    const fx0 = me.x + wrapDelta(foe.x - me.x, game.seaW), fy0 = me.y + wrapDelta(foe.y - me.y, game.seaH);
     let hits = 0;
     for (let g = 0; g < me.type.gunsPerSide; g++) {
       const aim = aimGun(game, me, b, g);
@@ -216,7 +243,7 @@ export function createAI(shipId, seed, opts = {}) {
       for (let k = 1; k <= life; k++) {
         const t = k0 + k;
         const bx = bx0 + vx * k, by = by0 + vy * k;
-        const fx = foe.x + foe.vx * dt * t + ox, fy = foe.y + foe.vy * dt * t + oy;
+        const fx = fx0 + foe.vx * dt * t + ox, fy = fy0 + foe.vy * dt * t + oy;
         if (hullDistance2({ ...foe, x: fx, y: fy }, bx, by) <= r * r) { hits++; break; }
         if (terrainAt(game, bx, by) === LAND) break;
       }

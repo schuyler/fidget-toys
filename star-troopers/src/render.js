@@ -335,7 +335,14 @@ export function createRenderer(canvas) {
       ctx.moveTo(x + 0.1 * r, y - 0.35 * r); ctx.lineTo(x + 0.45 * r, y - 0.35 * r); ctx.lineTo(x + 0.45 * r, y);
       ctx.stroke();
     } else if (t === HIGH) {
+      // broken ground: a few stones
       ctx.strokeStyle = '#41517c';
+      for (const [dx, dy, s] of [[-0.3, 0.1, 0.16], [0.1, -0.2, 0.12], [0.25, 0.25, 0.14]]) {
+        ctx.beginPath(); ctx.arc(x + dx * r, y + dy * r, r * s, 0, Math.PI * 2); ctx.stroke();
+      }
+    } else if (t === ROCK) {
+      // impassable: peaks
+      ctx.strokeStyle = '#2a3150';
       ctx.beginPath();
       ctx.moveTo(x - 0.4 * r, y + 0.15 * r); ctx.lineTo(x - 0.1 * r, y - 0.2 * r); ctx.lineTo(x + 0.2 * r, y + 0.15 * r);
       ctx.moveTo(x, y + 0.35 * r); ctx.lineTo(x + 0.25 * r, y + 0.05 * r); ctx.lineTo(x + 0.5 * r, y + 0.35 * r);

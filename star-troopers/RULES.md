@@ -6,9 +6,9 @@ moving, shooting, dodging and keeping watch, and every hit it takes comes
 out of that same pool. Both sides plan their orders in secret, then the
 whole turn plays out at once.
 
-Turn-based. You pick a faction and command its squad; the CPU picks
-another. The first version is you against the CPU only. Playing another
-person comes later, over the network (see Later).
+Turn-based. You pick a faction and command its squad, against the CPU
+or another person online (see Playing online). Each player is on their
+own device: Fidget Toys games never put two players on one screen.
 
 An homage to Tom Walczyk's *StarSoldier* (SPI, 1977). The factions'
 numbers are the original species' numbers. See the notes at the end for
@@ -393,7 +393,7 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
 
 ## Settings
 
-The browser game has six, remembered between visits:
+The browser game has seven, remembered between visits:
 
 | Setting | Choices |
 |---|---|
@@ -403,11 +403,42 @@ The browser game has six, remembered between visits:
 | Forces | Lighter (4 Orrin, 6 Terrans or 6 Vell a side), Standard (6, 8 or 8) |
 | Terrain | Open, Some, Dense |
 | Vell swarms | Off, On |
+| Turn clock | 30 s, 60 s, 2 min, Off (online only) |
 
 For playtesting, it plays Meeting with the 1977 rules: `combat=dice`,
 `defence=original`, `command=1`. The forces are the two best-measured
 candidates under those rules (see Notes) and live in one table in
 `src/settings.js`. Assault, map size and noise aren't offered yet.
+
+## Playing online
+
+**Play online** makes a room and shows its code and a link; the other
+player opens the link or types the code under **Join with code**. Games
+go through the relay in [`multiplayer/`](../multiplayer/README.md).
+
+- The host plays side 0 (blue) and their settings apply: both factions,
+  forces, terrain, swarms and the turn clock. The guest plays the
+  Enemy faction as side 1 (red), with the board turned round so their
+  own edge is at the bottom too.
+- Each stage, your orders travel the moment you commit them, and the
+  stage plays out on both devices once both sides' orders are in. Both
+  devices run the same game from the host's seed and check they still
+  agree after every stage.
+- **Turn clock.** Once the other side has committed, and you've finished
+  watching the last stage play out, you have the clock's time to commit
+  yours. When it runs out, your orders are committed as they stand, and
+  troopers without orders stand idle. The side with fewer troopers to
+  plot tends to commit first, so the clock gives a side that's behind a
+  little leverage.
+- If the other side goes quiet for their clock plus 30 seconds (a phone
+  asleep in a pocket stops sending), you're offered **Leave**.
+- Rematches go through the host.
+- **Honour system.** Their committed orders sit on your device until the
+  stage plays, and the dice come from the host's seed, so anyone who
+  opens the browser's developer tools could peek at both. Fine among
+  friends. The design for closing that (hashed orders and shared dice)
+  is under "Simultaneous orders" in
+  [multiplayer/README.md](../multiplayer/README.md).
 
 ## Parameters
 
@@ -472,18 +503,6 @@ None of this is in the first version, but it's the plan.
   edge.
 - **Wildlife:** a neutral predator that attacks whoever's nearest.
 - **Fog of war.**
-- **Network play against another person,** using the shared network
-  play support being built for this repo. Each player is on their own
-  device; Fidget Toys games never put two players on one screen, so
-  there's no pass-and-play. Simultaneous orders suit this well: each
-  side sends only its committed orders for the turn, and both devices
-  run the same deterministic turn from them. Neither side sees the
-  other's orders until both have committed. The dice become shared
-  too: each turn's seed is made from both players' contributions,
-  revealed only after both have committed, so nobody can know the rolls
-  in advance. The design is under "Simultaneous orders" in
-  [multiplayer/README.md](../multiplayer/README.md). **(open: what
-  happens when one player is slow to commit, such as a plotting timer)**
 
 ## Notes
 

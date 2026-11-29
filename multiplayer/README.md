@@ -6,11 +6,17 @@ relay runs as a Node server at home or as a Cloudflare Worker; the games use
 the one deployed at `wss://fidget-rooms.erle.workers.dev` unless told
 otherwise.
 
-Status: **step 1 of the plan below, and part of step 2.** Dot Army and
-Wooden Ships play online through the relay, with a Play online / Join with
-code lobby, on a shared tick lockstep (`lockstep.js`). Every game message
-goes through the relay; peer-to-peer would come later, if it's ever worth
-it. The dice are built and unit-tested but no game uses them yet.
+Status: **steps 1 and 3 of the plan below, and part of step 2.** All four
+two-player games play online through the relay, with a Play online / Join
+with code lobby: Dot Army and Wooden Ships on a shared tick lockstep
+(`lockstep.js`), Coreward Bound and Star Troopers on turn lockstep
+(`turns.js`) with a shared session (`session.js`). Every game message goes
+through the relay; peer-to-peer would come later, if it's ever worth it.
+The dice are built and unit-tested but no game uses them yet: the turn
+games run on the honour system for now (see Problems specific to
+turn-based games).
+
+No game puts two players on one device. Two-player means two devices.
 
 ## Try it
 
@@ -38,6 +44,11 @@ transport and the dice. With the static server and a relay running:
   code and by link, a code with no host yet, leaving, ROOM FULL and an
   unreachable relay.
   `RELAY=default` runs it against the deployed relay.
+- `node coreward-bound/tools/e2e-two-tab.cjs` and
+  `node star-troopers/tools/e2e-two-tab.cjs` play whole online games
+  between two tabs, including a turn clock running out and a rematch.
+  With `RELAY=ws://127.0.0.1:8788` they go through the relay and check
+  leaving too.
 
 ## Hosting it
 
@@ -129,6 +140,35 @@ createLockstep(game, { applyInput, step, hash, tick, merge }, mySeat, send, { se
 keeps one pending move per marker, Wooden Ships one pending rudder. Each
 game's adapter is its own `lockstep.js` or `net.js`, next to its
 `PROTOCOL`.
+
+`session.js` is the session for the turn-based games: the `hello` /
+`start` / `bye` handshake, the game's own `PROTOCOL`, a game number on
+every message so a rematch ignores stragglers, peer-left, and the
+statuses that end a session (`STATUS_TEXT` says what to tell the player).
+`createSession` takes its transport from the caller and runs under
+node:test; `createOnline` adds the lobby, `?room=` links and the
+`?relay=` choice. The host (seat 0) deals: whatever the game puts in
+`session.start(deal)` arrives at the guest, checked by the game's
+`checkDeal`. Dot Army and Wooden Ships still have their own copies of this
+in `main.js`.
+
+`turns.js` is turn lockstep, in two shapes:
+
+- `createAlternating(send)`: whoever's turn it is sends each action as
+  it's made, numbered, with the hash of the state after it. The other
+  device takes them with `next()` when it's ready to show one, applies
+  it, and `check`s the hash. Coreward Bound.
+- `createSimultaneous(seats, local, send)`: each seat commits its orders
+  for turn t once; when every seat's are in, everyone resolves the turn
+  and swaps hashes. Star Troopers.
+
+It also has the turn clock (`createClock`, `CLOCK_CHOICES`, `clockMs`)
+and `STALL_GRACE_MS`. The clock belongs to the player it times: when it
+runs out, that player's own device acts (ends the turn, or commits the
+orders as they stand), so both devices stay in step. The other device
+only shows an estimate, and once the estimate plus the grace period has
+passed with nothing heard, the game offers to leave, because a phone
+asleep in a pocket never sends anything.
 
 `netpanel.js` puts a small readout in the corner: connection state,
 round-trip time, messages out and in, and the last close code.
@@ -318,7 +358,7 @@ were.
 
 ### Sync model 2: turn lockstep
 
-For turn-based games:
+Built: `turns.js` (see The browser side, above). As designed:
 
 - One shared, ordered command log. During a seat's turn, only that seat
   adds commands. Everyone applies them in order.
@@ -361,7 +401,11 @@ fresh commit-reveal for each roll; hash chains give the same guarantees at
 one round trip per roll instead of one and a half.
 
 **Secret simultaneous stances** need a commit-reveal of the choices
-themselves. That waits for turn lockstep.
+themselves. Turn lockstep is built; stances aren't.
+
+What's built today is the honour system: both turn games roll from the
+host's seed, as they do against the CPU. Wiring in `dice.js` is the next
+step if cheating among friends ever matters.
 
 ### Simultaneous orders (Star Troopers)
 
@@ -383,15 +427,20 @@ turn's dice don't exist until both sides are locked, so there's nothing
 to try out in advance. The last-revealer hole shrinks too: by the time
 anyone can work out the result, both sides' orders are fixed, so holding
 back a reveal can only end the game, not improve your turn. That's the
-"a stall is leaving" rule again. A plotting timer, for a player who
-never commits, is still open.
+"a stall is leaving" rule again.
+
+Built so far is the simpler version: orders travel in the clear once
+committed and the game isn't shown them until both are in, with dice
+from the host's seed. A player who never commits is handled by the turn
+clock: once the other side has committed, you have the host's chosen
+time (30 s by default), then your orders go in as they stand.
 
 ### Fog of war leaks
 
 Hidden hex values and the fuzzy stack sizes are all in each device's
 memory. The only real fix is a server that runs the game and hides
-information, which gives up both P2P and the near-zero cost. Among friends
-I'd accept the leak. **(open: owner's call)**
+information, which gives up both P2P and the near-zero cost. Decided: the
+leak is accepted among friends, for now.
 
 ## Things that will go wrong
 
@@ -420,10 +469,10 @@ I'd accept the leak. **(open: owner's call)**
    shared, and Dot Army and Wooden Ships both use them. The session
    (handshake, statuses, rematches) is still a copy in each game's
    `main.js`; a third game would show which parts of it are really shared.
-3. **Turn lockstep**, once Coreward Bound has a simulation to sync.
-   Look hard at [boardgame.io](https://github.com/boardgameio/boardgame.io) first. Its game
-   structure fits Coreward well, but its randomness and secret state rely
-   on a server that runs the game.
+3. **Turn lockstep (done):** `turns.js` and `session.js`, used by
+   Coreward Bound and Star Troopers. [boardgame.io](https://github.com/boardgameio/boardgame.io)
+   was the alternative; its randomness and secret state rely on a server
+   that runs the game, which this layer avoids.
 
 The owner deploys the Worker (`npx wrangler@4.158.0 deploy` from `multiplayer/`). The custom-domain
 caveat in NETWORK.md still applies: the Pages domain's DNS record

@@ -6,8 +6,8 @@ which way you'd like to go. Line up a broadside before your rival does,
 rake them from astern if you can, and don't get caught head-to-wind with
 no way on.
 
-Real time, you vs the CPU. Fidget Toys never puts two players on one
-device, so playing another person waits for network play (see Later).
+Real time, you vs the CPU or another person online. Fidget Toys never
+puts two players on one device.
 
 > **Prototype.** The sailing model comes from my 2022 Phaser prototype
 > ([schuyler/wooden-ships](https://github.com/schuyler/wooden-ships)),
@@ -670,7 +670,7 @@ Each is a sketch, not a rule yet.
   as integers (65,536 to a full turn), sines come from a lookup table,
   and the angle of attack is never computed as an angle: `sin a` and
   `cos a` come straight from the cross and dot products of the bow and
-  the apparent wind. That keeps lockstep network play possible later.
+  the apparent wind. Lockstep network play depends on that.
   - The draft said the table would be committed to the repo. It's built
     at load instead, from a Taylor series that uses only `+` and `×`, so
     every engine builds the same table without shipping a megabyte of

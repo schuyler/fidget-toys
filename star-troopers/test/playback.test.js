@@ -75,7 +75,7 @@ test('R13: beats come in order: fire, launches, each movement step, bombs, then 
 
 test('R13: with command on, troopers in command fire in their own wave, first', () => {
   let split = 0;
-  for (let seed = 1; seed <= 8; seed++) {
+  for (let seed = 1; seed <= 20; seed++) { // split waves are rare: enough seeds to see some
     eachStage({ ...PLAYTEST, faction0: 'terrans', faction1: 'orrin', squad0: 8, squad1: 6, seed }, 30, ({ ev, beats, cmd }) => {
       const fire = beats.filter((b) => b.kind === 'fire');
       const all = ev.shots.filter((s) => s.kind === 'fire');

@@ -277,10 +277,9 @@ function generate(game) {
   const counts = { open: 3, some: 11, dense: 16 };
   const features = counts[/** @type {keyof typeof counts} */ (params.terrain)] ?? 7;
   const vcols = [Math.round((grid.W - 1) / 6), (grid.W - 1) >> 1, grid.W - 1 - Math.round((grid.W - 1) / 6)];
-  const vrow = params.scenario === 'assault'
-    ? (game.defender === 1 ? 4 : grid.H - 5)
-    : mid;
-  const vcells = vcols.map((c) => cellAt(grid, c, vrow));
+  const vcells = params.scenario === 'assault'
+    ? vcols.map((c) => cellAt(grid, c, game.defender === 1 ? 4 : grid.H - 5))
+    : placeVictory(game);
 
   for (let attempt = 0; attempt < 30; attempt++) {
     game.terrain.fill(OPEN);
@@ -311,7 +310,7 @@ function generate(game) {
 
   const sizes = squadSizes(params);
   for (const side of [0, 1]) {
-    const row = side === 0 ? grid.H - 3 : 2;
+    const row = startRow(grid, side);
     const n = sizes[side];
     // With swarms on, Vell deploy in stacks of up to three, after the
     // original's Rame swarm of three.
@@ -328,6 +327,51 @@ function generate(game) {
     const rate = FACTIONS[sideFaction(game, side)].leaders;
     const k = rate > 0 ? Math.max(1, Math.round(n * rate)) : 0;
     for (let j = 0; j < k; j++) squad[Math.floor(((2 * j + 1) * n) / (2 * k))].leader = true;
+  }
+}
+
+/** The row a side's troopers start on: one in from its own edge. */
+export function startRow(/** @type {Grid} */ grid, /** @type {number} */ side) {
+  return side === 0 ? grid.H - 2 : 1;
+}
+
+/** Rows either side of the centre that a Meeting pair of victory hexes may sit in. */
+export const VICTORY_BAND = 3;
+/** Closest two Meeting victory hexes may be. */
+export const VICTORY_SPACING = 3;
+/** Chance, in quarters, that a Meeting game puts all three hexes on the centre row. */
+export const VICTORY_LINE_CHANCE = 1;
+
+/**
+ * Three random Meeting victory hexes that keep the map a mirror image, so
+ * neither side is favoured. Usually one on the centre row and a mirror pair
+ * (2 or 3 rows either side of it, both in one random column); otherwise all
+ * three on the centre row. Columns are random, and no two hexes are closer
+ * than VICTORY_SPACING.
+ * @param {Game} game
+ * @returns {number[]}
+ */
+function placeVictory(game) {
+  const { grid, rng } = game;
+  const mid = (grid.H - 1) >> 1;
+  const apart = (/** @type {number} */ c, /** @type {number[]} */ taken) =>
+    taken.every((t) => hexDist(grid, c, t) >= VICTORY_SPACING);
+  const line = rng.int(4) < VICTORY_LINE_CHANCE;
+  for (;;) {
+    if (line) {
+      /** @type {number[]} */
+      const cells = [];
+      while (cells.length < 3) {
+        const c = cellAt(grid, rng.int(grid.W), mid);
+        if (apart(c, cells)) cells.push(c);
+        else if (cells.length && rng.int(8) === 0) cells.length = 0; // start over if boxed in
+      }
+      return cells;
+    }
+    const e = cellAt(grid, rng.int(grid.W), mid);
+    const off = 2 + rng.int(VICTORY_BAND - 1);
+    const a = cellAt(grid, rng.int(grid.W), mid - off);
+    if (apart(a, [e])) return [e, a, reflect(grid, a)];
   }
 }
 

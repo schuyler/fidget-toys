@@ -465,6 +465,115 @@ overshoot-and-rake trick work on the CPU, and does the CPU's own use of
 it feel fair? Are fights better or worse paced? Does tapping your ship
 work on a phone mid-fight?
 
+### Heavy or light: a choice of ship
+
+The idea: let a player choose between a heavier, harder-hitting but
+sluggish ship and a lighter, nimbler one, as a setting before the fight,
+so the fight's controls stay as they are. Runs from December 2026, on
+main with offshore rocks, 200 games each, the lookahead firing rule and
+type-aware steering on both sides unless noted.
+
+**Keep top speed the same for every choice.** Differences in top speed
+are what caused the overshoot problem (see Holding station), which only
+sail control fixed. With equal top speeds the problem doesn't come up
+and sail control isn't needed. Hull size and `mass` don't change top
+speed in the sim, so leaving `lift`, `drag` and `bowDrag` alone is
+enough.
+
+**What agility is worth on its own.** A frigate-hulled ship with one
+number changed, against the frigate:
+
+| Change | Her wins |
+|---|---|
+| `turnRate` 20 | 38 (54) |
+| `turnRate` 28 | 37 (59) |
+| `turnRate` 40 (frigate) | 50 (50) |
+| `turnRate` 55 | 52 (46) |
+| `turnRate` 70 | 49 (45) |
+| `mass` 3 | 37 (60) |
+| `mass` 4 | 44 (53) |
+| `mass` 9 | 51 (46) |
+| `mass` 12 | 59 (39) |
+
+- **Turning slower than the frigate costs a lot. Turning faster gains
+  nothing measurable,** at least the way the CPU sails. A human might
+  make more of a quick helm.
+- **Heavier is better.** In this sim `mass` is momentum. A heavy ship is
+  slow from a standstill but keeps her way through turns:
+
+  | `mass` | To 90% speed from rest | Slowest point heading up 60° |
+  |---|---|---|
+  | 3 | 1.0 s | 63% of top speed |
+  | 6 (frigate) | 2.0 s | 66% |
+  | 12 | 4.1 s | 72% |
+
+  Ships are almost never at a standstill mid-fight, so momentum is nearly
+  free. A light ship can't buy agility with low mass. Low mass belongs to
+  the light ship as a cost and high mass to the heavy one as a benefit.
+
+**Two candidates built on that,** same top speed as the frigate:
+
+| | Hull | Guns a side | `mass` | `turnRate` |
+|---|---|---|---|---|
+| Heavy | 48 × 14 m | 6 | 10 | 28 |
+| Frigate | 40 × 12 m | 4 | 6 | 40 |
+| Light | 32 × 10 m | 3 | 3.5 | 55 |
+
+Searching crew against the frigate (24):
+
+| Heavy crew | 16 | 20 | 24 | 28 |
+|---|---|---|---|---|
+| Heavy wins | 30 (67) | 66 (30) | 88 (11) | 94 (6) |
+
+| Light crew | 14 | 22 | 26 | 30 | 34 | 38 |
+|---|---|---|---|---|---|---|
+| Light wins | 11 (90) | 22 (78) | 29 (71) | 43 (51) | 79 (19) | 89 (10) |
+
+So about **18 crew for the heavy ship and 31 for the light one.** That
+reverses the history (the bigger ship has the smaller crew), so the
+meter may want to read as something other than crew; see Crew shouldn't
+come from guns. Guns × crew comes out 108, 96 and 93, close to equal but
+not quite, as the earlier runs suggested.
+
+**At those crews the three are about even, and the sea decides the
+rest:**
+
+| Matchup | Wins |
+|---|---|
+| Heavy (6 × 18) against the frigate | 53 (42) |
+| Light (3 × 31) against the frigate | 51 (42) |
+| Light against heavy | 54 (43) |
+| Light against heavy, no islands | 50 (49) |
+| Light against heavy, steady wind | 48 (49) |
+| Light against heavy, gusty wind | 56 (38) |
+| Light against heavy, many islands | 61 (35) |
+
+Islands favour the light ship and open sea is even. That gives the
+choice some character: pick by the sea you're on, not only by taste.
+
+**It depends on the CPU, again.** With the game's current CPU (firing at
+two predicted hits, frigate-tuned steering) the heavy ship is too strong:
+64 (36) against the frigate and 53 (43) against the light ship. The light
+ship is unchanged (52 against the frigate). The crew figures above assume
+the lookahead firing rule and type-aware steering go in first.
+
+**How it would look:** a Ship setting (light, frigate, heavy) beside
+the five presets, each player choosing their own online. The fight's
+controls don't change. Drawing the three to scale (see Drawing them)
+shows the difference.
+
+**Open questions:**
+- Does a human get more out of a quick helm than the CPU does? Faster
+  turning gained nothing in CPU games, so the light ship's edge is
+  mostly being a small target with a big crew.
+- The race is sharp: two crew either way swings about 35 points. The
+  numbers need re-checking with every change to gunnery or the CPU.
+- Whether to show crew or something like hull: 18 crew on the heavy ship
+  and 31 on the light one reads oddly if the meter says crew.
+
+The earlier sample table (cutter 2 × 48, two-decker 7 × 14) is
+superseded by these.
+
 ### Type-aware steering
 
 For when there are several ship types. Each frigate-tuned constant in

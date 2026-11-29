@@ -93,6 +93,29 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
         await p.mouse.click(pos[0], pos[1]);
         await p.waitForTimeout(30);
         check((await dbg(p)).pop === 'unit' && !(await p.$eval('#popover', (e) => e.hidden)), 'a second tap opens its popover');
+        // a press outside the popover closes it: on the HUD, on the bar, off the board, on an enemy it can't see
+        const popHidden = () => p.$eval('#popover', (e) => e.hidden);
+        const reopen = async () => { if (await popHidden()) { await p.mouse.click(pos[0], pos[1]); await p.waitForTimeout(30); } };
+        await p.click('#hud-turn');
+        check(await popHidden(), 'pressing the HUD closes the popover');
+        await reopen();
+        await p.click('#sel');
+        check(await popHidden(), 'pressing the bar closes the popover');
+        await reopen();
+        await p.mouse.click(pos[0], pos[1]);
+        await p.waitForTimeout(30);
+        check(await popHidden(), 'tapping the selected trooper again still closes its popover');
+        const unseen = (await dbg(p)).enemies.find((e) => !e.visible);
+        if (unseen) {
+          await reopen();
+          const fpos = await at(p, unseen.cell);
+          if (onScreen(vp, fpos)) {
+            await p.mouse.click(fpos[0], fpos[1]);
+            await p.waitForTimeout(30);
+            check(await popHidden(), 'tapping an enemy it cannot see closes the popover');
+          }
+        }
+        await reopen();
         const other = s0.units.find((x) => x.lead !== u.lead);
         await p.click(`.unit-chip[data-lead="${other.lead}"]`);
         await p.waitForTimeout(30);

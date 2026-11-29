@@ -259,6 +259,45 @@ periphery hexes were ever visited.
   carried over from RULES.md's open questions. Worth revisiting once
   games stop being a straight race, since then the middle of the arms
   matters.
+- **Precursor anomalies.** Hexes left by whoever left the relics:
+  a jump aimed at one always scatters. Once found, an anomaly is marked
+  on your map for the rest of the game, and nobody can settle it. Meant
+  to put terrain in the arms, which today are empty, and to make
+  scouting worth something. The design so far, all numbers untested:
+  - **Placement.** Mirrored pairs (2 pairs to start, a `DEFAULTS` knob),
+    fixed when the map is made. Arm and periphery hexes only, so each one
+    costs a good settlement site; in the void, "can't be settled" would
+    change nothing. Never in the core, on a beacon, or within a couple of
+    hexes of a home.
+  - **Effect.** A jump aimed at an anomaly scatters `max(1, need − roll)`
+    hexes, one-hex hops included (otherwise you'd just hop in). That's
+    the normal scatter rule with the hit taken away, so losses and lost
+    in space work as they do today. A lucky roll still scatters 1 hex,
+    which costs nothing. "Can't be settled" comes free: nobody ever
+    lands on target.
+  - **Scattering onto one** from a jump aimed elsewhere just lands
+    there, and the stack can stand in it. Only aiming at an anomaly
+    triggers it, so there are no chains of scatter the preview can't
+    show.
+  - **Discovery, per civ.** Like potential values: you find an
+    anomaly by aiming a jump at it, or by landing one of your stacks next
+    to it. Your rival has to find it themselves. Once found, the preview
+    shows 0% on target there.
+  - **It breaks a stated rule.** RULES.md says scatter is "a risk you
+    choose, never a surprise", and an anomaly you haven't found makes
+    the preview wrong, and can lose a stack in space without warning.
+    Accepted as the one documented exception; discovery by landing next
+    door is the softening.
+  - **The CPU must not cheat.** `ai.js` plans with `preview`, so the
+    preview has to use what the jumping civ knows, and only the real
+    jump uses the truth. Needs a test that the CPU doesn't avoid
+    anomalies it hasn't found.
+  - **Seeds.** Place anomalies last in `makeGalaxy`, after every other
+    RNG draw, so existing seeds keep their galaxies.
+  - **Work:** `sim.js` (generation, a per-civ known-anomaly map, preview
+    vs. jump, `stateHash`), tests, RULES.md, the How to play card, a
+    marker in `render.js`, and `ai.js` so it stops picking found
+    anomalies as settle targets. Then headless runs for game length.
 
 ## Interface
 

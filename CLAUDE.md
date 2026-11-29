@@ -85,6 +85,8 @@ the headless tool. Settings the player sees are the five presets in
 
 ## Rules for star-troopers code
 
+- The next change (the original's terrain, a bigger map, flight at Nap
+  of Earth, and a CPU that flies) is planned in `star-troopers/DESIGN.md`.
 - The same determinism rule: `src/sim.js` (and `hex.js`, `rng.js`) use
   integers and the seeded RNG only: no `Math.random`, no `Date`, no floats
   that affect state. `src/ai.js` only produces orders.

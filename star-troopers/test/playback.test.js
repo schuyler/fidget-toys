@@ -11,6 +11,7 @@ const C = (col, row) => cellAt(createGrid(DEFAULTS.width, DEFAULTS.height), col,
 function snapshot(game) {
   return {
     cell: game.troopers.map((t) => t.cell),
+    air: game.troopers.map((t) => t.air),
     shock: game.troopers.map((t) => t.shock),
     down: game.troopers.map((t) => t.down),
     pool: game.troopers.map((t) => t.pool),
@@ -44,19 +45,20 @@ test('R13: after the last beat, playback shows exactly the game the stage left b
         stages++;
         const end = stateAfter(before, beats, beats.length - 1);
         assert.deepEqual(end.cell, game.troopers.map((t) => t.cell));
+        assert.deepEqual(end.air, game.troopers.map((t) => t.air));
         assert.deepEqual(end.shock, game.troopers.map((t) => t.shock));
         assert.deepEqual(end.down, game.troopers.map((t) => t.down));
         assert.deepEqual(end.owner, game.victory.map((v) => v.owner));
         const start = stateAfter(before, beats, -1);
-        assert.deepEqual([start.cell, start.shock, start.down, start.owner], [before.cell, before.shock, before.down, before.owner]);
+        assert.deepEqual([start.cell, start.air, start.shock, start.down, start.owner], [before.cell, before.air, before.shock, before.down, before.owner]);
       });
     }
   }
   assert.ok(stages > 100);
 });
 
-test('R13: beats come in order: fire, launches, each movement step, bombs, then the end of the stage', () => {
-  const rank = { fire: 0, launch: 1, step: 2, blast: 3, end: 4 };
+test('R13: beats come in order: fire, launches, take-offs, each movement step, landings, bombs, then the end of the stage', () => {
+  const rank = { fire: 0, launch: 1, takeoff: 2, step: 3, settle: 4, blast: 5, end: 6 };
   const seen = new Set();
   for (let seed = 1; seed <= 6; seed++) {
     eachStage({ ...PLAYTEST, faction0: 'terrans', faction1: 'orrin', squad0: 6, squad1: 4, seed }, 30, ({ beats }) => {
@@ -67,6 +69,8 @@ test('R13: beats come in order: fire, launches, each movement step, bombs, then 
         seen.add(b.kind);
         if (b.kind === 'fire') assert.ok(b.shots.length > 0, 'no empty beats');
         if (b.kind === 'launch' || b.kind === 'blast') assert.ok(b.launches.length > 0, 'no empty beats');
+        if (b.kind === 'takeoff') assert.ok(b.ids.length > 0, 'no empty beats');
+        if (b.kind === 'settle') assert.ok(b.heights.length > 0, 'no empty beats');
       }
     });
   }
@@ -118,4 +122,16 @@ test('R13: a stage where nobody does anything has no fire, launch, step or blast
   const before = snapshot(g);
   const beats = buildTimeline(before, resolveTurn(g, []), null);
   assert.ok(beats.every((b) => b.kind === 'end'));
+});
+
+test('R13: a flyer is shown in the air from its take-off beat, through its steps, until it lands', () => {
+  const g = createGame({ stages: 1 }, { troopers: [{ side: 0, cell: C(6, 14) }, { side: 1, cell: C(6, 3), air: true }] });
+  const before = snapshot(g);
+  const ev = resolveTurn(g, [{ ...idle(), path: [C(6, 13), C(6, 12)], air: true }, { ...idle(), path: [C(6, 4)], air: false }]);
+  const beats = buildTimeline(before, ev, null);
+  assert.deepEqual(beats.map((b) => b.kind), ['takeoff', 'step', 'step', 'settle']);
+  assert.deepEqual(stateAfter(before, beats, -1).air, [false, true]);
+  assert.deepEqual(stateAfter(before, beats, 0).air, [true, true]);
+  assert.deepEqual(stateAfter(before, beats, 2).air, [true, true]);   // the lander is still up while it moves
+  assert.deepEqual(stateAfter(before, beats, 3).air, [true, false]);
 });

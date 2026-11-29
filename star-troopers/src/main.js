@@ -48,8 +48,12 @@ const renderer = createRenderer(canvas);
 let selected = -1; // lead of the selected unit
 let aiming = false;
 /** @type {null | { kind: 'unit' } | { kind: 'fire', target: number } | { kind: 'bomb' }} */ let pop = null;
-/** Cached for the selection: move costs and what it can see. */
+/**
+ * Cached for the selection: move costs at the height its draft ends at, at
+ * the other height (shown dashed), and what it can see.
+ */
 let selReach = /** @type {Int32Array|null} */ (null), selSight = /** @type {Uint8Array|null} */ (null);
+let selReachAlt = /** @type {Int32Array|null} */ (null);
 let selVisible = /** @type {Set<number>} */ (new Set());
 
 /** Plotting stats, for the end screen: the "is this bearable on a phone?" question. */
@@ -93,7 +97,7 @@ function newGame(start = true, deal) {
   cpu = createAI(them, (seed ^ 0x5bd1e995) >>> 0, { level: settings.cpu === 'hard' ? 'hard' : 'easy' });
   renderer.setGame(game, me === 1);
   layout();
-  renderer.home(BASE_SIZE);
+  renderer.home(BASE_SIZE, living(game, me).map((t) => t.cell));
   last = new Map();
   stats = { plots: 0, ms: 0, taps: 0 };
   show = null;
@@ -134,20 +138,29 @@ function select(/** @type {number} */ lead) {
   aiming = false;
   closePopover();
   const u = unitByLead(lead);
-  if (!u) { selReach = null; selSight = null; selVisible = new Set(); return; }
+  if (!u) { selReach = null; selReachAlt = null; selSight = null; selVisible = new Set(); return; }
   refreshReach();
+  // What it can see of the ground from where it is (a flyer sees over forest
+  // only to others in the air).
   const sight = new Uint8Array(game.grid.N);
-  for (let c = 0; c < game.grid.N; c++) sight[c] = los(game, u.cell, c) ? 1 : 0;
+  for (let c = 0; c < game.grid.N; c++) sight[c] = los(game, u.cell, c, u.air, false) ? 1 : 0;
   selSight = sight;
   selVisible = new Set(plot.visibleEnemies(game, u));
 }
 
-/** Cells the selection can still reach: points not in fire or a launch (dodge and watch give way). */
+/**
+ * Cells the selection can still reach: points not in fire or a launch
+ * (dodge and watch give way), at the height its draft ends at, and at the
+ * other one.
+ */
 function refreshReach() {
   const u = unitByLead(selected);
   if (!u) return;
   const d = draftOf(u);
-  selReach = plot.reachable(game, u, plot.budget(game, u) - d.fire - (d.launch ?? 0));
+  const room = plot.budget(game, u) - d.fire - (d.launch ?? 0);
+  const air = plot.endHeight(u, d);
+  selReach = plot.reachable(game, u, room, air);
+  selReachAlt = plot.reachable(game, u, room, !air);
 }
 
 function setDraft(/** @type {Unit} */ u, /** @type {Order|null} */ d) {
@@ -263,21 +276,45 @@ canvas.addEventListener('wheel', (e) => {
 /** @type {null | { x: number, y: number, cell: number, label: string }} */
 let dragGhost = null;
 
+/**
+ * A walker dropped somewhere only flying reaches takes off to get there.
+ * Returns the height the move to `cell` would end at, or null if it can't.
+ * @param {Unit} u @param {number} cell
+ */
+function heightFor(u, cell) {
+  const air = plot.endHeight(u, draftOf(u));
+  if (cell === u.cell || (selReach && selReach[cell] >= 0)) return air;
+  if (!u.air && !air && selReachAlt && selReachAlt[cell] >= 0) return true;
+  return null;
+}
+
 /** What the cell under a dragged trooper would cost, and who could see it there. */
 function dragLabel(/** @type {number} */ cell) {
   const u = unitByLead(selected);
   if (!u || cell < 0 || !selReach) return '';
   if (cell === u.cell) return 'stay';
-  if (selReach[cell] < 0) return 'out of reach';
-  const seen = living(game, them).filter((f) => los(game, f.cell, cell)).length;
-  return `${selReach[cell]} pts · ${seen ? `seen by ${seen}` : 'unseen'}`;
+  const air = heightFor(u, cell);
+  if (air === null) return 'out of reach';
+  const cost = air === plot.endHeight(u, draftOf(u)) ? /** @type {Int32Array} */ (selReach)[cell] : /** @type {Int32Array} */ (selReachAlt)[cell];
+  const seen = living(game, them).filter((f) => los(game, f.cell, cell, f.air, air)).length;
+  const how = u.air ? (air ? 'fly' : 'fly + land') : (air ? 'take off' : '');
+  return `${how ? `${how} · ` : ''}${cost} pts · ${seen ? `seen by ${seen}` : 'unseen'}`;
 }
 
 function dropUnit(/** @type {number} */ lead, /** @type {number} */ cell) {
   const u = unitByLead(lead);
   if (!u || cell < 0) return;
-  if (cell !== u.cell && (!selReach || selReach[cell] < 0)) { toast('Out of reach'); return; }
-  if (!setDraft(u, plot.setDestination(game, u, draftOf(u), cell))) toast('Not enough TP');
+  const air = heightFor(u, cell);
+  if (air === null) { toast('Out of reach'); return; }
+  let d = draftOf(u);
+  const takeoff = air !== plot.endHeight(u, d);
+  if (takeoff) {
+    const up = plot.setHeight(game, u, { ...d, path: [] }, air);
+    if (!up) { toast('Not enough TP'); return; }
+    d = up;
+  }
+  if (!setDraft(u, plot.setDestination(game, u, d, cell))) toast('Not enough TP');
+  else if (takeoff) toast('Taking off to get there');
 }
 
 function tap(/** @type {number} */ cell) {
@@ -312,7 +349,7 @@ function tap(/** @type {number} */ cell) {
     if (setDraft(u, plot.setFire(game, u, d, foe.id, Math.max(1, points)))) openPopover({ kind: 'fire', target: foe.id });
     return;
   }
-  if (u && selReach && selReach[cell] >= 0) { closePopover(); dropUnit(u.lead, cell); return; }
+  if (u && heightFor(u, cell) !== null) { closePopover(); dropUnit(u.lead, cell); return; }
   closePopover(); // anywhere else on the board: keep the selection
 }
 
@@ -359,14 +396,20 @@ function renderPopover() {
   const free = plot.free(game, u, d);
   let html = '';
   if (pop.kind === 'unit') {
-    html = `<h3>${unitName(u)} ${tpPills(u, d, free)}</h3>
+    const air = plot.endHeight(u, d);
+    const heights = u.air ? [['Land', false], ['Stay up', true]] : [['Stay down', false], ['Take off', true]];
+    const can = (/** @type {boolean} */ h) => h === air || !!plot.setHeight(game, u, d, h);
+    html = `<h3>${unitName(u)}${u.air ? ' (flying)' : ''} ${tpPills(u, d, free)}</h3>
+      <div class="line height"><span class="name">Ends</span>${heights.map(([label, h]) =>
+        `<button class="seg ${h === air ? 'on' : ''}" data-height="${h ? 1 : 0}" ${can(/** @type {boolean} */ (h)) ? '' : 'disabled'} aria-pressed="${h === air}">${label}</button>`).join('')}</div>
       ${stepper('Dodge', 'dodge', d.dodge)}
       ${stepper('Overwatch', 'overwatch', d.overwatch)}
       ${(d.launch ?? 0) > 0 ? stepper('Bomb', 'launch', d.launch ?? 0) : ''}
       <div class="presets">
         <button data-act="bomb" ${plot.bombAt(game, u, d, u.cell) ? '' : 'disabled'}>${(d.launch ?? 0) > 0 ? 'Re-aim bomb' : 'Bomb…'}</button>
         <button data-act="clear">Clear</button>
-      </div>`;
+      </div>
+      <p class="note">Flying: 3 TP to take off, ½ a cell, landing free. Dodge counts half in a stage spent ${FACTIONS[game.troopers[u.lead].faction].airDodge ? 'partly on the ground' : 'partly in the air'}.</p>`;
   } else if (pop.kind === 'fire') {
     const target = pop.target;
     const pv = plot.shotPreview(game, u, target, d.fire);
@@ -436,7 +479,10 @@ popEl.addEventListener('click', (e) => {
   if (!b || !u) return;
   plotTaps++;
   const d = draftOf(u);
-  if (b.dataset.adj) {
+  if (b.dataset.height) {
+    const nd = plot.setHeight(game, u, d, b.dataset.height === '1');
+    if (!setDraft(u, nd)) toast('Not enough TP');
+  } else if (b.dataset.adj) {
     setDraft(u, plot.adjust(game, u, d, /** @type {'fire'|'dodge'|'overwatch'|'launch'} */ (b.dataset.adj), Number(b.dataset.d)));
     if (pop?.kind === 'bomb' && !(draftOf(u).launch ?? 0)) pop = { kind: 'unit' };
   } else {
@@ -493,7 +539,7 @@ function updateUI() {
 function pips(/** @type {Unit} */ u) {
   const d = draftOf(u);
   const b = plot.budget(game, u);
-  const move = plot.used(game, u, { ...idle(), path: d.path });
+  const move = plot.moveOf(game, u, d);
   const cells = [
     ...Array(move).fill('move'), ...Array(d.fire).fill('fire'), ...Array(d.dodge).fill('dodge'),
     ...Array(d.overwatch).fill('watch'), ...Array(d.launch ?? 0).fill('bomb'),
@@ -597,6 +643,7 @@ confirmDialog.addEventListener('close', () => {
 function snapshot() {
   return {
     cell: game.troopers.map((t) => t.cell),
+    air: game.troopers.map((t) => t.air),
     shock: game.troopers.map((t) => t.shock),
     down: game.troopers.map((t) => t.down),
     pool: game.troopers.map((t) => t.pool),
@@ -670,7 +717,7 @@ function resolve(orders, theirs) {
 // ---------------------------------------------------------------------------
 // Playback
 
-const DURATION = { fire: 1100, launch: 900, step: 380, blast: 1200, end: 1000 };
+const DURATION = { fire: 1100, launch: 900, takeoff: 450, step: 380, settle: 450, blast: 1200, end: 1000 };
 const caption = $('caption');
 
 function startPlayback() {
@@ -732,6 +779,11 @@ function startBeat(/** @type {Beat} */ b, /** @type {number} */ now) {
   } else if (b.kind === 'launch') {
     caption.textContent = `Bombs away (${b.launches.length})`;
     for (const l of b.launches) fx.arc(s.before.cell[l.from], l.aimed, now);
+  } else if (b.kind === 'takeoff') {
+    caption.textContent = 'Taking off';
+  } else if (b.kind === 'settle') {
+    const down = b.heights.filter((h) => !h.air).length, up = b.heights.length - down;
+    caption.textContent = down && up ? 'Landing and taking off' : down ? 'Landing' : 'Taking off';
   } else if (b.kind === 'step') {
     caption.textContent = `Moving · step ${b.index + 1}`;
     b.shots.forEach(shotFx);
@@ -752,19 +804,25 @@ function startBeat(/** @type {Beat} */ b, /** @type {number} */ now) {
   }
 }
 
-/** Pieces to draw, with movement interpolated during a step beat. */
+/** Pieces to draw, with movement (and take-offs and landings) interpolated during their beats. */
 function piecesNow(/** @type {number} */ now) {
-  /** @type {{cell: number[], shock: number[], down: boolean[]}} */
-  let state = { cell: game.troopers.map((t) => t.cell), shock: game.troopers.map((t) => t.shock), down: game.troopers.map((t) => t.down) };
+  /** @type {{cell: number[], air: boolean[], shock: number[], down: boolean[]}} */
+  let state = { cell: game.troopers.map((t) => t.cell), air: game.troopers.map((t) => t.air), shock: game.troopers.map((t) => t.shock), down: game.troopers.map((t) => t.down) };
   /** @type {Map<number, {from: number, to: number}>} */
   const moving = new Map();
-  let k = 0;
+  /** Height while rising or settling: trooper id -> [from, to] (0 ground, 1 air). @type {Map<number, [number, number]>} */
+  const lifting = new Map();
+  let k = 0, lift = 0;
   if (show && phase === 'playback') {
     const b = show.beats[show.k];
     state = stateAfter(show.before, show.beats, show.k - 1);
     if (b && b.kind === 'step') {
       k = Math.min(1, (now - show.t0) / DURATION.step);
       for (const m of b.moves) moving.set(m.id, m);
+    } else if (b && (b.kind === 'takeoff' || b.kind === 'settle')) {
+      lift = Math.min(1, (now - show.t0) / DURATION[b.kind]);
+      if (b.kind === 'takeoff') for (const id of b.ids) lifting.set(id, [0, 1]);
+      else for (const h of b.heights) lifting.set(h.id, h.air ? [0, 1] : [1, 0]);
     }
   }
   const centres = renderer.centres;
@@ -779,6 +837,8 @@ function piecesNow(/** @type {number} */ now) {
     const [bx, by] = m ? centres[m.to] : [ax, ay];
     const x = ax + (bx - ax) * ease, y = ay + (by - ay) * ease;
     const key = `${t.side}:${x.toFixed(3)}:${y.toFixed(3)}`;
+    const lf = lifting.get(t.id);
+    const air = lf ? lf[0] + (lf[1] - lf[0]) * lift : state.air[t.id] ? 1 : 0;
     const shock = state.shock[t.id];
     const prev = byPos.get(key);
     if (prev) {
@@ -789,7 +849,7 @@ function piecesNow(/** @type {number} */ now) {
     }
     const unit = phase === 'plot' && t.side === me ? units.find((x2) => x2.ids.includes(t.id)) : null;
     byPos.set(key, {
-      id: t.id, x, y, side: t.side, faction: t.faction, shock, pool: t.pool, leader: t.leader, count: 1,
+      id: t.id, x, y, side: t.side, faction: t.faction, shock, pool: t.pool, leader: t.leader, count: 1, air,
       selected: !!u && u.ids.includes(t.id),
       dim: !!u && t.side === them && !selVisible.has(t.id),
       done: !!unit && drafts.has(unit.lead),
@@ -803,7 +863,7 @@ function scene(/** @type {number} */ now) {
   const u = unitByLead(selected);
   const owners = show && phase === 'playback' ? stateAfter(show.before, show.beats, Math.max(-1, show.k - 1)).owner : game.victory.map((v) => v.owner);
   /** @type {import('./render.js').Scene['plans']} */
-  const plans = plotting ? units.filter((x) => drafts.has(x.lead)).map((x) => ({ from: x.cell, d: draftOf(x), side: me, selected: x.lead === selected })) : [];
+  const plans = plotting ? units.filter((x) => drafts.has(x.lead)).map((x) => ({ from: x.cell, d: draftOf(x), side: me, selected: x.lead === selected, air: x.air })) : [];
   let aim = null;
   if (plotting && u && aiming && hoverCell >= 0) aim = { cell: hoverCell, cells: blastCells(game, hoverCell).map((b) => b.cell) };
   else if (plotting && u && pop?.kind === 'bomb') {
@@ -814,6 +874,7 @@ function scene(/** @type {number} */ now) {
     pieces: piecesNow(now),
     owners,
     reach: plotting && u && !aiming ? selReach : null,
+    reachAlt: plotting && u && !aiming ? selReachAlt : null,
     sight: plotting && u ? selSight : null,
     plans,
     aim,
@@ -867,6 +928,8 @@ function renderLog() {
   for (const b of beats) {
     if (b.kind === 'fire') { html += `<h4>Fire${b.wave === 'command' ? ' (under command)' : b.wave === 'rest' ? ' (everyone else)' : ''}</h4>`; html += b.shots.map(shotLine).join(''); }
     if (b.kind === 'launch') { html += '<h4>Launches</h4>'; html += b.launches.map((l) => `<p>${who(l.from)} bombs ${cellName(l.aimed)}</p>`).join(''); }
+    if (b.kind === 'takeoff') html += `<h4>Taking off</h4><p>${b.ids.map(who).join(', ')}</p>`;
+    if (b.kind === 'settle') html += `<h4>Heights</h4>${b.heights.map((h) => `<p>${who(h.id)} ${h.air ? 'takes off' : 'lands'}</p>`).join('')}`;
     if (b.kind === 'step' && (b.shots.length || b.blocked.length)) {
       html += `<h4>Step ${b.index + 1}</h4>${b.shots.map(shotLine).join('')}`;
       html += b.blocked.map((x) => `<p>${who(x.id)} is blocked</p>`).join('');
@@ -891,7 +954,10 @@ function renderLog() {
     const o = cpuOrders[t.id];
     if (!o) { html += `<p>${who(t.id)}: nothing</p>`; continue; }
     const parts = [];
-    if (o.path.length) parts.push(`move ${o.path.length}`);
+    const wasUp = show.before.air[t.id], up = o.air ?? wasUp;
+    if (!wasUp && up) parts.push('take off');
+    if (o.path.length) parts.push(`${wasUp || up ? 'fly' : 'move'} ${o.path.length}`);
+    if (wasUp && !up) parts.push('land');
     if (o.fire) parts.push(`fire ${o.fire} at ${nameOf(o.target)}`);
     if (o.dodge) parts.push(`dodge ${o.dodge}`);
     if (o.overwatch) parts.push(`overwatch ${o.overwatch}`);
@@ -974,7 +1040,7 @@ const settingsDialog = /** @type {HTMLDialogElement} */ ($('settings'));
 const form = /** @type {HTMLFormElement} */ ($('settings-form'));
 /** @type {HTMLDialogElement|null} */ let returnTo = null;
 
-// How to play is two pages; it always opens on the first.
+// How to play is five pages; it always opens on the first.
 const pages = [...document.querySelectorAll('#rules .page')];
 let page = 0;
 function showPage(/** @type {number} */ n) {
@@ -1201,10 +1267,11 @@ if (debug) {
   /** For automated tests: the state of play, and where cells are on screen. */
   /** @type {any} */ (window).starTroopersDebug = () => ({
     phase, turn: game.turn, stage: game.stage, winner: game.winner, selected, aiming, pop: pop?.kind ?? null,
-    units: units.map((u) => ({ lead: u.lead, ids: u.ids, cell: u.cell, done: drafts.has(u.lead) })),
+    units: units.map((u) => ({ lead: u.lead, ids: u.ids, cell: u.cell, air: u.air, done: drafts.has(u.lead), draftAir: drafts.has(u.lead) ? plot.endHeight(u, draftOf(u)) : u.air })),
     enemies: living(game, them).map((t) => ({ id: t.id, cell: t.cell, visible: selVisible.has(t.id) })),
     reach: selReach ? [...selReach].map((c, i) => (c >= 0 ? i : -1)).filter((i) => i >= 0) : [],
-    size: renderer.size, stats, me, hash: stateHash(game), seed: game.params.seed,
+    reachAlt: selReachAlt ? [...selReachAlt].map((c, i) => (c >= 0 ? i : -1)).filter((i) => i >= 0) : [],
+    size: renderer.size, stats, me, hash: stateHash(game), seed: game.params.seed, W: game.grid.W, H: game.grid.H,
     net: online.session ? {
       role: online.session.role, status: online.session.status, gameNo: online.session.gameNo,
       stage: net?.stage ?? 0, clock: net ? net.clock.left(performance.now()) : null, clockMs: net?.clock.ms ?? 0,

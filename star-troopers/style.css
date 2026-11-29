@@ -148,6 +148,9 @@ button:disabled { opacity: 0.4; cursor: default; }
 #popover .line .name { width: 76px; color: var(--muted); }
 #popover .line .val { min-width: 20px; text-align: center; font-weight: 600; }
 #popover .step { width: 34px; height: 32px; border-radius: 8px; border: 1px solid var(--edge); background: var(--bg); font-size: 17px; }
+#popover .seg { flex: 1; height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--edge); background: var(--bg); font-size: 13px; }
+#popover .seg.on { border-color: var(--dodge); color: var(--text); background: rgba(77, 195, 255, 0.16); font-weight: 600; }
+#popover .seg:disabled { opacity: 0.4; }
 #popover .note { color: var(--muted); font-size: 13px; margin: 4px 0; line-height: 1.35; }
 #popover .note b { color: var(--text); }
 #popover .warn { color: var(--watch); }

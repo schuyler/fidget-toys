@@ -13,7 +13,8 @@
 import { createRng } from './rng.js';
 import { hexDist, reflect } from './hex.js';
 import {
-  living, usable, spendable, enterCost, blastCells, meanBlastShock, landChance, dodgeValue, BLAST, los, defenceOf, meanFireShock, occupant, held, ROCK, isCover, coverValue, inZone, idle, occupants, canShare,
+  living, usable, spendable, enterCost, blastCells, meanBlastShock, landChance, dodgeValue, BLAST, los, defenceOf, meanFireShock, held, isCover, coverValue,
+  inZone, idle, occupants, canShare, flyCost, halfDodge, FACTIONS,
 } from './sim.js';
 
 // The CPU judges cover, defence and damage with the same functions the
@@ -33,19 +34,39 @@ const MOVER_DEFENCE = 8;
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').Trooper} Trooper */
 /** @typedef {import('./sim.js').Order} Order */
+/** Line of sight between two cells, with each end's height. @typedef {(a: number, b: number, airA?: boolean, airB?: boolean) => boolean} See */
+/** What the CPU knows about flying (all true unless switched off to measure). @typedef {{ landOnHex: boolean, airDanger: boolean, heightSight: boolean }} Know */
 
 /** How far from its hex a supporting trooper wants to be, at most. */
 const SUPPORT_RANGE = 4;
 
 /**
+ * Somewhere a trooper could end the stage: a cell and a height, what it
+ * costs to get there, and the path.
+ * @typedef {{ cell: number, air: boolean, cost: number, path: number[] }} Spot
+ */
+
+/** Map key for a spot. */
+const key = (/** @type {number} */ cell, /** @type {boolean} */ air) => cell * 2 + (air ? 1 : 0);
+
+/**
  * @param {number} side
  * @param {number} seed
- * @param {{level?: 'easy'|'hard', bombAware?: boolean, onDecide?: (info: {trooper: Trooper, goal: number, chosen: any, cands: any[], threatAt: Map<number, number>}) => void}} [opts]
- *   onDecide is a debugging hook: it sees every candidate and the pick.
+ * @param {{level?: 'easy'|'hard', bombAware?: boolean, fly?: boolean, landOnHex?: boolean, airDanger?: boolean, heightSight?: boolean,
+ *   onDecide?: (info: {trooper: Trooper, goal: number, chosen: any, cands: any[], threatAt: Map<number, number>}) => void}} [opts]
+ *   fly: false keeps it on the ground (a walker, as the CPU was before
+ *   flight). landOnHex, airDanger and heightSight are on unless switched
+ *   off, to measure what each part of flying is worth: knowing only the
+ *   ground holds a hex, allowing for halved dodge in its danger estimates,
+ *   and knowing sight depends on height. onDecide is a debugging hook: it
+ *   sees every candidate and the pick.
  */
 export function createAI(side, seed, opts = {}) {
   const rng = createRng(seed);
   const level = opts.level ?? 'hard';
+  const fly = opts.fly ?? true;
+  /** @type {Know} */
+  const know = { landOnHex: opts.landOnHex ?? true, airDanger: opts.airDanger ?? true, heightSight: opts.heightSight ?? true };
   /** Assault attacker: the two victory hexes it means to take, chosen once. */
   let focus = /** @type {number[]|null} */ (null);
 
@@ -63,21 +84,30 @@ export function createAI(side, seed, opts = {}) {
     const orders = game.troopers.map(() => null);
     if (!mine.length || !foes.length) return orders;
 
-    // Line-of-sight cache for this turn.
+    // Line-of-sight cache for this turn, by the two cells and whether both
+    // ends are in the air (the only thing about height that matters to it).
     /** @type {Map<number, boolean>} */
     const losCache = new Map();
-    /** @param {number} a @param {number} b */
-    const see = (a, b) => {
-      const k = a < b ? a * g.N + b : b * g.N + a;
+    /** @type {See} */
+    const see = (a, b, airA = false, airB = false) => {
+      const both = know.heightSight && airA && airB;
+      const k = (a < b ? a * g.N + b : b * g.N + a) * 2 + (both ? 1 : 0);
       let v = losCache.get(k);
-      if (v === undefined) { v = los(game, a, b); losCache.set(k, v); }
+      if (v === undefined) { v = los(game, a, b, both, both); losCache.set(k, v); }
       return v;
+    };
+    // For each foe, how many of ours it can see now: a shot is split among them.
+    const watchers = new Map(foes.map((f) => [f.id, new Set(mine.filter((m) => see(f.cell, m.cell, f.air, m.air)).map((m) => m.id))]));
+    /** How many of ours a foe would split its fire between, if `t` were somewhere it can see. */
+    const shareOf = (/** @type {Trooper} */ f, /** @type {Trooper} */ t) => {
+      const w = /** @type {Set<number>} */ (watchers.get(f.id));
+      return Math.max(1, w.size + (w.has(t.id) ? 0 : 1));
     };
 
     const { goals, takers } = assignGoals(game, mine);
     /** @type {Map<number, Int32Array>} */
-    const goalDist = new Map();
-    for (const cell of new Set(goals.values())) goalDist.set(cell, costField(game, cell));
+    const walkDist = new Map();
+    for (const cell of new Set(goals.values())) walkDist.set(cell, costField(game, cell));
 
     const reserved = new Set();               // end cells already claimed by friends
     /** @type {{start: number, path: number[]}[]} */
@@ -93,48 +123,61 @@ export function createAI(side, seed, opts = {}) {
       const group = p.swarm ? mine.filter((m) => m.id === t.id || (m.cell === t.cell && canShare(game, [t, m]))) : [t];
       const size = group.length;
       const budget = Math.min(...group.map((m) => spendable(game, m)));
-      const field = reach(game, t, budget, group);
       const goal = /** @type {number} */ (goals.get(t.id));
-      const gd = /** @type {Int32Array} */ (goalDist.get(goal));
+      const wd = /** @type {Int32Array} */ (walkDist.get(goal));
+      /**
+       * Points still to spend to stand on the goal from a spot: walking or
+       * flying, whichever is cheaper (landing is free).
+       */
+      const gd = (/** @type {number} */ cell, /** @type {boolean} */ air) => {
+        const flight = Math.ceil(hexDist(g, cell, goal) / 2);
+        if (air) return flight;
+        return fly ? Math.min(wd[cell], p.takeoff + flight) : wd[cell];
+      };
+      const gdHere = gd(t.cell, t.air);
 
-      // Candidate end cells: where it stands, the goal and the cells round
-      // it, the cells that make the most progress, and the best cover in
+      // Where it could end the stage, walking or flying, within its points,
+      // in an order that's the same for both sides once the map is
+      // mirrored, so ties never favour one side.
+      const all = spots(game, t, budget, group, fly);
+      const reachable = all.filter((s) => s.cell === t.cell || !reserved.has(s.cell));
+      const byKey = new Map(reachable.map((s) => [key(s.cell, s.air), s]));
+
+      // Candidate end spots: where it stands, the goal and the cells round
+      // it, the spots that make the most progress, and the best cover in
       // reach with a view of the enemy.
-      /** @type {number[]} */
-      const reachable = [];
-      // Walk cells in an order that's the same for both sides once the map
-      // is mirrored, so ties never favour one side.
-      for (let k = 0; k < g.N; k++) {
-        const c = side === 0 ? k : reflect(g, k);
-        if (field.cost[c] <= budget && (c === t.cell || !reserved.has(c))) reachable.push(c);
-      }
-      const ends = new Set([t.cell]);
-      reachable.slice().sort((a, b) => gd[a] - gd[b] || field.cost[a] - field.cost[b]).slice(0, 5).forEach((c) => ends.add(c));
-      reachable.filter((c) => hexDist(g, c, goal) <= 1).forEach((c) => ends.add(c));
+      /** @type {Set<Spot>} */
+      const ends = new Set();
+      const here = byKey.get(key(t.cell, t.air));
+      if (here) ends.add(here);
+      const progress = (/** @type {Spot} */ s) => gd(s.cell, s.air);
+      reachable.slice().sort((a, b) => progress(a) - progress(b) || a.cost - b.cost).slice(0, 6).forEach((s) => ends.add(s));
+      reachable.filter((s) => hexDist(g, s.cell, goal) <= 1).forEach((s) => ends.add(s));
       reachable
-        .filter((c) => isCover(game, c) && foes.some((f) => see(c, f.cell)))
-        .sort((a, b) => coverValue(game, b) - coverValue(game, a) || gd[a] - gd[b])
-        .slice(0, 4).forEach((c) => ends.add(c));
+        .filter((s) => isCover(game, s.cell, s.air) && foes.some((f) => see(s.cell, f.cell, s.air, f.air)))
+        .sort((a, b) => coverValue(game, b.cell, b.air) - coverValue(game, a.cell, a.air) || progress(a) - progress(b))
+        .slice(0, 4).forEach((s) => ends.add(s));
       // The safest places to be next turn, and cover on the way to the goal.
       /** @type {Map<number, number>} */
       const threatAt = new Map();
       const friendEnds = new Set(friendPlans.map((f) => (f.path.length ? f.path[f.path.length - 1] : f.start)));
-      for (const c of reachable) threatAt.set(c, threatNextTurn(game, t, c, foes, see, friendEnds));
+      for (const s of reachable) threatAt.set(key(s.cell, s.air), threatNextTurn(game, t, s.cell, s.air, foes, see, shareOf, friendEnds));
+      const threatOf = (/** @type {Spot} */ s) => /** @type {number} */ (threatAt.get(key(s.cell, s.air)));
       reachable.slice()
-        .sort((a, b) => /** @type {number} */ (threatAt.get(a)) - /** @type {number} */ (threatAt.get(b)) || gd[a] - gd[b])
-        .slice(0, 4).forEach((c) => ends.add(c));
-      reachable.filter((c) => isCover(game, c))
-        .sort((a, b) => gd[a] - gd[b]).slice(0, 3).forEach((c) => ends.add(c));
+        .sort((a, b) => threatOf(a) - threatOf(b) || progress(a) - progress(b))
+        .slice(0, 4).forEach((s) => ends.add(s));
+      reachable.filter((s) => isCover(game, s.cell, s.air))
+        .sort((a, b) => progress(a) - progress(b)).slice(0, 3).forEach((s) => ends.add(s));
       // Support positions: near the goal, with a view of it, as safe as possible.
       const taker = takers.has(t.id);
       if (!taker) {
-        reachable.filter((c) => hexDist(g, c, goal) <= SUPPORT_RANGE && see(c, goal))
-          .sort((a, b) => /** @type {number} */ (threatAt.get(a)) - /** @type {number} */ (threatAt.get(b)) || gd[a] - gd[b])
-          .slice(0, 4).forEach((c) => ends.add(c));
+        reachable.filter((s) => hexDist(g, s.cell, goal) <= SUPPORT_RANGE && see(s.cell, goal, s.air, false))
+          .sort((a, b) => threatOf(a) - threatOf(b) || progress(a) - progress(b))
+          .slice(0, 4).forEach((s) => ends.add(s));
       }
 
       // Who can it shoot from where it stands? (Fire happens before moving.)
-      const targets = foes.filter((f) => see(t.cell, f.cell));
+      const targets = foes.filter((f) => see(t.cell, f.cell, t.air, f.air));
 
       // The best bomb it could launch from here, if any is worth it.
       const bomb = p.launched ? planLaunch(game, t, budget, foes, friendPlans, allocated) : null;
@@ -142,13 +185,13 @@ export function createAI(side, seed, opts = {}) {
       /** @type {{order: Order, score: number, target: number, dealt: number, end: number, bomb: boolean}[]} */
       const cands = [];
       for (const end of ends) {
-        const path = field.path(end);
+        const path = end.path;
         // Two friends stepping into one cell, or swapping, both get blocked.
         if (friendPlans.some((f) => clash(t.cell, path, f.start, f.path))) continue;
-        const left = budget - field.cost[end];
+        const left = budget - end.cost;
         const splits = splitsFor(left, targets.length > 0, p.maxShot);
         // A bomb, if there's one worth launching and it won't land on us.
-        if (bomb && left >= bomb.points && !bomb.reach.has(end)) {
+        if (bomb && left >= bomb.points && !bomb.reach.has(end.cell)) {
           splits.push({ fire: 0, dodge: left - bomb.points, overwatch: 0, launch: bomb.points });
         }
         // In the first of two stages, points not spent now are there to
@@ -159,6 +202,7 @@ export function createAI(side, seed, opts = {}) {
             if (sp.dodge > 1) splits.push({ ...sp, dodge: 0, reserve: sp.dodge });
           }
         }
+        const threat = threatOf(end);
         for (const sp of splits) {
           let bestTarget = -1, dealt = 0, killBonus = 0;
           if (sp.fire > 0) {
@@ -178,22 +222,24 @@ export function createAI(side, seed, opts = {}) {
             if (bestTarget < 0) continue;
           }
           const launching = (sp.launch ?? 0) > 0 && bomb !== null;
+          /** @type {Order} */
           const order = { path, target: bestTarget, fire: bestTarget >= 0 ? sp.fire : 0, dodge: sp.dodge, overwatch: sp.overwatch,
             launch: launching ? sp.launch : 0, launchAt: launching && bomb ? bomb.cell : -1 };
+          if (end.air !== t.air) order.air = end.air;
           // In a swarm every member's dodge counts for all, and anything
           // that hits the cell hits each of them.
           const scored = size > 1 ? { ...order, dodge: order.dodge * size } : order;
-          let score = scoreOrder(game, t, scored, end, goal, gd, foes, see, urgency, /** @type {number} */ (threatAt.get(end)), taker, opts.bombAware ?? true)
+          let score = scoreOrder(game, t, scored, end, goal, gd, gdHere, foes, see, shareOf, urgency, threat, taker, know, opts.bombAware ?? true)
             + dealt + killBonus + (launching && bomb ? bomb.value * size : 0);
-          if (size > 1) score -= (size - 1) * 0.4 * (1 + (2 * t.shock) / t.pool) * /** @type {number} */ (threatAt.get(end));
+          if (size > 1) score -= (size - 1) * 0.4 * (1 + (2 * t.shock) / t.pool) * threat;
           // Points held back for the second stage are worth the fire they
-          // could dodge there: each one adds Aim to the defence against every
+          // could dodge there: each one adds to the defence against every
           // shot at it, up to the danger it will actually be in.
           if (sp.reserve) {
-            const saved = Math.min(/** @type {number} */ (threatAt.get(end)), dodgeSaving(game, t, end, foes, see, sp.reserve));
+            const saved = Math.min(threat, dodgeSaving(game, t, end, foes, see, sp.reserve, know));
             score += saved * 0.4 * (1 + (2 * t.shock) / t.pool);
           }
-          cands.push({ order, score, target: bestTarget, dealt, end, bomb: launching });
+          cands.push({ order, score, target: bestTarget, dealt, end: end.cell, bomb: launching });
         }
       }
 
@@ -206,8 +252,7 @@ export function createAI(side, seed, opts = {}) {
         friendPlans.push({ start: m.cell, path: pick.order.path });
         planned.add(m.id);
       }
-      const endCell = pick.order.path.length ? pick.order.path[pick.order.path.length - 1] : t.cell;
-      reserved.add(endCell);
+      reserved.add(pick.end);
       if (pick.target >= 0) {
         const fi = foes.findIndex((f) => f.id === pick.target);
         allocated[fi] += pick.dealt;
@@ -248,7 +293,10 @@ export function createAI(side, seed, opts = {}) {
     const goals = new Map();
     const pairs = [];
     for (const t of mine) for (const h of hexes) pairs.push({ t, h, d: hexDist(g, t.cell, h) });
-    pairs.sort((a, b) => a.d - b.d || a.t.id - b.t.id || a.h - b.h);
+    // Ties go by cell, counted from this side's own edge, so both sides
+    // break them the same way on a mirrored map.
+    const mirrored = (/** @type {number} */ h) => (side === 0 ? h : reflect(g, h));
+    pairs.sort((a, b) => a.d - b.d || a.t.id - b.t.id || mirrored(a.h) - mirrored(b.h));
     for (const { t, h } of pairs) {
       if (goals.has(t.id) || /** @type {number} */ (load.get(h)) >= cap) continue;
       goals.set(t.id, h);
@@ -320,11 +368,11 @@ function planLaunch(game, t, budget, foes, friendPlans, allocated) {
     /** @type {{fi: number, amount: number}[]} */
     const alloc = [];
     for (const { cell, dist } of reach) {
-      const shock = meanBlastShock(game, BLAST[dist], cell);
-      if (friendEnds.has(cell)) value -= 1.5 * shock;
       const f = foes.find((x) => x.cell === cell);
+      const shock = meanBlastShock(game, BLAST[dist], cell, f ? f.air : false);
+      if (friendEnds.has(cell)) value -= 1.5 * meanBlastShock(game, BLAST[dist], cell);
       if (!f) continue;
-      cm += dodgeValue(game, f, Math.floor(spendable(game, f) / 3));
+      cm += dodgeValue(game, f, Math.floor(spendable(game, f) / 3), halfDodge(f, null));
       const fi = foes.indexOf(f);
       const remaining = Math.max(0, usable(f) - allocated[fi]);
       const stay = hexes.has(cell) ? 0.85 : 0.5;
@@ -400,14 +448,24 @@ function biggestShot(game, f) {
 }
 
 /**
- * Defence of `t` standing still at `cell` against a shot from `from`, with
- * no dodge: the rules' own defence (cover, range, dug in while it stays in
- * its zone).
- * @param {Game} game @param {Trooper} t @param {number} cell @param {number} from
+ * Defence of `t` standing still at `cell` and height `air` against a shot
+ * from `from`, with no dodge: the rules' own defence (cover at that
+ * height, range, dug in while it stays in its zone).
+ * @param {Game} game @param {Trooper} t @param {number} cell @param {boolean} air @param {number} from
  */
-function standingDefence(game, t, cell, from) {
-  const there = { ...t, cell, dugIn: t.dugIn && inZone(game, t.side, cell) };
+function standingDefence(game, t, cell, air, from) {
+  const there = { ...t, cell, air, dugIn: t.dugIn && inZone(game, t.side, cell) };
   return defenceOf(game, there, from, null);
+}
+
+/**
+ * Would a trooper's dodge count half next stage if it stays at this
+ * height? (Terrans and Orrin in the air, Vell on the ground.)
+ * @param {Trooper} t @param {boolean} air @param {Know} know
+ */
+function halfAt(t, air, know) {
+  if (!know.airDanger) return false;
+  return FACTIONS[t.faction].airDodge ? !air : air;
 }
 
 /**
@@ -427,41 +485,42 @@ function nextShot(game, f) {
  * guessShot guesses) against the defence there, with and without the
  * dodge. Not the biggest shot: on the 1977 table a big enough shot is off
  * the top column whatever the defence, and dodge would look worthless.
- * @param {Game} game @param {Trooper} t @param {number} cell @param {Trooper[]} foes
- * @param {(a: number, b: number) => boolean} see @param {number} points
+ * The dodge counts half where it would next stage (rules 8.23, 23.2).
+ * @param {Game} game @param {Trooper} t @param {Spot} end @param {Trooper[]} foes
+ * @param {See} see @param {number} points @param {Know} know
  */
-function dodgeSaving(game, t, cell, foes, see, points) {
+function dodgeSaving(game, t, end, foes, see, points, know) {
   const p = game.params;
   let saved = 0;
+  const dodge = dodgeValue(game, t, points, halfAt(t, end.air, know));
   for (const f of foes) {
-    if (!see(f.cell, cell)) continue;
+    if (!see(f.cell, end.cell, f.air, end.air)) continue;
     const attack = Math.ceil(nextShot(game, f) / 2) * f.aim;
-    const defence = standingDefence(game, t, cell, f.cell);
-    saved += meanFireShock(p, attack, defence) - meanFireShock(p, attack, defence + dodgeValue(game, t, points));
+    const defence = standingDefence(game, t, end.cell, end.air, f.cell);
+    saved += meanFireShock(p, attack, defence) - meanFireShock(p, attack, defence + dodge);
   }
   return saved;
 }
 
 /**
  * How badly a trooper could be hurt next turn if it ends this turn at
- * `cell`: every foe that can see the cell takes the biggest shot it's
+ * `cell` and height `air`: every foe that can see it there takes the biggest shot it's
  * allowed, split among the troopers it can see, against cover and range
  * only. It's deliberately pessimistic (no dodge): a gentler guess makes
  * most cells look perfectly safe, and then cover and distance stop
  * mattering. Cover, distance and staying out of sight all fall out of
  * this one number.
- * @param {Game} game @param {Trooper} t @param {number} cell @param {Trooper[]} foes
- * @param {(a: number, b: number) => boolean} see
+ * @param {Game} game @param {Trooper} t @param {number} cell @param {boolean} air @param {Trooper[]} foes
+ * @param {See} see @param {(f: Trooper, t: Trooper) => number} shareOf  how many of ours a foe splits its fire between
  * @param {Set<number>} friendEnds  where friends planned so far will end up
  */
-function threatNextTurn(game, t, cell, foes, see, friendEnds) {
+function threatNextTurn(game, t, cell, air, foes, see, shareOf, friendEnds) {
   const p = game.params;
-  const friends = living(game, t.side);
   let threat = 0;
   for (const f of foes) {
-    if (!see(f.cell, cell)) continue;
-    const s = meanFireShock(p, nextShot(game, f) * f.aim, standingDefence(game, t, cell, f.cell));
-    if (s > 0) threat += s / Math.max(1, friends.filter((m) => m.id === t.id || see(f.cell, m.cell)).length);
+    if (!see(f.cell, cell, f.air, air)) continue;
+    const s = meanFireShock(p, nextShot(game, f) * f.aim, standingDefence(game, t, cell, air, f.cell));
+    if (s > 0) threat += s / shareOf(f, t);
   }
   // Bombs need no line of sight. The more enemies that could launch one,
   // the likelier one lands here, and the harder it hits the less cover
@@ -469,10 +528,10 @@ function threatNextTurn(game, t, cell, foes, see, friendEnds) {
   if (p.launched) {
     const launchers = foes.filter((f) => usable(f) >= p.minLaunch).length;
     if (launchers > 0) {
-      threat += meanBlastShock(game, BLAST[0], cell) * Math.min(1, 0.25 * launchers);
+      threat += meanBlastShock(game, BLAST[0], cell, air) * Math.min(1, 0.25 * launchers);
       for (const e of friendEnds) {
         const d = hexDist(game.grid, e, cell);
-        if (d <= 2) threat += meanBlastShock(game, BLAST[d], cell) * 0.15;
+        if (d <= 2) threat += meanBlastShock(game, BLAST[d], cell, air) * 0.15;
       }
     }
   }
@@ -481,28 +540,34 @@ function threatNextTurn(game, t, cell, foes, see, friendEnds) {
 
 /**
  * Everything about an order except the damage it deals.
- * @param {Game} game @param {Trooper} t @param {Order} order @param {number} end
- * @param {number} goal @param {Int32Array} gd @param {Trooper[]} foes
- * @param {(a: number, b: number) => boolean} see @param {number} urgency
- * @param {number} threat  expected shock next turn at the end cell
+ * @param {Game} game @param {Trooper} t @param {Order} order @param {Spot} end
+ * @param {number} goal @param {(cell: number, air: boolean) => number} gd  points still to spend to stand on the goal
+ * @param {number} gdHere  that, from where it is now
+ * @param {Trooper[]} foes @param {See} see @param {(f: Trooper, t: Trooper) => number} shareOf
+ * @param {number} urgency
+ * @param {number} threat  expected shock next turn at the end spot
  * @param {boolean} taker  going for the hex itself, rather than supporting
+ * @param {Know} know
  * @param {boolean} [bombAware]  weigh bombs launched at it this stage
  */
-function scoreOrder(game, t, order, end, goal, gd, foes, see, urgency, threat, taker, bombAware = true) {
+function scoreOrder(game, t, order, end, goal, gd, gdHere, foes, see, shareOf, urgency, threat, taker, know, bombAware = true) {
   const p = game.params;
   const g = game.grid;
   let score = 0;
   // How much it matters to stay alive: more the more hurt it already is.
   const hurt = t.shock / t.pool;
   const care = 1 + 2 * hurt;
+  // Its dodge counts half this stage if it flies (Terrans, Orrin) or spends
+  // any of it on the ground (Vell), unless it's been told not to know that.
+  const judged = know.airDanger ? order : { ...order, halfDodge: false };
 
   // Fire coming in this turn, at where it starts (fire happens before
   // anyone moves), softened by dodging and by how far it plans to move.
   let incoming = 0;
   for (const f of foes) {
-    if (!see(f.cell, t.cell)) continue;
-    const s = meanFireShock(p, guessShot(game, f) * f.aim, defenceOf(game, t, f.cell, order));
-    if (s > 0) incoming += s / Math.max(1, living(game, t.side).filter((m) => see(f.cell, m.cell)).length);
+    if (!see(f.cell, t.cell, f.air, t.air)) continue;
+    const s = meanFireShock(p, guessShot(game, f) * f.aim, defenceOf(game, t, f.cell, judged));
+    if (s > 0) incoming += s / shareOf(f, t);
   }
   score -= incoming * 1.1 * care;
   if (t.shock + incoming >= t.pool) score -= 6;
@@ -514,49 +579,53 @@ function scoreOrder(game, t, order, end, goal, gd, foes, see, urgency, threat, t
   if (p.launched && bombAware) {
     const launchers = foes.filter((f) => spendable(game, f) >= p.minLaunch);
     if (launchers.length) {
-      const reach = blastCells(game, t.cell).find((b) => b.cell === end);
+      const reach = blastCells(game, t.cell).find((b) => b.cell === end.cell);
       if (reach) {
         const best = launchers.reduce((a, f) => (f.aim > a.aim ? f : a));
         const points = Math.min(spendable(game, best), p.stages === 2 ? p.stageCap : Infinity);
-        const sd = best.aim * points - (Math.ceil(hexDist(g, best.cell, t.cell) / 5) + order.dodge * t.aim);
-        const bombs = meanBlastShock(game, BLAST[reach.dist], end) * landChance(sd) * Math.min(1, 0.25 * launchers.length);
+        const half = know.airDanger && halfDodge(t, order);
+        const sd = best.aim * points - (Math.ceil(hexDist(g, best.cell, t.cell) / 5) + dodgeValue(game, t, order.dodge, half));
+        const bombs = meanBlastShock(game, BLAST[reach.dist], end.cell, end.air) * landChance(sd) * Math.min(1, 0.25 * launchers.length);
         score -= bombs * 1.1 * care;
       }
     }
   }
 
-  // Overwatch risk along the way, and the fire it will draw next turn
-  // where it ends up.
+  // Overwatch risk along the way (an airborne move is in the air all the
+  // way), and the fire it will draw next turn where it ends up.
+  const moveAir = t.air || end.air;
   for (const c of order.path) {
-    for (const f of foes) if (hexDist(g, c, f.cell) <= p.overwatchRange && see(c, f.cell)) score -= 0.15;
+    for (const f of foes) if (hexDist(g, c, f.cell) <= p.overwatchRange && see(c, f.cell, moveAir, f.air)) score -= 0.15;
   }
   score -= threat * 0.4 * care;
   if (t.shock + threat >= t.pool) score -= 4;
 
-  // Progress towards the goal hex. A badly hurt trooper cares less about
-  // the objective and more about living to recover.
+  // Progress towards the goal hex, in points still to spend to stand on it.
+  // A badly hurt trooper cares less about the objective and more about
+  // living to recover. Only a trooper on the ground takes a hex.
   const drive = urgency * (1 - 0.6 * hurt);
-  const dg = hexDist(g, end, goal);
+  const dg = hexDist(g, end.cell, goal);
+  const onGoal = dg === 0 && (!end.air || !know.landOnHex);
   if (taker) {
-    score += (gd[t.cell] - gd[end]) * 0.9 * drive;
-    if (dg === 0) score += 3 * drive;
-    else if (dg === 1) score += 1.2 * drive;
+    score += (gdHere - gd(end.cell, end.air)) * 0.9 * drive;
+    if (onGoal) score += 3 * drive;
+    else if (dg <= 1) score += 1.2 * drive;
   } else {
     // Supporters close in until they can cover the hex, then hold back:
     // one trooper on a hex takes it, and the rest do better shooting at
     // anyone who comes for it from somewhere safe.
-    if (hexDist(g, t.cell, goal) > SUPPORT_RANGE) score += (gd[t.cell] - gd[end]) * 0.5 * drive;
+    if (hexDist(g, t.cell, goal) > SUPPORT_RANGE) score += (gdHere - gd(end.cell, end.air)) * 0.5 * drive;
     score -= Math.max(0, dg - SUPPORT_RANGE) * 0.6 * drive;
-    if (dg <= SUPPORT_RANGE && see(end, goal)) score += 1.2 * drive;
+    if (dg <= SUPPORT_RANGE && see(end.cell, goal, end.air, false)) score += 1.2 * drive;
   }
   // Standing next to our own hex stops the enemy taking it.
   for (const v of game.victory) {
-    if (hexDist(g, end, v.cell) <= 1 && v.owner === t.side) score += 0.8;
+    if (hexDist(g, end.cell, v.cell) <= 1 && v.owner === t.side) score += 0.8;
   }
 
   // Overwatch is worth something if enemies could walk into view.
   if (order.overwatch > 0) {
-    const near = foes.filter((f) => hexDist(g, end, f.cell) <= p.overwatchRange + 3).length;
+    const near = foes.filter((f) => hexDist(g, end.cell, f.cell) <= p.overwatchRange + 3).length;
     score += near > 0 ? OVERWATCH_FIRES * meanFireShock(p, order.overwatch * t.aim, MOVER_DEFENCE) : -1;
   }
 
@@ -588,46 +657,97 @@ function choose(cands, level, rng) {
 }
 
 /**
- * Cheapest paths from a trooper, within its budget, not entering cells that
- * other troopers stand in at the start of the turn.
- * @param {Game} game @param {Trooper} t @param {number} budget
+ * Everywhere a trooper (or a swarm) could end the stage within its budget,
+ * at either height, with the path to each: walking from the ground (paying
+ * each cell's terrain value), and flying (3 to take off from the ground,
+ * then half a point a cell, rounded up; landing free). Walking only, if it
+ * isn't to fly. Cells others stand in are off limits, unless the whole
+ * group could share with them at that height (a swarm joining friends).
+ * Spots come out in mirrored order for the two sides, so ties don't favour
+ * one.
+ * @param {Game} game @param {Trooper} t @param {number} budget @param {Trooper[]} group @param {boolean} fly
+ * @returns {Spot[]}
  */
-function reach(game, t, budget, group = [t]) {
+function spots(game, t, budget, group, fly) {
   const g = game.grid;
-  const cost = new Int32Array(g.N).fill(0x3fffffff);
-  const prev = new Int32Array(g.N).fill(-1);
-  cost[t.cell] = 0;
-  // Costs are 1 or 2, so a small bucket queue is plenty.
-  const buckets = Array.from({ length: budget + 3 }, () => /** @type {number[]} */ ([]));
-  buckets[0].push(t.cell);
-  for (let b = 0; b <= budget; b++) {
-    for (let i = 0; i < buckets[b].length; i++) {
-      const c = buckets[b][i];
-      if (cost[c] !== b) continue;
-      for (let k = 0; k < 6; k++) {
-        // Mirrored direction order for the top side (NE<->SE, NW<->SW), so
-        // equal-cost paths come out as mirror images of each other.
-        const d = t.side === 0 ? k : (6 - k) % 6;
-        const n = g.nbr[c * 6 + d];
-        if (n < 0 || game.terrain[n] === ROCK) continue;
-        // Cells others stand in are off limits, unless the whole group
-        // could share with them (a swarm joining friends).
-        const others = occupants(game, n).filter((o) => !group.includes(o));
-        if (others.length && !canShare(game, [...group, ...others])) continue;
-        const nc = b + enterCost(game, c, n);
-        if (nc <= budget && nc < cost[n]) { cost[n] = nc; prev[n] = c; buckets[nc].push(n); }
+  const p = game.params;
+  /** Can the group move through (or stop in) this cell at this height? */
+  const open = (/** @type {number} */ n, /** @type {boolean} */ air) => {
+    const others = occupants(game, n).filter((o) => !group.includes(o));
+    return !others.length || canShare(game, [...group.map((m) => ({ ...m, air })), ...others]);
+  };
+  // Mirrored direction order for the top side (NE<->SE, NW<->SW), so
+  // equal-cost paths come out as mirror images of each other.
+  const dir = (/** @type {number} */ k) => (t.side === 0 ? k : (6 - k) % 6);
+  const pathTo = (/** @type {Int32Array} */ prev, /** @type {number} */ end) => {
+    const out = [];
+    for (let c = end; c !== t.cell; c = prev[c]) out.push(c);
+    return out.reverse();
+  };
+  /** @type {(Spot|null)[]} */
+  const ground = new Array(g.N).fill(null), air = new Array(g.N).fill(null);
+
+  if (!t.air) {
+    // Walking: a bucket queue, since costs are small whole numbers.
+    const cost = new Int32Array(g.N).fill(0x3fffffff);
+    const prev = new Int32Array(g.N).fill(-1);
+    cost[t.cell] = 0;
+    const buckets = Array.from({ length: budget + 7 }, () => /** @type {number[]} */ ([]));
+    buckets[0].push(t.cell);
+    for (let b = 0; b <= budget; b++) {
+      for (let i = 0; i < buckets[b].length; i++) {
+        const c = buckets[b][i];
+        if (cost[c] !== b) continue;
+        for (let k = 0; k < 6; k++) {
+          const n = g.nbr[c * 6 + dir(k)];
+          if (n < 0 || !open(n, false)) continue;
+          const nc = b + enterCost(game, c, n);
+          if (nc <= budget && nc < cost[n]) { cost[n] = nc; prev[n] = c; buckets[nc].push(n); }
+        }
+      }
+    }
+    for (let c = 0; c < g.N; c++) if (cost[c] <= budget) ground[c] = { cell: c, air: false, cost: cost[c], path: pathTo(prev, c) };
+  }
+  if (fly || t.air) {
+    // Flying: fewest cells, whatever the terrain.
+    const takeoff = !t.air;
+    let most = 0;
+    while (flyCost(p, most + 1, takeoff) <= budget) most++;
+    if (flyCost(p, 0, takeoff) <= budget) {
+      const steps = new Int32Array(g.N).fill(-1);
+      const prev = new Int32Array(g.N).fill(-1);
+      steps[t.cell] = 0;
+      const queue = [t.cell];
+      for (let i = 0; i < queue.length; i++) {
+        const c = queue[i];
+        if (steps[c] >= most) continue;
+        for (let k = 0; k < 6; k++) {
+          const n = g.nbr[c * 6 + dir(k)];
+          if (n < 0 || steps[n] >= 0 || !open(n, true)) continue;
+          steps[n] = steps[c] + 1;
+          prev[n] = c;
+          queue.push(n);
+        }
+      }
+      for (let c = 0; c < g.N; c++) {
+        if (steps[c] < 0) continue;
+        const cost = flyCost(p, steps[c], takeoff);
+        const path = pathTo(prev, c);
+        air[c] = { cell: c, air: true, cost, path };
+        // From the air it can also land there, for nothing more.
+        if (t.air) ground[c] = { cell: c, air: false, cost, path };
       }
     }
   }
-  return {
-    cost,
-    /** @param {number} end */
-    path(end) {
-      const out = [];
-      for (let c = end; c !== t.cell; c = prev[c]) out.push(c);
-      return out.reverse();
-    },
-  };
+  /** @type {Spot[]} */
+  const out = [];
+  for (let k = 0; k < g.N; k++) {
+    const c = t.side === 0 ? k : reflect(g, k);
+    const a = ground[c], b = air[c];
+    if (a) out.push(a);
+    if (b) out.push(b);
+  }
+  return out;
 }
 
 /**
@@ -644,7 +764,7 @@ function costField(game, goal) {
       if (dist[c] !== b) continue;
       for (let d = 0; d < 6; d++) {
         const n = g.nbr[c * 6 + d];
-        if (n < 0 || game.terrain[n] === ROCK) continue;
+        if (n < 0) continue;
         // cost of stepping from n into c, since troopers walk towards the goal
         const nc = b + enterCost(game, n, c);
         if (nc < dist[n]) {

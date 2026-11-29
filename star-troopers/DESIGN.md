@@ -1,208 +1,244 @@
-# Star Troopers: terrain and flight (design)
+# Star Troopers: terrain and flight (design notes)
 
-The next change to Star Troopers: the original StarSoldier's terrain types,
-a bigger map with terrain in big clumps, and troopers that fly at Nap of
-Earth. It's one PR, because neither half works alone. The original's
+The change that brought in the original StarSoldier's terrain types, a
+bigger map with terrain in big clumps, and troopers that fly at Nap of
+Earth. It was one change because neither half works alone: the original's
 walking costs (forest 3, city 6) only make sense when soldiers can fly
 over them, and flying only matters when terrain makes walking slow and
 hides people.
 
-This is a plan, not rules yet. When it's built, what became rules moves
-into `RULES.md` (and the How to play card), and this file keeps the
-reasoning and the measurements.
+The rules are in `RULES.md` (Terrain under The field, then Flight, Line of
+sight, A turn and Controls) and in the How to play card. This file keeps
+the reasoning and the measurements. Rule numbers are the 1977 rulebook's.
 
-Decided with the owner. The reasons are summarised under each point;
-rule numbers are the 1977 rulebook's.
+## Decided with the owner, and why
 
-## What stays as it is
-
-- **Damage is flat with distance, on purpose.** Range adds +1 defence per
-  10 cells or part of 10 (rule 9.62), so on today's map a shot at 15 cells
-  hurts as much as one at 2. That fits the setting: if you can see it,
-  you can hit it. Protection comes from terrain, moving and dodge, as in
-  the original. Don't bring back the draft formula's +1 per 2 cells.
+- **Damage stays flat with distance.** Range adds +1 defence per 10 cells
+  or part of 10 (rule 9.62). If you can see it, you can hit it;
+  protection comes from terrain, moving and dodge, as in the original.
+  The draft formula's +1 per 2 cells stays retired.
 - **One trooper per cell, at either height,** and a flyer can't pass over
-  someone. It's today's rule and no worse than now. Rules per height would
-  only be thrown away by the shared-cells change, which comes after this
-  one (it's saved on `claude/star-troopers-shared-cells`, with its own
-  notes in that branch's `RULES.md`).
-- **Mirrored maps** (top to bottom) for Meeting, for now. Whether flight
-  lets us loosen that is measured afterwards (see Measuring).
-- **No faction rebalancing in this PR.** The Vell are currently weak
-  (Terrans beat them 81% on Lighter, see `RULES.md`), but flight is their
-  missing strength, so the forces table (`FORCES` in `settings.js`) is
-  re-measured with `tools/forces.js` after this lands, not before.
-
-## Terrain
-
-The original's types (rule 12.6), replacing ours:
-
-| Type | Terrain value (defence) | Walking cost | Blocks sight |
-|---|---|---|---|
-| Clear | 1 | 1 | no |
-| Broken | 2 | 2 | no |
-| Forest | 3 | 3 | if either end is on the ground |
-| Mountain | 6 | 6 | always (at our two heights) |
-| Urban | 6 | 6 | always |
-| Lake | 2 on the ground, 1 flying | 2 | no |
-
-- Walking costs the terrain value (rule 8.11). Blasts already spread by
-  these costs (rule 10.3, `blastCells`).
+  someone. Rules per height would only be thrown away by the shared-cells
+  change, which comes next (saved on `claude/star-troopers-shared-cells`,
+  with its own notes in that branch's `RULES.md`).
+- **Mirrored maps** (top to bottom) for Meeting, for now.
+- **No faction rebalancing in this change.** The forces table (`FORCES`
+  in `settings.js`) gets re-measured with `tools/forces.js` afterwards.
+- **The original's terrain types,** replacing ours: ruins became broken
+  ground, brush became forest, buildings became urban, and rock and high
+  ground went (nothing in the original is impassable, and height belongs
+  to the trooper now).
 - **Sight works both ways.** The original states line of fire from the
   firer's height only (rules 9.11–9.13). Here a cell blocks a line if it
-  blocks for the lower of the two ends, so if A can see B, B can see A:
-  forest blocks unless both ends are flying; mountain and urban always
-  block.
-- **Rock and high ground go.** Nothing in the original is impassable, and
-  height belongs to the trooper now. Ruins become broken ground, brush
-  becomes forest, buildings become urban.
-- Victory hexes are urban, so walking into one costs a whole stage: the
-  way in is to fly and land.
-- Lakes follow rules 12.5 and 12.42 for defence; the lake's line-of-fire
-  quirks and craters (rule 10.36) are left for later.
-- Art: the forest, broken (from ruins) and mountain (from rock and high
-  ground) pictures exist in `art/terrain/`; lakes and the urban look need
-  drawing.
+  blocks for the lower of the two ends, so if A can see B, B can see A.
+- **Victory hexes are urban, inside towns.** Walking into one costs a
+  whole stage; the way in is to fly and land.
+- **Lakes** follow rules 12.5 and 12.42 for defence (2 on the ground, 1
+  flying). Their line-of-fire quirks, and craters (rule 10.36), are left
+  for later.
+- **17×25,** up from 13×19. At half a point a cell, a 6-point stage carries
+  a flyer 12 cells; squads start 22 rows apart, so an all-out flight takes
+  about two stages to cross. The original's 39×54 took 4–5 stages at Nap
+  of Earth; matching that on a phone means a lot of scrolling.
+- **A fixed opening zoom.** Fitting the map's width shrinks things on an
+  iPhone SE: at 17×25, hexes would be 21 pt across on the 2nd/3rd gen (375
+  pt wide) and 18 pt on the 1st gen (320 pt), against Apple's 44 pt tap
+  target. The game opens at `BASE_SIZE` (hexes about 42 px across),
+  centred on your squad, and scrolls both ways.
+- **Two heights,** ground and Nap of Earth. High Altitude (seen from
+  everywhere, terrain value 1, out of reach of ground blasts) waits for a
+  measured baseline: on a map this small its value is hard to predict.
+- **One new order field, the height to end the stage at.** A move is
+  airborne if the trooper starts or ends the stage in the air; that covers
+  walk, take off and fly, fly, and fly and land. Take-off 3, landing free
+  (rules 8.13, 8.25; the task chart's grounding cost is "3TP or 0TP").
+  Half a point a cell, rounded up (rule 8.21). Defence in the air is the
+  cell's terrain value (rule 8.22), a lake's is 1. Take-off counts as
+  movement (rule 8.0). Dodge halved in the air for Terrans and Orrin (rule
+  8.23), on the ground for the Vell (rule 23.2), bomb scatter included.
+  Ground blasts reach both heights (rule 10.34). Only the ground holds a
+  hex; an enemy next to it at either height contests it.
 
-### The generator
+## Decided while building
 
-The original map, measured by counting colours in a photo of it (rough:
-about a quarter of the pixels were hex lines and labels, and the lakes
-are surely undercounted): about **68% clear, 15% forest, 10% urban, 6%
-mountain, and 2–3% lake.** And it comes in **big clumps**: forests of
-20–60 hexes, towns of 10–40, mountains up against towns, one town ringed by
-forest, two lakes. Between them, a lot of open ground, which is where
-you're exposed.
+Things the plan didn't settle, and what was chosen:
 
-Aim for that mix, scaled to the map, with clumps rather than today's
-scattered 2–5-cell blobs:
-
-- Towns around the victory hexes (each victory hex inside a town).
-- A few large forests, some touching towns.
-- Mountains beside towns or forests, not alone in the open.
-- Zero to two lakes.
-- Still mirrored top to bottom, still checked for a connected map (all
-  terrain is passable now, so "connected" is automatic; keep the check
-  for victory hexes being reachable in reasonable cost if it helps).
-
-## The map and the phone
-
-- **17×25**, up from 13×19. At ½ point a cell, a 6-point stage carries a
-  flyer 12 cells. Squads start 22 rows apart, so an all-out flight takes
-  about two stages to cross, and long shots get +3 from range. (On the
-  original's 39×54 map a crossing at Nap of Earth took 4–5 stages;
-  matching that on a phone means a lot of scrolling, so 17×25 is a
-  compromise. Measuring tells us if flight is too strong because of it.)
-- **The game opens at a fixed, comfortable zoom,** centred on your squad,
-  not fitted to the map's width. Fitting the width already shrinks things
-  on an iPhone SE: at 13×19, hexes are 27 pt across and troopers 18 pt
-  (SE 2nd/3rd gen, 375 pt wide), or 23 and 15 pt (SE 1st gen, 320 pt);
-  at 17×25 they'd be 21/14 and 18/12 pt. Apple's comfortable tap target
-  is 44 pt. So: open with hexes about 42 pt across (`BASE_SIZE`), and let
-  the map scroll both ways. Pinching out still shows the whole map (21 pt
-  hexes on SE 2/3, 17 on SE 1). Tapping a trooper's chip already scrolls
-  to it.
-- Check it in the browser at 375×667 and 320×568, with screenshots, before
-  calling it done. `tools/e2e-local.cjs` should still pass, and gain an SE
-  viewport.
-
-## Flight
-
-Two heights: on the ground, and **Nap of Earth** (tree-top). High Altitude
-(seen from everywhere, terrain value 1, out of reach of ground blasts)
-comes later, once there's a measured baseline: on a map this small its
-value is hard to predict.
-
-- **One new order field: the height to end the stage at.** A move is
-  airborne if the trooper starts or ends the stage in the air. That covers
-  everything: walk; take off and fly; fly; fly and land. A flyer that
-  wants to walk lands in place first.
-- **Take-off costs 3 points; landing is free** if plotted (rules 8.13,
-  8.25; the task chart's grounding cost is "3TP or 0TP").
-- **Flying costs 1 point per 2 cells, rounded up,** whatever the terrain
-  (rule 8.21: ½ per hex). Whole numbers throughout.
-- **Defence in the air** is the cell's terrain value (rule 8.22), except a
-  lake, which is 1. **Take-off points count as movement** for the
-  movement effect (+1 defence per point moving): rule 8.0 counts changing
-  height as movement.
-- **Dodge is halved** for Terrans and Orrin if they spend any of the stage
-  in the air (rule 8.23). **The Vell are the reverse:** halved if they
-  spend any of it on the ground (rule 23.2). This is the Vell's signature
-  from the original. It applies to bomb scatter too, since that counts the
-  same countermeasures.
-- **Bombs:** a ground-level blast reaches both heights (rule 10.34).
-- **Victory hexes:** only a trooper on the ground takes or holds one. An
-  enemy next to the hex, at either height, contests it.
-- Overwatch, pinning, command and recovery work as now, at either height.
-  A pinned flyer stays in the air.
+- **When heights change during a stage.** A trooper with an airborne move
+  is in the air for all of its movement: one taking off to fly a path
+  leaves the ground as movement begins, and one landing comes down as
+  movement ends. Fire comes before movement, so in the fire phase
+  everyone is at the height they started at. A take-off or landing in
+  place happens as movement ends. One stopped short (blocked, or pinned
+  by overwatch) stays in the air, which is how "a pinned flyer stays in
+  the air" reads when it had plotted a landing.
+- **Dodge halving is for the whole stage,** fire phase included: a
+  Terran that plots a take-off dodges at half strength even against the
+  shots fired before it leaves the ground, since it "spends some of the
+  stage in the air". A Vell taking off is halved for the same stage, and
+  only gets full dodge in stages it spends wholly in the air. Halving at
+  Aim 2 or 4 is always exact.
+- **Swarms share a cell only at one height,** so a flying Vell can't drop
+  into a walking one's cell, and the two stay separate units.
+- **Broken ground** isn't in the measured mix of the original map; it's
+  grown on the edges of towns, at 2.5–4.5% depending on the Terrain
+  setting.
+- **Lakes:** one map in four has none, one in four a single lake on the
+  centre row (its own mirror image), and half a mirrored pair. Lakes are
+  grown bigger to make up the mix.
+- **The generator** grows each clump from a seed cell, choosing among the
+  clear cells next to it weighted by the square of how many clump cells
+  each touches, so clumps come out round. Towns are grown from the victory
+  hexes, so a hex is often near its town's middle.
+- **Interface.** The trooper popover has a two-way switch for the height
+  to end at (Stay down / Take off on the ground, Land / Stay up in the
+  air). Changing it keeps the destination if the new way can reach it,
+  taking any points needed from dodge, then overwatch. The move range is
+  drawn for the height the draft ends at, with a dashed line round the
+  other height's range. Dropping a walker somewhere only flying reaches
+  makes it take off. Plotted moves that change height are marked ▲ or ▼.
+  Flyers are drawn raised, with a shadow; playback has its own take-off
+  and landing beats. Towns and lakes are drawn with canvas marks for now:
+  there's no art for them yet.
+- **Online,** the height always goes on the wire (protocol 2), so an
+  order means the same on both devices whatever either assumes.
 
 ## The CPU
 
 Since #68 the CPU judges cover, defence and damage with the rules' own
-functions (`coverValue`, `defenceOf`, `meanFireShock`), so it sees the new
-terrain values and sight rules without changes. What it has to learn:
+functions, so it saw the new terrain values without changes. What it
+learned:
 
-- **Candidate moves walking and flying,** from a ground reach (terrain
-  costs) and an air reach (½ per cell, +3 to take off if on the ground).
-- **Distance to its goal** by the cheaper of the two.
+- **Candidate moves walking and flying:** every cell and height it could
+  end at, from a walking search (terrain costs) and a flying one (cells
+  flown, +3 to take off from the ground; from the air, landing anywhere it
+  could fly to costs nothing more).
+- **Distance to its goal by the cheaper way:** the points still to spend
+  to stand on its hex, flying (half a point a cell, landing free) or
+  walking, whichever is less.
 - **Landing on the hex it means to take,** since only the ground holds.
-- **Its danger estimates** allowing for halved dodge in the air (reversed
-  for the Vell), and sight that depends on height.
+- **Danger by height:** the dodge it plans counts half where the rules
+  say, in its estimate of fire coming in, of bomb scatter, and of what
+  held-back dodge saves next stage; and sight depends on both ends'
+  heights.
 
-This is the biggest and riskiest part: a CPU that flies badly makes flight
-look broken. Two lessons from #68 apply. Anything valued against "the
-biggest shot" can saturate the 1977 table and make dodge look worthless.
-And any tuning number should be measured from CPU games, not guessed (see
-`OVERWATCH_FIRES` and `MOVER_DEFENCE` in `ai.js`).
+A fix found on the way: the CPU broke ties between equally distant hexes
+by cell number, which isn't mirror-symmetric, so on the bigger map
+identical CPUs stopped playing mirror-image games. Ties now go by cell
+number counted from the CPU's own edge.
 
-## Measuring
+## Measurements
 
-Everything on browser settings (`paramsFor`), Hard and Easy, swarms on and
-off.
+All on the browser settings (`paramsFor`: Meeting, command on, Lighter
+forces unless it says otherwise), 2 stages a turn, the 1977 dice.
 
-1. **New CPU against the current one.** The current CPU can't fly, so play
-   it on the new rules and map as a walker: that's the baseline it has to
-   beat, and a check that flying helps. 200 games a pairing on fresh seeds,
-   half from each side, half with each faction. Then the same against a
-   flying CPU with one part switched off at a time, to see which parts
-   earn their keep (that's how #68 found its two bad estimates).
-2. **How the CPU flies:** how often each faction is in the air, where it
-   lands, how often it takes a hex, how much shock it takes in the air
-   against on the ground.
-3. **Faction balance and game length:** the table in `RULES.md`, 300 games
-   a pairing.
-4. **Range,** against this baseline from today's map (200 games, Hard,
-   Lighter, four pairings):
+### 1. Flying CPU against walking CPU
 
-   | Shot distance | Share of shots | Attack vs defence | Missed | Average shock |
-   |---|---|---|---|---|
-   | 0–3 cells | 34% | 9.9 vs 7.1 | 21% | 3.7 |
-   | 4–6 | 33% | 10.9 vs 7.8 | 18% | 3.9 |
-   | 7–10 | 20% | 9.9 vs 6.7 | 17% | 3.9 |
-   | 11–20 | 13% | 11.8 vs 9.1 | 28% | 3.9 |
+The CPU with `fly: false` is the previous CPU as a walker on the new rules
+and map. 200 games a pairing (all six, mirrors included), half with each
+side, half with each faction, fresh seeds (`tools/versus.js 200 b=fly:0`):
 
-   About a quarter of enemy pairs can see each other at any moment, at a
-   median of 6 cells. Flat damage is intended; what should change is how
-   much of each squad is in sight, now that forest hides troopers on the
-   ground.
-5. **Map fairness, if there's time:** the spread of single maps' win rates
-   on unmirrored maps (the method is under "Why victory hexes are placed
-   symmetrically" in `RULES.md`). Flight should make walking routes matter
-   less, so an uneven map may lean less. That's a guess to test, and if it
-   holds, mirroring can loosen.
+| Setting | Flying wins | Walking wins | Draws |
+|---|---|---|---|
+| Hard, swarms off | 1033 | 158 | 9 |
+| Hard, swarms on | 911 | 260 | 29 |
+| Easy, swarms off | 1175 | 14 | 11 |
+| Easy, swarms on | 1068 | 89 | 43 |
 
-## Order of work
+Flying helps, a lot. The walker's best showing is as Vell swarms.
 
-1. Terrain types, costs and sight; tests.
-2. The generator; check proportions and clumping over a few hundred seeds.
-3. Flight in `sim.js`; tests (take-off, cost rounding, defence, dodge both
-   ways, holding hexes).
-4. The interface: a fly/land control in the trooper popover, move range
-   shading for both modes, the fixed zoom, SE screenshots.
-5. The CPU; measure as above.
-6. `RULES.md` and the How to play card together; the headless tool;
-   `e2e-local.cjs`.
+Then against a flying CPU with one part switched off (Hard, swarms off):
 
-After this: the forces table re-measured, then shared cells (rebased, with
-the standoff it found on shared victory hexes fixed), then High Altitude
-and craters.
+| Switched off | Full CPU | Without it | Draws |
+|---|---|---|---|
+| Landing to take a hex (`landOnHex`) | 574 | 566 | 60 |
+| Halved dodge in its danger estimates (`airDanger`) | 574 | 562 | 64 |
+| Sight depending on height (`heightSight`) | 564 | 564 | 72 |
+
+None of them earns anything measurable (one standard error on the margin
+is about 34). They're kept because they're what the rules say and cost
+nothing, but this says the CPU's flying wins come from moving at half a
+point a cell, not from any finesse. A guess about why: with almost every
+fight inside a town (see 4), heights and sight rarely decide anything.
+
+### 2. How the CPU flies
+
+Per trooper-stage, Hard, Lighter, swarms off, 300 games a pairing
+(`tools/measure.js 300`):
+
+| | In the air | Landings on a hex | Landings in town | Shock per stage, air | Shock per stage, ground | In sight of an enemy |
+|---|---|---|---|---|---|---|
+| Terrans | 54% | 33% | 63% | 0.44 | 0.40 | 35% |
+| Orrin | 47% | 37% | 62% | 0.48 | 0.38 | 27% |
+| Vell | 50% | 14% | 57% | 0.35 | 0.36 | 20% |
+
+Every faction spends about half its time in the air, and puts down mostly
+in towns. Easy flies a little more (53–61%). With swarms on, the Vell fly
+less (44%) and take twice the shock on the ground as in the air (0.68
+against 0.26).
+
+### 3. Faction balance and game length
+
+300 games a pairing, half from each side. The first-named faction's share
+of decisive games:
+
+| | Hard, Lighter | Hard, Lighter, swarms | Easy, Lighter | Hard, Standard | Before (Hard, Lighter / Standard) |
+|---|---|---|---|---|---|
+| Orrin v Terrans | 42% | 42% | 41% | 51% | about 43% / 67% |
+| Terrans v Vell | 90% | 99% | 52% | 96% | 81% / 78% |
+| Orrin v Vell | 99% | 97% | 88% | 100% | 87% / 98% |
+| Mirrors (side 0) | 47–54% | 47–54% | 51–58% | 48–52% | fair |
+
+("Before" is from `RULES.md`'s notes, with the CPU of #68 on the old map.)
+
+- **Mirror matches are still fair.**
+- **The Vell got weaker, not stronger.** The plan expected flight to be
+  their missing strength. But a hex is held on the ground, where their
+  dodge now counts half, and the Vell take hexes much less than the
+  others (14% of their landings, against a third). Before this change
+  they always dodged at full strength. The forces table needs
+  re-measuring, as planned, and the Vell may need more than headcount.
+- **Games run long.** Most end at the turn limit (59–85% on Hard
+  Lighter, except against the Vell), settled by hexes held. Average
+  length 8.7–11.7 turns.
+
+### 4. Range and sight
+
+Direct fire, Hard, Lighter, 300 games a pairing:
+
+| Shot distance | Share of shots | Attack vs defence | Missed | Average shock |
+|---|---|---|---|---|
+| 0–3 cells | 89% | 11.9 vs 9.4 | 20% | 3.4 |
+| 4–6 | 7% | 11.6 vs 9.1 | 24% | 3.3 |
+| 7–10 | 3% | 10.4 vs 7.7 | 18% | 3.7 |
+| 11–20 | 2% | 9.8 vs 7.2 | 21% | 3.2 |
+
+Against the baseline from the old map (Hard, Lighter, 200 games): 34%,
+33%, 20% and 13% in those bands. **Enemy pairs in sight of each other at
+the start of a stage: 8%, at a median of 1 cell, against about a quarter
+at a median of 6.**
+
+This is the biggest change, and it's the terrain, not flight: the walking
+CPU measures the same (6% in sight, 84% of shots at 0–3 cells). Towns
+block sight completely, every hex is inside one, and everyone goes to
+the hexes, so nearly every fight is between troopers in neighbouring
+town cells. Things that might open it up, none tried yet:
+
+- victory hexes on a town's edge rather than grown from its middle;
+- smaller towns (the original's 10–40 hexes were on a map four times the
+  size, but the 10% urban share is the same here);
+- High Altitude, which sees over everything;
+- Meeting's contest rule: an enemy next to a hex contests it, which in
+  town means an enemy you can't see from anywhere else.
+
+### 5. Map fairness on unmirrored maps
+
+Not measured yet. The guess was that flight makes walking routes matter
+less, so an uneven map would lean less; with fights this concentrated in
+towns, the layout of the towns is probably what would matter.
+
+## After this
+
+The forces table re-measured, then shared cells (rebased, with the
+standoff it found on shared victory hexes fixed), then High Altitude and
+craters. The open-terrain question (4) probably comes before the forces
+table, since the forces depend on it.

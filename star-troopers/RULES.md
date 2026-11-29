@@ -20,27 +20,41 @@ what it borrows and what it changes.
 
 ## The field
 
-- A hex map, about 13 cells across and 19 tall in portrait **(open:
-  sizes)**. Generated from the game's seed.
-- Every cell is one of:
+- A hex map, 17 cells across and 25 tall in portrait, generated from the
+  game's seed.
+- Every cell is one of the original's terrain types (rule 12.6):
 
-  | Terrain | Move cost | Cover | Line of sight |
+  | Terrain | Terrain value | Walking cost | Line of sight |
   |---|---|---|---|
-  | **Open** | 1 | 1 | clear |
-  | **Brush** | 2 | 3 | clear |
-  | **Ruins** | 2 | 2 | blocks |
-  | **High ground** | 2 to climb onto, 1 along | 3 | clear; see below |
-  | **Rock** | impassable | — | blocks |
-  | **Building** | 2 | 6 | blocks, even from high ground |
+  | **Clear** | 1 | 1 | clear |
+  | **Broken** | 2 | 2 | clear |
+  | **Forest** | 3 | 3 | blocks, unless both ends are flying |
+  | **Mountain** | 6 | 6 | blocks |
+  | **Urban** | 6 | 6 | blocks |
+  | **Lake** | 2 on the ground, 1 flying | 2 | clear |
 
-  Cover is the original's terrain value (rule 12.6) for the terrain each
-  type stands for: clear 1, broken ground 2 (ruins), forest 3 (brush),
-  urban 6 (buildings). High ground is ours, at 3.
+  The terrain value is a trooper's cover in that cell (its defence, see
+  Shooting), what walking into the cell costs (rule 8.11), and what a
+  blast's strength is divided by. Nothing is impassable: a soldier on foot
+  pays dearly for a mountain or a town, and a flyer pays the same half
+  point for any cell (see Flight).
 
-- Some cells are **victory hexes** (see Scenarios). Every victory hex
-  is a building: a depot, a relay station, something worth holding.
-  Holding an objective means holding the best cover on the map, as
-  urban terrain was the strongest cover in the original.
+- Terrain comes in big clumps, as on the original map, in about the
+  original's mix (measured from a photo of it: 68% clear, 15% forest, 10%
+  urban, 6% mountain, 2–3% lake), with a little broken ground on the edges
+  of towns:
+  - a **town** round each victory hex;
+  - two or three large **forests**, some up against the towns;
+  - **mountains** beside towns or forests, not alone in the open;
+  - zero to two **lakes**, in open ground;
+  - the three rows along each edge are left clear for deploying.
+
+  The Terrain setting scales the mix: Open has about half as much of
+  everything, Dense about half as much again.
+- Some cells are **victory hexes** (see Scenarios). Every victory hex is
+  urban, inside a town: a depot, a relay station, something worth holding.
+  Walking into one from the next street costs a whole stage, so the way in
+  is to fly and land.
 - Maps are mirror images top to bottom, reflected across the centre
   row. (Not rotated 180°: on this grid a rotated map has no cell at its
   centre.) Assault maps use the same mirrored terrain, but have a
@@ -58,8 +72,11 @@ what it borrows and what it changes.
   - **shock**, starting at 0. Hits add shock. A trooper's usable points
     each turn are `pool − shock`. A trooper whose shock reaches its
     pool is **down** and out of the game;
-  - its faction's **Aim** and **Recovery**.
-- Each cell holds at most one trooper.
+  - its faction's **Aim** and **Recovery**;
+  - a **height**: on the ground, or flying at Nap of Earth (tree-top
+    height). Everyone starts on the ground.
+- Each cell holds at most one trooper, at either height, and a flyer
+  can't pass over someone.
 
 ### Factions
 
@@ -93,7 +110,8 @@ stage both sides plot orders for every trooper, in secret. The CPU plots
 without seeing yours. A trooper's points for the stage are split between
 five tasks:
 
-- **Move:** plot a path, paying each cell's move cost.
+- **Move:** plot a path and the height to end the stage at. On foot it
+  pays each cell's walking cost; flying, half a point a cell (see Flight).
 - **Fire:** pick one enemy in line of sight and put any number of points
   into a shot at it.
 - **Dodge:** points put into staying low and moving unpredictably. They
@@ -118,16 +136,46 @@ to concentrate on attacking with a maximum strength of twenty-four in a
 given Stage, and the disadvantage of having to stretch six Task Points
 to last an entire Game-turn."
 
+## Flight
+
+Two heights: on the ground, and **Nap of Earth** (tree-top). The
+original's High Altitude isn't in yet.
+
+- **A move is airborne if the trooper starts or ends the stage in the
+  air.** So there are four kinds of move: walk (ground to ground); take
+  off and fly; fly; fly and land. A flyer that wants to walk lands first,
+  and walks the stage after.
+- **Taking off costs 3 points; landing is free** (rules 8.13 and 8.25).
+  Take-off and landing can be done in place, with no path.
+- **Flying costs half a point a cell, rounded up,** whatever the terrain
+  (rule 8.21). A stage's 6 points carry a flyer 12 cells, or a trooper on
+  the ground 6 cells including the take-off.
+- **In the air its cover is the cell's terrain value** (rule 8.22),
+  except over a lake, where it's 1.
+- **Take-off points count as movement** for the movement part of its
+  defence (rule 8.0 counts changing height as moving).
+- **Dodge counts half** for Terrans and Orrin in any stage they spend
+  some of in the air (rule 8.23): taking off, flying or landing. **The
+  Vell are the reverse:** their dodge counts half in any stage they spend
+  some of on the ground (rule 23.2), and in full only for a stage spent
+  wholly in the air. Halved is rounded down; at Aim 2 or 4 it's always
+  exact. It counts for bomb scatter too.
+- **Bombs:** a ground-level blast reaches both heights (rule 10.34).
+- **Victory hexes:** only a trooper on the ground takes or holds one. An
+  enemy next to it, at either height, contests it.
+- Overwatch, pinning, command and recovery work as on the ground. A
+  pinned flyer stays in the air, even if it plotted a landing.
+
 ## Shooting
 
 The original's fire combat (rules 9.6 and 26.1):
 
 ```
 attack  = fire points × Aim
-defence = cover            (of the cell the target is in when shot)
+defence = cover            (the terrain value of the target's cell, at its height, when shot)
         + 1 per 10 cells of range, or part of 10
-        + 1 per point the target plotted to spend moving
-        + dodge points × Aim
+        + 1 per point the target plotted to spend moving, taking off included
+        + dodge points × Aim   (halved in the air, or for the Vell on the ground: see Flight)
         + 1 if the target is dug in (see Assault)
 ```
 
@@ -161,12 +209,16 @@ fresh Terran (pool 9) down. If the target had put 2 points into dodging
 
 ### Line of sight
 
-- Trace a straight line between the centres of the two cells. Rock and
-  ruins block it, unless they're the cell at either end. A line running
-  exactly along an edge between two cells is blocked only if both cells
-  block.
-- A trooper on high ground sees over ruins (but not rock), and so can
-  be seen over them.
+- Trace a straight line between the centres of the two cells. Mountains
+  and towns block it, unless they're the cell at either end. A line
+  running exactly along an edge between two cells is blocked only if both
+  cells block.
+- Forest blocks it too, unless **both** ends are flying. The original
+  traces the line from the firer's height only (rules 9.11–9.13); here a
+  cell blocks if it blocks for the lower of the two ends, so sight works
+  both ways: if you can see them, they can see you. A flyer can't shoot
+  someone standing in the trees, and they can't shoot it.
+- Broken ground and lakes never block.
 - Troopers never block line of sight. **(open)**
 
 ### Command (parameter, off by default; on in the browser game)
@@ -177,7 +229,7 @@ After the original's Command Communication (rule 16.0). With it on:
   original's unit chart. The Vell have no leaders: like the Rame, a
   joint mind, they're always in command.
 - A trooper is **in command** if it's a leader, or if the terrain value
-  of its cell plus the range rating to the nearest friendly leader (1
+  of its cell (at its height) plus the range rating to the nearest friendly leader (1
   per 5 cells) is no more than its current points. With no leader left,
   nobody else is.
 - At the start of each stage, troopers in command shoot and launch
@@ -197,8 +249,8 @@ cancel one.
 
 After the Rame's Killer Swarm (rule 23.1). With it on:
 
-- Up to **three Vell may share a cell**. Nobody else shares. Vell deploy
-  in stacks of three, after the original's Rame swarm.
+- Up to **three Vell may share a cell**, at one height. Nobody else
+  shares. Vell deploy in stacks of three, after the original's Rame swarm.
 - **Pooled dodge:** every Vell in a cell counts the dodge of all of them
   against direct fire.
 - **Pooled fire:** when exactly three share a cell and all put the same
@@ -212,11 +264,11 @@ After the Rame's Killer Swarm (rule 23.1). With it on:
   plays each swarm as one piece. Nobody can split a swarm on purpose yet.
   **(open: a split action)**
 
-Measured so far, swarms make the Vell worse, not better: bombs hit all
-three members, and the CPU doesn't yet play swarms well (it rarely dodges
-enough to make bombs scatter, and never splits). In the original the
-Rame swarms also flew, with cheap movement and full countermeasures in
-the air, which we don't model.
+Measured before flight, swarms made the Vell worse, not better: bombs hit
+all three members, and the CPU doesn't yet play swarms well (it rarely
+dodges enough to make bombs scatter, and never splits). In the original
+the Rame swarms also flew, with cheap movement and full countermeasures
+in the air; now the Vell do too.
 
 ### Launched weapons
 
@@ -252,19 +304,20 @@ from direct fire, and lob bombs, which need no line of sight.
   scatters off the map is lost.
 - **The blast:** strength 30 in the cell where it goes off, 15 one cell
   away, 5 two cells away. It only spreads into cells within 2 points of
-  movement at the original's terrain costs (rule 10.3: the terrain
-  values below), so it reaches into open ground and ruins next door but
-  not into brush or buildings, and only open ground two cells away.
-- **Damage:** divide the strength by the original's terrain value of
-  the trooper's cell (open 1, ruins 2, brush and high ground 3,
-  buildings 6) to get odds.
+  walking (rule 10.3), so it reaches into clear ground, broken ground and
+  lakes next door but not into forest, mountains or towns, and only clear
+  ground two cells away. It reaches flyers as well as troopers on the
+  ground (rule 10.34).
+- **Damage:** divide the strength by the terrain value of the trooper's
+  cell at its height (clear 1, broken 2, lake 2 or 1 flying, forest 3,
+  mountain and urban 6) to get odds.
   - Roll two dice on the original's launched weapons table (26.2),
     whose columns are 1–5, 6–10, 11–15, 16–20, 21–25 and 26 or more to
     1. Odds under 1 to 1 do nothing. The result is points lost or a
     **stun**: no shock, but no recovery that stage (rule 10.37). Each
     trooper in the blast rolls separately (rule 10.32).
   - A direct hit in the open (30 to 1) loses about 8 points on average,
-    and 9 or more on a roll of 7 or less. On a building it's 5 to 1,
+    and 9 or more on a roll of 7 or less. In a town it's 5 to 1,
     the weakest column: under 1 point on average.
 - Blasts hit everyone, friends included, and count as being hit, so no
   recovery that stage.
@@ -287,6 +340,11 @@ A game-turn is two stages, and each stage runs the whole sequence below.
    move.
 3. **Move:** troopers move along their paths one cell per step, all at
    once.
+   - Troopers taking off to fly a path leave the ground as movement
+     begins; anyone with an airborne move is in the air for all of it.
+     As movement ends, troopers settle at the height they plotted:
+     landing, or taking off in place. One that was stopped short
+     (blocked or pinned) stays in the air.
    - A move that would put two troopers in one cell, or swap two
      troopers, is blocked, and that trooper stops for the rest of the
      turn. Following right behind a moving friend is fine.
@@ -314,7 +372,8 @@ A game-turn is two stages, and each stage runs the whole sequence below.
 ### Victory hexes
 
 - A victory hex becomes yours at the end of a turn if one of your
-  troopers is on it and no enemy trooper is next to it.
+  troopers is on it, on the ground, and no enemy trooper is next to it
+  at either height.
 - It stays yours after you leave, until the enemy takes it the same way.
   Holding a hex means taking it and keeping it, not standing on it at
   the right moment.
@@ -363,14 +422,21 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
 
 - **Looking around:** drag the map to scroll, pinch (or use the mouse
   wheel) to zoom. Zoomed all the way out, the whole map fits. A game opens
-  with the map's whole width in view, so both squads are on screen.
+  at a fixed, comfortable zoom (hexes about 42 px across, near Apple's
+  44 pt tap target), at the bottom of the map and centred on your squad,
+  rather than fitted to the map's width: on an iPhone SE that would make
+  hexes 18–21 pt across. Tapping a trooper's chip scrolls to it.
 - **Selecting:** tap one of your troopers, or its chip in the bar at the
-  bottom. The cells it can reach are shaded, cells it can't see are
-  darkened, and enemies it can't shoot from where it stands are dimmed.
+  bottom. A line goes round the cells it can reach ending at the height
+  it's plotted to end at; a dashed line goes round what it could reach at
+  the other height (for a trooper on the ground, by taking off). Cells it
+  can't see are darkened, and enemies it can't shoot from where it stands
+  are dimmed. Flyers are drawn raised, with a shadow under them.
 - **Moving:** drag the trooper to where it should end up, or tap a shaded
   cell. While you drag, a label says what the cell costs and how many
   enemies could see it there. The route is the cheapest one, and among the
-  cheapest, the one that spends the least time in enemy view. Drop the
+  cheapest, the one that spends the least time in enemy view. Dropping a
+  trooper on the ground somewhere only flying reaches makes it take off. Drop the
   trooper back on itself to cancel the move; if it had no move, that
   counts as a tap. A finger can wander about 14 px before a press becomes
   a drag (8 px for a mouse). If the move needs points
@@ -379,6 +445,9 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
 - **Shooting:** tap an enemy the trooper can see. A popover sets the
   points and shows the preview (see Preview).
 - **Everything else:** tap the selected trooper again for a popover with
+  the height to end at (Stay down or Take off on the ground, Land or Stay
+  up in the air; changing it keeps the destination if it can be reached
+  the new way, and takes any points it needs from dodge, then overwatch),
   dodge, overwatch, **Bomb…** (then tap the cell to aim at, or Cancel, or
   tap one of your troopers to change your mind; it puts in the
   fewest points that land the bomb if nobody dodges near it and the rest
@@ -392,9 +461,9 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
   with no orders its ⟳ Last orders. **Commit** with troopers still
   unplotted asks whether to do the same or leave them idle.
 - **Watching:** the stage plays back in order: fire (troopers in command
-  first, as their own wave), bombs launching, movement step by step with
-  overwatch shots as they happen, then bombs going off, recovery and
-  captures. Tap to skip. **Log** lists every shot with its attack,
+  first, as their own wave), bombs launching, take-offs, movement step by
+  step with overwatch shots as they happen, landings, then bombs going
+  off, recovery and captures. Tap to skip. **Log** lists every shot with its attack,
   defence and dice roll, where each bomb landed, and the CPU's orders;
   from there, **Replay stage** plays it again.
 - Victory hexes show their owner's colour, and the top bar shows the turn
@@ -464,6 +533,7 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `overwatchRange` | 6 | How far overwatch reaches |
 | `launched` | 1 | Launched weapons on (1) or off (0) |
 | `minLaunch` | 3 | Fewest points a launch takes |
+| `takeoff` | 3 | Points to take off |
 | `surplusPct` | 120 | Attacker's value as a percentage of the defender's |
 | `holdToWin` | 2 | Victory hexes the attacker needs in Assault |
 | `turnLimit` | 12 | Turns before a scenario is decided |
@@ -472,7 +542,9 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `combat` | dice | Damage on the 1977 tables: `dice`, or `mean` (each column's average, rounded, with no stuns; for tests) |
 | `coverScale` | 1 | Tuning: multiplies every cover value |
 | `recoverWhenHit` | 0 | Tuning: 1 = troopers recover even when hit |
-| `hexTerrain` | building | Tuning: what victory hexes stand on (`building`, `ruins`, `brush`, `open`) |
+| `hexTerrain` | urban | Tuning: what victory hexes stand on (`urban`, `broken`, `forest`, `clear`) |
+| `width`, `height` | 17, 25 | Map size (the height is made odd) |
+| `terrain` | some | How much terrain: `open`, `some`, `dense` |
 | `dodgeAimCap` | 0 | Tuning: dodge counts at most this much per point (0 = full Aim) |
 | `seed` | random | Same seed and same orders = same game |
 
@@ -677,6 +749,14 @@ None of this is in the first version, but it's the plan.
       Terrans against Orrin didn't move beyond the noise. So, as with
       bomb awareness, a better CPU helps the Terrans and the Orrin more
       than the Vell. **(open: the forces table needs re-measuring)**
+  - **Terrain and flight** (measured in `DESIGN.md`; everything above
+    was on the old 13×19 map without flight). Mirrors stay fair, and a
+    CPU that flies beats one that walks 1033–158 (Hard). The Vell got
+    weaker: the Terrans beat them 90% on Lighter, the Orrin 99%. A hex is
+    held on the ground, where Vell dodge now counts half. And nearly
+    every fight is in a town: 89% of shots are at 0–3 cells, and only 8%
+    of enemy pairs can see each other at any moment (about a quarter
+    before). **(open: opening the terrain up, then the forces table)**
   - Most games still run to the turn limit and are settled by hexes
     held.
   - History, briefly: one-stage turns with a 6-point shot cap left the
@@ -724,30 +804,17 @@ None of this is in the first version, but it's the plan.
     altitude, free-flight missiles, homing missiles, search and so on).
     The one launched weapon is the guided bomb, with the original's
     scatter and damage tables.
-  - The terrain is our own, built on the original's terrain values
-    (rule 12.6: clear 1, broken 2, forest 3, mountain and urban 6, lake
-    and crater 2). Brush, ruins and buildings take the values of forest,
-    broken ground and urban, but not all their other rules:
-    - In the original a soldier on the ground pays the terrain value to
-      enter a hex (rule 8.11), so forest costs 3 and a city 6. Here
-      everything but open ground costs 2. Blasts still spread by the
-      original's costs.
-    - In the original, forest blocks the line of fire at ground level
-      and broken ground blocks nothing (12.6). Here it's the other way
-      round: ruins block and brush doesn't.
-    - High ground (cover 1, terrain value 3, sees over ruins) is ours.
-      The original's mountains are terrain value 6 and block the line of
-      fire; nothing on its map gives a better view. Height there belongs
-      to the soldier (next point). Rock, which can't be entered, is ours
-      too: nothing on the original's map is impassable.
-    - No lakes, and bombs don't leave craters (rule 10.36).
-  - No flight. In the original a soldier is on the ground, at Nap of
-    Earth (tree-top height) or at High Altitude, and pays task points to
-    change (rule 8.0). In the air it moves at ½ point a hex whatever the
-    terrain, but its countermeasures are halved (the Rame's are the
-    reverse: halved on the ground), and at High Altitude it sees and is
-    seen everywhere and its terrain value is always 1. Ground-level
-    blasts reach only the ground and Nap of Earth.
+  - The terrain is the original's types and values (rule 12.6), in
+    clumps like the original map's, on a map about a fifth the size
+    (17×25 against 39×54). Lakes follow the original's defence (rules
+    12.5 and 12.42), but not its line-of-fire quirks, and bombs don't
+    leave craters (rule 10.36). Line of sight is worked out for the
+    lower of the two ends, so it works both ways (see Line of sight).
+  - Flight at Nap of Earth, as in the original (rule 8.0), but not High
+    Altitude, where a soldier sees and is seen everywhere, its terrain
+    value is always 1, and ground-level blasts can't reach it. A crossing
+    at Nap of Earth takes about two stages here, against 4–5 on the
+    original's bigger map.
   - Two stages per game-turn with 6 points per stage, as in the
     original's Standard Game. Command Communication (troopers in contact
     with a leader fire first in each stage) is off by default, and on in

@@ -245,7 +245,7 @@ export function createRenderer(canvas) {
       }
       if (scene.reach && scene.reach[i] >= 0) {
         hexPath(x, y, size * 0.94);
-        ctx.fillStyle = 'rgba(61,139,255,0.16)';
+        ctx.fillStyle = 'rgba(120,170,255,0.26)'; // lighter, not just bluer, than in-sight ground
         ctx.fill();
       }
       const owner = vic.get(i);

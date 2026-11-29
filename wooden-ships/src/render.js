@@ -57,6 +57,11 @@ const GRASS_POCKET = { 12: 'NE2', 6: 'SE2', 3: 'SW2', 9: 'NW2' };
 const PLANTS = [[70, 4, 3, 0.85], [71, 4, 3, 1], [69, 1, 3, 1], [87, 2, 3, 1], [86, 1, 2, 1]];
 /** Chance out of 100 that a tile has a plant, on sand and on grass. */
 const PLANT_ODDS = { sand: 7, grass: 12 };
+// Rocks, the same way, on tiles without a plant: plain ones mostly on
+// sand, mossy ones (64–66) mostly on grass. 49 and 65 are the big ones.
+/** @type {[number, number, number, number][]} */
+const ROCKS = [[48, 3, 1, 1], [49, 2, 1, 0.85], [50, 3, 1, 0.95], [64, 1, 3, 1], [65, 1, 2, 0.85], [66, 1, 3, 0.95]];
+const ROCK_ODDS = { sand: 9, grass: 7 };
 
 /** A small hash of a tile, for picking among pieces. @param {number} i @param {number} j @param {number} salt */
 function tileHash(i, j, salt) {
@@ -69,7 +74,7 @@ function tileHash(i, j, salt) {
  * How far the grass is blended toward the sand's colour (0 is the sheet's
  * own green, 1 is sand), so it sits more quietly with the sand and sea.
  */
-const GRASS_SOFTEN = 0.4;
+const GRASS_SOFTEN = 0.33;
 
 /**
  * A copy of the tile sheet with its greens blended toward sand, by how
@@ -425,7 +430,7 @@ export function createRenderer(canvas, assets) {
         if (!n && !w && gi(i - 1, j - 1)) edge('NW', i, j);
       }
     }
-    // Palms and plants. Each chunk also draws those of the ring of tiles
+    // Palms, plants and rocks. Each chunk also draws those of the ring of tiles
     // round it, in the same order, so one that hangs over a chunk's edge
     // isn't cut off there.
     const solidAt = (/** @type {number} */ i, /** @type {number} */ j) => at((i + g.W) % g.W, (j + g.H) % g.H) === LAND && at((i + 1 + g.W) % g.W, (j + g.H) % g.H) === LAND &&
@@ -435,11 +440,14 @@ export function createRenderer(canvas, assets) {
         const wi = (i + g.W) % g.W, wj = (j + g.H) % g.H; // hashed by where the tile is on the sea, so every chunk agrees
         if (!solidAt(i, j)) continue;
         const onGrass = gi(i, j);
-        if (tileHash(wi, wj, 4) % 100 >= (onGrass ? PLANT_ODDS.grass : PLANT_ODDS.sand)) continue;
-        const weights = PLANTS.map((pl) => pl[onGrass ? 2 : 1]);
-        let pick = tileHash(wi, wj, 5) % weights.reduce((a, b) => a + b, 0), k = 0;
+        // A plant, or failing that a rock (rolled separately, so adding rocks didn't move the plants)
+        const odds = (/** @type {{sand: number, grass: number}} */ o) => (onGrass ? o.grass : o.sand);
+        const set = tileHash(wi, wj, 4) % 100 < odds(PLANT_ODDS) ? PLANTS : tileHash(wi, wj, 10) % 100 < odds(ROCK_ODDS) ? ROCKS : null;
+        if (!set) continue;
+        const weights = set.map((pl) => pl[onGrass ? 2 : 1]);
+        let pick = tileHash(wi, wj, set === PLANTS ? 5 : 11) % weights.reduce((a, b) => a + b, 0), k = 0;
         while (pick >= weights[k]) pick -= weights[k++];
-        const [id, , , most] = PLANTS[k];
+        const [id, , , most] = set[k];
         const r = (/** @type {number} */ salt) => (tileHash(wi, wj, salt) % 1000) / 1000;
         const size = t * most * (0.8 + 0.2 * r(6));
         c.save();

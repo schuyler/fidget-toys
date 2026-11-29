@@ -710,13 +710,16 @@ Each is a sketch, not a rule yet.
     between grass on opposite sides, or in a corner of grass, becomes
     grass, because there are no pieces for those. Grass and debris are
     picked when the island layer is drawn, not by the sim: ships and
-    balls treat grass as land like any other. The grass is blended 40%
-    of the way toward the sand's colour (`GRASS_SOFTEN` in `render.js`),
+    balls treat grass as land like any other. The grass is blended a
+    third of the way toward the sand's colour (`GRASS_SOFTEN` in `render.js`),
     so it sits with the pale sea; the plants keep the sheet's green.
   - Palms and plants (69–71, 86, 87) stand on inland tiles: about 1 in
     14 sand tiles and 1 in 8 grass tiles, nudged off the tile's middle,
     turned any way and given a soft shadow so they show on grass of
-    their own green. The rock tiles aren't used: on the water they'd
-    look like a hazard the sim doesn't have.
+    their own green. Tiles without a plant may get a rock instead (about
+    1 in 11 sand tiles and 1 in 14 grass tiles of those): plain rocks
+    mostly on sand, mossy ones (64–66) mostly on grass. Rocks are only
+    ever on land, never in the water, where they'd look like a hazard
+    the sim doesn't have.
   - A hull sprite is 108 px long for a 40 m ship. So 64 px terrain
     tiles come out at about 22 m, which sets the tile size above.

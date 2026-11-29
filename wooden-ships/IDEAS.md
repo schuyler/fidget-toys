@@ -686,9 +686,14 @@ two-decker would come out the same shape. There are two fixes:
   `hullLarge`'s 0.46), closer to a slim hull, and has the same four
   damage stages.
 
-Picking by shape seems better, along with bringing the frigate's drawn
-width and hit capsule into line. That changes how the current ship looks,
-so it's a decision of its own.
+**Drawn width matches the hit capsule (done).** The frigate is now
+`hullSmall`, with its width stretched to `beam`: 40 px drawn 12 m wide,
+a squash of about a fifth, which doesn't show at phone size. `hullLarge`
+was only 50 px at its flared stern; through the waist it's 40 px too, so
+`hullSmall` is the same hull without the flare. Another type would get
+the same treatment, its width from its own `beam`. The sail still spans
+about 24 m when squared, so a ball can pass under a yardarm without
+hitting her, as it could before.
 
 On a phone (`VIEW_SHORT` puts the frigate at about 35 px) a 25 m cutter
 would be about 22 px and a 55 m two-decker about 48 px. That's small but

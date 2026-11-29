@@ -780,7 +780,10 @@ export function createRenderer(canvas, assets) {
     ctx.fill();
     ctx.save();
     ctx.rotate(-Math.PI / 2); // sprites point their bows down the sheet
-    sprite(`hullLarge (${hull})`, -25 * px, -54 * px, 50 * px, 108 * px);
+    // hullSmall is 40 px across; drawn `beam` wide, the hull you see is the
+    // hull the sim hits (a 40 × 12 m capsule for the frigate)
+    const wpx = (ship.type.beam / 40) * scale;
+    sprite(`hullSmall (${hull})`, -20 * wpx, -54 * px, 40 * wpx, 108 * px);
     ctx.restore();
 
     // Sail, braced to the apparent wind: square to the keel running before

@@ -769,8 +769,9 @@ Each is a sketch, not a rule yet.
   Phaser for its particles, tweens and atlas loading only touches
   `render.js` and `main.js`, because the sim never depends on the
   renderer.
-  - Ships are drawn as a hull (`hullLarge`) with a separate sail
-    (`sailLarge`) on top, rotated to the sail's trim angle, so you can
+  - Ships are drawn as a hull (`hullSmall`, its length scaled to the
+    ship's length and its width to her beam, so the hull you see is the
+    capsule a ball hits) with a separate sail (`sailLarge`) on top, rotated to the sail's trim angle, so you can
     see how the ship is set to the wind. The four hull pictures show
     damage: (1) above two-thirds crew, (2), (3), and (4) once she
     strikes. The ready-made `ship (n)`

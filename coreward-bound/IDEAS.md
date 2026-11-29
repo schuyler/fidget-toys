@@ -39,8 +39,8 @@ periphery hexes were ever visited.
   changed almost nothing. The CPU's dash to the core already builds a
   connected two- or three-link road home, so carriers chained home in the
   same turn and almost never walked. Even forbidding carriers long jumps
-  (the carrier limit) changed nothing measurable. It would only bite if roads had to be
-  longer or more fragile.
+  (the carrier limit) changed nothing measurable. It would only bite if
+  roads had to be longer or more fragile.
 - **Delivery only at your home, with no chaining.** Considered and
   rejected: carriers can't chain, so the trip from the core to the end
   of an arm is 4–6 risky single jumps.
@@ -63,8 +63,9 @@ periphery hexes were ever visited.
 - **One relic on the board at a time.** Should slow the race a lot
   (untested). The game keeps three at once for now.
 - **Are games long enough?** About 14–15 rounds in CPU games since
-  relics stopped giving techs, almost all ended by relics. Needing 4 or 5
-  relics instead of 3 would make them longer (untested in the rules).
+  relics stopped giving techs, almost all ended by relics. Headless runs
+  needing 4 or 5 relics ran longer (medium: about 16 and 18 rounds) and
+  the first relic decided less; not tried in play.
 - **Floor relics at your own settlement deliver themselves.** A relic
   lying in one of your working settlements (dropped by a carrier killed
   attacking it, or by the core hazard during a siege) is delivered at

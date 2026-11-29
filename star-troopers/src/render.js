@@ -141,10 +141,14 @@ export function createRenderer(canvas) {
     oy = b.h <= vh ? area.top + (vh - b.h) / 2 : Math.min(area.top + 8, Math.max(area.top + vh - b.h - 8, oy));
   }
 
-  /** Start a game zoomed to `s` (clamped), showing the bottom of the board, where the player starts. */
+  /**
+   * Start a game zoomed to `s`, or less if that's what it takes to fit the
+   * board's width (so a phone shows the whole squad and the whole enemy
+   * line), showing the bottom of the board, where the player starts.
+   */
   function home(s = BASE_SIZE) {
     if (!game) return;
-    size = Math.max(minSize(), Math.min(maxSize(), s));
+    size = Math.max(minSize(), Math.min(maxSize(), s, fitSize(game.grid, cw - 8, Infinity)));
     const b = boardSize(game.grid, size);
     ox = (cw - b.w) / 2;
     oy = area.top + viewH() - b.h;

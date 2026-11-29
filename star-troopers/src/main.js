@@ -140,9 +140,10 @@ window.addEventListener('resize', () => { layout(); placePopover(); });
 
 /** Pointers being tracked. */
 const pointers = new Map(); // id -> {x, y}
-/** @type {null | { kind: 'pan'|'unit'|'pinch', x0: number, y0: number, moved: boolean, lead: number, cell: number, dist: number }} */
+/** @type {null | { kind: 'pan'|'unit'|'pinch', x0: number, y0: number, moved: boolean, lead: number, cell: number, dist: number, slop: number, wasSelected: boolean }} */
 let press = null;
-const SLOP = 8;
+/** How far a press can wander before it's a drag: a thumb tap often moves 10 px or more. */
+const SLOP = { mouse: 8, touch: 14 };
 
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
@@ -151,14 +152,15 @@ canvas.addEventListener('pointerdown', (e) => {
   if (pointers.size === 2) {
     // A second finger: whatever the first was doing becomes a pinch.
     const [a, b] = [...pointers.values()];
-    press = { kind: 'pinch', x0: 0, y0: 0, moved: true, lead: -1, cell: -1, dist: Math.hypot(a.x - b.x, a.y - b.y) };
+    press = { kind: 'pinch', x0: 0, y0: 0, moved: true, lead: -1, cell: -1, dist: Math.hypot(a.x - b.x, a.y - b.y), slop: 0, wasSelected: false };
     dragGhost = null;
     return;
   }
   if (pointers.size > 2) return;
   const cell = renderer.cellAtPoint(e.clientX, e.clientY);
   const u = phase === 'plot' && !aiming && cell >= 0 ? unitAt(cell) : null;
-  press = { kind: u ? 'unit' : 'pan', x0: e.clientX, y0: e.clientY, moved: false, lead: u ? u.lead : -1, cell, dist: 0 };
+  press = { kind: u ? 'unit' : 'pan', x0: e.clientX, y0: e.clientY, moved: false, lead: u ? u.lead : -1, cell, dist: 0,
+    slop: e.pointerType === 'mouse' ? SLOP.mouse : SLOP.touch, wasSelected: !!u && u.lead === selected };
 });
 
 canvas.addEventListener('pointermove', (e) => {
@@ -176,7 +178,7 @@ canvas.addEventListener('pointermove', (e) => {
     closePopover();
     return;
   }
-  if (!press.moved && Math.hypot(e.clientX - press.x0, e.clientY - press.y0) > SLOP) {
+  if (!press.moved && Math.hypot(e.clientX - press.x0, e.clientY - press.y0) > press.slop) {
     press.moved = true;
     if (press.kind === 'unit') { if (selected !== press.lead) select(press.lead); closePopover(); }
   }
@@ -202,7 +204,17 @@ function endPress(/** @type {PointerEvent} */ e, cancelled = false) {
   if (cancelled) { dragGhost = null; return; }
   if (p.kind === 'unit' && p.moved) {
     dragGhost = null;
-    dropUnit(p.lead, renderer.cellAtPoint(e.clientX, e.clientY));
+    const at = renderer.cellAtPoint(e.clientX, e.clientY);
+    const u = unitByLead(p.lead);
+    // Dropped back where it stands with no move to cancel: that was a
+    // wobbly tap, not a drag. (The drag already selected it, so a tap on
+    // an already-selected trooper toggles its popover, as a clean tap does.)
+    if (u && at === u.cell && !draftOf(u).path.length) {
+      if (phase === 'plot') plotTaps++;
+      if (p.wasSelected) tap(at); else updateUI();
+      return;
+    }
+    dropUnit(p.lead, at);
     return;
   }
   if (!p.moved) {
@@ -244,6 +256,12 @@ function tap(/** @type {number} */ cell) {
   const u = unitByLead(selected);
   if (aiming && u) {
     if (cell < 0) return;
+    // One of yours: that's a change of mind, not a target.
+    const own = unitAt(cell);
+    if (own) {
+      if (own.lead === selected) { aiming = false; openPopover({ kind: 'unit' }); updateUI(); } else { select(own.lead); updateUI(); }
+      return;
+    }
     aiming = false;
     if (setDraft(u, plot.bombAt(game, u, draftOf(u), cell))) openPopover({ kind: 'bomb' });
     else toast('Not enough points for a bomb');
@@ -417,7 +435,7 @@ function updateUI() {
   if (phase !== 'plot') {
     sel.textContent = phase === 'playback' ? 'Watching… tap the board to skip.' : '';
   } else if (aiming) {
-    sel.innerHTML = '<b>Tap a cell to bomb.</b> No line of sight needed.';
+    sel.innerHTML = '<b>Tap a cell to bomb.</b> No line of sight needed. <button id="aim-cancel" class="chip-btn">Cancel</button>';
   } else if (!u) {
     const done = units.filter((x) => drafts.has(x.lead)).length;
     sel.innerHTML = `Tap a trooper to give it orders. <b>${done} of ${units.length}</b> plotted.`;
@@ -454,6 +472,13 @@ function pips(/** @type {Unit} */ u) {
   return `<span class="pips">${cells.map((c) => `<span class="pip ${c}"></span>`).join('')}</span>
     <span>${t.shock ? `shock ${t.shock}/${t.pool}` : ''} ${after}</span>`;
 }
+
+$('sel').addEventListener('click', (e) => {
+  if (!(/** @type {HTMLElement} */ (e.target).closest('#aim-cancel'))) return;
+  aiming = false;
+  if (unitByLead(selected)) openPopover({ kind: 'unit' });
+  updateUI();
+});
 
 $('chips').addEventListener('click', (e) => {
   const b = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest('button'));

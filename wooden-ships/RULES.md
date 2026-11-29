@@ -690,13 +690,36 @@ Each is a sketch, not a rule yet.
     (`sailLarge`) on top, rotated to the sail's trim angle, so you can
     see how the ship is set to the wind. The four hull pictures show
     damage: (1) above two-thirds crew, (2), (3), and (4) once she
-    strikes. The palm and rock tiles aren't used: at this size they
-    read as arrows. The ready-made `ship (n)`
+    strikes. The ready-made `ship (n)`
     sprites have their sails fixed fore and aft. The sheet has sails in
     several colours, including blue (`sailLarge (5)`) and red
     (`sailLarge (3)`).
   - `cannonBall`, `explosion1–3` and `fire1–2` cover shots and hits.
     `flag (n)` can be lowered when a ship strikes. `wood (n)` can be
     wreckage from a magazine explosion.
+  - Islands are sand with a beach and shallows, from the corner terrain
+    set above. Now and then a straight beach edge is one of the three
+    the prototype's map lists as alternates (a wreck, a cannon, a rock
+    washed up), turned to face the sea.
+  - Bigger islands have grass inland. A tile is grass when its corners
+    are land and so are the eight tiles round it, so every island keeps
+    at least a tile of beach. The sheet has whole grass tiles and a sand
+    clearing in grass, but its grass edges only come as part of a
+    ready-made island with a beach rim, so the renderer cuts the rim
+    off and lays the edges over the sand next to the grass. Sand caught
+    between grass on opposite sides, or in a corner of grass, becomes
+    grass, because there are no pieces for those. Grass and debris are
+    picked when the island layer is drawn, not by the sim: ships and
+    balls treat grass as land like any other. The grass is blended 40%
+    of the way toward the sand's colour (`GRASS_SOFTEN` in `render.js`),
+    so it sits with the pale sea; the plants keep the sheet's green.
+  - Palms and plants (69–71, 86, 87) stand on inland tiles: about 1 in
+    14 sand tiles and 1 in 8 grass tiles, nudged off the tile's middle,
+    turned any way and given a soft shadow so they show on grass of
+    their own green. Tiles without a plant may get a rock instead (about
+    1 in 11 sand tiles and 1 in 14 grass tiles of those): plain rocks
+    mostly on sand, mossy ones (64–66) mostly on grass, with no shadow. Rocks are only
+    ever on land, never in the water, where they'd look like a hazard
+    the sim doesn't have.
   - A hull sprite is 108 px long for a 40 m ship. So 64 px terrain
     tiles come out at about 22 m, which sets the tile size above.

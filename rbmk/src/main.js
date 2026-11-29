@@ -57,6 +57,9 @@ function teletype(text, cls = '') {
   ol.append(li);
   while (ol.children.length > 300) ol.firstElementChild?.remove();
   if (atBottom) ol.scrollTop = ol.scrollHeight;
+  // The phone strip shows the latest line.
+  $('s-last').textContent = li.textContent;
+  $('s-last').className = cls;
 }
 
 /** @param {import('./orders.js').Order} o */
@@ -99,6 +102,9 @@ function report(ev) {
 
 /** @param {string} id @param {boolean} on */
 const lamp = (id, on) => $(id).classList.toggle('on', on);
+/** Lamps the phone strip repeats when lit, with short names. */
+const STRIP_LAMPS = [['l-pump', 'PUMP'], ['l-dry', 'DRY'], ['l-relief', 'RELIEF'], ['l-damage', 'FUEL'], ['l-bypass', 'BYPASS'], ['l-slow', 'SLOW'], ['l-az5', 'AZ-5']];
+let shownLamps = '';
 
 function draw() {
   const s = game.reactor, sh = game.shift, r = readouts(s), o = sh.order;
@@ -141,6 +147,34 @@ function draw() {
   lamp('l-bypass', !r.tripArmed);
   lamp('l-slow', r.slow < 0.99);
   lamp('l-az5', r.status !== 'running');
+
+  // Phone strip: the same readings, compact, plus whichever lamps are lit.
+  $('s-order').textContent = `${o.target}±${o.tol}`;
+  const chip = $('s-status');
+  if (r.clock < o.deadline) { chip.textContent = `ramp ${hhmm(o.deadline - r.clock)}`; chip.className = 'chip'; }
+  else {
+    const inBand = Math.abs(r.electricMW - o.target) <= o.tol;
+    chip.textContent = inBand ? 'in band' : 'OUT';
+    chip.className = `chip ${inBand ? 'in' : 'out'}`;
+  }
+  $('s-rating').textContent = String(Math.round(sh.rating));
+  $('s-rating-bar').style.width = `${Math.max(0, sh.rating)}%`;
+  $('s-rating-bar').classList.toggle('low', sh.rating < 30);
+  $('s-mwe').textContent = String(Math.round(r.electricMW));
+  $('s-period').textContent = pd.text;
+  $('s-period-box').classList.toggle('red', pd.t > 0 && pd.t < 20);
+  $('s-period-box').classList.toggle('amber', pd.t >= 20 && pd.t < 60);
+  $('s-rods').textContent = r.rods.toFixed(1);
+  const lit = STRIP_LAMPS.filter(([id]) => $(id).classList.contains('on')).map(([, short]) => short).join(' ');
+  if (lit !== shownLamps) {
+    shownLamps = lit;
+    $('s-lamps').replaceChildren(...STRIP_LAMPS.filter(([id]) => $(id).classList.contains('on')).map(([id, short]) => {
+      const el = document.createElement('span');
+      el.className = $(id).className;
+      el.textContent = short;
+      return el;
+    }));
+  }
 
   if (debug) {
     $('debug').textContent = `seed ${seed}  tick ${game.ticks}  Xe ${s.X.toFixed(3)}  I ${s.I.toFixed(3)}  r ${s.r < 0 ? '−' : ''}$${Math.abs(s.r).toFixed(3)}`
@@ -315,10 +349,33 @@ $('pressure').addEventListener('input', (e) => {
   want.pTarget = Number(/** @type {HTMLInputElement} */ (e.target).value);
   showControls();
 });
-$('rods-in').addEventListener('click', () => moveRods(1));
-$('rods-out').addEventListener('click', () => moveRods(-1));
-$('p-up').addEventListener('click', () => movePressure(0.5));
-$('p-down').addEventListener('click', () => movePressure(-0.5));
+/**
+ * A − / + button: one step on press, then repeating while held (after 400 ms,
+ * every 150 ms). Keyboard activation (Enter, Space on the button) arrives as a
+ * click with no pointer, so that gives one step too.
+ * @param {string} id @param {() => void} act
+ */
+function stepper(id, act) {
+  const el = $(id);
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer;
+  const stop = () => { clearTimeout(timer); timer = undefined; };
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    stop();
+    act();
+    const again = () => { act(); timer = setTimeout(again, 150); };
+    timer = setTimeout(again, 400);
+  });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, stop);
+  el.addEventListener('click', (e) => { if (e.detail === 0) act(); });
+  el.addEventListener('contextmenu', (e) => e.preventDefault()); // long-press menu on phones
+}
+stepper('rods-in', () => moveRods(1));
+stepper('rods-out', () => moveRods(-1));
+stepper('p-up', () => movePressure(0.5));
+stepper('p-down', () => movePressure(-0.5));
 $('bypass').addEventListener('change', (e) => { want.tripArmed = !(/** @type {HTMLInputElement} */ (e.target).checked); });
 $('cover').addEventListener('change', (e) => {
   /** @type {HTMLButtonElement} */ ($('az5')).disabled = !(/** @type {HTMLInputElement} */ (e.target).checked);

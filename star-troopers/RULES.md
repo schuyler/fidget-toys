@@ -653,6 +653,12 @@ None of this is in the first version, but it's the plan.
       nobody else from either side can then shoot into it. Whether that
       makes good play, or just a scrum, is for human playtests.
     - Swarms still make the Vell much worse.
+    - **Under the draft formula (the tuning tools' default) games now
+      stall:** in 40 games, 55% draws and every game to the turn limit
+      (was 5% and 30%). The two sides' takers reach a centre hex
+      together and stay; neither CPU bombs a cell one of its own is in,
+      and in a building neither can hurt the other much. The 1977
+      tables do enough damage to break this up. **(open)**
   - Most games still run to the turn limit and are settled by hexes
     held.
   - History, briefly: one-stage turns with a 6-point shot cap left the

@@ -212,6 +212,8 @@ export async function loadAssets(base) {
 
 /** Metres of sea across the screen's short side: about 11 ship lengths, so a ship is ~35 px on a phone. */
 export const VIEW_SHORT = 450;
+/** Forward speeds (m/s) at which the bow wave starts, and reaches full size. */
+const BOW_WAVE_MIN = 0.8, BOW_WAVE_FULL = 7.2;
 /** Tiles per side of a pre-drawn chunk of islands, and how many chunks to keep. */
 const CHUNK = 16;
 const MAX_CHUNKS = 40;
@@ -633,15 +635,14 @@ export function createRenderer(canvas, assets) {
       } else if (s.land) fx.push({ x: s.x, y: s.y, vx: 0, vy: 0, life: 0.6, max: 0.6, kind: 'dust', size: 5, rot: 0, spin: 0 });
       else fx.push({ x: s.x, y: s.y, vx: 0, vy: 0, life: 0.7, max: 0.7, kind: 'ring', size: 5, rot: 0, spin: 0 });
     }
-    // wakes
+    // Wash: foam left on her track every third tick. One lobe down the
+    // middle; each blob spreads as it fades, so the wash widens behind her.
     if (g.tick % 3 === 0) {
       for (const ship of g.ships) {
         const v = Math.hypot(ship.vx, ship.vy);
         if (v < 0.8) continue;
         const c = icos(ship.heading), s = isin(ship.heading), L = ship.type.length / 2;
-        for (const side of [-1, 1]) {
-          fx.push({ x: ship.x - c * L * 0.8 - s * side * 3, y: ship.y - s * L * 0.8 + c * side * 3, vx: -s * side * 1.2, vy: c * side * 1.2, life: 2.5, max: 2.5, kind: 'foam', size: 2 + Math.min(3, v * 0.4), rot: 0, spin: 0 });
-        }
+        fx.push({ x: ship.x - c * L * 0.8, y: ship.y - s * L * 0.8, vx: 0, vy: 0, life: 2.5, max: 2.5, kind: 'foam', size: 2 + Math.min(3, v * 0.4), rot: 0, spin: 0 });
       }
     }
   }
@@ -773,6 +774,7 @@ export function createRenderer(canvas, assets) {
     ctx.save();
     ctx.translate(sx(pose.x), sy(pose.y));
     ctx.rotate(heading); // local frame: +x is the bow, +y is starboard
+    drawBowWave(ship, pose);
     // shadow
     ctx.fillStyle = 'rgba(0,30,60,0.18)';
     ctx.beginPath();
@@ -810,6 +812,51 @@ export function createRenderer(canvas, assets) {
       ctx.rotate(Math.atan2(ay, ax) - heading - Math.PI / 2);
       sprite(ship.side === 0 ? 'flag (5)' : 'flag (3)', -3 * px, 0, 6 * px * 1.4, 22 * px * 1.4);
       ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * A bow wave: two lines of foam peeling off the stem and flaring aft, as
+   * long, wide and bright as her forward speed makes them. Drawn fresh each
+   * frame, so it shrinks the moment she loses way, and there's none at all
+   * once she's nearly stopped or making sternway, as in irons. Drawn in the
+   * ship's frame (+x the bow), under the hull. Reads the sim, never changes it.
+   * @param {import('./sim.js').Ship} ship @param {{heading: number}} pose
+   */
+  function drawBowWave(ship, pose) {
+    const h = toRad(pose.heading);
+    const vf = ship.vx * Math.cos(h) + ship.vy * Math.sin(h); // m/s along the bow
+    // nothing below about 1.5 kts, full size at about 14 kts; the square root
+    // makes slowing from 10 to 4 kts show plainly
+    const k = Math.sqrt(Math.max(0, Math.min(1, (vf - BOW_WAVE_MIN) / (BOW_WAVE_FULL - BOW_WAVE_MIN))));
+    if (k <= 0) return;
+    const L = ship.type.length, B = ship.type.beam;
+    const stem = (L / 2 - 1) * scale;
+    const wob = 1 + 0.05 * Math.sin(time * 7); // a little life in it
+    const len = L * (0.2 + 0.5 * k) * scale * wob; // how far aft it reaches
+    // it spreads at about the Kelvin angle, 20° off her track
+    const out = (B / 4 + 0.36 * L * (0.2 + 0.5 * k)) * scale;
+    ctx.save();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineCap = 'round';
+    // water heaped up at the stem
+    ctx.globalAlpha = 0.4 + 0.5 * k;
+    ctx.lineWidth = 1 + 1.6 * k;
+    const r = (1.5 + 2.5 * k) * scale;
+    ctx.beginPath();
+    ctx.arc(stem - r * 0.4, 0, r, -1.2, 1.2);
+    ctx.stroke();
+    // the wave lines, a bright one and a fainter one outside it
+    for (const side of [-1, 1]) {
+      for (const [far, a, w] of [[1, 0.3 + 0.45 * k, 1 + 1.3 * k], [1.3, 0.12 + 0.2 * k, 0.8 + 0.6 * k]]) {
+        ctx.globalAlpha = a;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.moveTo(stem, side * r * 0.6);
+        ctx.quadraticCurveTo(stem - len * 0.15 * far, side * out * 0.55 * far, stem - len * far, side * out * far);
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }
@@ -852,10 +899,10 @@ export function createRenderer(canvas, assets) {
           ctx.fill();
           break;
         case 'foam':
-          ctx.globalAlpha = 0.5 * (1 - k);
+          ctx.globalAlpha = 0.3 * (1 - k);
           ctx.fillStyle = '#ffffff';
           ctx.beginPath();
-          ctx.arc(x, y, r * (0.6 + k), 0, Math.PI * 2);
+          ctx.arc(x, y, r * (0.8 + 2.2 * k), 0, Math.PI * 2);
           ctx.fill();
           break;
         case 'ring':

@@ -160,7 +160,8 @@ Tried in November 2026 with the scripts in `tools/experiments/`: the
 frigate against a variant with the frigate's hull, sails and handling
 but different guns and crew, hard CPU on both sides, 200 games each (100
 seeds, each played with the variant on both sides), default wind and
-islands. With 200 games a win rate is good to about ±7 points.
+islands, and before offshore rocks went in (#63). With 200 games a win
+rate is good to about ±7 points.
 Frigate against frigate came out 48/48 with 5% draws.
 
 **Guns × crew points the right way, and small differences decide
@@ -524,6 +525,94 @@ it is, in the spirit of The look above:
 
 To scale, rigged right and with her guns showing, a cutter, a frigate
 and a two-decker should be told apart without a label.
+
+## Rocks: what can be tuned
+
+Rocks went in before anyone played with them (see RULES.md, Hazards, for
+the rules and the headless numbers behind them). These are the knobs, so
+a playtest can turn into a change without re-reading the code. Names in
+`code` are `DEFAULTS` in `sim.js` unless they say otherwise; "fixed"
+means a number in the code, not a parameter, and making it one is the
+first step.
+
+### Collision damage
+
+- **`rockSafe`** (4 kts): closing speed a strike costs no crew below.
+  Raising it lets glancing blows go free; most strikes are 5–8 kts
+  closing, so moving it across that range changes a lot.
+- **`rockCrewPerKt`** (½): crew per knot over `rockSafe`, for a ship of
+  24. This sets how much a hard strike hurts: at ½, a 16-kt head-on
+  strike costs 6, at 1 it costs 12, and careless CPUs had a ship
+  finished by a rock in about 3 games in 100 against 11.
+- **Scaling to crew** (fixed, `maxCrew / 24` in `rockCollision`): keeps
+  the cost the same share of a ship on every Crew per gun setting.
+  Dropping it would make rocks deadlier on 2 crew per gun and milder on 5.
+- **Rounding** (fixed, `Math.round`): ½ rounds up, so the first crew is
+  lost at 5 kts. `Math.floor` would make it 6 kts and shave a crew off
+  most strikes.
+- **Closing speed, not speed** (fixed): the cost counts only the part of
+  her speed aimed at the rock, so scrapes are cheap. Counting her whole
+  speed would make any touch at speed expensive.
+- **`rockKeep`** (0.6): share of her way *along* the rock she keeps; her
+  way toward it always goes. It shapes glancing blows only: 0 makes rocks
+  stop you like islands. Recovery barely changes (2–3 real s either way);
+  lower values leave ships grinding against rocks more.
+- **`bounce`** (1 m/s): how hard she's pushed off. Shared with islands
+  and ship-to-ship collisions, so changing it changes all three.
+- **Other collisions cost no crew** (fixed): islands and ships touching
+  each other only cost way. The same formula could make ramming, or
+  running onto a beach at speed, cost crew too. That's a rule change for
+  RULES.md first (and boarding, in Embellishments, wants slow contacts
+  between ships to stay harmless).
+
+### Obstacles
+
+- **Rocks come with the Islands setting** (none, some, many). A Rocks
+  setting of its own is the other option if people want rocks on an open
+  sea or islands without them.
+- **`reefOdds`** (60): chance out of 100 that an island gets a reef.
+  This is the main density knob: about 330 rocks on the default sea, 480
+  with many islands.
+- **Reef shape** (fixed, in `placeRocks`): 1–3 rocks, the first 3–5
+  tiles from the island's middle, then 1.5–2.5 tiles apart, each up to a
+  tile to either side of the line. Longer reefs make headlands to round;
+  closer ones hug the shallows and read as part of the island.
+- **`rocksOpen`** (0.15 per 1,000 tiles): lone rocks in open sea. You
+  can't plan round them, so they may be surprise more than decision;
+  0 is worth trying.
+- **Rock size** (fixed, `ROCK_MIN`/`ROCK_MAX`, 5–9 m): bigger rocks are
+  easier to see and to hit. They have to fit inside a 22 m tile.
+- **Spacing** (fixed): deep water all round a rock's tile, no rocks in
+  neighbouring tiles, 200 m clear of the starts.
+- **How they look** (`render.js`): the pale patch, the foam ring and
+  `ROCK_FILL` (how much of the sprite the rock fills, so it's drawn at
+  the sim's size). If players don't see rocks in time, a bigger patch or
+  ring is cheaper than bigger rocks.
+
+### CPU players
+
+- **`EASY_ROCK_LOOK`** (`ai.js`, 70 m): how far ahead easy looks for
+  rocks. It samples every 20 m from 30 m, so it moves in steps: 50 is
+  nearly blind (strikes 127 of 180 rocks put in its path), 70 is the
+  default (58), 90 hardly differs from looking as far as for land (34
+  to 39).
+- **Hard's look-ahead** (`ai.js`, `clearHeading`): the same as for land,
+  40 m plus 18 m for each m/s of speed, at most 220 m. Hard still clips a
+  rock 0.25–0.45 times a game, mostly turning hard in a fight.
+- **Rock margin** (fixed, 12 m round each sample, centre line only):
+  wider makes the CPU give rocks more room, and swing further off its
+  line to do it.
+- **What it checks** (fixed): only the heading it wants, not the arc it
+  turns through to get there. Checking the arc would cut hard's strikes
+  further.
+- **Easy's other handicaps** also make it hit rocks: it reacts 1 s late
+  and steers in coarse steps. With rocks seen as far as land, it already
+  struck 34 of 180 against hard's 6.
+- **Baiting reefs** (not built): neither CPU leads its rival onto rocks.
+  A hard CPU that ran past a reef with you behind it would test whether
+  rocks are a tactic or just scenery. So far, avoiding rocks only helps
+  the CPU: one that avoids them beat one that doesn't 613 to 530 in
+  1,200 games.
 
 ## Not decided
 

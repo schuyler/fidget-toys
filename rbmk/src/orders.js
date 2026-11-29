@@ -86,7 +86,15 @@ export const ORDER_DEFAULTS = {
   tolStep: 5,
   tolEvery: 2 * HOUR,
   tolMin: 20,
-  // Rating
+  // Rating. It starts below the cap so good play shows: it climbs while you
+  // hold an order in band and falls while you're out.
+  startRating: 80,
+  // Points per game hour in band after the deadline (capped at 100). The gain
+  // fades through the shift, to nothing at holdFade: early on it forgives a
+  // beginner; later the dispatcher's patience wears thin, and the trap (an
+  // urgent rise out of a xenon pit) costs points that don't come back.
+  holdRate: 20,
+  holdFade: 18 * HOUR,  // 9 real minutes
   missRate: 40,           // points per game hour out of band after the deadline
   metShare: 0.8,          // share of the hold in band that counts as met
   metBonus: 5,
@@ -101,6 +109,11 @@ export const ORDER_DEFAULTS = {
 /** Chance, in thousandths, that an urgent rise follows a low hold ending at `t`. @param {OrderParams} p @param {number} t */
 export function trapChance(p, t) {
   return Math.round(1000 * Math.min(p.trapMax, p.trapBase + p.trapPerHour * t / HOUR));
+}
+
+/** Rating gained per game hour in band at `t` game seconds: holdRate, fading to 0 at holdFade. @param {OrderParams} p @param {number} t */
+export function holdGain(p, t) {
+  return p.holdFade > 0 ? p.holdRate * Math.max(0, 1 - t / p.holdFade) : p.holdRate;
 }
 
 /** Tolerance for an order given at `t` (whole seconds). @param {OrderParams} p @param {number} t */
@@ -177,7 +190,7 @@ export function createShift(seed, params = {}) {
   // A separate stream, so inspections don't move when the orders change.
   const inspectRng = createRng((seed ^ 0x5bd1e995) >>> 0);
   return {
-    params: p, status: 'on', clock: 0, rating: 100,
+    params: p, status: 'on', clock: 0, rating: p.startRating,
     order: nextOrder(p, orderRng, null), inBand: 0,
     orderRng, inspectRng, nextVisit: range(inspectRng, p.visitGap[0], p.visitGap[1]) * MIN,
     reports: [], reliefSeen: 0, met: 0, missed: 0,
@@ -209,7 +222,7 @@ export function updateShift(sh, s) {
     const to = Math.min(s.clock, o.end, sh.nextVisit);
     const held = Math.max(0, to - Math.max(sh.clock, o.deadline));
     if (Math.abs(mwe - o.target) > o.tol) sh.rating -= p.missRate * held / HOUR;
-    else sh.inBand += held;
+    else { sh.inBand += held; sh.rating = Math.min(100, sh.rating + holdGain(p, sh.clock) * held / HOUR); }
     sh.clock = to;
 
     if (sh.clock >= o.end) {

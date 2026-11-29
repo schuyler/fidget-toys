@@ -56,6 +56,11 @@ button:disabled { opacity: 0.4; cursor: default; }
 #hud > * { pointer-events: auto; }
 #hud .spacer { flex: 1; pointer-events: none; }
 #hud-hexes { letter-spacing: 2px; }
+/* Online: your turn clock, or an estimate of theirs while you wait. */
+#hud-clock { font-variant-numeric: tabular-nums; color: var(--muted); }
+#hud-clock.warn { color: var(--red); font-weight: 700; }
+#hud-clock.theirs { opacity: 0.6; font-style: italic; }
+#lobby input { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 10px; border: 1px solid var(--edge); background: var(--bg); color: var(--text); font: inherit; }
 .hex-0 { color: var(--blue); }
 .hex-1 { color: var(--red); }
 .hex-n { color: var(--muted); }
@@ -288,3 +293,6 @@ dialog.menu h1 { margin: 0 0 18px; font-size: 30px; letter-spacing: 0.5px; }
 ul.rules { padding-left: 18px; margin: 0 0 8px; font-size: 14px; line-height: 1.45; }
 ul.rules li { margin: 8px 0; color: var(--muted); }
 ul.rules b { color: var(--text); }
+
+/* A dialog's heading takes focus when it opens, so a long one opens at the top. */
+h2[tabindex="-1"]:focus { outline: none; }

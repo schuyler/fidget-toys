@@ -14,6 +14,7 @@
   <header id="hud">
     <span id="hud-turn"></span>
     <span id="hud-hexes"></span>
+    <span id="hud-clock" hidden></span>
     <span class="spacer"></span>
     <button id="btn-log" class="chip-btn" title="What happened" aria-label="Log">Log</button>
     <button id="btn-menu" class="chip-btn" title="Menu" aria-label="Menu">☰</button>
@@ -38,6 +39,8 @@
     <p class="tagline">Every hit costs you points you'd rather spend.</p>
     <div class="pills">
       <button id="start-new" class="pill primary" autofocus>New game</button>
+      <button id="start-online" class="pill">Play online</button>
+      <button id="start-join" class="pill">Join with code</button>
       <button id="start-settings" class="pill">Settings</button>
       <button id="start-rules" class="pill">How to play</button>
     </div>
@@ -50,12 +53,15 @@
       <button id="pause-new" class="pill">New game</button>
       <button id="pause-settings" class="pill">Settings</button>
       <button id="pause-rules" class="pill">How to play</button>
+      <button id="pause-leave" class="pill" hidden>Leave game</button>
     </div>
   </dialog>
 
+  <dialog id="lobby" class="menu"></dialog>
+
   <dialog id="rules">
     <form method="dialog">
-      <h2>How to play</h2>
+      <h2 tabindex="-1" autofocus>How to play</h2>
       <ul class="rules">
         <li><b>Take the three victory hexes</b>. They move each game but are always fair: one on the centre line and a pair, one nearer each side, or all three on the centre line. A hex is yours when one of your troopers stands on it with no enemy next to it, and it stays yours until they take it back. Hold all three to win at once; after turn 12, whoever holds more wins. Wiping out the other squad also wins.</li>
         <li><b>Each trooper has a pool of points,</b> and every hit comes out of it as shock. A trooper whose shock reaches its pool is down. A trooper that isn't hit in a stage shakes off some shock (its Recovery).</li>
@@ -65,6 +71,7 @@
         <li><b>Overwatch</b> points shoot, once a stage, the nearest enemy that moves while in sight and within 6 cells. Enemies standing still don't set it off. A trooper it hits stops where it is.</li>
         <li><b>Bombs</b> need no line of sight. Tap <b>Bomb…</b> in your trooper's popover, then the cell to aim at; a bomb takes 3 or more points. It goes off after everyone moves, so a target that moves away escapes, and dodging near the target can make it miss. Blasts hit friends too.</li>
         <li><b>Leaders:</b> troopers in touch with a leader (★) shoot first, and their hits land before everyone else fires. The Vell are always in command.</li>
+        <li><b>Online:</b> Play online makes a room to share; Join with code gets you into one. The host's settings apply, and the guest's board is turned round so both start at the bottom. Once the other side commits, your turn clock starts; when it runs out, your orders go in as they stand.</li>
         <li><b>The factions.</b> Terrans (pool 9, Aim 2, Recovery 3) bounce back if they get out of the fire. Orrin (12, 2, 1) do more and take more, but hits stick. Vell (6, 4, 2) shoot and dodge twice as well, with half the points to do it with.</li>
       </ul>
       <p class="hint"><a href="https://github.com/schuyler/fidget-toys/blob/main/star-troopers/RULES.md" target="_blank" rel="noopener">Full rules</a>, for the curious. An homage to Tom Walczyk's <i>StarSoldier</i> (SPI, 1977).</p>
@@ -122,7 +129,16 @@
           <label><input type="radio" name="swarms" value="on"><span>On</span></label>
         </div>
       </div>
-      <p class="hint">Forces: Lighter is 4 Orrin, 6 Terrans or 6 Vell a side; Standard is 6, 8 or 8. Swarms let up to three Vell share a cell and plot as one; the CPU plays them badly for now.</p>
+      <div class="row">
+        <div class="row-name" id="lbl-clock">Turn clock</div>
+        <div class="opts" role="radiogroup" aria-labelledby="lbl-clock">
+          <label><input type="radio" name="clock" value="30"><span>30 s</span></label>
+          <label><input type="radio" name="clock" value="60"><span>60 s</span></label>
+          <label><input type="radio" name="clock" value="120"><span>2 min</span></label>
+          <label><input type="radio" name="clock" value="off"><span>Off</span></label>
+        </div>
+      </div>
+      <p class="hint">Forces: Lighter is 4 Orrin, 6 Terrans or 6 Vell a side; Standard is 6, 8 or 8. Swarms let up to three Vell share a cell and plot as one; the CPU plays them badly for now. Online, the host's settings apply (CPU aside), and the turn clock gives each side that long to commit once the other has.</p>
       <menu>
         <button value="reset" formnovalidate>Defaults</button>
         <button value="cancel" formnovalidate>Cancel</button>
@@ -158,6 +174,7 @@
     <h1 id="over-title"></h1>
     <p class="tagline" id="over-sub"></p>
     <table id="over-stats"></table>
+    <p class="hint" id="over-hint"></p>
     <div class="pills">
       <button id="over-new" class="pill primary">New game</button>
       <button id="over-log" class="pill">Last stage</button>

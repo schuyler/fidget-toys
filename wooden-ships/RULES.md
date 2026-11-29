@@ -6,8 +6,8 @@ which way you'd like to go. Line up a broadside before your rival does,
 rake them from astern if you can, and don't get caught head-to-wind with
 no way on.
 
-Real time, you vs the CPU. Fidget Toys never puts two players on one
-device, so playing another person waits for network play (see Later).
+Real time, you vs the CPU or another person online. Fidget Toys never
+puts two players on one device.
 
 > **Prototype.** The sailing model comes from my 2022 Phaser prototype
 > ([schuyler/wooden-ships](https://github.com/schuyler/wooden-ships)),
@@ -49,12 +49,24 @@ device, so playing another person waits for network play (see Later).
   game's seed, point-symmetric (rotated 180° about the centre), free to
   straddle the seam, and kept
   clear of the start positions. The number of blobs scales with the
-  sea's area: 0.8 per 1,000 tiles for *some* (15 on the default sea,
-  each with its mirror image) and 1.6 for *many* (30). Each is 1.5–4
+  sea's area: 0.8 per 1,000 tiles for *some* (161 on the default sea,
+  each with its mirror image) and 1.6 for *many* (321). Each is 1.5–4
   tiles in radius with a ragged edge,
   kept at least 160 m (plus their radius) from either start and out of
   the middle of the sea.
 - **Shallows** ring every island, one tile wide (see Hazards).
+- **Rocks** come with the islands: none with *none*, and with *some* or
+  *many*, a reef off 60% of the islands and a few lone rocks in open sea
+  (0.15 per 1,000 tiles, each with its mirror image). A reef is one to
+  three rocks a tile or two apart on a line out from the island, starting
+  3–5 tiles out from its middle, beyond the shallows. That comes to about
+  330 rocks on the default sea with *some* and 480 with *many*. Each rock
+  is 5–9 m in radius, sits inside one tile, in deep water with deep water
+  all round its tile, with no other rock in the tiles next to it, and at
+  least 200 m from either start.
+  - Rocks come from their own random stream (the seed, mixed with a
+    constant), so adding them didn't change the islands or wind of any
+    seed.
 - **How islands are generated:** terrain is decided at tile *corners*,
   not tiles. Each corner is deep water, shallows or land, and each tile
   is drawn with the piece that matches its four corners. The prototype's
@@ -202,6 +214,33 @@ Getting upwind of your rival lets you steal their wind. **(open)**
   from where she touched at `bounce` (1 m/s). It loses no crew. The cost is the speed it lost and the time it
   takes to get going again. Balls hit islands and
   stop.
+- **Rocks:** a ship whose hull touches a rock strikes it. As with an
+  island, her move that tick is undone (her turn isn't). She loses all her
+  way toward the rock and 40% of her way along it, and is pushed off at
+  `bounce`. A head-on strike stops her; a glancing one slides her past at
+  part of her speed. Getting going again takes about 2–3 real seconds.
+  - **Crew:** striking faster than `rockSafe` (4 kts of *closing* speed,
+    the part of her speed aimed at the rock) costs `rockCrewPerKt` (½)
+    crew per knot over, scaled to her crew (that's for a ship of 24) and
+    rounded to whole crew. At the default 24 crew, 5 kts costs 1 (½
+    rounds up), 8 kts costs 2, and a full-speed 16-kt strike head-on
+    costs 6, about a broadside and a half. With 40 crew the same strike
+    costs 10.
+  - Pressing gently against a rock costs nothing: her closing speed is
+    too low.
+  - A rock can bring a ship's crew to none: she strikes, as if shot. A
+    rock strike is not a hit, so it doesn't reset the draw clock.
+  - Balls fly over rocks.
+  - Why these numbers: in headless games ships sail at a median 10.6 kts
+    (p90 16), and strike rocks at a median 5–8 kts closing (p90 about
+    15). With CPUs that don't look out for rocks, as a careless player
+    wouldn't, 4 kts and ½ a knot cost 1.0 crew a game and finished a ship
+    in 3 games of 100 (most already shot up). 3 kts and 1 a knot cost 2.1
+    a game and finished one in 11: a single careless strike could take
+    half the ship. How much way she keeps along the rock (0, 30% or 60%
+    tried) hardly changes the time lost (median 3.0, 2.9 and 2.1 real
+    seconds back to 80% of her speed), but at 60% a glancing blow slides
+    her past instead of leaving her grinding against it.
 - **Collision:** ships that touch bounce apart and lose most of their
   speed (each keeps a fifth of her velocity, plus a push apart). Neither loses crew. Boarding comes
   later (see Embellishments).
@@ -309,20 +348,34 @@ You're blue, and you have the whole screen.
   tacking only when it has the speed to get through (1.2 m/s). If it's
   too slow to tack for long, it wears instead (turns away, round through
   downwind).
-- It looks a few lengths ahead and turns away from land (hard also from
-  shallows when it can), and gets itself out of irons.
+- It looks a few lengths ahead and turns away from land and rocks (hard
+  also from shallows when it can), and gets itself out of irons. It
+  still strikes a rock now and then, mostly turning hard in a fight:
+  0.25–0.45 times a game in hard-vs-hard games.
+  - Looking out for rocks helps it rather than costing it the fight: over
+    1,200 hard-vs-hard games (sides swapped half the time), a CPU that
+    avoids rocks beat one that ignores them 613 to 530. That one doesn't
+    try to lead its rival onto rocks, though, so this says nothing about a
+    player who does.
 - It fires a side when a simulated ripple from that side would hit you,
   assuming you hold your course: hard wants two predicted hits, easy
   one.
 - **Easy** reacts 1 s late, judges your position ±25 m, steers in coarse
-  steps and only rakes when it's being chased. **Hard** doesn't hold back.
+  steps, only rakes when it's being chased, and looks for rocks only 70 m
+  ahead (land as far as hard does), so it spots them late. With a rock
+  put on or near its line, at 4–8 m/s, in 180 runs: hard struck 6 (6
+  crew lost); easy looking as far as for land struck 34 (45 crew), at
+  70 m 58 (98 crew), at 50 m 127 (195 crew), and with no look at all
+  about 130 (375 crew, at 10 kts median). It samples every 20 m from
+  30 m, so only 50, 70 and 90 m are different steps. In whole easy-vs-
+  hard games it rarely meets a rock either way (0.11–0.15 a game). **Hard** doesn't hold back.
 
 ## Settings
 
 | Setting | Choices |
 |---|---|
 | CPU | Easy (default), Hard |
-| Islands | None, Some, Many |
+| Islands | None, Some, Many (rocks come with them) |
 | Wind | Steady, Shifty (default), Gusty |
 | Wind shadow | Off, On |
 | Crew per gun | 2, 3 (default), 5 |
@@ -357,6 +410,11 @@ You're blue, and you have the whole screen.
 | `bounce` | 1 m/s | How hard land or another ship pushes a ship off |
 | `width`, `height` | 448, 448 tiles | Size of the sea (22 m tiles), which wraps round |
 | `islandsSome`, `islandsMany` | 0.8, 1.6 | Island blobs per 1,000 tiles of sea |
+| `reefOdds` | 60 | Chance out of 100 that an island has a reef off it |
+| `rocksOpen` | 0.15 | Lone rocks per 1,000 tiles of sea, with islands on |
+| `rockSafe` | 4 kts | Closing speed a ship can strike a rock at without losing crew |
+| `rockCrewPerKt` | 0.5 | Crew lost per knot over `rockSafe`, for 24 crew (scaled to her crew, rounded) |
+| `rockKeep` | 0.6 | Share of her way along a rock a ship keeps after striking it |
 | `seed` | random | Same seed and same inputs = same game |
 
 The ship's coefficients (`lift` to `steerSpeed`, guns, length) live in a
@@ -670,7 +728,7 @@ Each is a sketch, not a rule yet.
   as integers (65,536 to a full turn), sines come from a lookup table,
   and the angle of attack is never computed as an angle: `sin a` and
   `cos a` come straight from the cross and dot products of the bow and
-  the apparent wind. That keeps lockstep network play possible later.
+  the apparent wind. Lockstep network play depends on that.
   - The draft said the table would be committed to the repo. It's built
     at load instead, from a Taylor series that uses only `+` and `×`, so
     every engine builds the same table without shipping a megabyte of
@@ -690,13 +748,40 @@ Each is a sketch, not a rule yet.
     (`sailLarge`) on top, rotated to the sail's trim angle, so you can
     see how the ship is set to the wind. The four hull pictures show
     damage: (1) above two-thirds crew, (2), (3), and (4) once she
-    strikes. The palm and rock tiles aren't used: at this size they
-    read as arrows. The ready-made `ship (n)`
+    strikes. The ready-made `ship (n)`
     sprites have their sails fixed fore and aft. The sheet has sails in
     several colours, including blue (`sailLarge (5)`) and red
     (`sailLarge (3)`).
   - `cannonBall`, `explosion1–3` and `fire1–2` cover shots and hits.
     `flag (n)` can be lowered when a ship strikes. `wood (n)` can be
     wreckage from a magazine explosion.
+  - Islands are sand with a beach and shallows, from the corner terrain
+    set above. Now and then a straight beach edge is one of the three
+    the prototype's map lists as alternates (a wreck, a cannon, a rock
+    washed up), turned to face the sea.
+  - Bigger islands have grass inland. A tile is grass when its corners
+    are land and so are the eight tiles round it, so every island keeps
+    at least a tile of beach. The sheet has whole grass tiles and a sand
+    clearing in grass, but its grass edges only come as part of a
+    ready-made island with a beach rim, so the renderer cuts the rim
+    off and lays the edges over the sand next to the grass. Sand caught
+    between grass on opposite sides, or in a corner of grass, becomes
+    grass, because there are no pieces for those. Grass and debris are
+    picked when the island layer is drawn, not by the sim: ships and
+    balls treat grass as land like any other. The grass is blended 40%
+    of the way toward the sand's colour (`GRASS_SOFTEN` in `render.js`),
+    so it sits with the pale sea; the plants keep the sheet's green.
+  - Palms and plants (69–71, 86, 87) stand on inland tiles: about 1 in
+    14 sand tiles and 1 in 8 grass tiles, nudged off the tile's middle,
+    turned any way and given a soft shadow so they show on grass of
+    their own green. Tiles without a plant may get a rock instead (about
+    1 in 11 sand tiles and 1 in 14 grass tiles of those): plain rocks
+    mostly on sand, mossy ones (64–66) mostly on grass, with no shadow.
+    That scenery is only ever on land.
+  - Offshore rocks (the sim's hazard) are the plain grey rocks (48–50),
+    sized to the sim's rock, on a pale patch of broken water with a
+    ring of foam round it, so they read as something to steer clear of.
+    Striking one throws up a ring of spray, and splinters and a crunch
+    when it costs crew.
   - A hull sprite is 108 px long for a 40 m ship. So 64 px terrain
     tiles come out at about 22 m, which sets the tile size above.

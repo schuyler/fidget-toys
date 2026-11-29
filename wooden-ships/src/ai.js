@@ -15,7 +15,7 @@
 import { createRng } from './rng.js';
 import {
   TURN, deg, isin, icos, angleOf, angleDiff, aimGun, forwardSpeed, terrainAt,
-  hullDistance2, wrapDelta, LAND, SHALLOW, STARBOARD, PORT,
+  hullDistance2, wrapDelta, rockNear, LAND, SHALLOW, STARBOARD, PORT,
 } from './sim.js';
 
 /** Rough share of top speed at each angle off the true wind (measured headless at 14 kts). */
@@ -26,6 +26,13 @@ const CHASED_ASTERN = deg(40);
 const OFF_HER_BOW = deg(35);
 /** ...and within this many metres beyond gun range. */
 const CHASE_MARGIN = 60;
+/**
+ * Metres ahead easy looks for rocks (land it sees as far as hard does), so
+ * it spots them late and clips some. It samples every 20 m from 30 m, so
+ * this only matters in steps: 50 is nearly blind, 90 hardly differs from
+ * looking as far as for land.
+ */
+const EASY_ROCK_LOOK = 70;
 /** Close-hauled: degrees off the wind it beats at. */
 const BEAT = 65;
 const BEAT_U = deg(BEAT);
@@ -53,11 +60,12 @@ function madeGood(offDeg) {
 /**
  * @param {number} shipId
  * @param {number} seed
- * @param {{ level?: 'easy'|'hard' }} [opts]
+ * @param {{ level?: 'easy'|'hard', rockLook?: number }} [opts] rockLook: metres ahead it looks for rocks (default: as far as for land when hard, EASY_ROCK_LOOK when easy)
  */
 export function createAI(shipId, seed, opts = {}) {
   const rng = createRng(seed);
   const hard = opts.level !== 'easy';
+  const rockLook = opts.rockLook ?? (hard ? Infinity : EASY_ROCK_LOOK);
   const period = hard ? 5 : 10;
   /** Easy reacts a second late: its inputs wait in this queue. */
   const delay = hard ? 0 : 30;
@@ -188,8 +196,9 @@ export function createAI(shipId, seed, opts = {}) {
   }
 
   /**
-   * The nearest heading to `want` that doesn't run onto land in the next
-   * few lengths (hard also avoids shallows when it can).
+   * The nearest heading to `want` that doesn't run onto land or a rock in
+   * the next few lengths (hard also avoids shallows when it can; easy only
+   * sees rocks close ahead).
    * @param {import('./sim.js').Game} game @param {import('./sim.js').Ship} me @param {number} want
    */
   function clearHeading(game, me, want) {
@@ -199,8 +208,11 @@ export function createAI(shipId, seed, opts = {}) {
       const c = icos(h), s = isin(h);
       for (let d = 30; d <= look; d += 20) {
         for (const side of [-8, 0, 8]) {
-          const t = terrainAt(game, me.x + c * d - s * side, me.y + s * d + c * side);
+          const x = me.x + c * d - s * side, y = me.y + s * d + c * side;
+          const t = terrainAt(game, x, y);
           if (t === LAND || (strict && t === SHALLOW)) return true;
+          // Rocks: samples are 20 m apart, so look 12 m round each (half a step, and half a beam).
+          if (side === 0 && d <= rockLook && rockNear(game, x, y, 12)) return true;
         }
       }
       return false;

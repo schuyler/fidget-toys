@@ -65,9 +65,15 @@ export function createRenderer(canvas) {
     dirty = true;
   }
 
-  /** @param {Game} g */
-  function setGame(g) {
+  /** The civ this device plays: drawn blue, with exact fleet counts and its own fog. */
+  let me = 0;
+  /** Your civ is always blue and the rival orange, whichever seat you have. @param {number} c */
+  const civColor = (c) => COLORS.civ[c === me ? 0 : 1];
+
+  /** @param {Game} g @param {number} [civ] the civ this device plays (0, or 1 for the online guest) */
+  function setGame(g, civ = 0) {
     game = g;
+    me = civ;
     buildNebula();
     anims = [];
     dirty = true;
@@ -249,12 +255,12 @@ export function createRenderer(canvas) {
       anims.push({ kind: 'burst', cell: e.cell, color: '#ffffff', t0: now, dur: 700, big: true });
       anims.push({ kind: 'text', cell: e.cell, text: `${e.before[0] - e.after[0]} : ${e.before[1] - e.after[1]} lost`, color: COLORS.text, t0: now + 200, dur: 1600 });
     } else if (e.type === 'flip') {
-      anims.push({ kind: 'burst', cell: e.cell, color: e.ok ? COLORS.civ[e.civ] : '#888', t0: now, dur: 800, big: e.ok });
-      anims.push({ kind: 'text', cell: e.cell, text: e.ok ? 'Taken!' : 'Held', color: e.ok ? COLORS.civ[e.civ] : COLORS.text, t0: now, dur: 1400 });
+      anims.push({ kind: 'burst', cell: e.cell, color: e.ok ? civColor(e.civ) : '#888', t0: now, dur: 800, big: e.ok });
+      anims.push({ kind: 'text', cell: e.cell, text: e.ok ? 'Taken!' : 'Held', color: e.ok ? civColor(e.civ) : COLORS.text, t0: now, dur: 1400 });
     } else if (e.type === 'hazard') {
       anims.push({ kind: 'text', cell: e.cell, text: `Glare −${e.lost}`, color: COLORS.bad, t0: now, dur: 1600 });
     } else if (e.type === 'found' || e.type === 'grow' || e.type === 'build' || e.type === 'research') {
-      anims.push({ kind: 'burst', cell: e.cell, color: COLORS.civ[e.civ], t0: now, dur: 500, big: false });
+      anims.push({ kind: 'burst', cell: e.cell, color: civColor(e.civ), t0: now, dur: 500, big: false });
     } else if (e.type === 'pickup' || e.type === 'deliver' || e.type === 'respawn' || e.type === 'return' || e.type === 'drop') {
       anims.push({ kind: 'burst', cell: e.cell, color: COLORS.gold, t0: now, dur: 900, big: true });
       if (e.type === 'deliver') anims.push({ kind: 'text', cell: e.cell, text: `Relic ${e.total}/3`, color: COLORS.gold, t0: now, dur: 1800 });
@@ -310,7 +316,7 @@ export function createRenderer(canvas) {
     ctx.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * (cw / 2 - cam.x * cam.z), dpr * (ch / 2 - cam.y * cam.z));
     if (nebula) ctx.drawImage(nebula, -nebulaR, -nebulaR, nebulaR * 2, nebulaR * 2);
 
-    const known = game.civs[0].known;
+    const known = game.civs[me].known;
     const detail = cam.z > 0.55;
 
     // hex grid
@@ -408,7 +414,7 @@ export function createRenderer(canvas) {
       const o = game.owner[i];
       if (o < 0) continue;
       const { x, y } = cellCenter(g, i, SIZE);
-      const col = COLORS.civ[o];
+      const col = civColor(o);
       const home = game.civs[o].home === i;
       const sieged = game.stacks.some((s) => s.cell === i && s.owner !== o);
       ctx.beginPath();
@@ -431,7 +437,7 @@ export function createRenderer(canvas) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(`${game.value[i]}`, x, y + 1);
-      if (o === 0 && detail) {
+      if (o === me && detail) {
         // potential, as a thin arc: how much room to grow
         const frac = game.potential[i] ? game.value[i] / game.potential[i] : 1;
         ctx.beginPath();
@@ -447,9 +453,9 @@ export function createRenderer(canvas) {
       const { x, y } = cellCenter(g, s.cell, SIZE);
       const onTown = game.owner[s.cell] >= 0;
       const sx = onTown ? x + SIZE * 0.42 : x, sy = onTown ? y - SIZE * 0.42 : y;
-      const mine = s.owner === 0;
-      const col = COLORS.civ[s.owner];
-      const dim = mine && s.ready === 0 && game.current === 0;
+      const mine = s.owner === me;
+      const col = civColor(s.owner);
+      const dim = mine && s.ready === 0 && game.current === me;
       ctx.globalAlpha = dim ? 0.6 : 1;
       ship(sx, sy, col, s.owner);
       const label = mine ? `${s.fleets}` : band(s.fleets);
@@ -466,7 +472,7 @@ export function createRenderer(canvas) {
       ctx.stroke();
       ctx.fillStyle = COLORS.text;
       ctx.fillText(label, bx, by + 0.5);
-      if (mine && s.ready > 0 && s.ready < s.fleets && game.current === 0) {
+      if (mine && s.ready > 0 && s.ready < s.fleets && game.current === me) {
         ctx.fillStyle = COLORS.civ[0];
         ctx.font = `600 ${SIZE * 0.32}px system-ui, sans-serif`;
         ctx.fillText(`${s.ready} ready`, sx, sy - SIZE * 0.55);
@@ -555,7 +561,7 @@ export function createRenderer(canvas) {
           const k = (t - 0.75) / 0.25;
           px = aim.x + (land.x - aim.x) * k; py = aim.y + (land.y - aim.y) * k;
         }
-        const [r, gg, bb] = COLORS.civRgb[an.civ];
+        const [r, gg, bb] = COLORS.civRgb[an.civ === me ? 0 : 1];
         const grad = ctx.createLinearGradient(a.x, a.y, px, py);
         grad.addColorStop(0, `rgba(${r},${gg},${bb},0)`);
         grad.addColorStop(1, `rgba(${r},${gg},${bb},${0.9 * (1 - Math.max(0, t - 0.8) * 5)})`);
@@ -598,14 +604,14 @@ export function createRenderer(canvas) {
     // arrows at the screen edge pointing to rival stacks out of view
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (const s of game.stacks) {
-      if (s.owner === 0) continue;
+      if (s.owner === me) continue;
       const w = cellCenter(g, s.cell, SIZE);
       const p = toScreen(w.x, w.y);
       const m = 18;
       if (p.x > 0 && p.x < cw && p.y > 0 && p.y < ch) continue;
       // only ones near something of yours: a threat, not noise
       let near = false;
-      for (let i = 0; i < g.N && !near; i++) if (game.owner[i] === 0 && hexDist(g, i, s.cell) <= 5) near = true;
+      for (let i = 0; i < g.N && !near; i++) if (game.owner[i] === me && hexDist(g, i, s.cell) <= 5) near = true;
       if (!near) continue;
       const ang = Math.atan2(p.y - ch / 2, p.x - cw / 2);
       const ex = Math.max(m, Math.min(cw - m, p.x)), ey = Math.max(m + 44, Math.min(ch - m - 56, p.y));
@@ -681,7 +687,7 @@ export function createRenderer(canvas) {
     const r = SIZE * 0.36;
     ctx.save();
     ctx.translate(x, y);
-    if (owner === 1) ctx.rotate(Math.PI);
+    if (owner !== me) ctx.rotate(Math.PI);
     ctx.beginPath();
     ctx.moveTo(0, -r);
     ctx.lineTo(r * 0.8, r * 0.75);

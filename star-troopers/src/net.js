@@ -1,0 +1,77 @@
+// @ts-check
+// Star Troopers online: its protocol version, the host's deal, and orders
+// packed for the wire and checked on arrival. The exchange itself is the
+// shared simultaneous-orders lockstep in multiplayer/turns.js; the session
+// (lobby, hello/start, rematches) is multiplayer/session.js.
+
+import { checkOrder, idle } from './sim.js';
+import { sanitize } from './settings.js';
+
+/** Bump when anything that affects the game or the messages changes. */
+export const PROTOCOL = 1;
+
+/** @typedef {import('./sim.js').Game} Game */
+/** @typedef {import('./sim.js').Order} Order */
+/** @typedef {import('./settings.js').Settings} Settings */
+/** @typedef {{ seed: number, settings: Settings }} Deal */
+/** Orders on the wire: trooper id → order, for one side's living troopers that have any. @typedef {Record<string, Order>} Packed */
+
+/**
+ * A deal from the host, checked: anything malformed or out of range means
+ * the other device isn't speaking this protocol.
+ * @param {any} raw @returns {Deal | null}
+ */
+export function checkDeal(raw) {
+  if (!raw || typeof raw !== 'object' || !Number.isInteger(raw.seed) || raw.seed < 0 || raw.seed > 0xffffffff) return null;
+  const settings = sanitize(raw.settings);
+  for (const k of /** @type {(keyof Settings)[]} */ (Object.keys(settings))) {
+    if (raw.settings[k] !== settings[k]) return null;
+  }
+  return { seed: raw.seed, settings };
+}
+
+/**
+ * One side's orders, as plot.ordersFor gives them (indexed by trooper id),
+ * packed: only that side's troopers with orders, and only the fields the
+ * turn reads.
+ * @param {Game} game @param {number} side @param {(Order|null|undefined)[]} orders
+ * @returns {Packed}
+ */
+export function packOrders(game, side, orders) {
+  /** @type {Packed} */
+  const out = {};
+  for (const t of game.troopers) {
+    const o = orders[t.id];
+    if (t.side !== side || t.down || !o) continue;
+    out[t.id] = { path: o.path.slice(), target: o.target, fire: o.fire, dodge: o.dodge, overwatch: o.overwatch, launch: o.launch ?? 0, launchAt: o.launchAt ?? -1 };
+  }
+  return out;
+}
+
+const isInt = (/** @type {any} */ x) => Number.isInteger(x);
+
+/**
+ * The other side's packed orders, unpacked and checked against the game as it
+ * stands. Returns orders indexed by trooper id (null for troopers with none),
+ * or null if anything is malformed or illegal: both devices run the same game,
+ * so an illegal order means they've diverged or the sender is misbehaving.
+ * @param {Game} game @param {number} side @param {any} raw
+ * @returns {(Order|null)[] | null}
+ */
+export function unpackOrders(game, side, raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  /** @type {(Order|null)[]} */
+  const out = game.troopers.map(() => null);
+  for (const [key, o] of Object.entries(raw)) {
+    const id = Number(key);
+    const t = game.troopers[id];
+    if (!isInt(id) || !t || t.side !== side || t.down || !o || typeof o !== 'object') return null;
+    if (!Array.isArray(o.path) || !o.path.every((/** @type {any} */ c) => isInt(c) && c >= 0 && c < game.grid.N)) return null;
+    if (![o.target, o.fire, o.dodge, o.overwatch, o.launch, o.launchAt].every(isInt)) return null;
+    /** @type {Order} */
+    const order = { ...idle(), path: o.path.slice(), target: o.target, fire: o.fire, dodge: o.dodge, overwatch: o.overwatch, launch: o.launch, launchAt: o.launchAt };
+    if (checkOrder(game, t, order)) return null;
+    out[id] = order;
+  }
+  return out;
+}

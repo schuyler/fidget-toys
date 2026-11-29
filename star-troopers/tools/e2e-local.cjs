@@ -53,6 +53,10 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const { p, ctx } = await open(vp, '&seed=11');
     await p.click('#start-new');
     await p.waitForTimeout(200);
+    // the game opens with the board's whole width in view; zoom in so there's somewhere to scroll
+    await p.mouse.move(195, 400);
+    for (let i = 0; i < 5; i++) await p.mouse.wheel(0, -400);
+    await p.waitForTimeout(100);
     const before = await at(p, 0);
     // drag from the middle of the screen (empty ground or not, a press there that moves pans, unless it's on our trooper)
     const from = [195, 300];
@@ -102,6 +106,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.mouse.click(off[0], off[1]);
     await p.waitForTimeout(30);
     check(await popHidden(), 'pressing off the board closes the popover');
+    check((await dbg(p)).selected === -1, 'pressing off the board lets go of the selection');
     const unseen = (await dbg(p)).enemies.find((e) => !e.visible);
     check(!!unseen, 'there is an enemy this trooper cannot see');
     if (unseen) {
@@ -111,6 +116,26 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
       await p.mouse.click(fpos[0], fpos[1]);
       await p.waitForTimeout(30);
       check(await popHidden(), 'tapping an enemy it cannot see closes the popover');
+    }
+    // Empty ground out of reach does nothing: the trooper stays selected.
+    {
+      await p.click(`.unit-chip[data-lead="${u.lead}"]`);
+      const s = await dbg(p);
+      const taken = new Set([...s.units.map((x) => x.cell), ...s.enemies.map((x) => x.cell)]);
+      const reach = new Set(s.reach);
+      let far = -1;
+      for (let c = 0; c < 13 * 19 && far < 0; c++) {
+        if (reach.has(c) || taken.has(c)) continue;
+        if (onScreen(vp, await at(p, c))) far = c;
+      }
+      check(far >= 0, 'found empty ground out of reach on screen');
+      if (far >= 0) {
+        const pos = await at(p, far);
+        await p.mouse.click(pos[0], pos[1]);
+        await p.mouse.click(pos[0], pos[1]);
+        await p.waitForTimeout(30);
+        check((await dbg(p)).selected === u.lead, 'tapping empty ground out of reach keeps the trooper selected');
+      }
     }
     await ctx.close();
   }
@@ -258,7 +283,55 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await ctx.close();
   }
 
-  // 4. Landscape works too.
+  // 4. Touch: the opening view fits the board's width; wobbly taps are taps;
+  // tapping your own trooper while aiming a bomb selects it; How to play
+  // opens at the top. (Touch goes through the DevTools protocol, so the game
+  // sees real touch pointers.)
+  {
+    const vp = { width: 375, height: 667 };
+    const ctx = await browser.newContext({ viewport: vp, isMobile: true, hasTouch: true });
+    const p = await ctx.newPage();
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.goto(`${BASE}?debug&seed=5`);
+    await p.click('#start-rules');
+    await p.waitForTimeout(150);
+    check(await p.$eval('#rules', (d) => d.scrollTop === 0 && d.scrollHeight > d.clientHeight), 'How to play opens at the top');
+    await p.keyboard.press('Escape');
+    await p.click('#start-new');
+    await p.waitForTimeout(200);
+    const cdp = await ctx.newCDPSession(p);
+    const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) });
+    const tapAt = async ([x, y], wobble = 0) => {
+      await touch('touchStart', [[x, y]]);
+      if (wobble) await touch('touchMove', [[x + wobble * 0.6, y + wobble * 0.8]]);
+      await touch('touchEnd', []);
+      await p.waitForTimeout(80);
+    };
+    let s = await dbg(p);
+    const all = [...s.units.map((u) => u.cell), ...s.enemies.map((e) => e.cell)];
+    const pos = await Promise.all(all.map((c) => at(p, c)));
+    check(pos.every(([x]) => x > 0 && x < vp.width), `the opening view shows both squads across the whole width (hex ${s.size.toFixed(1)} px)`);
+    const [a, b] = s.units;
+    const pa = await at(p, a.cell), pb = await at(p, b.cell);
+    await tapAt(pa, 12);
+    s = await dbg(p);
+    check(s.selected === a.lead && !s.units[0].done, 'a tap that wanders 12 px selects the trooper and gives it no orders');
+    await tapAt(pa, 12);
+    check((await dbg(p)).pop === 'unit', 'a second wobbly tap opens its popover');
+    await p.click('#popover button[data-act="bomb"]');
+    check((await dbg(p)).aiming && !!(await p.$('#aim-cancel')), 'Bomb… starts aiming, with a Cancel button');
+    await tapAt(pb);
+    s = await dbg(p);
+    check(s.selected === b.lead && !s.aiming && !s.units[0].done, 'tapping another of yours while aiming selects it instead of bombing it');
+    await tapAt(pb);
+    await p.click('#popover button[data-act="bomb"]');
+    await p.click('#aim-cancel');
+    s = await dbg(p);
+    check(!s.aiming && s.pop === 'unit' && !s.units[1].done, 'Cancel stops aiming and goes back to the popover');
+    await ctx.close();
+  }
+
+  // 5. Landscape works too.
   {
     const vp = { width: 900, height: 500 };
     const { p, ctx } = await open(vp, '&seed=3');

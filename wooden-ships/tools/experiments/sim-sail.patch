@@ -1,6 +1,6 @@
 --- a/sim.js
 +++ b/sim.js
-@@ -426,6 +426,8 @@
+@@ -525,6 +525,8 @@
    if (input.type === 'rudder') {
      const v = Math.round(input.value);
      ship.rudder = Math.max(-100, Math.min(100, v || 0));
@@ -9,7 +9,7 @@
    } else if (input.type === 'fire') {
      const b = ship.batteries[input.battery];
      if (!b || b.reloadLeft > 0 || b.firing > 0) return;
-@@ -668,6 +670,11 @@
+@@ -768,6 +770,11 @@
      const sinA = Math.abs(s * ax - c * ay) / aw;
      drive = Math.max(0, t.lift * sinA - t.drag * cosA) * aw;
    }

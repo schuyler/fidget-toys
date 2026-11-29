@@ -21,7 +21,7 @@ Plain ES modules, no build step, same layout as Dot Army.
 - `src/ai.js` is the CPU. It plays through the same inputs you do: rudder and two fire buttons.
 - `src/net.js` is the network glue: `PROTOCOL`, the input delay, and the adapter for the shared lockstep in `multiplayer/lockstep.js`.
 - `src/render.js`, `src/main.js`, `src/audio.js` are presentation: canvas, input, Web Audio. `main.js` also holds the online session (lobby, handshake, rematches), copied from Dot Army's.
-- `test/sim.test.js` covers the sailing model (no-go zone, keel, rudder), gunnery (raking, reloads), striking, the island generator and determinism. `npm test` runs it with the rest of the repo's tests.
+- `test/sim.test.js` covers the sailing model (no-go zone, keel, rudder), gunnery (raking, reloads), striking, the island and rock generators, rock strikes and determinism. `npm test` runs it with the rest of the repo's tests.
 - `tools/headless.js` runs CPU-vs-CPU games for tuning: `node wooden-ships/tools/headless.js 40 islands=many wind=gusty`.
 - `tools/e2e-local.cjs` drives a real browser (Playwright) through a game. It needs the repo served on port 8765.
 - `tools/e2e-two-tab.cjs` plays online between two tabs (`?relay=bc`) and checks both compute the same game. With `RELAY=ws://127.0.0.1:8788` and `node multiplayer/server.js` running, it goes through the relay and checks leaving too.
@@ -49,4 +49,4 @@ Online play hasn't been tried between two phones over the deployed relay yet. Wh
 
 ## Art
 
-The ship sprites and terrain tiles come from the 2022 prototype ([schuyler/wooden-ships](https://github.com/schuyler/wooden-ships)). Their names match Kenney's [Pirate Pack](https://kenney.nl/assets/pirate-pack), which is CC0, but the files haven't been checked against the pack itself yet.
+The ship sprites and terrain tiles come from the 2022 prototype ([schuyler/wooden-ships](https://github.com/schuyler/wooden-ships)). Their names match Kenney's [Pirate Pack](https://kenney.nl/assets/pirate-pack), which is CC0, but the files haven't been checked against the pack itself yet. Bigger islands get grass inland, palms, plants and rocks on the sand and grass, and the odd wreck on the beach, all from the same tile sheet; the grass edges are cut out of a ready-made island on the sheet, so they're squarer than hand-placed ones would be (see `RULES.md`, Art).

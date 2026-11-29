@@ -21,13 +21,16 @@ const LN2 = Math.LN2;
 const OPS = {
   // gmax: the fastest growth it will ask for (1/s; doubling time is ln 2 / gmax).
   // kp: wanted growth per unit of relative error. kr: share of the rod estimate it moves each look.
-  // The protection trips AZ-5 at a 10 s doubling time; both operators know it and stay slower.
+  // There's no automatic AZ-5: the panel warns below a 15 s doubling time, and the
+  // operator decides. panicDoubling: the greedy ones press AZ-5 when power is running
+  // away past the order (warning lit and over the band) or the period gets this short,
+  // as a person who sees a runaway would.
   // In a pit, cautious aims high in the band (burns xenon faster) and lowers pressure for steam.
   // look: ticks between glances at the panel (15 = half a second, a person's reaction time).
   cautious: { look: 15, floor: 16, gmax: 0.03, kp: 0.3, kr: 0.3, scramDoubling: 12, aimHigh: 0.6, pLow: 58 },
-  greedy: { look: 15, gmax: 0.06, kp: 0.3, kr: 0.3 },
+  greedy: { look: 15, gmax: 0.06, kp: 0.3, kr: 0.3, panicDoubling: 8 },
   // The smooth rule-breaker: greedy's habits, ramping slowly enough never to trip the period protection.
-  gentle: { look: 15, gmax: 0.045, kp: 0.3, kr: 0.3 },
+  gentle: { look: 15, gmax: 0.045, kp: 0.3, kr: 0.3, panicDoubling: 8 },
 };
 
 const args = process.argv.slice(2);
@@ -99,7 +102,8 @@ function cautious() {
 }
 
 /**
- * Meets every order at any cost: no rod floor, drops pressure when out of rods, panics into AZ-5 on fuel damage.
+ * Meets every order at any cost: no rod floor, drops pressure when out of rods. Panics into AZ-5 on fuel
+ * damage, or when power runs away: the warning lit with output over the band, or a very short period.
  * Pump trips get no special care; its period controller catches the surge like any other.
  */
 function greedy(c = OPS.greedy) {
@@ -107,7 +111,8 @@ function greedy(c = OPS.greedy) {
   return {
     /** @param {View} v @returns {Input} */
     think({ panel: r, order: o }) {
-      if (r.damageLamp) return { scram: true };
+      const runaway = r.periodAlarm && r.electricMW > o.target + o.tol;
+      if (r.damageLamp || runaway || r.growthRate > LN2 / c.panicDoubling) return { scram: true };
       const target = Math.max(0, r.rodsTarget + rodMove(r, o, c));
       const short = o.target - r.electricMW > o.tol / 2, over = r.electricMW - o.target > o.tol / 2;
       if (target <= 0.5 && short) p = Math.max(55, p - 0.25);       // out of rods: more steam
@@ -138,7 +143,7 @@ function runShift(name, seed) {
   let input = {};
   const rec = {
     name, seed, outcome: 'survived', cause: '', hours: 0, reprimands: 0, minMargin: Infinity, maxX: 0,
-    lastPit: -Infinity, upsets: 0, tripWhy: '',  // upsets in progress when the protection tripped ('' for none)
+    lastPit: -Infinity, upsets: 0, scramWhy: '',  // upsets in progress when AZ-5 was pressed ('' for none)
     scramRods: NaN, scramX: NaN, scramN: NaN, rPeak: -Infinity, lastOrder: sh.order, kinds: { low: 0, urgent: 0 },
     /** @type {string[]} */ lines: [],
   };
@@ -158,12 +163,11 @@ function runShift(name, seed) {
       if (glance !== 'real') nextLook = s.clock + lookGame - 1e-9;
       input = op.think({ panel: readouts(s), order: sh.order, rating: sh.rating, teletype });
       teletype = [];
-      if (input.scram) { rec.scramRods = margin(s); rec.scramX = s.X; rec.scramN = s.n; }
+      if (input.scram) { rec.scramRods = margin(s); rec.scramX = s.X; rec.scramN = s.n; rec.scramWhy = s.upsets.map((u) => u.kind).join('+'); }
     } else input = {};
     const ev = tick(g, input);
     teletype.push(...ev.sim, ...ev.shift);
     for (const e of ev.sim) {
-      if (e.type === 'trip') { rec.scramRods = margin(s); rec.scramX = s.X; rec.scramN = s.n; rec.tripWhy = s.upsets.map((u) => u.kind).join('+'); }
       if (e.type === 'upset') rec.upsets++;
     }
     for (const e of ev.shift) {
@@ -185,8 +189,7 @@ function runShift(name, seed) {
   rec.hours = s.clock / HOUR;
   if (s.status === 'meltdown') { rec.outcome = 'meltdown'; rec.cause = s.cause ?? ''; }
   else if (sh.status === 'sacked') rec.outcome = 'sacked';
-  else if (s.status === 'shutdown') rec.outcome = !s.tripped ? 'scram' : rec.tripWhy ? 'upset trip' : 'tripped';
-  rec.tripped = s.tripped;
+  else if (s.status === 'shutdown') rec.outcome = rec.scramWhy ? 'upset scram' : 'scram';
   rec.met = sh.met; rec.missed = sh.missed; rec.rating = sh.rating;
   rec.afterPit = s.clock - rec.lastPit <= 3 * HOUR;
   return rec;
@@ -209,9 +212,9 @@ for (const name of ops) {
     all[name].push(r);
     const what = r.outcome === 'meltdown' ? `MELT ${r.cause.padEnd(6)}` : r.outcome.padEnd(11);
     let extra = '';
-    if (r.outcome === 'meltdown') extra = `${r.afterPit ? ' after pit' : ''}${isNaN(r.scramRods) ? '' : ` ${r.tripped ? `trip${r.tripWhy ? ` in ${r.tripWhy} upset` : ''}` : 'scram'} at ${f1(r.scramRods)} rods Xe ${r.scramX.toFixed(2)} ${Math.round(100 * r.scramN)}% power`}`;
+    if (r.outcome === 'meltdown') extra = `${r.afterPit ? ' after pit' : ''}${isNaN(r.scramRods) ? '' : ` scram${r.scramWhy ? ` in ${r.scramWhy} upset` : ''} at ${f1(r.scramRods)} rods Xe ${r.scramX.toFixed(2)} ${Math.round(100 * r.scramN)}% power`}`;
     else if (r.outcome === 'sacked') extra = ` last ${r.lastOrder.kind} ${r.lastOrder.target}±${r.lastOrder.tol}`;
-    else if (r.outcome === 'scram' || r.outcome === 'tripped' || r.outcome === 'upset trip') extra = `${r.tripWhy ? ` ${r.tripWhy}` : ''} at ${f1(r.scramRods)} rods Xe ${r.scramX.toFixed(2)} ${Math.round(100 * r.scramN)}% power`;
+    else if (r.outcome === 'scram' || r.outcome === 'upset scram') extra = `${r.scramWhy ? ` ${r.scramWhy}` : ''} at ${f1(r.scramRods)} rods Xe ${r.scramX.toFixed(2)} ${Math.round(100 * r.scramN)}% power`;
     console.log(`${name.padEnd(8)} seed ${String(r.seed).padStart(3)}: ${what} ${f1(r.hours).padStart(5)} h  orders ${r.met}/${r.missed}`
       + `  low ${r.kinds.low} urgent ${r.kinds.urgent}  upsets ${r.upsets}  reprimands ${r.reprimands}  min margin ${f1(r.minMargin)}  max Xe ${r.maxX.toFixed(2)}${extra}`);
     for (const line of r.lines) console.log(line);
@@ -233,7 +236,7 @@ for (const name of ops) {
   const met = rows.reduce((a, r) => a + r.met, 0), orders = rows.reduce((a, r) => a + r.met + r.missed, 0);
   console.log(`${name}: sacked ${sacked.length}, meltdown ${melts.length} (prompt ${melts.filter((r) => r.cause === 'prompt').length},`
     + ` fuel ${melts.filter((r) => r.cause === 'fuel').length}, after a pit ${melts.filter((r) => r.afterPit).length}),`
-    + ` scrammed ${by('scram').length}, tripped ${by('tripped').length + by('upset trip').length} (${by('upset trip').length} in an upset), survived ${by('survived').length};`
+    + ` scrammed ${by('scram').length + by('upset scram').length} (${by('upset scram').length} in an upset), survived ${by('survived').length};`
     + ` hours median ${f1(median(hrs))} (${f1(Math.min(...hrs))}–${f1(Math.max(...hrs))}); orders met ${Math.round(100 * met / Math.max(1, orders))}%; mean score ${f1(score)} h`);
   scores[name] = score;
   if (name === 'cautious') {
@@ -241,7 +244,7 @@ for (const name of ops) {
     checks.push(['cautious: ≥ 80% of shifts over before the cap', by('survived').length <= 0.2 * n]);
     checks.push(['cautious: median shift 12–54 h', median(hrs) >= 12 && median(hrs) <= 54]);
     checks.push(['cautious: ≤ 15% sacked within 10 h', rows.filter((r) => r.outcome === 'sacked' && r.hours < 10).length <= 0.15 * n]);
-    checks.push(['cautious: its own scrams and trips (outside upsets) ≤ 10%', by('scram').length + by('tripped').length <= 0.1 * n]);
+    checks.push(['cautious: its own scrams (outside upsets) ≤ 10%', by('scram').length <= 0.1 * n]);
   } else if (name === 'greedy') {
     checks.push(['greedy: meltdown in 15–60%', melts.length >= 0.15 * n && melts.length <= 0.6 * n]);
     checks.push(['greedy: ≥ ⅔ of meltdowns after a pit', melts.length > 0 && melts.filter((r) => r.afterPit).length >= (2 / 3) * melts.length]);
@@ -249,7 +252,7 @@ for (const name of ops) {
     checks.push(['gentle: melts down sometimes', melts.length > 0]);
   } else if (name === 'idle') {
     // Untended, the reactor drifts after a pump trip and xenon burns off: some idle shifts melt instead.
-    checks.push(['idle: every shift over (sacked, tripped or melted) within 8 h, median ≤ 4 h', median(hrs) <= 4 && Math.max(...hrs) <= 8]);
+    checks.push(['idle: every shift over (sacked or melted) within 8 h, median ≤ 4 h', median(hrs) <= 4 && Math.max(...hrs) <= 8]);
   }
 }
 for (const breaker of ['greedy', 'gentle']) {

@@ -1,12 +1,17 @@
-// Wires the simulation, the CPU, the renderer and the page together.
+// Wires the simulation, the CPU (or the network), the renderer and the page
+// together.
 
 import {
   createGame, act, preview, buildOptions, researchCost, stackAt, enemyAt, besieged, band, level, safeRange,
-  TERRAIN_NAMES, TECH_NAMES, TECH_TYPES, TECH_EFFECTS, techType, isCore, DRAW, VOID,
+  TERRAIN_NAMES, TECH_NAMES, TECH_TYPES, TECH_EFFECTS, techType, isCore, stateHash, DRAW, VOID,
 } from './sim.js';
 import { createAI } from './ai.js';
 import { createRenderer } from './render.js';
 import { within } from './hex.js';
+import { PROTOCOL, checkDeal, checkAction } from './net.js';
+import { createOnline, STATUS_TEXT, ended } from '../../multiplayer/session.js';
+import { createAlternating, createClock, clockMs, CLOCK_CHOICES, STALL_GRACE_MS } from '../../multiplayer/turns.js';
+import { createNetPanel } from '../../multiplayer/netpanel.js';
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').GameEvent} GameEvent */
@@ -20,18 +25,21 @@ for (const type of ['gesturestart', 'gesturechange']) {
   document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
 }
 
-const YOU = 0, CPU = 1;
+/** The civ you play and your rival's: 0 and 1, except for the online guest. */
+let YOU = 0, RIVAL = 1;
 
-// Settings the player sees: two presets.
-const CHOICES = { level: ['easy', 'hard'], galaxy: ['small', 'medium', 'large'] };
+// Settings the player sees: three presets. Online, the host's galaxy and
+// turn clock apply; the CPU level doesn't.
+const CHOICES = { level: ['easy', 'hard'], galaxy: ['small', 'medium', 'large'], clock: CLOCK_CHOICES };
 const SETTINGS_KEY = 'coreward-bound-settings-v1';
-const defaultSettings = { level: 'easy', galaxy: 'medium' };
+const defaultSettings = { level: 'easy', galaxy: 'medium', clock: '60' };
 /** @param {any} raw */
 function sanitize(raw) {
   const out = { ...defaultSettings };
   if (raw && typeof raw === 'object') {
     if (CHOICES.level.includes(raw.level)) out.level = raw.level;
     if (CHOICES.galaxy.includes(raw.galaxy)) out.galaxy = raw.galaxy;
+    if (CHOICES.clock.includes(raw.clock)) out.clock = raw.clock;
   }
   return out;
 }
@@ -49,6 +57,22 @@ const renderer = createRenderer(canvas);
 
 /** @type {Game} */ let game;
 /** @type {ReturnType<typeof createAI>} */ let ai;
+/** A CPU for your own seat, for automated tests (?debug). @type {ReturnType<typeof createAI>} */ let selfAi;
+/**
+ * A game against another person, or null against the CPU. `theirTurnAt` is
+ * when your last turn ended, roughly when your rival's clock started.
+ * @type {null | {
+ *   session: import('../../multiplayer/session.js').Session<import('./net.js').Deal>,
+ *   sync: ReturnType<typeof createAlternating<Action>>,
+ *   clock: ReturnType<typeof createClock>,
+ *   theirTurnAt: number,
+ * }}
+ */
+let net = null;
+/** "The CPU" or "Your rival". @param {boolean} cap */
+const rv = (cap) => (net ? (cap ? 'Your rival' : 'your rival') : (cap ? 'The CPU' : 'the CPU'));
+/** "CPU" or "Rival", for labels. */
+const rvShort = () => (net ? 'Rival' : 'CPU');
 let cpuRunning = false;
 let gameId = 0;
 
@@ -72,20 +96,44 @@ for (const el of document.querySelectorAll('[data-icon]')) el.innerHTML = ICONS[
 
 // ------------------------------------------------------------------ game flow
 
-/** @param {boolean} [quiet] no welcome message (the galaxy behind the start menu) */
-function newGame(quiet = false) {
+/**
+ * @param {boolean} [quiet] no welcome message (the galaxy behind the start menu)
+ * @param {import('./net.js').Deal} [deal] online: the host's seed and galaxy
+ */
+function newGame(quiet = false, deal) {
   gameId++;
-  const seed = (Math.random() * 2 ** 31) >>> 0;
-  game = createGame({ galaxy: /** @type {any} */ (settings.galaxy), seed });
-  ai = createAI(CPU, seed ^ 0x5bd1e995, { level: /** @type {any} */ (settings.level) });
+  const seed = deal ? deal.seed : (Math.random() * 2 ** 31) >>> 0;
+  game = createGame({ galaxy: /** @type {any} */ (deal ? deal.galaxy : settings.galaxy), seed });
+  YOU = net ? net.session.seat : 0;
+  RIVAL = 1 - YOU;
+  ai = createAI(RIVAL, seed ^ 0x5bd1e995, { level: /** @type {any} */ (settings.level) });
+  selfAi = createAI(YOU, seed ^ 0x2545f491, { level: 'hard' });
   cpuRunning = false;
-  renderer.setGame(game);
+  renderer.setGame(game, YOU);
   renderer.startAt(game.civs[YOU].home);
   view.visited.clear();
   deselect();
   refresh();
-  if (!quiet) toast('Your home is the blue ring. The relics wait at the core.', 'you');
-  if (debug) /** @type {any} */ (window).corewardDebug = { get game() { return game; }, act: playerAct, view, renderer, endTurn: playerEnd };
+  if (!quiet) toast(net ? `Your home is the blue ring. ${YOU === 0 ? 'You go first.' : 'Your rival goes first; you start with 1 extra RP.'}` : 'Your home is the blue ring. The relics wait at the core.', 'you');
+  if (net && YOU !== game.current) net.theirTurnAt = performance.now();
+  if (debug) {
+    /** @type {any} */ (window).corewardDebug = {
+      get game() { return game; }, act: playerAct, view, renderer, endTurn: playerEnd, auto: autoMove,
+      get you() { return YOU; }, get busy() { return cpuRunning; }, hash: () => stateHash(game),
+      get net() {
+        const s = online.session;
+        return s ? { role: s.role, status: s.status, gameNo: s.gameNo, clock: net ? net.clock.left(performance.now()) : null, clockMs: net?.clock.ms ?? 0 } : null;
+      },
+      get over() { return dlg('over').open ? { title: $('over-title').textContent, button: $('over-new').textContent } : null; },
+      /** This device's turn clock, in ms (enforced here only, as every clock is). */
+      setClock(/** @type {number} */ ms) {
+        if (!net) return;
+        const running = net.clock.running;
+        net.clock = createClock(ms);
+        if (running) net.clock.start(performance.now());
+      },
+    };
+  }
 }
 
 /**
@@ -96,6 +144,7 @@ function playerAct(a) {
   if (game.current !== YOU || cpuRunning || game.winner >= 0) return null;
   const ev = act(game, a);
   if ('error' in ev) { toast(ev.error, 'bad'); return ev; }
+  if (net) net.sync.sent(a, stateHash(game));
   for (const e of ev) { renderer.animate(e); narrate(e); }
   afterChange();
   return ev;
@@ -111,10 +160,27 @@ function playerEnd() {
   if (game.current !== YOU || cpuRunning || game.winner >= 0) return;
   deselect();
   const ev = act(game, { kind: 'end' });
-  if (!('error' in ev)) for (const e of ev) { renderer.animate(e); narrate(e); }
+  if (!('error' in ev)) {
+    if (net) {
+      net.sync.sent({ kind: 'end' }, stateHash(game));
+      net.clock.stop();
+      net.theirTurnAt = performance.now();
+    }
+    for (const e of ev) { renderer.animate(e); narrate(e); }
+  }
   refresh();
   if (game.winner >= 0) { gameOver(); return; }
-  cpuTurn();
+  if (net) pumpRemote(); else cpuTurn();
+}
+
+/** For tests (?debug): make this side's next move as a CPU would. */
+function autoMove() {
+  if (game.current !== YOU || cpuRunning || game.winner >= 0) return false;
+  const a = selfAi.next(game);
+  if (a.kind === 'end') { playerEnd(); return true; }
+  const ev = playerAct(a);
+  if (!ev || 'error' in ev) playerEnd();
+  return true;
 }
 
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms * pace));
@@ -125,7 +191,7 @@ async function cpuTurn() {
   refresh();
   await sleep(350);
   let guard = 0;
-  while (id === gameId && game.current === CPU && game.winner < 0 && guard++ < 200) {
+  while (id === gameId && game.current === RIVAL && game.winner < 0 && guard++ < 200) {
     const a = ai.next(game);
     if (a.kind === 'jump') {
       renderer.centerOn(a.from, { ifOffscreen: true });
@@ -153,14 +219,180 @@ async function cpuTurn() {
   else if (game.current === YOU) renderer.fit([...mine().settlements, ...mine().stacks]);
 }
 
+// ------------------------------------------------------------------ network play
+//
+// The host (civ 0) deals a seed, galaxy and turn clock, and goes first. Each
+// action travels as it's made, with the hash of the state after it, and the
+// other device plays it back at CPU pace so you watch your rival move.
+// Your clock starts when your turn does, except on the game's opening turn;
+// when it runs out, your turn ends and the moves you made stand.
+
+/** The host's deal for a new game. @returns {import('./net.js').Deal} */
+const deal = () => ({ seed: (Math.random() * 2 ** 31) >>> 0, galaxy: settings.galaxy, clock: settings.clock });
+
+let pumping = false;
+/** Play your rival's actions as they arrive, paced like the CPU's. */
+async function pumpRemote() {
+  if (!net || pumping) return;
+  pumping = true;
+  const id = gameId;
+  const n = net;
+  /** @type {ReturnType<typeof n.sync.next>} */ let m;
+  while (net === n && id === gameId && !ended(n.session.status) && (m = n.sync.next())) {
+    const a = checkAction(m.a);
+    if (!a || game.current !== RIVAL || game.winner >= 0) { n.session.desync(); break; }
+    cpuRunning = true;
+    refresh();
+    if (a.kind === 'jump') {
+      renderer.centerOn(a.from, { ifOffscreen: true });
+      await sleep(renderer.busy() ? 450 : 0);
+      if (net !== n || id !== gameId) break;
+    }
+    const ev = act(game, a);
+    if ('error' in ev || !n.sync.check(m, stateHash(game))) { n.session.desync(); break; }
+    let wait = 120;
+    for (const e of ev) {
+      renderer.animate(e);
+      narrate(e);
+      if (e.type === 'jump') { wait = Math.max(wait, 700); if (e.landed >= 0) renderer.centerOn(e.landed, { ifOffscreen: true }); }
+      if (e.type === 'combat' || e.type === 'flip' || e.type === 'pickup' || e.type === 'deliver') wait = Math.max(wait, 1100);
+    }
+    refresh();
+    if (game.winner >= 0) { cpuRunning = false; refresh(); gameOver(); break; }
+    if (a.kind === 'end') { startMyTurn(); break; }
+    await sleep(wait);
+  }
+  pumping = false;
+  // Anything that arrived while the last one played out.
+  if (net === n && id === gameId && n.sync.waiting && game.current === RIVAL) pumpRemote();
+}
+
+/** Your turn starts online: the camera comes home and the clock runs. */
+function startMyTurn() {
+  if (!net) return;
+  cpuRunning = false;
+  view.visited.clear();
+  refresh();
+  renderer.fit([...mine().settlements, ...mine().stacks]);
+  if (game.turn > 0 && net.clock.ms) {
+    net.clock.start(performance.now());
+    toast(`Your turn: ${net.clock.ms / 1000} s.`, 'you');
+  }
+}
+
+const online = createOnline({
+  game: 'coreward-bound', protocol: PROTOCOL, lobby: /** @type {HTMLDialogElement} */ ($('lobby')), checkDeal, query, debug,
+  onReady(session) { session.start(deal()); },
+  onStart(d, session) {
+    net = { session, sync: createAlternating((m) => session.send(m)), clock: createClock(clockMs(d.clock)), theirTurnAt: performance.now() };
+    pumping = false;
+    for (const id of ['over', 'pause', 'start', 'settings', 'rules', 'compare']) if (dlg(id).open) dlg(id).close();
+    $('net-msg').hidden = true;
+    newGame(false, d);
+    setLabels();
+  },
+  onMessage(m) {
+    if (!net) return;
+    if (!net.sync.receive(m)) { net.session.desync(); return; }
+    pumpRemote();
+  },
+  onStatus(st) { if (ended(st)) netEnded(st); },
+  onBack: backToMenu,
+});
+
+/** Back to the start menu after leaving (or never reaching) a network game. */
+function backToMenu() {
+  net = null;
+  $('net-msg').hidden = true;
+  if (dlg('over').open) dlg('over').close();
+  newGame(true);
+  setLabels();
+  if (!dlg('start').open) dlg('start').showModal();
+}
+
+/** The HUD's names for the two sides. */
+function setLabels() {
+  $('civ-you').setAttribute('aria-label', `Compare you and ${rv(false)}`);
+  $('civ-cpu').setAttribute('aria-label', `Compare you and ${rv(false)}`);
+}
+
+/** A network session ended: say why, and offer the way back to the menu. @param {import('../../multiplayer/session.js').Status} st */
+function netEnded(st) {
+  if (net) net.clock.stop();
+  cpuRunning = false;
+  $('net-msg').hidden = true;
+  showClock('');
+  for (const id of ['pause', 'compare']) if (dlg(id).open) dlg(id).close();
+  $('over-title').textContent = st === 'left' ? 'Your rival left' : st === 'desync' ? 'Out of step' : 'Can\'t go on';
+  $('over-text').textContent = STATUS_TEXT[st];
+  setOverButtons();
+  refresh();
+  if (!dlg('over').open) dlg('over').showModal();
+}
+
+/** The end screen's main button: New game, or online Rematch (host), Leave (guest) or Menu (session over). */
+function setOverButtons() {
+  const s = online.session;
+  $('over-new').textContent = !s ? 'New game' : ended(s.status) ? 'Menu' : s.role === 'host' ? 'Rematch' : 'Leave';
+  $('over-hint').textContent = s && !ended(s.status) && s.role === 'guest' ? 'The host can start a rematch.' : '';
+}
+
+let clockShown = '';
+/** @param {string} text @param {boolean} [warn] @param {boolean} [theirs] */
+function showClock(text, warn = false, theirs = false) {
+  const key = `${text}|${warn}|${theirs}`;
+  if (key === clockShown) return;
+  clockShown = key;
+  const el = $('hud-clock');
+  el.textContent = text;
+  el.hidden = !text;
+  el.classList.toggle('warn', warn);
+  el.classList.toggle('theirs', theirs);
+  el.title = theirs ? 'About how long your rival has left' : 'Time left in your turn';
+}
+
+/** Once a frame, online: the clock, running out, and a rival who's gone quiet. @param {number} now */
+function netFrame(now) {
+  if (!net || ended(net.session.status) || game.winner >= 0) { showClock(''); $('btn-leave').hidden = true; return; }
+  const mineNow = game.current === YOU && !cpuRunning;
+  if (mineNow && net.clock.expired(now)) {
+    for (const id of ['compare', 'pause', 'settings', 'rules']) if (dlg(id).open) dlg(id).close();
+    toast('Time\'s up: your turn ends.', 'bad');
+    playerEnd();
+    return;
+  }
+  const left = net.clock.left(now);
+  // Your rival's clock started about when your turn ended (none on the opening turn).
+  const theirsRuns = game.current === RIVAL && game.turn > 0 && net.clock.ms > 0;
+  if (mineNow && left !== null) showClock(`⏱ ${Math.ceil(left / 1000)}`, left <= 10000);
+  else if (theirsRuns) showClock(`⏱ ${Math.max(0, Math.ceil((net.theirTurnAt + net.clock.ms - now) / 1000))}`, false, true);
+  else showClock('');
+  const quiet = theirsRuns && !pumping && now > net.theirTurnAt + net.clock.ms + STALL_GRACE_MS;
+  if ($('btn-leave').hidden === quiet) {
+    $('btn-leave').hidden = !quiet;
+    if (quiet) toast('Your rival has gone quiet: their device may be asleep.', 'bad');
+  }
+}
+
+/** While a guest waits for the host, say so. */
+function lobbyFrame() {
+  const s = online.session;
+  const el = $('net-msg');
+  const show = !net && !!s && s.role === 'guest' && s.status === 'lobby';
+  el.hidden = !show;
+  if (show) el.textContent = s.noHost() ? 'No one is hosting that code yet. Still waiting…' : 'Joining…';
+}
+
 function gameOver() {
   const w = game.winner;
   const by = game.winBy;
-  $('over-title').textContent = w === YOU ? 'You win' : w === DRAW ? 'A draw' : 'The CPU wins';
-  const text = by === 'relics' ? (w === YOU ? 'Three relics delivered.' : 'The CPU delivered three relics.')
-    : by === 'elimination' ? (w === YOU ? 'The CPU has no settlements left.' : 'You have no settlements left.')
-    : `Time ran out. Score: you ${scoreText(YOU)}, CPU ${scoreText(CPU)}.`;
+  $('over-title').textContent = w === YOU ? 'You win' : w === DRAW ? 'A draw' : `${rv(true)} wins`;
+  const text = by === 'relics' ? (w === YOU ? 'Three relics delivered.' : `${rv(true)} delivered three relics.`)
+    : by === 'elimination' ? (w === YOU ? `${rv(true)} has no settlements left.` : 'You have no settlements left.')
+    : `Time ran out. Score: you ${scoreText(YOU)}, ${rv(false)} ${scoreText(RIVAL)}.`;
   $('over-text').textContent = `${text} ${game.turn >> 1} rounds.`;
+  if (net) net.clock.stop();
+  setOverButtons();
   setTimeout(() => /** @type {HTMLDialogElement} */ ($('over')).showModal(), 900 * pace);
 }
 const scoreText = (/** @type {number} */ c) => `${game.civs[c].relics} relics, ${game.owner.reduce((t, o, i) => t + (o === c ? game.value[i] : 0), 0)} value`;
@@ -302,7 +534,7 @@ function renderPanel() {
   // settlement
   const o = g.owner[cell];
   if (o >= 0) {
-    const who = o === YOU ? (g.civs[YOU].home === cell ? 'Your home' : 'Your settlement') : (g.civs[CPU].home === cell ? 'CPU home' : 'CPU settlement');
+    const who = o === YOU ? (g.civs[YOU].home === cell ? 'Your home' : 'Your settlement') : (g.civs[RIVAL].home === cell ? `${rvShort()} home` : `${rvShort()} settlement`);
     const potential = o === YOU || known ? ` of ${g.potential[cell]}` : '';
     parts.push(`<p><b>${who}</b>, value ${g.value[cell]}${potential}${besieged(g, cell) ? ' · <b>besieged</b>: makes nothing' : ''}.</p>`);
   } else if (t === VOID && known) {
@@ -310,10 +542,10 @@ function renderPanel() {
   } else if (isCore(g, cell)) {
     parts.push('<p>The core. Nothing can be settled here; a jump in or out that misses is fatal, and every fleet that ends a turn here risks the glare (1 in 6).</p>');
   }
-  if (g.relicAt[cell]) parts.push('<p>A relic lies here. Hold the hex through the CPU\'s turn to pick it up.</p>');
+  if (g.relicAt[cell]) parts.push(`<p>A relic lies here. Hold the hex through ${rv(false)}'s turn to pick it up.</p>`);
 
   const foe = enemyAt(g, YOU, cell);
-  if (foe) parts.push(`<p><b style="color:var(--cpu)">CPU stack</b>: ${band(foe.fleets)} fleets${foe.relics ? ', carrying a relic' : ''}.</p>`);
+  if (foe) parts.push(`<p><b style="color:var(--cpu)">${rvShort()} stack</b>: ${band(foe.fleets)} fleets${foe.relics ? ', carrying a relic' : ''}.</p>`);
 
   const s = stackAt(g, YOU, cell);
   if (s) {
@@ -337,7 +569,7 @@ function renderPanel() {
         if (lose > 0) notes.push(`<b style="color:var(--bad)">${lose}% chance the stack is lost</b>`);
         if (pv.over) notes.push('over range: harder, and the move ends');
         if (pv.chain) notes.push('lands at your settlement: it can jump again');
-        const target = enemyAt(g, YOU, pv.to) ? ' · <b>attack!</b>' : g.owner[pv.to] === CPU ? ' · try to take it' : '';
+        const target = enemyAt(g, YOU, pv.to) ? ' · <b>attack!</b>' : g.owner[pv.to] === RIVAL ? ' · try to take it' : '';
         parts.push(`<hr><div class="row"><span class="odds ${cls}">${pct}%</span><span class="why">on target · ${pv.dist} hex${pv.dist > 1 ? 'es' : ''} · roll ${pv.need}+${pv.bonus ? ` with ${pv.bonus > 0 ? '+' : ''}${pv.bonus}` : ''}${target}</span></div>`);
         if (notes.length) parts.push(`<p>${notes.join('; ')}.</p>`);
         parts.push(`<div class="row"><button class="act go" data-act="jump">Jump ${pv.n} fleet${pv.n > 1 ? 's' : ''}</button><button class="act" data-act="unaim">Cancel</button><span class="why">or tap the hex again to cancel</span></div>`);
@@ -402,8 +634,8 @@ function refresh() {
     return `${ICONS.coin} ${civ.rp} · ${ICONS.flask} ${civ.techs.length} · <b>◆ ${civ.relics}/3</b>`;
   };
   $('hud-you').innerHTML = side(YOU);
-  $('hud-cpu').innerHTML = side(CPU);
-  $('hud-turn').textContent = game.winner >= 0 ? 'Game over' : cpuRunning || game.current === CPU ? 'CPU moving…' : `Round ${(game.turn >> 1) + 1}`;
+  $('hud-cpu').innerHTML = side(RIVAL);
+  $('hud-turn').textContent = game.winner >= 0 ? 'Game over' : cpuRunning || game.current === RIVAL ? `${rvShort()} moving…` : `Round ${(game.turn >> 1) + 1}`;
   const endBtn = /** @type {HTMLButtonElement} */ ($('btn-end'));
   endBtn.disabled = cpuRunning || game.current !== YOU || game.winner >= 0;
   renderPanel();
@@ -419,17 +651,17 @@ function updateBar() {
 }
 
 function openCompare() {
-  const [a, b] = [YOU, CPU].map((c) => game.civs[c]);
+  const [a, b] = [YOU, RIVAL].map((c) => game.civs[c]);
   const row = (/** @type {string} */ name, /** @type {string} */ x, /** @type {string} */ y) => `<tr><th scope="row">${name}</th><td>${x}</td><td>${y}</td></tr>`;
   const techs = (/** @type {import('./sim.js').Civ} */ c) => (c.techs.length ? c.techs.map((t) => TECH_NAMES[t]).join(', ') : 'none');
   const lvl = (/** @type {number} */ c, /** @type {number} */ t) => {
     const n = level(game, c, t);
     return n ? `${n}: ${TECH_EFFECTS[t]}${n > 1 ? `, ×${n}` : ''}` : '0';
   };
-  $('compare-body').innerHTML = `<table><thead><tr><th></th><th class="you">You</th><th class="cpu">CPU</th></tr></thead><tbody>`
+  $('compare-body').innerHTML = `<table><thead><tr><th></th><th class="you">You</th><th class="cpu">${rvShort()}</th></tr></thead><tbody>`
     + row('Banked RP', `${a.rp}`, `${b.rp}`)
     + row('Techs researched', `${a.techs.length}: ${techs(a)}`, `${b.techs.length}: ${techs(b)}`)
-    + TECH_TYPES.map((k, t) => row(k, lvl(YOU, t), lvl(CPU, t))).join('')
+    + TECH_TYPES.map((k, t) => row(k, lvl(YOU, t), lvl(RIVAL, t))).join('')
     + row('Relics', `${a.relics}/3`, `${b.relics}/3`)
     + `</tbody></table><p class="hint">Levels count techs only. Delivered relics count toward the win, not toward any tech.</p>`;
   dlg('compare').showModal();
@@ -451,7 +683,7 @@ function narrate(e) {
   const mine = 'civ' in e && e.civ === YOU;
   switch (e.type) {
     case 'jump':
-      if (e.lost) toast(mine ? `Lost in space: ${e.n} fleet${e.n > 1 ? 's' : ''}${e.relics ? ' and the relic, which goes back to a hex at the centre' : ''}.` : 'A CPU stack was lost in space.', mine ? 'bad' : 'cpu');
+      if (e.lost) toast(mine ? `Lost in space: ${e.n} fleet${e.n > 1 ? 's' : ''}${e.relics ? ' and the relic, which goes back to a hex at the centre' : ''}.` : `A ${rvShort()} stack was lost in space.`, mine ? 'bad' : 'cpu');
       else if (e.scatter && mine) toast(`Missed: scattered ${e.scatter} hex${e.scatter > 1 ? 'es' : ''}${e.losses ? `, lost ${e.losses}` : ''}.`, 'bad');
       break;
     case 'combat': {
@@ -462,21 +694,21 @@ function narrate(e) {
       break;
     }
     case 'flip':
-      if (e.ok) toast(mine ? `Settlement taken!${e.tech >= 0 ? ` You learned ${TECH_NAMES[e.tech]}.` : ''}` : `The CPU took one of your settlements.${e.tech >= 0 ? ` It copied ${TECH_NAMES[e.tech]} (${TECH_TYPES[techType(e.tech)]}).` : ''}`, mine ? 'you' : 'cpu');
+      if (e.ok) toast(mine ? `Settlement taken!${e.tech >= 0 ? ` You learned ${TECH_NAMES[e.tech]}.` : ''}` : `${rv(true)} took one of your settlements.${e.tech >= 0 ? ` It copied ${TECH_NAMES[e.tech]} (${TECH_TYPES[techType(e.tech)]}).` : ''}`, mine ? 'you' : 'cpu');
       else if (mine) toast(`Couldn't take it (rolled ${e.roll}, needed ${e.need}). Stay to try again next turn.`);
       break;
-    case 'pickup': toast(mine ? 'Relic picked up! Get it to one of your settlements.' : 'The CPU picked up a relic!', 'gold'); break;
-    case 'deliver': toast(mine ? `Relic delivered: ${e.total}/3.` : `The CPU delivered a relic: ${e.total}/3.`, 'gold'); break;
+    case 'pickup': toast(mine ? 'Relic picked up! Get it to one of your settlements.' : `${rv(true)} picked up a relic!`, 'gold'); break;
+    case 'deliver': toast(mine ? `Relic delivered: ${e.total}/3.` : `${rv(true)} delivered a relic: ${e.total}/3.`, 'gold'); break;
     case 'drop': toast('A relic was dropped.', 'gold'); break;
     case 'respawn': toast('A new relic glows at the core.', 'gold'); break;
     case 'research':
-      toast(mine ? `Learned ${TECH_NAMES[e.tech]}: ${TECH_EFFECTS[techType(e.tech)]}.` : `The CPU learned ${TECH_NAMES[e.tech]} (${TECH_TYPES[techType(e.tech)]}).`, mine ? 'you' : 'cpu');
+      toast(mine ? `Learned ${TECH_NAMES[e.tech]}: ${TECH_EFFECTS[techType(e.tech)]}.` : `${rv(true)} learned ${TECH_NAMES[e.tech]} (${TECH_TYPES[techType(e.tech)]}).`, mine ? 'you' : 'cpu');
       break;
-    case 'hazard': toast(`The core's glare destroyed ${e.lost} ${mine ? '' : 'CPU '}fleet${e.lost > 1 ? 's' : ''}.`, mine ? 'bad' : 'cpu'); break;
+    case 'hazard': toast(`The core's glare destroyed ${e.lost} ${mine ? '' : `${rvShort()} `}fleet${e.lost > 1 ? 's' : ''}.`, mine ? 'bad' : 'cpu'); break;
     case 'income':
       if (e.civ === YOU && (e.upkeep || e.starved)) toast(`Income ${e.rp} RP, upkeep ${e.upkeep}${e.starved ? `: ${e.starved} unpaid fleet${e.starved > 1 ? 's' : ''} lost` : ''}.`, e.starved ? 'bad' : '');
       break;
-    case 'eliminated': toast(e.civ === YOU ? 'You have no settlements left.' : 'The CPU has no settlements left!', e.civ === YOU ? 'bad' : 'you'); break;
+    case 'eliminated': toast(e.civ === YOU ? 'You have no settlements left.' : `${rv(true)} has no settlements left!`, e.civ === YOU ? 'bad' : 'you'); break;
   }
 }
 
@@ -560,6 +792,8 @@ dlg('settings').addEventListener('close', () => {
 });
 
 $('start-new').addEventListener('click', () => { dlg('start').close(); newGame(); });
+$('start-online').addEventListener('click', () => { dlg('start').close(); online.host(); });
+$('start-join').addEventListener('click', () => { dlg('start').close(); online.join(); });
 $('start-settings').addEventListener('click', openSettings);
 const pages = [...document.querySelectorAll('#rules .page')];
 let page = 0;
@@ -574,12 +808,26 @@ $('page-prev').addEventListener('click', () => showPage(page - 1));
 $('page-next').addEventListener('click', () => showPage(page + 1));
 const openRules = () => { showPage(0); dlg('rules').showModal(); };
 $('start-rules').addEventListener('click', openRules);
-$('btn-menu').addEventListener('click', () => dlg('pause').showModal());
+$('btn-menu').addEventListener('click', () => {
+  // Online the host's settings rule and new games go through rematches.
+  const live = !!online.session;
+  $('pause-new').hidden = live;
+  $('pause-settings').hidden = live;
+  $('pause-leave').hidden = !live;
+  dlg('pause').showModal();
+});
+$('pause-leave').addEventListener('click', () => { dlg('pause').close(); online.leave(); });
+$('btn-leave').addEventListener('click', () => online.leave());
 $('pause-resume').addEventListener('click', () => dlg('pause').close());
 $('pause-new').addEventListener('click', () => { dlg('pause').close(); newGame(); });
 $('pause-settings').addEventListener('click', openSettings);
 $('pause-rules').addEventListener('click', openRules);
-$('over-new').addEventListener('click', () => { dlg('over').close(); newGame(); });
+$('over-new').addEventListener('click', () => {
+  const s = online.session;
+  if (!s) { dlg('over').close(); newGame(); }
+  else if (ended(s.status) || s.role === 'guest') online.leave();
+  else s.start(deal()); // rematch
+});
 $('over-look').addEventListener('click', () => { dlg('over').close(); renderer.overview(); });
 dlg('start').addEventListener('cancel', (e) => e.preventDefault());
 
@@ -588,9 +836,11 @@ dlg('start').addEventListener('cancel', (e) => e.preventDefault());
 window.addEventListener('resize', () => renderer.resize());
 renderer.resize();
 newGame(true); // a galaxy behind the start menu
-dlg('start').showModal();
+if (!online.fromQuery()) dlg('start').showModal();
+if (debug) createNetPanel(() => online.session?.stats() ?? null);
 
 function frame(/** @type {number} */ now) {
+  if (net) netFrame(now); else lobbyFrame();
   view.busy = cpuRunning;
   renderer.draw(view, now);
   requestAnimationFrame(frame);

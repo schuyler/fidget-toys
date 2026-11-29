@@ -17,7 +17,7 @@ Questions still open are marked **(open)**.
 > shift loop (`src/shift.js`) are built and tested, and `tools/headless.js` plays whole shifts with CPU
 > operators (results under "Headless tuning"). A plain test panel
 > (`index.html`, `src/main.js`: numbers and sliders, step 4) is playable
-> at `/rbmk/`, with slow motion and the trip bypass. All headless checks
+> at `/rbmk/`, with slow motion and a short-period warning. All headless checks
 > pass; nobody has playtested it yet.
 
 ## Name
@@ -38,10 +38,9 @@ poisoned low-power state the game is built around).
 
 | Control | Range | Notes |
 |---|---|---|
-| Rod bank (target) | 0–60 rods inserted | Rods move one after another toward the target at a fixed speed. A rod's full stroke takes ~18 s on the real plant; 8 s here. |
+| Rod bank (target) | 0–60 rods inserted, in quarter rods | Rods move one after another toward the target at a fixed speed. A rod's full stroke takes ~18 s on the real plant; 8 s here. A whole rod is ~$0.20, too coarse to steer with, so the buttons and arrow keys move a quarter. |
 | Coolant pressure (target) | 55–80 bar | Moves toward the target with a lag of a few seconds. Nominal is 70 bar. |
 | AZ-5 | button | Drives all rods in at the normal rod speed (on the real plant scram rods weren't faster) and locks the controls. The game ends when power has fallen, or melts down. |
-| Trip bypass | switch | Blocks the emergency protection (below): `setControls({ tripArmed: false })`. Locks with the other controls after AZ-5. |
 
 One bank of 60 instead of 211 individual rods. The number inserted is
 the operational reactivity margin (ORM); the real rule was 15 rods
@@ -49,22 +48,33 @@ minimum.
 
 ## What the player sees
 
-- **Thermal power** (MWt, 3200 nominal) and **electrical output** (MWe,
-  which is what orders are given in).
-- **Core temperature** (fuel average, °C).
-- **Steam fraction** in the channels (%).
-- **Pressure**: target and actual.
-- **Rod bank**: target and actual depth.
-- **Main pump flow** (%), with a PUMP TRIP lamp while an upset is in
-  progress (see "Plant upsets").
-- **Doubling time** (the period meter): "∞", "4 min", "12 s", and so on,
-  pinning red when it gets short. It responds the moment reactivity
-  changes, before power itself does.
-- **Margin printout**: ORM in rods, refreshed only every ~5 game minutes
-  and showing the value from when the calculation *started*. That's
-  faithful: the real figure came from a slow computer printout.
-- **Current order**: target MWe, tolerance band, deadline. Plus the
-  **rating** bar.
+The test panel was cut down after the first playtest, which found most of
+the readouts had no clear use. "Casual players won't read the rules" is
+the test: each thing on the panel has to say what to do about it.
+
+- **The order**, with the **shift clock** beside it and a bar of the
+  order's ramp and hold with a "now" marker, and the **rating** bar.
+- **Output** (MWe) on a bar with the order's band shaded, and a diamond
+  for where output is heading in 15 s. The diamond is the period meter in
+  a form you can act on: it's output × e^(15 s × growth rate), worked
+  out in the interface, so it moves the moment reactivity changes. Keep
+  it in the band. It turns red, and the trend word reads RUNAWAY, at the
+  short-period warning (`alarmDoubling`, 15 s). The doubling time itself
+  isn't shown: as a number it had no visible consequence.
+- **Fuel temperature** and **steam**, as small bars with their red zones
+  (fuel damage above 1200 °C, dryout above 58%).
+- **Rods and pressure**: the slider thumb is the target, a mark under it
+  where they really are. The rods slider is red below 15 rods (the rule),
+  the pressure slider above 78 bar (relief valves).
+- **Lamps**: short period (flashing), pump trip (with the flow while it
+  lasts), dryout, relief valves, fuel damage, slow motion, AZ-5.
+
+Dropped from the panel: thermal power (always MWe ÷ 0.31), pump flow as a
+permanent gauge (you can't control it), the separate rods and pressure
+gauges (the sliders show them), and the **margin printout**. The sim still
+computes the printout (the cautious bot reads it), but with rods moving
+one at a time it equals the rods reading a few minutes ago; see "Open
+questions".
 
 Hidden: iodine, xenon, and total reactivity.
 
@@ -239,20 +249,25 @@ dX/dt = yX · n + λI · I − λX · X − σ · n · X
   and leaves at a rate set by the coolant, so a big enough spike melts
   fuel however brief.
 - **Sacked**: rating reaches 0. Score = shift time.
-- **Emergency protection (trip)**: when the doubling time falls below
-  10 s (`tripDoubling`), AZ-5 fires by itself, exactly as if pressed.
-  From a healthy margin that ends the shift cleanly; from a xenon pit at
-  low power with few rods in, the tip effect takes it prompt critical.
-  The protection that should save you is what kills you, which is the
-  1986 lesson. Added after the headless runs: without it a low margin
-  only mattered if the operator chose to press AZ-5, and nobody needs
-  to, so the greedy operator ran at 8 rods for whole shifts unharmed.
-  A bypass switch (step 4) will let the player block it, as the 1986
-  crew blocked some trips.
+- **No automatic AZ-5.** There was one: below a 10 s doubling time
+  (`tripDoubling`) AZ-5 fired by itself, so that a low margin was fatal
+  even to an operator who never pressed it. The first playtest took it
+  out: it ended shifts with a fumble on the slider (three rods out at
+  full power tripped in 0.4 s), and it took away the one decision that
+  makes AZ-5 dramatic, whether to press it. Now a short period
+  (`alarmDoubling`, 15 s) is only a warning, slow motion eases time down,
+  and the player chooses how to wind it down: insert rods steadily (one
+  at a time, no tip effect, always safe, slow) or press AZ-5 (fast, safe
+  with a healthy margin, prompt critical from a pit with few rods in).
+  From full power, ten rods yanked out and put back within 6 s is
+  survivable either way; inserting does less fuel damage. Without the
+  trip, the headless rule-breakers only melted down when their CPU
+  panicked into AZ-5 (see "Headless tuning"), which is the point: the
+  1986 lesson is now the player's own hand on the button.
 - **Plant upsets** don't end the shift by themselves. They make steam
-  surge, and a surge you don't catch with rods reaches the trip above.
-- **AZ-5**: rods drive in. If power then falls below ~1% without
-  meltdown, the shift ends cleanly. Score = shift time. Scrammed from
+  surge, and a surge you don't catch with rods runs away.
+- **AZ-5**: rods drive in. Once they're all in, with power falling and
+  the fuel cooling, the shift ends cleanly. Score = shift time. Scrammed from
   30 rods it's dull and safe. Scrammed from 5 rods in a xenon pit at low
   pressure, the tip effect plus steam can push r past $1.
 
@@ -287,9 +302,9 @@ during the turbine test.
   At low power steam rises steeply with flow, and with few rods in each
   bit of steam is worth more (the low-margin void worth, above). Hands
   off, a 15% pump trip at 15% power reaches a 78 s doubling time with 32
-  rods in and 28 s with 13 rods, in two seconds. Catch it with rods, or
-  the 10 s trip fires mid-surge, and in a pit below the rule that scram
-  is fatal.
+  rods in and 28 s with 13 rods, in two seconds. Catch it with rods; an
+  operator who panics into AZ-5 mid-surge in a pit below the rule melts
+  the core.
 - **What the player sees:** `readouts()` has `flow` and `pumpLamp`.
   `startUpset` returns an `upset` event and the sim emits `upsetEnd`;
   the teletype will print them ("02:14 MCP-4 TRIPPED. STANDBY
@@ -299,8 +314,8 @@ during the turbine test.
   signals on loss of pumps, so the first version tripped below 70% flow.
   But a trip that fires on the upset itself fires at r ≈ 0, before the
   surge: from almost any state it's a safe, shift-ending scram, so it
-  cost every operator the same and never told them apart. The period
-  trip fires at r ≈ $0.47, which is what makes a low margin fatal.
+  cost every operator the same and never told them apart. (The period
+  trip that replaced it is gone too; see "Losing and ending".)
 - **Honest limit:** an operator who glances at the period meter every
   half second (the headless ones) catches even a bus fault with rods,
   from any margin: the whole surge is a few rods' worth and the rods
@@ -341,20 +356,31 @@ starting guesses for the headless tool to tune. Times are game time
 - **Tolerance** starts at ±50 MWe and tightens by 5 every 2 hours, to a
   floor of ±20. With the trap odds, this is what stops a shift lasting
   forever.
-- **Rating** starts at 100:
-  - −40 per hour out of band after the ramp allowance (about 75 real
-    seconds out of band from full rating to sacked);
+- **Rating** starts at 80, so good play shows (it started at 100, the
+  cap, and the first playtest found it only ever went down):
+  - +20 per hour in band after the ramp allowance (`holdRate`), fading
+    linearly to nothing by 18 game hours (`holdFade`, 9 real minutes);
+  - −40 per hour out of band after the ramp allowance (about 1 real
+    minute out of band from the start to sacked);
   - +5 when an order ends with at least 80% of its hold in band ("met"),
     capped at 100. Otherwise it's "missed", with no extra penalty;
   - −10 per hour the relief valves are open.
   - At 0 you're sacked. After AZ-5 or a meltdown the rating freezes.
+
+  Why the fade: what ends a good shift is the trap, an urgent rise out
+  of a xenon pit that a rule-follower can't make in 15 minutes (each one
+  costs 35–70 points). A steady gain that lasts all shift heals that
+  between traps, and the cautious bot then reached the 96 h cap in 28 of
+  40 shifts, even at +5 an hour. Fading the gain keeps the early shift
+  forgiving and the late shift as hard as before, the way tolerances
+  tighten.
 - **Inspections**: about one every 8 hours (gaps uniform between 1 minute
   and 16 hours). The inspector checks the *true* margin, and the visit
   reaches the teletype 30–60 minutes later ("Inspector visited 03:40.
   Margin 11 rods. Reprimand."), so its timing can't be gamed. Below 15
   rods costs 25 points, charged when the report arrives. The rule exists
   but is enforced only sometimes, which is also faithful, and it gives
-  the player a reason to read the margin printout.
+  the player a reason to keep out of the slider's red zone.
 - **The schedule depends only on the seed**, never on what the operator
   does. The same seed gives everyone the same shift, so scores compare,
   and the plan could be announced on the teletype ahead of time. A
@@ -376,22 +402,20 @@ emergencies:
 | Kinetics, steam, temperature | seconds | ~1:1, maybe λ × 1.5 | The reactor feels live |
 | Rods | 18 s stroke | ~8 s stroke | Slow enough that a scram feels slow |
 
-**Slow motion**: when the doubling time drops below ~20 s (it was ~10 s,
-but the protection now trips at 10 s, so slow motion has to start before
-it), the global
+**Slow motion**: when the doubling time drops below ~20 s, the global
 multiplier eases from 1 down to ~0.25 (sound drops in pitch, alarms
 sound). The player gets a few extra seconds to react near the edge. Past
 prompt critical it's over, in slow motion.
 
 Built as `slowFactor` and `advance` in `sim.js`. The factor is linear in
 the growth rate λr/(1−r) (no log), from 1 at a 20 s doubling time
-(`slowDoubling`) to 0.25 (`slowMin`) at the 10 s trip (`slowFull`), and it
+(`slowDoubling`) to 0.25 (`slowMin`) at 10 s (`slowFull`), and it
 stays at 0.25 for anything shorter, a scram's tip excursion included.
 `advance(s, dt)` works it out once from the last step's r and steps `dt ×
 slow` of physics; `shift.js` calls it every tick, so a tick is always the
 same real time and two devices agree. `slowMin` 1 turns it off. In the
-browser, pulling every rod at full power stretches the run-up and the
-trip to about 4 real seconds.
+browser, it's what gives a player time to react to the short-period
+warning.
 
 ## After the game
 
@@ -502,27 +526,39 @@ moves rods by a rule of thumb ($0.20 a rod).
   as the rule-breakers', so the comparison is about the rule, not about
   driving skill (it was 0.15, which cost it ~16 h by itself).
 - **greedy**: no rod floor, ramps at a ~11.5 s doubling, drops pressure
-  when out of rods, AZ-5 on fuel damage.
+  when out of rods. It presses AZ-5 the way a person seeing a runaway
+  would: on fuel damage, when the warning is lit with output over the
+  band, or below an 8 s doubling (`panicDoubling`). Before the automatic
+  AZ-5 was removed it only scrammed on fuel damage, which is too late to
+  matter; with the trip gone and that habit kept, greedy scored 56 h to
+  cautious's 47 and almost never melted. The trip had been standing in
+  for the operator's panic.
 - **gentle**: greedy's habits ramping at a ~15 s doubling (`gmax`
-  0.045), so it never trips the period protection by ramping. The smooth
+  0.045), so its ramps stay out of the warning. The smooth
   rule-breaker: it dips below 15 rods only when a deep pit demands it
   (~3% of the shift), which is exactly when the rule binds.
 - **idle**: touches nothing.
 
-Results with the defaults, slow motion on (seeds 1–40 / 101–200):
+Results with the defaults, slow motion on (seeds 1–40 / 101–200),
+after the automatic AZ-5 was removed and the rating changed:
 
 | | cautious | greedy | gentle | idle |
 |---|---|---|---|---|
-| Sacked | 37/40 · 83/100 | 0 · 0 | 14 · 35 | 40 · 97 |
-| Meltdown | 0 · 0 | 10 · 23 (all prompt, all after a pit) | 14 · 32 (same) | 0 · 3 (fuel) |
-| Trip (safe) | 0 · 0 | 27 · 71 | 5 · 10 | 0 · 0 |
-| Reached the 96 h cap | 3 · 17 | 3 · 6 | 7 · 23 | 0 · 0 |
-| Median hours | 44 · 49 | 17 · 23 | 41 · 57 | 4 · 4 |
-| Mean score (h) | 47 · 51 | 26 · 27 | 41 · 46 | 4 · 4 |
+| Sacked | 37/40 · 82/100 | 6 · 12 | 14 · 32 | 40 · 99 |
+| Meltdown | 0 · 0 | 7 · 17 (all prompt, all after a pit) | 13 · 28 (same) | 0 · 1 (fuel) |
+| AZ-5, safe | 0 · 0 | 19 · 44 | 6 · 14 | 0 · 0 |
+| Reached the 96 h cap | 3 · 18 | 8 · 27 | 7 · 26 | 0 · 0 |
+| Median hours | 52 · 53 | 17 · 38 | 41 · 60 | 3 · 3 |
+| Mean score (h) | 50 · 53 | 38 · 45 | 42 · 48 | 3 · 3 |
 
 All checks pass on both seed sets. Obeying the rule pays, against the
-gentle rule-breaker by 5–6 h; it's still the most fragile check.
-Idle can now melt down: untended, a pump trip nudges the reactor off
+gentle rule-breaker by 5–8 h; it's still the most fragile check, and
+cautious reaching the cap in 18 of 100 is close to the 20% limit.
+Every meltdown is the CPU's own AZ-5 from a pit. That depends on how the
+CPUs panic (`panicDoubling` and the over-the-band rule), which is a model
+of a person, not a measurement of one: a player who never presses AZ-5
+won't melt that way, but will be sacked in the traps, as cautious is.
+Idle can melt down: untended, a pump trip nudges the reactor off
 equilibrium, xenon burns off and power creeps up over hours (xenon
 instability). Its check is "every shift over within 8 h".
 
@@ -611,8 +647,9 @@ built for it yet, but steps 2 and 4 should keep it cheap.
    Tune `DEFAULTS` until they behave as described above.
 4. A plain playable UI: numbers and sliders, real-time loop, time
    scaling, slow motion. Check the feel in a browser. *Built* (the
-   panel, slow motion, the bypass, `tools/e2e.cjs`); the feel hasn't
-   been playtested by a person yet.
+   panel, slow motion, `tools/e2e.cjs`). First playtest: the panel was
+   cut down to what says what to do, the automatic AZ-5 removed, and the
+   rating made to climb as well as fall.
 5. The control-panel look: gauges, core map, teletype, printer.
 6. The cutaway mimic board.
 7. End screen: replay chart and point of no return.
@@ -626,14 +663,12 @@ pressure needs a reason not to sit at maximum.
 
 - Visual details of the comic style, once there's something to look at.
 - Settings presets (see above).
-- **The wait after AZ-5.** The shift ends when power falls below 1%,
-  about 35 real seconds after a scram (8 s of rods, then decay on the
-  delayed-neutron time scale, ~12 s per factor of e). On the test panel
-  that's half a minute of nothing. Options: end at "rods fully in and
-  power falling", or speed time up once the reactor is subcritical.
+- ~~**The wait after AZ-5.**~~ Settled: the shift ends once every rod
+  is in, reactivity is negative and the fuel is cooling (about 8 real
+  seconds from full power), not when power falls below 1% (~35 s).
 - **The rod readout is the true margin.** Rods go in one at a time and
   fully, so `readouts().rods` equals the margin the inspector checks,
-  and the printout tells the player nothing new. Real ORM was a
+  and the printout told the player nothing new (it's off the panel now). Real ORM was a
   computed rod-equivalent; one fix is to make the margin the
   rod-equivalent of the reserve reactivity, lowered by xenon's skew of
   the flux, so it differs from the lever.

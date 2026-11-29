@@ -4,21 +4,21 @@
  import { createRng } from './rng.js';
  import {
    TURN, deg, isin, icos, angleOf, angleDiff, aimGun, forwardSpeed, terrainAt,
--  hullDistance2, wrapDelta, LAND, SHALLOW, STARBOARD, PORT,
-+  hullDistance2, wrapDelta, LAND, SHALLOW, STARBOARD, PORT, KTS,
+-  hullDistance2, wrapDelta, rockNear, LAND, SHALLOW, STARBOARD, PORT,
++  hullDistance2, wrapDelta, rockNear, LAND, SHALLOW, STARBOARD, PORT, KTS,
  } from './sim.js';
  
  /** Rough share of top speed at each angle off the true wind (measured headless at 14 kts). */
-@@ -53,7 +53,7 @@
+@@ -60,7 +60,7 @@
  /**
   * @param {number} shipId
   * @param {number} seed
-- * @param {{ level?: 'easy'|'hard' }} [opts]
-+ * @param {{ level?: 'easy'|'hard', aware?: boolean, noChase?: boolean, keep?: boolean, fire?: string, look?: number, horizon?: number }} [opts]
+- * @param {{ level?: 'easy'|'hard', rockLook?: number }} [opts] rockLook: metres ahead it looks for rocks (default: as far as for land when hard, EASY_ROCK_LOOK when easy)
++ * @param {{ level?: 'easy'|'hard', rockLook?: number, aware?: boolean, noChase?: boolean, keep?: boolean, fire?: string, look?: number, horizon?: number }} [opts] rockLook: metres ahead it looks for rocks (default: as far as for land when hard, EASY_ROCK_LOOK when easy)
   */
  export function createAI(shipId, seed, opts = {}) {
    const rng = createRng(seed);
-@@ -64,12 +64,100 @@
+@@ -72,12 +72,100 @@
    /** @type {{at: number, input: import('./sim.js').Input}[]} */
    const queue = [];
    let rudder = 0;
@@ -119,7 +119,7 @@
    /** @param {import('./sim.js').Game} game */
    function think(game) {
      /** @type {import('./sim.js').Input[]} */
-@@ -83,13 +171,16 @@
+@@ -91,13 +179,16 @@
      }
  
      if (game.tick % period === 0) {
@@ -138,7 +138,7 @@
        }
      }
      while (queue.length && queue[0].at <= game.tick) out.push(/** @type {any} */ (queue.shift()).input);
-@@ -104,6 +195,10 @@
+@@ -112,6 +203,10 @@
    function steer(game, me, foe) {
      const wf = game.wind.dir; // wind blows FROM here
      const top = Math.max(1, game.wind.speed * 0.5144); // rough top speed, m per game s
@@ -149,7 +149,7 @@
      const fc = icos(foe.heading), fs = isin(foe.heading);
      // The sea wraps round: work with the enemy where she is the shortest way from us.
      const fx0 = me.x + wrapDelta(foe.x - me.x, game.seaW), fy0 = me.y + wrapDelta(foe.y - me.y, game.seaH);
-@@ -124,7 +219,7 @@
+@@ -132,7 +227,7 @@
          gx = px; gy = py;
          const dx = gx - me.x, dy = gy - me.y;
          const off = Math.abs(angleDiff(wf, angleOf(dx, dy))) * 360 / TURN;
@@ -158,7 +158,7 @@
        }
        // On land: not a real option.
        if (terrainAt(game, gx, gy) === LAND) eta += 1000;
-@@ -134,7 +229,7 @@
+@@ -142,7 +237,7 @@
      const dx = best.x - me.x, dy = best.y - me.y;
      const dist = Math.sqrt(dx * dx + dy * dy);
      let want = angleOf(dx, dy);
@@ -167,7 +167,7 @@
        // Arrived: lie alongside (beam) or across her line (rake).
        if (best.kind === 'beam') want = foe.heading;
        else want = across(foe.heading, me.heading);
-@@ -144,7 +239,7 @@
+@@ -152,7 +247,7 @@
      // bear and ours can, if we turn. Cross her bow: lie across her line.
      const rx = fx0 - me.x, ry = fy0 - me.y; // her, from us
      const reach = game.params.gunRange + CHASE_MARGIN;
@@ -176,7 +176,7 @@
        && Math.abs(angleDiff((me.heading + TURN / 2) & (TURN - 1), angleOf(rx, ry))) < CHASED_ASTERN
        && Math.abs(angleDiff(foe.heading, angleOf(-rx, -ry))) < OFF_HER_BOW) {
        want = across(foe.heading, me.heading);
-@@ -156,24 +251,24 @@
+@@ -164,24 +259,24 @@
      const wantOff = angleDiff(wf, want);
      if (wearing > 0) {
        wearing -= period;
@@ -211,7 +211,7 @@
      }
  
      want = clearHeading(game, me, want);
-@@ -181,7 +276,7 @@
+@@ -189,7 +284,7 @@
      // In irons (stopped, bow near the wind): steer for the tack's side, and
      // remember a ship going backwards steers the other way.
      if (Math.abs(vf) < 0.3 && Math.abs(myOff) < deg(50)) diff = (Math.sign(myOff) || tack) * deg(90);
@@ -220,7 +220,7 @@
      if (vf < 0) r = -r;
      if (!hard) r = Math.round(r / 20) * 20; // easy is a little heavy-handed on the helm
      return r;
-@@ -194,11 +289,13 @@
+@@ -203,11 +298,13 @@
     */
    function clearHeading(game, me, want) {
      const speed = Math.max(2, Math.sqrt(me.vx * me.vx + me.vy * me.vy));
@@ -233,6 +233,6 @@
        for (let d = 30; d <= look; d += 20) {
 -        for (const side of [-8, 0, 8]) {
 +        for (const side of [-half, 0, half]) {
-           const t = terrainAt(game, me.x + c * d - s * side, me.y + s * d + c * side);
+           const x = me.x + c * d - s * side, y = me.y + s * d + c * side;
+           const t = terrainAt(game, x, y);
            if (t === LAND || (strict && t === SHALLOW)) return true;
-         }

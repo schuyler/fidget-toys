@@ -55,7 +55,7 @@ header .home { color: var(--dim); text-decoration: none; font-size: 20px; }
   padding: 12px 16px;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-areas:
-    "order    teletype"
+    "watch    teletype"
     "gauges   teletype"
     "lamps    teletype"
     "controls teletype"
@@ -64,26 +64,55 @@ header .home { color: var(--dim); text-decoration: none; font-size: 20px; }
   margin: 0 auto;
 }
 #panel { display: contents; }
-#strip { display: none; }
-.app section:not(#strip) { background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; padding: 10px 12px; }
+.app section { background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; padding: 10px 12px; }
 
-.order { grid-area: order; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center; }
-#order { font-size: 18px; }
-#order-status { grid-column: 2; }
-#order-status.in { color: var(--ok); }
-#order-status.out { color: var(--bad); }
-.rating { position: relative; height: 18px; background: #151815; border-radius: 4px; overflow: hidden; }
-#rating-bar, .rating .bar { display: block; height: 100%; width: 100%; background: var(--ok); transition: width 0.2s; }
-#rating-bar.low, .rating .bar.low { background: var(--bad); }
+/* The order, the clock, the rating and output: what you watch every second. */
+#watch { grid-area: watch; display: grid; gap: 6px; }
+.watch-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+#clock { font-size: 24px; line-height: 1; }
+.order-box { white-space: nowrap; }
+#order { font-size: 20px; }
+.chip { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--edge); white-space: nowrap; margin-left: auto; }
+.chip.in { background: #2f5a2a; color: #d8f5d0; }
+.chip.out { background: var(--bad); color: #fff; }
+.ticker { display: none; }
+
+.timeline { position: relative; display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: #151815; }
+.timeline .ramp { background: repeating-linear-gradient(135deg, #3a423b 0 4px, #2a302b 4px 8px); }
+.timeline .hold { background: #2f5a2a; }
+.timeline .now { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--digits); }
+.timeline-labels { display: flex; justify-content: space-between; margin-top: -4px; }
+
+.rating { position: relative; flex: 1; height: 18px; background: #151815; border-radius: 4px; overflow: hidden; }
+.rating .bar { display: block; height: 100%; width: 80%; background: var(--ok); transition: width 0.2s; }
+.rating .bar.low { background: var(--bad); }
 .rating span:not(.bar) { position: absolute; right: 6px; top: 0; font-size: 12px; line-height: 18px; }
 
-.gauges { grid-area: gauges; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.gauge { min-width: 0; }
-.gauge .digits { font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gauge .digits small { display: block; font-size: 12px; line-height: 1.2; }
-#period-box.amber .digits, #s-period-box.amber .digits { color: var(--warn); }
-#period-box.red, #s-period-box.red { background: #4a1f1a; border-radius: 4px; }
-#period-box.red .digits, #s-period-box.red .digits { color: var(--bad); }
+.power { display: grid; gap: 4px; }
+.power-head { display: flex; align-items: baseline; justify-content: space-between; }
+.digits.big { font-size: 30px; line-height: 1; }
+.trend { font-size: 14px; color: var(--dim); }
+.trend.warn { color: var(--warn); }
+.trend.bad { color: #fff; background: var(--bad); padding: 0 8px; border-radius: 4px; font-weight: 700; animation: flash 0.5s steps(2) infinite; }
+.meter { position: relative; height: 26px; background: #151815; border-radius: 4px; }
+.meter .band { position: absolute; top: 0; bottom: 0; background: #3a4a2c; border-left: 1px solid #7ccf6a88; border-right: 1px solid #7ccf6a88; }
+.meter .band.in { background: #2f5a2a; }
+.meter .needle { position: absolute; top: -3px; bottom: -3px; width: 4px; margin-left: -2px; background: var(--digits); border-radius: 2px; }
+.meter .arrow { position: absolute; top: 12px; height: 2px; background: #ffb54799; }
+.meter .ghost { position: absolute; top: 6px; width: 14px; height: 14px; margin-left: -7px; transform: rotate(45deg); border: 2px solid var(--digits); background: var(--bg); }
+.meter .ghost.bad { border-color: var(--bad); background: var(--bad); }
+.meter-scale { display: flex; justify-content: space-between; font-size: 11px; }
+
+@keyframes flash { 50% { opacity: 0.45; } }
+
+.gauges { grid-area: gauges; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.gauge { min-width: 0; display: grid; gap: 4px; }
+.gauge .label { display: flex; justify-content: space-between; }
+.gauge .label .digits { font-size: 14px; text-transform: none; letter-spacing: 0; }
+.bar-gauge { position: relative; height: 10px; background: #151815; border-radius: 3px; overflow: hidden; }
+.bar-gauge .zone { position: absolute; top: 0; bottom: 0; right: 0; background: #4a1f1a; }
+.bar-gauge .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--dim); transition: width 0.15s; }
+.bar-gauge .fill.bad { background: var(--bad); }
 
 .lamps { grid-area: lamps; display: flex; flex-wrap: wrap; gap: 6px; }
 .lamp {
@@ -95,14 +124,21 @@ header .home { color: var(--dim); text-decoration: none; font-size: 20px; }
   border: 1px solid var(--edge);
 }
 .lamp.on { background: var(--bad); color: #fff; border-color: var(--bad); }
+#l-period.on { animation: flash 0.5s steps(2) infinite; }
 .lamp.on.amber { background: var(--warn); color: #222; border-color: var(--warn); }
 
 .controls { grid-area: controls; display: grid; gap: 12px; }
 .ctl { display: grid; gap: 4px; }
 .ctl .row { display: flex; gap: 8px; align-items: center; }
-.ctl input[type=range] { flex: 1; min-width: 0; accent-color: var(--digits); height: 28px; }
+.slider { flex: 1; min-width: 0; display: grid; }
+.ctl input[type=range] { width: 100%; margin: 0; accent-color: var(--digits); height: 28px; }
+/* Under the slider: the red zone, and a mark where the rods (or pressure) actually are.
+   Inset by half a thumb so it lines up with the thumb's travel. */
+.track { position: relative; height: 8px; margin: 0 8px; }
+.track .zone { position: absolute; top: 0; height: 4px; background: var(--bad); opacity: 0.7; border-radius: 2px; }
+.track .mark { position: absolute; top: 0; width: 0; height: 0; margin-left: -5px; border: 5px solid transparent; border-top: 0; border-bottom: 8px solid var(--ink); }
 .ctl b { color: var(--digits); font-family: ui-monospace, Menlo, Consolas, monospace; }
-.switches { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+.switches { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; }
 .switch { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 .az5 { display: inline-flex; gap: 10px; align-items: center; }
 #az5 { background: #8a1e14; border-color: #c03526; font-weight: 700; letter-spacing: 0.08em; padding: 10px 18px; }
@@ -147,8 +183,8 @@ dialog menu button { min-height: 44px; }
 #end-stats dt { color: var(--dim); }
 #end-stats dd { margin: 0; }
 
-/* Phones (portrait): the page is one screen tall. The strip (order, output,
-   doubling time) and the dock (controls) are pinned; the rest scrolls between. */
+/* Phones (portrait): the page is one screen tall. The order and output (#watch)
+   and the dock (controls) are pinned; the rest scrolls between. */
 @media (max-width: 760px) {
   html, body { height: 100%; }
   body { display: flex; flex-direction: column; overflow: hidden; height: 100dvh; }
@@ -159,27 +195,18 @@ dialog menu button { min-height: 44px; }
   .narrow { display: inline; }
 
   .app { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0; gap: 0; max-width: none; }
-  #strip {
-    display: grid;
-    gap: 4px;
-    flex: none;
-    padding: 6px 12px 6px;
-    background: var(--panel);
-    border-bottom: 1px solid var(--edge);
-  }
-  .strip-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .strip-row.big { justify-content: space-between; font-size: 20px; line-height: 1.1; gap: 6px; }
-  .strip-row.big > span { white-space: nowrap; }
-  .strip-row.big small { font-size: 11px; }
-  #s-period-box { padding: 0 6px; }
-  #s-order { font-size: 17px; white-space: nowrap; }
-  .chip { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--edge); white-space: nowrap; }
-  .chip.in { background: #2f5a2a; color: #d8f5d0; }
-  .chip.out { background: var(--bad); color: #fff; }
-  .rating.mini { flex: 1; min-width: 60px; height: 16px; }
-  .rating.mini span:not(.bar) { line-height: 16px; }
-  .ticker { font: 12px/1.3 ui-monospace, Menlo, Consolas, monospace; min-height: 16px; }
+  #watch { flex: none; gap: 4px; padding: 6px 12px; border-radius: 0; border-width: 0 0 1px; }
+  #clock { font-size: 20px; }
+  #order { font-size: 17px; }
+  .digits.big { font-size: 24px; }
+  .meter { height: 22px; }
+  .meter .ghost { top: 4px; }
+  .meter .arrow { top: 10px; }
+  .ticker { display: flex; font: 12px/1.3 ui-monospace, Menlo, Consolas, monospace; min-height: 16px; }
   #s-last { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #s-last.bad { color: var(--bad); }
+  #s-last.good { color: var(--ok); }
+  #s-last.order { color: var(--digits); }
   #s-lamps { display: flex; gap: 4px; flex: none; }
   #s-lamps .lamp { font-size: 10px; padding: 1px 5px; }
 
@@ -192,11 +219,9 @@ dialog menu button { min-height: 44px; }
     padding: 10px 12px;
     align-content: start;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "gauges" "lamps" "teletype" "order" "debug";
+    grid-template-areas: "gauges" "lamps" "teletype" "debug";
     -webkit-overflow-scrolling: touch;
   }
-  .gauges { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .gauge .digits { font-size: 16px; }
   #teletype { max-height: none; }
 
   #dock {
@@ -209,7 +234,7 @@ dialog menu button { min-height: 44px; }
   #dock .ctl { gap: 2px; }
   #dock .keys { display: none; }
   #dock button.step { min-width: 56px; min-height: 44px; font-size: 17px; }
-  #dock .ctl input[type=range] { height: 44px; }
+  #dock .ctl input[type=range] { height: 36px; }
   #dock .switches { gap: 6px; flex-wrap: nowrap; }
   #dock .switch { min-height: 44px; }
   #dock .switch input { width: 20px; height: 20px; }

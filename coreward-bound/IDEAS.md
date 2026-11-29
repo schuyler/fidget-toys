@@ -239,16 +239,13 @@ periphery hexes were ever visited.
   rotations by 60°, so a spiral with three arms (120°) or six (60°) gives
   every civ the same arm. Four can't be exactly fair. More civs would put
   rivals on neighbouring arms and make the core a crowd.
-- **Network play** through the `multiplayer/` library, which already runs
-  Dot Army online by lockstep. The simulation is deterministic and every
-  move is an action (`act` in `src/sim.js`), so a turn can be sent as its
-  list of actions. Two problems first, both in "Problems specific to
-  turn-based games" in [multiplayer/README.md](../multiplayer/README.md):
-  with a shared seed, the scatter odds a jump shows become a known
-  outcome, so jumps need the networked dice in `multiplayer/dice.js`;
-  and every device holds the hidden potentials and true stack sizes, so
-  fog of war leaks to anyone who opens devtools. Whether to accept that
-  leak among friends is still open.
+- **Network play without the honour system.** Two-player network play is
+  in (see "Playing online" in RULES.md), but on trust: with a shared
+  seed, the scatter odds a jump shows are a known outcome to anyone who
+  looks, and every device holds the hidden potentials and true stack
+  sizes. Jumps could use the networked dice in `multiplayer/dice.js`;
+  the fog leak needs a server that runs the game. See "Problems specific
+  to turn-based games" in [multiplayer/README.md](../multiplayer/README.md).
 - **A CPU for more than one rival.** `src/ai.js` assumes exactly one
   (`1 - civ` throughout).
 - **Stances.** Each civ holds a stance toward each other civ:

@@ -61,7 +61,9 @@ const PLANT_ODDS = { sand: 7, grass: 12 };
 // sand, mossy ones (64–66) mostly on grass. 49 and 65 are the big ones.
 /** @type {[number, number, number, number][]} */
 const ROCKS = [[48, 3, 1, 1.2], [49, 2, 1, 1], [50, 3, 1, 1.15], [64, 1, 3, 1.2], [65, 1, 2, 1], [66, 1, 3, 1.15]];
-const ROCK_ODDS = { sand: 9, grass: 7 };
+const ROCK_ODDS = { sand: 20, grass: 16 };
+/** Tiles that must lie between two rocks' tiles (one tile for plants and debris). */
+const ROCK_GAP = 2;
 
 /** A small hash of a tile, for picking among pieces. @param {number} i @param {number} j @param {number} salt */
 function tileHash(i, j, salt) {
@@ -435,15 +437,44 @@ export function createRenderer(canvas, assets) {
     // isn't cut off there.
     const solidAt = (/** @type {number} */ i, /** @type {number} */ j) => at((i + g.W) % g.W, (j + g.H) % g.H) === LAND && at((i + 1 + g.W) % g.W, (j + g.H) % g.H) === LAND &&
       at((i + g.W) % g.W, (j + 1 + g.H) % g.H) === LAND && at((i + 1 + g.W) % g.W, (j + 1 + g.H) % g.H) === LAND;
+    /** What tile (i, j) would hold before spacing: PLANTS, ROCKS or null. A plant, or failing that a rock (rolled separately, so adding rocks didn't move the plants). */
+    const wants = (/** @type {number} */ i, /** @type {number} */ j) => {
+      if (!solidAt(i, j)) return null;
+      const wi = (i + g.W) % g.W, wj = (j + g.H) % g.H, onGrass = gi(i, j);
+      if (tileHash(wi, wj, 4) % 100 < (onGrass ? PLANT_ODDS.grass : PLANT_ODDS.sand)) return PLANTS;
+      return tileHash(wi, wj, 10) % 100 < (onGrass ? ROCK_ODDS.grass : ROCK_ODDS.sand) ? ROCKS : null;
+    };
+    /** Whether tile (i, j) is a beach edge with debris washed up (as drawn above). */
+    const debrisAt = (/** @type {number} */ i, /** @type {number} */ j) => {
+      const wi = (i + g.W) % g.W, wj = (j + g.H) % g.H, up = (/** @type {number} */ a, /** @type {number} */ b) => at((a + g.W) % g.W, (b + g.H) % g.H) >= LAND;
+      const key = (up(wi, wj) ? 8 : 0) | (up(wi + 1, wj) ? 4 : 0) | (up(wi + 1, wj + 1) ? 2 : 0) | (up(wi, wj + 1) ? 1 : 0);
+      return key in DEBRIS_TURN && tileHash(wi, wj, 1) % 9 === 0;
+    };
+    const rockRank = (/** @type {number} */ i, /** @type {number} */ j) => tileHash((i + g.W) % g.W, (j + g.H) % g.H, 12);
+    /**
+     * Rocks keep their distance: none next to a plant or debris, and of two
+     * rocks within ROCK_GAP tiles of each other, only the higher ranked
+     * stays. Decided from candidates alone, so every chunk agrees.
+     */
+    const rockFits = (/** @type {number} */ i, /** @type {number} */ j) => {
+      const rank = rockRank(i, j);
+      for (let dj = -ROCK_GAP; dj <= ROCK_GAP; dj++) {
+        for (let di = -ROCK_GAP; di <= ROCK_GAP; di++) {
+          if (!di && !dj) continue;
+          const near = Math.abs(di) <= 1 && Math.abs(dj) <= 1;
+          const w = wants(i + di, j + dj);
+          if (near && (w === PLANTS || debrisAt(i + di, j + dj))) return false;
+          if (w === ROCKS && rockRank(i + di, j + dj) > rank) return false;
+        }
+      }
+      return true;
+    };
     for (let j = j0 - 1; j <= j0 + nj; j++) {
       for (let i = i0 - 1; i <= i0 + ni; i++) {
         const wi = (i + g.W) % g.W, wj = (j + g.H) % g.H; // hashed by where the tile is on the sea, so every chunk agrees
-        if (!solidAt(i, j)) continue;
+        const set = wants(i, j);
+        if (!set || (set === ROCKS && !rockFits(i, j))) continue;
         const onGrass = gi(i, j);
-        // A plant, or failing that a rock (rolled separately, so adding rocks didn't move the plants)
-        const odds = (/** @type {{sand: number, grass: number}} */ o) => (onGrass ? o.grass : o.sand);
-        const set = tileHash(wi, wj, 4) % 100 < odds(PLANT_ODDS) ? PLANTS : tileHash(wi, wj, 10) % 100 < odds(ROCK_ODDS) ? ROCKS : null;
-        if (!set) continue;
         const weights = set.map((pl) => pl[onGrass ? 2 : 1]);
         let pick = tileHash(wi, wj, set === PLANTS ? 5 : 11) % weights.reduce((a, b) => a + b, 0), k = 0;
         while (pick >= weights[k]) pick -= weights[k++];

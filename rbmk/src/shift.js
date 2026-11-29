@@ -5,11 +5,12 @@
 //
 // The interface changes the reactor only through `tick`'s input, which goes to
 // setControls and scram. Plant upsets come from the seed's schedule
-// (src/upsets.js), handed to the reactor at the start of the tick they fall in. Anything that changes the passage of time (slow
-// motion) belongs in sim.js, not here: every tick advances the same physics
-// time.
+// (src/upsets.js), handed to the reactor at the start of the tick they fall in.
+// Every tick is the same real time (TICK). Slow motion, which changes how much
+// physics time that is, lives in sim.js (`advance`), worked out from the
+// reactor's state, so two devices stepping the same ticks agree.
 
-import { createReactor, step, setControls, scram, startUpset, DEFAULTS } from './sim.js';
+import { createReactor, advance, setControls, scram, startUpset, DEFAULTS } from './sim.js';
 import { createShift, updateShift, ORDER_DEFAULTS } from './orders.js';
 import { createUpsets, dueUpsets, UPSET_DEFAULTS } from './upsets.js';
 
@@ -23,7 +24,7 @@ export const TICK = 1 / 30;
  * @typedef {import('./orders.js').ShiftEvent} ShiftEvent
  * @typedef {import('./upsets.js').Upsets} Upsets
  * @typedef {{ reactor: Reactor, shift: Shift, upsets: Upsets, ticks: number }} Game
- * @typedef {{ rodsTarget?: number, pTarget?: number, scram?: boolean }} Input
+ * @typedef {{ rodsTarget?: number, pTarget?: number, tripArmed?: boolean, scram?: boolean }} Input
  */
 
 /**
@@ -64,7 +65,7 @@ export function tick(g, input = {}) {
   for (const u of dueUpsets(g.upsets, s.clock)) sim.push(...startUpset(s, u));
   setControls(s, input);
   if (input.scram) scram(s);
-  sim.push(...step(s, TICK));
+  sim.push(...advance(s, TICK));
   const shift = updateShift(g.shift, s);
   g.ticks++;
   return { sim, shift };

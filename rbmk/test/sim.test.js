@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createReactor, step, setControls, scram, readouts, snapshot, reactivity, rodShape,
+  createReactor, step, advance, slowFactor, setControls, scram, readouts, snapshot, reactivity, rodShape,
   xenonStep, xenonEquilibrium, margin, startUpset, voidWorth, DEFAULTS,
 } from '../src/sim.js';
 
@@ -186,6 +186,52 @@ test('the protection fires the same scram: from a pit at low power it is fatal',
   assert.ok(s.tripped);
   assert.equal(s.status, 'meltdown');
   assert.equal(s.cause, 'prompt');
+});
+
+test('the bypass switch blocks the protection; AZ-5 still works, and it locks with the rest', () => {
+  const s = createReactor({ ...bare });
+  setControls(s, { tripArmed: false });
+  s.rods -= 0.5 / 12; s.rodsTarget = s.rods; // $0.50: an 8.7 s doubling time, past the trip
+  const events = run(s, 2);
+  assert.ok(!events.some((e) => e.type === 'trip'), 'no trip while bypassed');
+  assert.equal(s.status, 'running');
+  setControls(s, { tripArmed: true });
+  assert.ok(run(s, 0.1).some((e) => e.type === 'trip'), 'trips once re-armed');
+  setControls(s, { tripArmed: false });
+  assert.equal(s.tripArmed, true, 'the switch locks after AZ-5');
+  assert.equal(readouts(s).tripArmed, true);
+});
+
+test('slow motion: full speed until the doubling time nears the trip, then down to a quarter', () => {
+  const at = (dollars) => {
+    const s = createReactor(bare);
+    s.r = dollars;
+    return slowFactor(s);
+  };
+  // doubling = ln2 (1 − r) / (λ r): $0.25 → 26 s, $0.30 → 20 s, $0.46 → 10 s
+  assert.equal(at(0), 1);
+  assert.equal(at(-2), 1);
+  assert.equal(at(0.25), 1);
+  const mid = at(0.38);
+  assert.ok(mid > 0.25 && mid < 1, `between: ${mid}`);
+  assert.ok(Math.abs(at(0.4642) - 0.25) < 0.01, `at the trip: ${at(0.4642)}`);
+  assert.equal(at(0.9), 0.25);
+  assert.equal(slowFactor(createReactor({ slowMin: 1 }, {})), 1, 'slowMin 1 turns it off');
+});
+
+test('advance slows physics time near the edge, and readouts show it', () => {
+  const s = createReactor({ voidWorth: 0, dopplerWorth: 0, tripDoubling: 0 }); // the clock runs (bare stops it)
+  s.rods -= 0.45 / 12; s.rodsTarget = s.rods;
+  s.r = reactivity(s); // as the last step would have left it
+  const clock = s.clock;
+  advance(s, 1);
+  assert.ok(s.slow < 0.35, `slow ${s.slow}`);
+  assert.ok(Math.abs((s.clock - clock) / DEFAULTS.xenonScale - s.slow) < 1e-9, 'one real second is s.slow physics seconds');
+  assert.equal(readouts(s).slow, s.slow);
+  const calm = createReactor();
+  advance(calm, 1);
+  assert.equal(calm.slow, 1);
+  assert.ok(Math.abs(calm.clock - DEFAULTS.xenonScale) < 1e-9);
 });
 
 test('a pump trip cuts flow: it falls, holds, and recovers', () => {

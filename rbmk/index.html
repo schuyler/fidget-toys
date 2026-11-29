@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b1f1c">
+  <title>Prompt Critical</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <a class="home" href="../" title="All toys">☰</a>
+    <h1>Prompt Critical</h1>
+    <span id="clock" class="digits">00:00</span>
+    <button id="btn-pause" type="button">Pause</button>
+    <button id="btn-rules" type="button">How to play</button>
+  </header>
+
+  <main id="panel">
+    <section class="order" aria-label="Dispatcher order">
+      <div class="label">Order</div>
+      <div id="order" class="digits">—</div>
+      <div id="order-status">—</div>
+      <div class="label">Rating</div>
+      <div class="rating"><div id="rating-bar"></div><span id="rating">100</span></div>
+    </section>
+
+    <section class="gauges" aria-label="Instruments">
+      <div class="gauge"><div class="label">Thermal</div><div class="digits"><span id="g-mwt">3200</span> MWt</div></div>
+      <div class="gauge"><div class="label">Electrical</div><div class="digits"><span id="g-mwe">992</span> MWe</div></div>
+      <div class="gauge" id="period-box"><div class="label">Doubling time</div><div class="digits" id="g-period">∞</div></div>
+      <div class="gauge"><div class="label">Core temp</div><div class="digits"><span id="g-temp">0</span> °C</div></div>
+      <div class="gauge"><div class="label">Steam</div><div class="digits"><span id="g-steam">0</span> %</div></div>
+      <div class="gauge"><div class="label">Pump flow</div><div class="digits"><span id="g-flow">100</span> %</div></div>
+      <div class="gauge"><div class="label">Pressure</div><div class="digits"><span id="g-p">70.0</span> bar <small>set <span id="g-pt">70.0</span></small></div></div>
+      <div class="gauge"><div class="label">Rods in</div><div class="digits"><span id="g-rods">30.0</span> <small>set <span id="g-rt">30</span></small></div></div>
+      <div class="gauge printer"><div class="label">Margin printout</div><div class="digits"><span id="g-print">—</span> rods <small>at <span id="g-print-at">00:00</span></small></div></div>
+    </section>
+
+    <section class="lamps" aria-label="Lamps">
+      <span class="lamp" id="l-pump">Pump trip</span>
+      <span class="lamp" id="l-dry">Dryout</span>
+      <span class="lamp" id="l-relief">Relief valves</span>
+      <span class="lamp" id="l-damage">Fuel damage</span>
+      <span class="lamp" id="l-bypass">Protection off</span>
+      <span class="lamp" id="l-slow">Slow motion</span>
+      <span class="lamp" id="l-az5">AZ-5</span>
+    </section>
+
+    <section class="controls" aria-label="Controls">
+      <label class="ctl">
+        <span class="label">Rods in <b id="c-rods">30</b> <small>(↑ out, ↓ in)</small></span>
+        <span class="row">
+          <button type="button" id="rods-out" title="Withdraw a rod">− out</button>
+          <input type="range" id="rods" min="0" max="60" step="1" value="30">
+          <button type="button" id="rods-in" title="Insert a rod">+ in</button>
+        </span>
+      </label>
+      <label class="ctl">
+        <span class="label">Pressure <b id="c-p">70.0</b> bar <small>(← →)</small></span>
+        <span class="row">
+          <button type="button" id="p-down">−</button>
+          <input type="range" id="pressure" min="55" max="80" step="0.5" value="70">
+          <button type="button" id="p-up">+</button>
+        </span>
+      </label>
+      <div class="ctl switches">
+        <label class="switch"><input type="checkbox" id="bypass"> Bypass protection</label>
+        <span class="az5">
+          <label class="switch"><input type="checkbox" id="cover"> Lift cover</label>
+          <button type="button" id="az5" disabled>AZ-5</button>
+        </span>
+      </div>
+    </section>
+
+    <section class="teletype" aria-label="Teletype">
+      <div class="label">Teletype</div>
+      <ol id="teletype" aria-live="polite"></ol>
+    </section>
+
+    <section id="debug" class="debug" hidden></section>
+  </main>
+
+  <dialog id="start" class="menu">
+    <h2>Prompt Critical</h2>
+    <p class="tagline">Run a Soviet reactor through the night shift.</p>
+    <p>The grid dispatcher sends power orders. Meet them, keep your job, and don't let the reactor run away. This is a plain test panel: the gauges and the control room come later.</p>
+    <p class="hint">Shift <span id="start-seed"></span></p>
+    <menu>
+      <button id="start-rules" type="button">How to play</button>
+      <button id="start-go" type="button" class="primary" autofocus>Start shift</button>
+    </menu>
+  </dialog>
+
+  <dialog id="rules">
+    <form method="dialog">
+      <h2>How to play</h2>
+      <ul class="rules">
+        <li><b>Meet the dispatcher's orders.</b> Each order is an output in MWe, plus or minus a tolerance, to reach by a deadline and hold until the next order. Time out of band after the deadline costs rating; an order held at least 80% of the time adds a little. At zero rating you're sacked. Tolerances tighten through the shift.</li>
+        <li><b>Rods</b> set the power. Withdraw them (↑) for more, insert them (↓) for less. They move one at a time, about 8 s for a rod's full travel, so ask a little and wait.</li>
+        <li><b>Watch the doubling time.</b> It's how fast power is growing, and it moves the moment you touch the rods, before power does. Below 10 s the emergency protection presses AZ-5 for you.</li>
+        <li><b>Pressure</b> is quick. Lower it for more steam and more power, raise it for less. Steam adds reactivity in this reactor, so it's also what runs away.</li>
+        <li><b>Xenon.</b> After power comes down, a poison builds up for hours and power sags. You'll pull rods to hold the order. Bring power back up and the poison burns off, so power climbs on its own.</li>
+        <li><b>Keep at least 15 rods in.</b> That's the rule, and an inspector checks it now and then. The margin printout is your only reading, and it's a few minutes old.</li>
+        <li><b>AZ-5</b> (lift the cover first) drives every rod in and ends the shift. With few rods in, the rods' graphite tips push power up before the absorber arrives. In a xenon pit that's enough to go prompt critical.</li>
+        <li><b>Pumps trip</b> without warning. Flow falls, steam surges, and the doubling time shortens. Catch it with rods.</li>
+        <li><b>Score</b> is the hours you last. A meltdown scores nothing. Space pauses.</li>
+      </ul>
+      <menu><button value="close" class="primary">OK</button></menu>
+    </form>
+  </dialog>
+
+  <dialog id="end" class="menu">
+    <h2 id="end-title">Shift over</h2>
+    <p id="end-why"></p>
+    <dl id="end-stats"></dl>
+    <menu>
+      <button id="end-same" type="button">Same shift again</button>
+      <button id="end-new" type="button" class="primary">New shift</button>
+    </menu>
+  </dialog>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

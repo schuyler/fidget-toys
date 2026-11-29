@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createGame, resolveTurn, checkOrder, squadSizes, los, preview, stateHash, idle, spendable, blastCells,
   fireLoss, meanFireShock, blastLoss, landChance, defenceOf, FIRE_CRT, LW_CRT, inCommand, canShare,
-  cellAt, startRow, sideDistance, VICTORY_BAND, VICTORY_SPACING, OPEN, ROCK, RUINS, HIGH, BRUSH, BUILDING, DRAW, DEFAULTS,
+  cellAt, startRow, VICTORY_BAND, VICTORY_SPACING, ROCK, RUINS, HIGH, BRUSH, BUILDING, DRAW, DEFAULTS,
 } from '../src/sim.js';
 import { createGrid, reflect, axialToIndex, linePairs, rowOf, hexDist } from '../src/hex.js';
 import { createAI } from '../src/ai.js';
@@ -526,6 +526,8 @@ test('generated Meeting maps are mirror images top to bottom', () => {
     for (let i = 0; i < g.N; i++) assert.equal(game.terrain[i], game.terrain[reflect(g, i)]);
     const [s0, s1] = [0, 1].map((s) => game.troopers.filter((t) => t.side === s).map((t) => t.cell));
     assert.deepEqual(s1, s0.map((c) => reflect(g, c)));
+    const v = game.victory.map((x) => x.cell);
+    assert.deepEqual(v.map((c) => reflect(g, c)).sort((x, y) => x - y), v.slice().sort((x, y) => x - y));
   }
 });
 
@@ -537,33 +539,28 @@ test('troopers start one row in from their own edge', () => {
   assert.equal(startRow(g, 1), 1);
 });
 
-test('Meeting victory hexes are random but fair: the same distances from both sides', () => {
+test('Meeting victory hexes are random but keep the map a mirror image', () => {
   const layouts = new Set();
-  for (let seed = 1; seed <= 60; seed++) {
+  let lines = 0;
+  for (let seed = 1; seed <= 80; seed++) {
     const game = createGame({ seed, terrain: 'some' });
     const g = game.grid;
     const cells = game.victory.map((v) => v.cell);
     layouts.add(cells.join());
-    const dists = (side) => cells.map((c) => sideDistance(g, side, c)).sort((a, b) => a - b);
-    assert.deepEqual(dists(0), dists(1), `seed ${seed}`);
     const mid = (g.H - 1) >> 1;
+    // the set is its own mirror image: one centre hex and a pair, or three centre hexes
+    assert.deepEqual(cells.map((c) => reflect(g, c)).sort((x, y) => x - y), cells.slice().sort((x, y) => x - y), `seed ${seed}`);
+    if (cells.every((c) => rowOf(g, c) === mid)) lines++;
     for (const c of cells) {
       assert.ok(Math.abs(rowOf(g, c) - mid) <= VICTORY_BAND);
+      assert.notEqual(Math.abs(rowOf(g, c) - mid), 1);
       assert.equal(game.terrain[c], BUILDING);
-      assert.equal(game.terrain[reflect(g, c)], BUILDING); // its mirror cell too
       for (const d of cells) if (d !== c) assert.ok(hexDist(g, c, d) >= VICTORY_SPACING);
     }
     assert.ok(game.victory.every((v) => v.owner === -1));
   }
-  assert.ok(layouts.size > 40, `${layouts.size} different layouts`);
-});
-
-test('sideDistance: a cell and its mirror image swap distances', () => {
-  const g = createGrid(13, 19);
-  for (const c of [C(0, 3), C(5, 9), C(12, 14)]) {
-    assert.equal(sideDistance(g, 0, c), sideDistance(g, 1, reflect(g, c)));
-  }
-  assert.equal(sideDistance(g, 0, C(4, 9)), sideDistance(g, 1, C(4, 9)));
+  assert.ok(layouts.size > 60, `${layouts.size} different layouts`);
+  assert.ok(lines > 5 && lines < 40, `${lines} all on the centre row`);
 });
 
 test('Assault defenders start dug in and owning the hexes', () => {
@@ -574,9 +571,8 @@ test('Assault defenders start dug in and owning the hexes', () => {
 });
 
 /** Plays a whole CPU-vs-CPU game, returning the game. */
-function playOut(params, seeds, setup = (/** @type {any} */ _g) => {}) {
+function playOut(params, seeds) {
   const game = createGame(params);
-  setup(game);
   const ais = [createAI(0, seeds[0]), createAI(1, seeds[1])];
   const trace = [];
   while (game.winner < 0) {
@@ -602,15 +598,8 @@ test('same seeds, same game; and the CPU only gives legal orders', () => {
 test('no side advantage: identical CPUs on a mirrored map play mirror-image games', () => {
   // Without bombs: a scattering bomb picks its direction at random, so with
   // them on, the two sides' games stop being exact mirror images by chance.
-  // Victory hexes go back on the centre line: random ones aren't mirror
-  // images, so the games wouldn't be either. This checks the sim and the CPU.
-  const centreLine = (game) => {
-    const g = game.grid, mid = (g.H - 1) >> 1;
-    for (const v of game.victory) game.terrain[v.cell] = game.terrain[reflect(g, v.cell)] = OPEN;
-    game.victory.forEach((v, i) => { v.cell = C([2, 6, 10][i], mid); game.terrain[v.cell] = BUILDING; });
-  };
   for (const seed of [11, 12, 13]) {
-    const { game, trace } = playOut({ seed, launched: 0 }, [99, 99], centreLine);
+    const { game, trace } = playOut({ seed, launched: 0 }, [99, 99]);
     const g = game.grid;
     const n = game.troopers.length / 2;
     for (const turn of trace) {
@@ -684,12 +673,12 @@ test('R14: a launch records its scatter die: 1-6 when it needed a roll, 0 when i
 test('R14: recording rolls changes nothing: a seeded CPU game ends in the same state as before', () => {
   const g = createGame({ combat: 'dice', defence: 'original', command: 1, faction0: 'terrans', squad0: 6, faction1: 'vell', squad1: 6, swarm: 1, seed: 4242 });
   const ais = [createAI(0, 1), createAI(1, 2)];
-  for (let n = 0; n < 9; n++) {
+  for (let n = 0; n < 9 && g.winner < 0; n++) {
     const o = [];
     for (const ai of ais) ai.plan(g).forEach((x, i) => { if (x) o[i] = x; });
     resolveTurn(g, o);
   }
-  assert.equal(stateHash(g), 2200616172); // recorded before the change (re-recorded when maps got random victory hexes)
+  assert.equal(stateHash(g), 3009200969); // recorded before the change (re-recorded when maps got random victory hexes)
 });
 
 test('the preview\'s cancelling dodge follows the combat setting: under the tables a shot needs +1 to hurt', () => {

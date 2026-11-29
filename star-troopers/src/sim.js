@@ -279,10 +279,7 @@ function generate(game) {
   const vcols = [Math.round((grid.W - 1) / 6), (grid.W - 1) >> 1, grid.W - 1 - Math.round((grid.W - 1) / 6)];
   const vcells = params.scenario === 'assault'
     ? vcols.map((c) => cellAt(grid, c, game.defender === 1 ? 4 : grid.H - 5))
-    : placeVictory(game) ?? vcols.map((c) => cellAt(grid, c, mid));
-  // Meeting hexes off the centre line get a plain building at their mirror
-  // cell, so the terrain stays a mirror image.
-  const decoys = params.scenario === 'assault' ? [] : vcells.map((c) => reflect(grid, c)).filter((c) => !vcells.includes(c));
+    : placeVictory(game);
 
   for (let attempt = 0; attempt < 30; attempt++) {
     game.terrain.fill(OPEN);
@@ -305,7 +302,6 @@ function generate(game) {
     }
     const ht = { open: OPEN, brush: BRUSH, ruins: RUINS, building: BUILDING }[/** @type {'open'|'brush'|'ruins'|'building'} */ (params.hexTerrain)] ?? BUILDING;
     for (const v of vcells) game.terrain[v] = ht;
-    for (const d of decoys) game.terrain[d] = ht;
     if (connected(game, vcells)) break;
     if (attempt === 29) for (let i = 0; i < grid.N; i++) if (game.terrain[i] === ROCK) game.terrain[i] = OPEN;
   }
@@ -339,56 +335,44 @@ export function startRow(/** @type {Grid} */ grid, /** @type {number} */ side) {
   return side === 0 ? grid.H - 2 : 1;
 }
 
-/**
- * How far a cell is from a side: the total hex distance to every cell of
- * its start row. Measured from the row rather than the troopers so it
- * doesn't depend on squad sizes.
- * @param {Grid} grid @param {number} side @param {number} cell
- */
-export function sideDistance(grid, side, cell) {
-  const row = startRow(grid, side);
-  let sum = 0;
-  for (let col = 0; col < grid.W; col++) sum += hexDist(grid, cell, cellAt(grid, col, row));
-  return sum;
-}
-
-/** Rows either side of the centre that Meeting victory hexes may sit in. */
+/** Rows either side of the centre that a Meeting pair of victory hexes may sit in. */
 export const VICTORY_BAND = 3;
 /** Closest two Meeting victory hexes may be. */
 export const VICTORY_SPACING = 3;
+/** Chance, in quarters, that a Meeting game puts all three hexes on the centre row. */
+export const VICTORY_LINE_CHANCE = 1;
 
 /**
- * Three random Meeting victory hexes, fair as a set: the distances from
- * side 0 are the same as from side 1, hex for hex in some order. With three
- * hexes that means one is equally far from both sides and the other two
- * swap distances. They needn't be mirror images: they can be in different
- * columns. Null if no set turns up (the caller falls back to the centre line).
+ * Three random Meeting victory hexes that keep the map a mirror image, so
+ * neither side is favoured. Usually one on the centre row and a mirror pair
+ * (2 or 3 rows either side of it, both in one random column); otherwise all
+ * three on the centre row. Columns are random, and no two hexes are closer
+ * than VICTORY_SPACING.
  * @param {Game} game
- * @returns {number[] | null}
+ * @returns {number[]}
  */
 function placeVictory(game) {
   const { grid, rng } = game;
   const mid = (grid.H - 1) >> 1;
-  /** @type {number[]} */
-  const band = [];
-  for (let row = mid - VICTORY_BAND; row <= mid + VICTORY_BAND; row++) {
-    for (let col = 0; col < grid.W; col++) band.push(cellAt(grid, col, row));
-  }
-  const d0 = band.map((c) => sideDistance(grid, 0, c));
-  const d1 = band.map((c) => sideDistance(grid, 1, c));
-  const even = band.map((_, i) => i).filter((i) => d0[i] === d1[i]);
   const apart = (/** @type {number} */ c, /** @type {number[]} */ taken) =>
     taken.every((t) => hexDist(grid, c, t) >= VICTORY_SPACING);
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const e = band[even[rng.int(even.length)]];
-    const ai = rng.int(band.length);
-    const a = band[ai];
-    if (!apart(a, [e])) continue;
-    const partners = band.filter((b, bi) => d0[bi] === d1[ai] && d1[bi] === d0[ai] && apart(b, [e, a]));
-    if (!partners.length) continue;
-    return [e, a, partners[rng.int(partners.length)]];
+  const line = rng.int(4) < VICTORY_LINE_CHANCE;
+  for (;;) {
+    if (line) {
+      /** @type {number[]} */
+      const cells = [];
+      while (cells.length < 3) {
+        const c = cellAt(grid, rng.int(grid.W), mid);
+        if (apart(c, cells)) cells.push(c);
+        else if (cells.length && rng.int(8) === 0) cells.length = 0; // start over if boxed in
+      }
+      return cells;
+    }
+    const e = cellAt(grid, rng.int(grid.W), mid);
+    const off = 2 + rng.int(VICTORY_BAND - 1);
+    const a = cellAt(grid, rng.int(grid.W), mid - off);
+    if (apart(a, [e])) return [e, a, reflect(grid, a)];
   }
-  return null;
 }
 
 /** Can every victory hex and both deployment zones reach each other? */

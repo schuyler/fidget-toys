@@ -299,18 +299,13 @@ A game-turn is two stages, and each stage runs the whole sequence below.
 ### Meeting
 
 Equal squads, symmetric map. Three victory hexes, starting neutral,
-placed at random each game within three rows of the centre row and at
-least three cells apart.
+placed at random each game so the map stays a mirror image:
 
-- The set is fair by distance: taken together, the hexes are the same
-  distances from both sides' starting rows. One is on the centre row,
-  equally far from both. The other two are a pair: one nearer you and
-  one nearer the enemy, each as far from its near side as the other is
-  from its own. They needn't be in the same column. (Distance here is
-  the average over every cell of a side's starting row, so it doesn't
-  depend on squad sizes.)
-- A victory hex off the centre row has a plain building at its mirror
-  cell, so the terrain stays a mirror image even when the hexes aren't.
+- Usually (three games in four) one on the centre row and a mirror
+  pair: one hex 2 or 3 rows towards you, the other the same distance
+  towards the enemy, in the same column.
+- Otherwise all three on the centre row.
+- Columns are random, and no two hexes are closer than three cells.
 
 - Hold all three at the end of a turn to win.
 - At the end of turn 12, whoever holds more wins. Equal holdings are a
@@ -500,25 +495,36 @@ None of this is in the first version, but it's the plan.
   list sweeps a parameter, so `faction0=terrans,orrin,vell
   faction1=terrans,orrin,vell` plays every pairing. The CPU is crude,
   so these numbers find broken settings, not good ones.
-- **Random victory hexes (open).** Before, Meeting's hexes sat at fixed
-  places on the centre line. Measured with hard CPUs on the browser
-  settings (200 games per pairing, half from each side):
-  - Every random set is fair by the distance rule, and over many games
-    neither side is favoured, since a layout and its mirror image are
-    equally likely.
-  - Single layouts can lean, though. In mirror matches, 20 games on each
-    of 60 maps, the spread of per-map win rates was 1.5–1.6 times what
-    chance gives, against 0.7–1.25 on the old, exactly symmetric maps.
-    A rough reading: a typical map favours one side by about 8 points.
-    Distance doesn't capture everything about a hex's surroundings, and
-    no simple feature tried (column, nearby cover, distance to the
-    centre hex) explained much of it.
-  - Fewer games end with one side holding all three (21–36%, was
-    29–63%); more end in elimination. Games run 0.6–1.6 turns longer.
-  - The Orrin do better against the Terrans (Lighter: Terrans won 57%,
-    was 64%; Standard: 36%, was 47%). The other pairings barely moved.
-  - Starting one row in from the edge instead of two added a few
-    tenths of a turn and didn't change faction balance.
+- **Why victory hexes are placed symmetrically.** Meeting's hexes used
+  to sit at fixed places on the centre line; now they move, but always
+  as a mirror image (see Meeting). Asymmetric layouts were tried and
+  measured: mirror matches, hard CPUs, 20 games on each of 240 maps,
+  looking at how far single maps' win rates spread compared with chance
+  (1.0 is chance; the fixed centre line measured 1.05, and these
+  layouts 0.94).
+  - A pair matched by distance from each side, but not mirror images
+    (one flipped across the middle column): 1.52, roughly an 8-point
+    lean on a typical map. All of it came from the flipped pairs;
+    mirror pairs showed none.
+  - The same, matched by movement cost instead of distance: no better
+    (1.59–1.87). Copying the terrain around one hex onto the other:
+    worse on the maps it applied to.
+  - Unmirrored terrain with hexes matched by each side's movement cost:
+    about 7, a 27-point lean, with four maps in ten won 80% or more by
+    one side. With no matching at all it was 8.6, so the cost matching
+    helped only a little.
+  - So fairness here comes from symmetry. Variety comes from the
+    terrain, which is new every game, and from where the hexes go.
+  - With the current layouts, measured on the browser settings (200
+    games per pairing, half from each side), fewer games end with one
+    side holding all three (21–42%, was 29–63%) and more in
+    elimination. Games run about half a turn to a turn and a half
+    longer. The Orrin do better against the Terrans (Lighter: Terrans
+    won 57%, was 64%; Standard: 33%, was 47%), and the Terrans do
+    better against the Vell on Standard (75%, was 66%). The other
+    pairings moved by less than the ±7-point noise. Starting one row in from the edge
+    instead of two added a few tenths of a turn and didn't change
+    faction balance.
 - **Tune the formulas, not the factions.** The faction numbers are the
   original's and stay put. What the original turned into damage with
   dice and a results table, this game does with a fixed formula, and

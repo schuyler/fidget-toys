@@ -214,8 +214,8 @@ export async function loadAssets(base) {
 export const VIEW_SHORT = 450;
 /** Forward speeds (m/s) at which the bow wave starts, and reaches full size. */
 const BOW_WAVE_MIN = 0.8, BOW_WAVE_FULL = 7.2;
-/** Metres a ship sails between the waves of her wake. */
-const WAKE_GAP = 9;
+/** A wake: metres between the points of a stern's track, and real seconds it lasts. */
+const WAKE_STEP = 3, WAKE_LIFE = 2.5;
 /** Tiles per side of a pre-drawn chunk of islands, and how many chunks to keep. */
 const CHUNK = 16;
 const MAX_CHUNKS = 40;
@@ -231,7 +231,7 @@ function safeInsets() {
 
 /**
  * @typedef {{ x: number, y: number, vx: number, vy: number, life: number, max: number,
- *   kind: 'smoke'|'ring'|'dust'|'flash'|'boom'|'wood'|'wake', size: number, rot: number, spin: number, sprite?: string }} Fx
+ *   kind: 'smoke'|'ring'|'dust'|'flash'|'boom'|'wood', size: number, rot: number, spin: number, sprite?: string }} Fx
  * @typedef {{ x: number, y: number, r: number, battery: number, reload: number, firing: boolean, pressed: boolean, label: string }} FireButton
  */
 
@@ -260,8 +260,8 @@ export function createRenderer(canvas, assets) {
   /** @type {{x: number, y: number}[]} */ let prevBalls = [];
   /** @type {Fx[]} */ let fx = [];
   /** @type {{x: number, y: number, len: number, life: number}[]} */ let streaks = [];
-  /** where each ship last left a wake wave */
-  /** @type {({x: number, y: number}|undefined)[]} */ let wakeAt = [];
+  /** where each ship's stern has been lately, oldest first, for her wake */
+  /** @type {{x: number, y: number, age: number, speed: number}[][]} */ let wakes = [];
   let shake = 0;
   let time = 0;
   /** @type {'drag'|'wheel'} */ let steer = 'drag';
@@ -292,7 +292,7 @@ export function createRenderer(canvas, assets) {
     grass = grassMap(g);
     fx = [];
     streaks = [];
-    wakeAt = [];
+    wakes = [];
     camReady = false;
     chunks.clear();
     snapshot();
@@ -640,18 +640,16 @@ export function createRenderer(canvas, assets) {
       } else if (s.land) fx.push({ x: s.x, y: s.y, vx: 0, vy: 0, life: 0.6, max: 0.6, kind: 'dust', size: 5, rot: 0, spin: 0 });
       else fx.push({ x: s.x, y: s.y, vx: 0, vy: 0, life: 0.7, max: 0.7, kind: 'ring', size: 5, rot: 0, spin: 0 });
     }
-    // Wakes: a wave left at the stern every WAKE_GAP metres she sails, square
-    // to her track. Each spreads as she leaves it behind, so a row of them
-    // makes the chevron of a ship's wake, and it bends where she turned.
+    // Wakes: where each stern has been, every WAKE_STEP metres while she has way on.
     g.ships.forEach((ship, i) => {
+      const trail = (wakes[i] ??= []);
       const c = icos(ship.heading), s = isin(ship.heading), L = ship.type.length / 2;
       const x = ship.x - c * L * 0.9, y = ship.y - s * L * 0.9;
-      const last = wakeAt[i];
       const v = Math.hypot(ship.vx, ship.vy);
-      if (last && Math.hypot(wrapDelta(x - last.x, g.seaW), wrapDelta(y - last.y, g.seaH)) < WAKE_GAP) return;
-      wakeAt[i] = { x, y };
-      if (!last || v < BOW_WAVE_MIN) return;
-      fx.push({ x, y, vx: 0, vy: 0, life: 2.2, max: 2.2, kind: 'wake', size: v, rot: Math.atan2(ship.vy, ship.vx), spin: ship.type.beam });
+      const last = trail[trail.length - 1];
+      if (v < BOW_WAVE_MIN) return;
+      if (last && Math.hypot(wrapDelta(x - last.x, g.seaW), wrapDelta(y - last.y, g.seaH)) < WAKE_STEP) return;
+      trail.push({ x, y, age: 0, speed: v });
     });
   }
 
@@ -686,7 +684,8 @@ export function createRenderer(canvas, assets) {
     drawTerrain();
 
     drawStreaks(dt, ui.timeScale);
-    drawFx(dt, ui.timeScale, ['wake', 'ring']);
+    drawWakes(dt, poses);
+    drawFx(dt, ui.timeScale, ['ring']);
     const me = g.ships[ui.you];
     g.ships.forEach((s, i) => drawShip(s, poses[i]));
     drawBalls(alpha);
@@ -869,6 +868,58 @@ export function createRenderer(canvas, assets) {
     ctx.restore();
   }
 
+  /**
+   * Each ship's wake: two smooth wave lines either side of where her stern
+   * has been, spreading at about the Kelvin angle (20°) the further she's
+   * sailed past each point, and fading as they age. They follow her track,
+   * so they bend where she turned, and carry on from the bow wave's V.
+   * @param {number} dt @param {{x: number, y: number, heading: number}[]} poses
+   */
+  function drawWakes(dt, poses) {
+    if (!game) return;
+    const g = game;
+    ctx.save();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'round';
+    wakes.forEach((trail, i) => {
+      for (const p of trail) p.age += dt;
+      while (trail.length && trail[0].age > WAKE_LIFE) trail.shift();
+      const ship = g.ships[i];
+      if (!ship || !trail.length) return;
+      // the newest point is her stern now, so the lines start at the ship
+      const pose = poses[i], L = ship.type.length / 2, h = toRad(pose.heading);
+      const head = { x: pose.x - Math.cos(h) * L * 0.9, y: pose.y - Math.sin(h) * L * 0.9, age: 0, speed: Math.hypot(ship.vx, ship.vy) };
+      const pts = [...trail, head];
+      const n = pts.length;
+      // distance sailed since each point, measured back along the track
+      const aft = new Array(n).fill(0);
+      for (let j = n - 2; j >= 0; j--) aft[j] = aft[j + 1] + Math.hypot(wrapDelta(pts[j + 1].x - pts[j].x, g.seaW), wrapDelta(pts[j + 1].y - pts[j].y, g.seaH));
+      for (const side of [-1, 1]) {
+        let prev = null;
+        for (let j = n - 1; j >= 0; j--) {
+          const a = pts[Math.max(0, j - 1)], b = pts[Math.min(n - 1, j + 1)];
+          const dx = wrapDelta(b.x - a.x, g.seaW), dy = wrapDelta(b.y - a.y, g.seaH);
+          const d = Math.hypot(dx, dy) || 1;
+          const off = ship.type.beam / 2 + 0.36 * aft[j];
+          const q = { x: sx(pts[j].x) - (dy / d) * off * side * scale, y: sy(pts[j].y) + (dx / d) * off * side * scale, p: pts[j] };
+          if (prev) {
+            const fade = 1 - q.p.age / WAKE_LIFE;
+            const strong = Math.sqrt(Math.min(1, q.p.speed / BOW_WAVE_FULL));
+            ctx.globalAlpha = Math.max(0, fade) * (0.15 + 0.45 * strong);
+            ctx.lineWidth = 1 + 0.8 * strong * fade;
+            ctx.beginPath();
+            ctx.moveTo(prev.x, prev.y);
+            ctx.lineTo(q.x, q.y);
+            ctx.stroke();
+          }
+          prev = q;
+        }
+      }
+    });
+    ctx.restore();
+  }
+
   /** @param {number} alpha */
   function drawBalls(alpha) {
     if (!game) return;
@@ -906,37 +957,6 @@ export function createRenderer(canvas, assets) {
           ctx.arc(x, y, r * (1 + k * 2.5), 0, Math.PI * 2);
           ctx.fill();
           break;
-        case 'wake': {
-          // A wave of her wake. It widens at about the Kelvin angle as she
-          // sails away from it (size is her speed then, spin her beam) and
-          // fades. Its two ends are bright, curling back like the wind's
-          // crests, and the middle is faint, so a row of them shows as the
-          // two arms of a wake, bending where she turned.
-          const speed = f.size, aft = speed * ts * (f.max - f.life);
-          const half = (f.spin / 2 + 0.36 * aft) * scale;
-          const arm = Math.min(half * 0.5, 6 * scale), curl = arm * 0.5;
-          const strong = Math.sqrt(Math.min(1, speed / BOW_WAVE_FULL));
-          const a = (0.2 + 0.45 * strong) * (1 - k);
-          ctx.translate(x, y);
-          ctx.rotate(f.rot);
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineCap = 'round';
-          ctx.lineWidth = 1.6;
-          ctx.globalAlpha = a;
-          for (const side of [-1, 1]) {
-            ctx.beginPath();
-            ctx.moveTo(0, side * (half - arm));
-            ctx.quadraticCurveTo(0, side * half, -curl, side * (half + curl * 0.4));
-            ctx.stroke();
-          }
-          ctx.globalAlpha = a * 0.25;
-          ctx.lineWidth = 1.1;
-          ctx.beginPath();
-          ctx.moveTo(0, -(half - arm));
-          ctx.quadraticCurveTo(curl * 0.6, 0, 0, half - arm);
-          ctx.stroke();
-          break;
-        }
         case 'ring':
           ctx.globalAlpha = 0.8 * (1 - k);
           ctx.strokeStyle = '#ffffff';

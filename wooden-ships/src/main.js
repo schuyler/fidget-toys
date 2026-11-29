@@ -416,10 +416,12 @@ function overlay() {
     const w = game.winner;
     const lines = w === DRAW ? ['DRAW!'] : w === game.ships[you()].side ? ['VICTORY!'] : ['DEFEAT!'];
     const next = !net ? 'tap to sail again' : net.role === 'host' ? 'tap for a rematch' : 'waiting for the host to start a rematch';
+    const a = game.params.drawAfter;
+    const why = game.timedOut ? `no hits for ${a % 60 ? `${a} s` : `${a / 60} minute${a === 60 ? '' : 's'}`} · ` : '';
     return {
       lines,
       color: w === DRAW ? COLORS.text : COLORS.players[w],
-      sub: `${Math.round(game.ending / game.params.tickRate)}s · ${next}`,
+      sub: `${why}${Math.round(game.ending / game.params.tickRate)}s · ${next}`,
       stats: statRows(),
     };
   }
@@ -683,7 +685,7 @@ function attachLockstep(delay) {
 
 if (debug) {
   /** @type {any} */ (window).woodenShipsDebug = () => ({
-    phase, tick: game.tick, winner: game.winner, paused, leftIsStarboard,
+    phase, tick: game.tick, winner: game.winner, lastHit: game.lastHit, timedOut: game.timedOut, paused, leftIsStarboard,
     hash: stateHash(game), delay: net?.ls?.delay ?? null, hashes: Object.fromEntries(hashAt), status: net?.status, desync: net?.ls?.desyncAt ?? -1, net: net?.transport.stats() ?? null,
     overlay: (() => { const o = overlay(); return o ? { lines: o.lines, sub: o.sub } : null; })(),
     buttons: renderer.buttonSpots(), wheel: renderer.wheelSpot(),
@@ -692,6 +694,8 @@ if (debug) {
     fired: [...game.stats.fired], sea: [game.seaW, game.seaH], view: renderer.view(),
     screen: game.ships.map((s) => renderer.toScreen(s.x, s.y)), size: [innerWidth, innerHeight],
   });
+  /** For browser tests: set game fields, e.g. { lastHit } to run the draw clock down. */
+  /** @type {any} */ (window).woodenShipsDebugGame = (/** @type {Record<string, number>} */ fields) => { Object.assign(game, fields); };
   /** For browser tests: set a ship's fields, e.g. { x, y } to move her (she's left stopped unless vx/vy are given). */
   /** @type {any} */ (window).woodenShipsDebugSet = (/** @type {number} */ id, /** @type {Record<string, number>} */ fields) => {
     Object.assign(game.ships[id], { vx: 0, vy: 0 }, fields);

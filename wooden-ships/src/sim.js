@@ -160,6 +160,12 @@ export const DEFAULTS = {
   ripple: 0.1,
   /** real seconds the sea stays quiet (no ball in the air, no gun firing) before a finished fight is over */
   endDelay: 3,
+  /**
+   * real seconds without a ball hitting either ship (from the start, or the
+   * last hit) before the game is a draw: a ship that runs can't be caught,
+   * so running ends in a draw rather than going on for ever. 0 = never.
+   */
+  drawAfter: 120,
   /** metres between the two ships at the start */
   startGap: 700,
   /** metres each ship starts to one side of the centre line, so they pass rather than collide */
@@ -198,17 +204,19 @@ export const PORT = 0, STARBOARD = 1;
  *   W: number, H: number, seaW: number, seaH: number,
  *   corners: Uint8Array, cornersHash: number, wind: Wind,
  *   ships: Ship[], balls: Ball[], winner: number,
- *   ending: number, quiet: number,
+ *   ending: number, quiet: number, lastHit: number, timedOut: boolean,
  *   stats: { fired: number[], hits: number[] },
  * }} Game
  *   corners: W × H, row by row; corner (W, j) is corner (0, j), as the sea wraps.
  *   cornersHash: the terrain's share of stateHash, worked out once (terrain never changes).
+ *   lastHit: the tick a ball last hit a ship (0 until one does). timedOut: the game ended
+ *   because none had for drawAfter seconds, so it's a draw.
  * @typedef {{
  *   fired: {ship: number, x: number, y: number, dx: number, dy: number}[],
  *   hits: {ship: number, by: number, x: number, y: number}[],
  *   splashes: {x: number, y: number, land: boolean}[],
  *   struck: number[], bumps: {ship: number, x: number, y: number}[],
- *   shift: boolean,
+ *   shift: boolean, timedOut: boolean,
  * }} Events
  * @typedef {{ type: 'rudder', value: number } | { type: 'fire', battery: number }} Input
  */
@@ -231,7 +239,7 @@ export function createGame(overrides = {}) {
     params, rng, tick: 0, W, H, seaW, seaH,
     corners: new Uint8Array(W * H), cornersHash: 0,
     wind: { dir: 0, speed: 0, fromDir: 0, fromSpeed: 0, toDir: 0, toSpeed: 0, ease: 0, next: 0 },
-    ships: [], balls: [], winner: -1, ending: -1, quiet: 0,
+    ships: [], balls: [], winner: -1, ending: -1, quiet: 0, lastHit: 0, timedOut: false,
     stats: { fired: [0, 0], hits: [0, 0] },
   };
 
@@ -530,7 +538,7 @@ export const forwardSpeed = (ship) => ship.vx * icos(ship.heading) + ship.vy * i
  */
 export function step(game) {
   /** @type {Events} */
-  const ev = { fired: [], hits: [], splashes: [], struck: [], bumps: [], shift: false };
+  const ev = { fired: [], hits: [], splashes: [], struck: [], bumps: [], shift: false, timedOut: false };
   if (game.winner >= 0) return ev;
   updateWind(game, ev);
   const prev = game.ships.map((s) => ({ x: s.x, y: s.y, heading: s.heading }));
@@ -552,6 +560,16 @@ export function step(game) {
     }
   }
   if (ev.struck.length && game.ending < 0 && liveSides(game).size <= 1) game.ending = game.tick;
+  if (ev.hits.length) game.lastHit = game.tick;
+  // No hits for drawAfter seconds: a draw. Not while a ball is in the air or
+  // a ripple is firing, since one of those could still land and reset it.
+  const p = game.params;
+  if (game.ending < 0 && p.drawAfter > 0 && game.tick - game.lastHit >= Math.round(p.drawAfter * p.tickRate)
+    && !game.balls.length && game.ships.every((s) => s.batteries.every((b) => b.firing <= 0))) {
+    game.ending = game.tick;
+    game.timedOut = true;
+    ev.timedOut = true;
+  }
   if (game.ending >= 0) {
     // The fight is decided, but the sea plays on: balls already in the air can
     // still land (and strike the other side too, which makes a draw), and the
@@ -560,11 +578,22 @@ export function step(game) {
     game.quiet = quiet ? game.quiet + 1 : 0;
     if (game.quiet >= Math.round(game.params.endDelay * game.params.tickRate)) {
       const alive = liveSides(game);
-      game.winner = alive.size === 0 ? DRAW : [...alive][0];
+      game.winner = game.timedOut || alive.size === 0 ? DRAW : [...alive][0];
     }
   }
   game.tick++;
   return ev;
+}
+
+/**
+ * Real seconds left before the game is a draw for want of a hit, or Infinity
+ * when there's no limit or the game is already ending.
+ * @param {Game} game
+ */
+export function drawIn(game) {
+  const p = game.params;
+  if (!p.drawAfter || game.ending >= 0) return Infinity;
+  return Math.max(0, p.drawAfter - (game.tick - game.lastHit) / p.tickRate);
 }
 
 /** Sides that still have a ship afloat (not struck). @param {Game} game */
@@ -847,7 +876,7 @@ export function stateHash(game) {
   let h = 0x811c9dc5;
   const mixInt = (/** @type {number} */ v) => { h = Math.imul(h ^ (v >>> 0), 16777619); };
   const mix = (/** @type {number} */ v) => { f[0] = v; mixInt(u[0]); mixInt(u[1]); };
-  mixInt(game.tick); mixInt(game.ending); mixInt(game.quiet);
+  mixInt(game.tick); mixInt(game.ending); mixInt(game.quiet); mixInt(game.lastHit); mixInt(game.timedOut ? 1 : 0);
   mixInt(game.rng.state());
   mix(game.wind.dir); mix(game.wind.speed);
   for (const s of game.ships) {

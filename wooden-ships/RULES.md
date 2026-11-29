@@ -219,10 +219,29 @@ Getting upwind of your rival lets you steal their wind. **(open)**
   loser drifts and the winner can still steer, but nobody can fire.
 - The winner is whoever still has a ship afloat when the end screen
   comes. A ball already in the air when a ship strikes can finish off the
-  other one too, so both ships strike and it's a draw. That, or both
-  striking on the same tick, is the only way to draw.
-- No time limit. **(open: one, if headless games show long standoffs
-  with both ships running downwind)**
+  other one too, so both ships strike and it's a draw. Both striking on
+  the same tick is a draw too.
+- **Two minutes without a hit is a draw.** The clock starts with the
+  game and starts again whenever a ball hits either ship. It can't run
+  out while a ball is in the air or a ripple is firing, since one of
+  those could still land. When it does run out, the fight is over as if
+  a ship had struck (nobody can fire, the end screen comes `endDelay`
+  later), and it's a draw whatever lands after.
+  - In the last minute, a countdown ("Draw in 0:59") shows under the
+    crew meters. Any hit takes it away.
+  - Why: a ship that runs can't be caught. A stern chase between equal
+    ships barely closes, damage doesn't slow a ship, and the sea wraps
+    round, so there's no wall to pin her against (see Notes). Ending a
+    chase in a draw means running never wins: the ship that's ahead has
+    to close and finish the fight. A clock that counts from the last hit,
+    not from the start, never cuts off a fight that's still landing hits,
+    however long it runs.
+  - Why two minutes: real fights seldom go that long without a hit. Over
+    800 hard-vs-hard headless games (200 each at the defaults, many
+    islands, no islands and gusty wind), the longest silence in a typical
+    game was 10–16 s, 99% of games never went quiet for more than about
+    1:48, and 2 games (both among islands) did for over 2 minutes. People miss more than the CPU, so their silences will run
+    longer; if two minutes is too short, it's `drawAfter`.
 
 ## Controls
 
@@ -331,6 +350,7 @@ You're blue, and you have the whole screen.
 | `traverse` | 20° | How far each gun can swing forward or aft of square |
 | `crewPerGun` | 3 | Crew = this × total guns; at 0 she strikes |
 | `endDelay` | 3 s | Real seconds with no ball in the air or gun firing, after the fight is decided, before the end screen |
+| `drawAfter` | 120 s | Real seconds without a hit (from the start or the last hit) before the game is a draw; 0 = never |
 | `shallowsDrag` | 3 | Hull drags are multiplied by this in shallows |
 | `shadowRange`, `shadowCone`, `shadowFactor` | 160 m, 30°, 0.5 | Wind shadow: how far downwind, how wide, how much wind is left |
 | `startGap`, `startOffset`, `startSpeed` | 700 m, 60 m, 3 m/s | Where and how the ships start |
@@ -564,7 +584,19 @@ Each is a sketch, not a rule yet.
   games that don't finish have the easy ship stuck in shallows against
   an island for minutes; the code before wrapping did that as often (6
   in 200 games, against 3 in 200 after). A person who runs away is still
-  never caught. **(open: a time limit, or something else)**
+  never caught: a runner steering a broad reach away from the enemy,
+  with no islands, was still free after 15 minutes in all of 20 games
+  against each CPU.
+- **With two minutes without a hit as a draw** (see Winning): every
+  row finishes 100%. The hard-CPU rows are unchanged, with no games
+  timing out (defaults 70 s mean, many islands 86 s, no islands 61 s,
+  gusty 79 s); over 100 games with many islands, 1% time out. Easy vs
+  hard finishes 100% of 100 (65 s, hard wins 87%), 5% by timing out:
+  those are the games with the easy ship stuck in shallows. The
+  broad-reach runner draws at exactly 2:00 against both CPUs. A ship
+  that just holds her course is still caught by the hard CPU in 11 of 20
+  games, and the rest draw by 4:32 (easy: 9 caught, the rest draw by
+  5:09).
 
   | Settings | Finished in 6 min | Mean length | Blue / red wins |
   |---|---|---|---|
@@ -578,7 +610,8 @@ Each is a sketch, not a rule yet.
   | Easy (blue) vs hard | 98% | 82 s | 28% / 70% |
   | Square sea (45 × 45) | 100% | 87 s | 60% / 40% |
 
-  - Games finish: no long standoffs, so no time limit yet.
+  - Games finish: no long standoffs. (On the wrapped sea they do: see
+    above, and Winning.)
   - Lengths are to the moment the fight is decided, not the end screen,
     which comes 3 s or more later. With balls allowed to land after a ship
     strikes, a run of 40 hard-vs-hard games at the defaults had 5% draws.

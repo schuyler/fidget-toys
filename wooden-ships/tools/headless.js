@@ -49,7 +49,7 @@ for (let g = 0; g < games; g++) {
     seed, winner: game.winner, secs: (game.ending >= 0 ? game.ending : game.tick) / game.params.tickRate,
     crew: game.ships.map((s) => s.crew), fired: game.stats.fired, hits: game.stats.hits,
     firstHitBy, firstHit: firstHit / game.params.tickRate, upwindAtShift, bumps,
-    stopped: inIrons.map((t) => t / game.params.tickRate), ms: performance.now() - t0,
+    stopped: inIrons.map((t) => t / game.params.tickRate), ms: performance.now() - t0, timedOut: game.timedOut,
   });
 }
 
@@ -57,13 +57,13 @@ const pct = (n) => `${Math.round((100 * n) / rows.length)}%`;
 const finished = rows.filter((r) => r.winner >= 0);
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
 for (const r of rows) {
-  const w = r.winner === BLUE ? 'blue' : r.winner === RED ? 'red ' : r.winner === DRAW ? 'draw' : '----';
+  const w = r.timedOut ? 'time' : r.winner === BLUE ? 'blue' : r.winner === RED ? 'red ' : r.winner === DRAW ? 'draw' : '----';
   console.log(`seed ${r.seed}: ${w} ${r.secs.toFixed(0).padStart(4)}s crew ${r.crew.join('/').padEnd(5)} shots ${r.fired.join('/')} hits ${r.hits.join('/')} first hit ${r.firstHit >= 0 ? r.firstHit.toFixed(0) + 's' : '-'} stopped ${r.stopped.map((s) => s.toFixed(0)).join('/')}s bumps ${r.bumps} (${r.ms.toFixed(0)} ms)`);
 }
 const shots = rows.reduce((a, r) => a + r.fired[0] + r.fired[1], 0), hits = rows.reduce((a, r) => a + r.hits[0] + r.hits[1], 0);
 console.log(`\n${rows.length} games, ${levels[0]} (blue) vs ${levels[1]} (red), ${JSON.stringify(overrides)}`);
 console.log(`finished in ${minutes} min: ${pct(finished.length)}; mean length ${mean(finished.map((r) => r.secs)).toFixed(0)} s`);
-console.log(`blue ${pct(rows.filter((r) => r.winner === BLUE).length)}, red ${pct(rows.filter((r) => r.winner === RED).length)}, draws ${pct(rows.filter((r) => r.winner === DRAW).length)}`);
+console.log(`blue ${pct(rows.filter((r) => r.winner === BLUE).length)}, red ${pct(rows.filter((r) => r.winner === RED).length)}, draws ${pct(rows.filter((r) => r.winner === DRAW).length)} (timed out, no hits for ${rows.length ? createGame(overrides).params.drawAfter : 0} s: ${pct(rows.filter((r) => r.timedOut).length)})`);
 console.log(`accuracy ${(100 * hits / Math.max(1, shots)).toFixed(0)}% of ${shots} balls`);
 const fh = finished.filter((r) => r.firstHitBy >= 0);
 console.log(`first to hit went on to win: ${fh.length ? Math.round(100 * fh.filter((r) => r.firstHitBy === r.winner).length / fh.length) : '-'}%`);

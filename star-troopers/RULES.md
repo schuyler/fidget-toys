@@ -345,28 +345,33 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
   trooper back on itself to cancel the move. If the move needs points
   you've put into dodge or overwatch, it takes them, dodge first. It never
   takes points from a shot or a bomb.
-- **Shooting:** tap an enemy the trooper can see. A popover sets the
-  points and shows the preview (see Preview).
+- **Shooting:** tap an enemy the trooper can see. A popover has a slider
+  for the points in the shot, with a tick for each point, and shows the
+  preview (see Preview). A new shot starts with every point the move and
+  bomb leave over; the slider's left end is no shot. Shot points come from
+  the spare ones first, then from dodge and overwatch, the way a move's do.
 - **Everything else:** tap the selected trooper again for a popover with
-  dodge, overwatch, **Bomb…** (then tap the cell to aim at; it puts in the
-  fewest points that land the bomb if nobody dodges near it and the rest
-  into dodge, and shows the blast, the chance it lands, and a warning if
-  one of yours will be in it), and quick orders:
-  - **⟳ Last:** last stage's shot (if the target is still in sight),
-    dodge and overwatch, without the move. Points that went into a bomb,
-    or a shot at a target that's gone, go into dodge.
-  - **Hold + watch:** stay put, a third of the points into dodge, the rest
-    into overwatch.
-  - **To cover:** the cover in reach nearest a victory hex you don't hold,
-    the rest into dodge.
-  - **Fall back:** somewhere in reach no enemy can see, the rest into
-    dodge, so it can recover.
+  four icon buttons (the glyphs are stand-ins for drawn icons, in the
+  colours of the pips):
+  - **↯ Dodge** and **◉ Watch:** put every point the move, shot and bomb
+    leave over into dodge, or into overwatch. They keep the move, shot and
+    bomb, and replace whatever dodge and overwatch were set.
+  - **✹ Bomb:** then tap the cell to aim at. It puts in the fewest points
+    that land the bomb if nobody dodges near it and the rest into dodge,
+    and opens a popover with a slider (from the 3-point minimum up to
+    everything the move and shot leave, taking from dodge and overwatch as
+    a shot does), the blast, the chance it lands, and a warning if one of
+    yours will be in it. It can re-aim or cancel the bomb.
+  - **∅ Clear:** no orders for the trooper. In the first stage its points
+    are saved for the second.
 - **Swarms** (with the setting on) are one counter with one plot, which
   every member carries out.
 - **Committing:** the bar shows the selected trooper's points for this
   stage as pips, coloured by task, and in the first stage how many it will
   have in the second if it isn't hit. **Repeat all** gives every trooper
-  with no orders its ⟳ Last orders. **Commit** with troopers still
+  with no orders what it did last stage: the same shot (if the target is
+  still in sight), dodge and overwatch, without the move. Points that went
+  into a bomb, or a shot at a target that's gone, go into dodge. **Commit** with troopers still
   unplotted asks whether to do the same or leave them idle.
 - **Watching:** the stage plays back in order: fire (troopers in command
   first, as their own wave), bombs launching, movement step by step with

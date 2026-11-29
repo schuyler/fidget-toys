@@ -150,40 +150,61 @@ export function setDestination(game, u, d, dest) {
 }
 
 /**
- * Aim at an enemy with up to `points`, within the free points. null if the
- * unit can't see it.
+ * Most points a shot (or bomb) can take: whatever the unit has left after
+ * its move and the other of the two, so the free points plus any it has put
+ * into dodge or overwatch, which give way to it.
+ * @param {Game} game @param {Unit} u @param {Order} d @param {'fire'|'launch'} key
+ */
+export function pointsCap(game, u, d, key) {
+  const base = { ...d, [key]: 0 };
+  return free(game, u, base) + base.dodge + base.overwatch;
+}
+
+/**
+ * Set a shot's or bomb's points. They come from the free points first and
+ * then from dodge and overwatch, the way a move does. Fire needs a target
+ * first and a launch needs a cell; a launch is never under the minimum, so
+ * going below it needs a Cancel, not a smaller number. Out-of-range values
+ * are pulled into range.
+ * @param {Game} game @param {Unit} u @param {Order} d
+ * @param {'fire'|'launch'} key @param {number} value
+ * @returns {Order}
+ */
+export function setPoints(game, u, d, key, value) {
+  if (key === 'fire' && d.target < 0) return d;
+  if (key === 'launch' && (d.launchAt ?? -1) < 0) return d;
+  const min = key === 'launch' ? game.params.minLaunch : 0;
+  const cap = pointsCap(game, u, d, key);
+  if (cap < min) return d;
+  const nd = { ...d, [key]: Math.max(min, Math.min(cap, Math.round(value))) };
+  let over = Math.max(0, used(game, u, nd) - budget(game, u));
+  const fromDodge = Math.min(over, nd.dodge);
+  nd.dodge -= fromDodge;
+  over -= fromDodge;
+  nd.overwatch -= over;
+  return nd;
+}
+
+/**
+ * Aim at an enemy with up to `points` (as many as it has, if that's more).
+ * null if the unit can't see it.
  * @param {Game} game @param {Unit} u @param {Order} d @param {number} target @param {number} points
  * @returns {Order | null}
  */
 export function setFire(game, u, d, target, points) {
   if (!visibleEnemies(game, u).includes(target)) return null;
-  const base = { ...d, target, fire: 0 };
-  return { ...base, fire: Math.max(0, Math.min(points, free(game, u, base))) };
+  return setPoints(game, u, { ...d, target, fire: 0 }, 'fire', points);
 }
 
 /**
- * Change one task's points by `delta`, within 0 and the free points. Fire
- * needs a target first; a launch needs a cell, and steps between nothing
- * and the minimum launch.
- * @param {Game} game @param {Unit} u @param {Order} d
- * @param {'fire'|'dodge'|'overwatch'|'launch'} key @param {number} delta
+ * Spend what the move, shot and bomb leave over on one thing: all of it into
+ * dodge, or all of it into overwatch.
+ * @param {Game} game @param {Unit} u @param {Order} d @param {'dodge'|'overwatch'} key
  * @returns {Order}
  */
-export function adjust(game, u, d, key, delta) {
-  const room = free(game, u, d);
-  if (key === 'fire' && d.target < 0) return d;
-  if (key === 'launch') {
-    const cur = d.launch ?? 0;
-    const min = game.params.minLaunch;
-    if ((d.launchAt ?? -1) < 0) return d;
-    if (delta > 0) {
-      if (cur === 0) return room >= min ? { ...d, launch: min } : d;
-      return { ...d, launch: cur + Math.min(delta, room) };
-    }
-    return { ...d, launch: cur + delta < min ? 0 : cur + delta };
-  }
-  const cur = d[key];
-  return { ...d, [key]: Math.max(0, Math.min(cur + room, cur + delta)) };
+export function stance(game, u, d, key) {
+  const base = { ...d, dodge: 0, overwatch: 0 };
+  return { ...base, [key]: free(game, u, base) };
 }
 
 /** The cover term a shot's defence uses for this cell, under the game's defence setting. */
@@ -251,62 +272,7 @@ export function bombPreview(game, u, cell, points, drafts) {
   return { cells, land: landChance(sd), hits, friendly };
 }
 
-// ---- Quick orders ----
-
-/** Hold + watch: stay put, a third into dodge, the rest into overwatch. */
-export function holdWatch(/** @type {Game} */ game, /** @type {Unit} */ u) {
-  const b = budget(game, u);
-  const dodge = Math.floor(b / 3);
-  return { ...idle(), dodge, overwatch: b - dodge };
-}
-
-/** A move to `end`, with every point left over in dodge. */
-function moveAndDodge(/** @type {Game} */ game, /** @type {Unit} */ u, /** @type {number} */ end) {
-  const path = /** @type {number[]} */ (route(game, u, end));
-  return { ...idle(), path, dodge: budget(game, u) - pathCost(game, u.cell, path) };
-}
-
-/**
- * To cover: the cover in reach nearest a victory hex this side doesn't
- * hold (any hex, if it holds them all), then the best cover, then the
- * cheapest; the rest into dodge. null if there's no cover in reach.
- * @param {Game} game @param {Unit} u
- */
-export function toCover(game, u) {
-  const side = game.troopers[u.lead].side;
-  const cost = reachable(game, u, budget(game, u));
-  let hexes = game.victory.filter((v) => v.owner !== side).map((v) => v.cell);
-  if (!hexes.length) hexes = game.victory.map((v) => v.cell);
-  const near = (/** @type {number} */ c) => (hexes.length ? Math.min(...hexes.map((h) => hexDist(game.grid, c, h))) : 0);
-  let best = -1;
-  for (let c = 0; c < game.grid.N; c++) {
-    if (cost[c] < 0 || coverOf(game, c) <= openCover(game)) continue;
-    if (best < 0 || near(c) < near(best) || (near(c) === near(best)
-      && (coverOf(game, c) > coverOf(game, best) || (coverOf(game, c) === coverOf(game, best) && cost[c] < cost[best])))) best = c;
-  }
-  return best < 0 ? null : moveAndDodge(game, u, best);
-}
-
-/**
- * Fall back: a cell in reach out of every enemy's sight, with the best
- * cover, then the cheapest, then the farthest from them; the rest into
- * dodge. A trooper nobody hits recovers. null if there's nowhere hidden.
- * @param {Game} game @param {Unit} u
- */
-export function fallBack(game, u) {
-  const side = game.troopers[u.lead].side;
-  const foes = living(game, 1 - side);
-  const cost = reachable(game, u, budget(game, u));
-  const away = (/** @type {number} */ c) => Math.min(...foes.map((f) => hexDist(game.grid, c, f.cell)));
-  let best = -1;
-  for (let c = 0; c < game.grid.N; c++) {
-    if (cost[c] < 0 || foes.some((f) => los(game, f.cell, c))) continue;
-    if (best < 0) { best = c; continue; }
-    const dc = coverOf(game, c) - coverOf(game, best);
-    if (dc > 0 || (dc === 0 && (cost[c] < cost[best] || (cost[c] === cost[best] && away(c) > away(best))))) best = c;
-  }
-  return best < 0 ? null : moveAndDodge(game, u, best);
-}
+// ---- Bombs and repeats ----
 
 /**
  * Bomb at a cell, keeping the move, shot and overwatch already plotted: the

@@ -260,8 +260,8 @@ function tap(/** @type {number} */ cell) {
   if (foe && u) {
     if (!selVisible.has(foe.id)) { closePopover(); toast(`${nameOf(u.lead)} can't see it from here`); return; }
     const d = draftOf(u);
-    const points = d.target === foe.id && d.fire > 0 ? d.fire : plot.free(game, u, { ...d, fire: 0 });
-    if (setDraft(u, plot.setFire(game, u, d, foe.id, Math.max(1, points)))) openPopover({ kind: 'fire', target: foe.id });
+    const points = d.target === foe.id && d.fire > 0 ? d.fire : Infinity; // a new shot starts all-in
+    if (setDraft(u, plot.setFire(game, u, d, foe.id, points))) openPopover({ kind: 'fire', target: foe.id });
     return;
   }
   if (u && selReach && selReach[cell] >= 0) { closePopover(); dropUnit(u.lead, cell); return; }
@@ -282,69 +282,85 @@ function closePopover() {
   popEl.hidden = true;
 }
 
-/** @param {string} label @param {string} key @param {number} value @param {string} [cls] */
-function stepper(label, key, value, cls = '') {
-  return `<div class="line ${cls}"><span class="name">${label}</span>
-    <button class="step" data-adj="${key}" data-d="-1" aria-label="less ${label}">−</button>
-    <span class="val">${value}</span>
-    <button class="step" data-adj="${key}" data-d="1" aria-label="more ${label}">+</button></div>`;
+// Stand-in glyphs, one per task. None of them has an emoji form, and the
+// U+FE0E after each asks for the text form anyway, so iOS doesn't colour them.
+// To use the drawn icons in art/icons/ instead, change icon() and nothing else.
+const GLYPH = { dodge: '↯', watch: '◉', fire: '➤', aim: '⌖', bomb: '✹', clear: '∅', done: '✓', cancel: '✕' };
+const icon = (/** @type {keyof typeof GLYPH} */ name) => `<span class="ico ico-${name}" aria-hidden="true">${GLYPH[name]}︎</span>`;
+
+/** An icon button; `label` is its accessible name. */
+function iconButton(/** @type {string} */ act, /** @type {keyof typeof GLYPH} */ name, /** @type {string} */ label, on = false, off = false) {
+  return `<button class="ibtn${on ? ' on' : ''}" data-act="${act}" aria-label="${label}" title="${label}"${on ? ' aria-pressed="true"' : ''}${off ? ' disabled' : ''}>${icon(name)}</button>`;
 }
+
+/**
+ * A draggable slider from `min` to `max` points with a tick at each one.
+ * @param {'fire'|'launch'} key @param {keyof typeof GLYPH} name @param {string} label
+ */
+function slider(key, name, label, /** @type {number} */ min, /** @type {number} */ max, /** @type {number} */ value) {
+  const ticks = Array.from({ length: max - min + 1 }, () => '<i></i>').join('');
+  return `<div class="line slide ${key}">${icon(name)}
+    <div class="slider"><div class="ticks">${ticks}</div>
+      <input type="range" data-slide="${key}" min="${min}" max="${max}" step="1" value="${value}" aria-label="${label}"${max === min ? ' disabled' : ''}></div>
+    <span class="val" data-live="val">${value}</span></div>`;
+}
+
+/** True while a slider is being dragged: renderPopover then leaves the slider itself alone. */
+let sliding = false;
 
 function renderPopover() {
   const u = unitByLead(selected);
   if (!pop || !u || phase !== 'plot') { closePopover(); return; }
   const d = draftOf(u);
-  const free = plot.free(game, u, d);
   let html = '';
   if (pop.kind === 'unit') {
-    const lastD = plot.lastFor(last, u);
-    const presets = [
-      ['last', '⟳ Last', lastD ? plot.repeatLast(game, u, lastD) : null],
-      ['hold', 'Hold + watch', plot.holdWatch(game, u)],
-      ['cover', 'To cover', plot.toCover(game, u)],
-      ['back', 'Fall back', plot.fallBack(game, u)],
-    ];
-    presetCache = new Map(presets.map(([k, , v]) => [/** @type {string} */ (k), /** @type {Order|null} */ (v)]));
-    html = `<h3>${unitName(u)} · ${free} of ${plot.budget(game, u)} free</h3>
-      ${stepper('Dodge', 'dodge', d.dodge)}
-      ${stepper('Watch', 'overwatch', d.overwatch)}
-      ${(d.launch ?? 0) > 0 ? stepper('Bomb', 'launch', d.launch ?? 0) : ''}
-      <div class="presets">
-        <button data-act="bomb" ${plot.bombAt(game, u, d, u.cell) ? '' : 'disabled'}>${(d.launch ?? 0) > 0 ? 'Re-aim bomb' : 'Bomb…'}</button>
-        ${presets.map(([k, label, v]) => `<button data-preset="${k}" ${v ? '' : 'disabled'}>${label}</button>`).join('')}
-        <button data-act="clear">Clear</button>
-      </div>
-      <p class="note">Dodge makes every shot at it harder this stage. Watch shoots the nearest enemy that moves within 6 cells in sight.</p>`;
+    // what the move, shot and bomb leave over; nothing to spend means nothing for Dodge or Watch to do
+    const rest = plot.free(game, u, { ...d, dodge: 0, overwatch: 0 });
+    const canBomb = !!plot.bombAt(game, u, d, u.cell);
+    html = `<h3>${unitName(u)}</h3>
+      <div class="acts">
+        ${iconButton('dodge', 'dodge', 'Dodge: spend the spare points staying low', d.dodge > 0, rest === 0)}
+        ${iconButton('watch', 'watch', 'Watch: spend the spare points on overwatch', d.overwatch > 0, rest === 0)}
+        ${iconButton('bomb', 'bomb', (d.launch ?? 0) > 0 ? 'Re-aim the bomb' : 'Bomb: pick a cell to aim at', (d.launch ?? 0) > 0, !canBomb)}
+        ${iconButton('clear', 'clear', 'Clear: no orders')}
+      </div>`;
   } else if (pop.kind === 'fire') {
     const target = pop.target;
     const pv = plot.shotPreview(game, u, target, d.fire);
+    const cap = plot.pointsCap(game, u, d, 'fire');
     const n = u.ids.length;
-    const how = n === 3 ? 'one pooled shot at ×3' : n === 2 ? 'two shots' : '';
-    const victims = pv.victims.length > 1 ? ` (hits all ${pv.victims.length} in the cell)` : '';
-    html = `<h3>Fire at ${nameOf(target)}${victims}</h3>
-      ${stepper('Fire', 'fire', d.fire)}
-      <p class="note">If it stands still and doesn't dodge: <b>≈${fmt(pv.shock)} lost</b>${how ? `, ${how}` : ''}.
-      ${d.fire === 0 && free === 0 ? '<b>No points free:</b> lower its dodge, watch or move first.' : pv.cancel > 0 ? `Dodging <b>${pv.cancel}</b> would cancel it.` : '<b>Can\'t beat its defence.</b>'}</p>
-      <p class="note">Attack ${pv.attack} against defence ${pv.defence}, then two dice. Moving adds to its defence.</p>
-      <div class="presets"><button data-act="nofire">Cancel shot</button><button data-act="done">Done</button></div>`;
+    const how = n === 3 ? '×3 pooled' : n === 2 ? '2 shots' : '';
+    const all = pv.victims.length > 1 ? ` · hits all ${pv.victims.length}` : '';
+    const verdict = cap === 0 ? 'no points left to fire'
+      : pv.cancel > 0 ? `${icon('dodge')} ${pv.cancel} cancels it` : 'can\'t beat its defence';
+    html = `<h3>${nameOf(target)}${all}</h3>
+      ${slider('fire', 'fire', 'Points in the shot', 0, cap, d.fire)}
+      <p class="note" data-live="note" title="Attack ${pv.attack} against defence ${pv.defence}, then two dice. Moving adds to its defence.">≈<b>${fmt(pv.shock)}</b> lost${how ? ` · ${how}` : ''} · ${verdict}</p>
+      <div class="acts">${iconButton('nofire', 'cancel', 'Cancel the shot')}${iconButton('done', 'done', 'Done')}</div>`;
   } else if (pop.kind === 'bomb') {
     const at = d.launchAt ?? -1;
     if (at < 0 || !(d.launch ?? 0)) { openPopover({ kind: 'unit' }); return; }
     const bp = plot.bombPreview(game, u, at, d.launch ?? 0, drafts);
     const hits = bp.hits.map((h) => `${nameOf(h.id)} ≈${fmt(h.shock)}`).join(', ') || 'nobody there now';
-    html = `<h3>Bomb${u.ids.length > 1 ? `s ×${u.ids.length}, each rolled separately` : ''}</h3>
-      ${stepper('Points', 'launch', d.launch ?? 0)}
-      <p class="note">Lands <b>${Math.round(bp.land * 100)}%</b> of the time, counting your own troopers' dodge nearby; enemy dodge there makes it likelier to stray.</p>
-      <p class="note">Goes off after everyone moves. Would hit: ${hits}.</p>
-      ${bp.friendly ? '<p class="note warn">⚠ One of yours ends up in the blast.</p>' : ''}
-      <div class="presets"><button data-act="bomb">Re-aim</button><button data-act="nobomb">Cancel bomb</button><button data-act="done">Done</button></div>`;
+    html = `<h3>Bomb${u.ids.length > 1 ? ` ×${u.ids.length}, each rolled separately` : ''}</h3>
+      ${slider('launch', 'bomb', 'Points in the bomb', game.params.minLaunch, plot.pointsCap(game, u, d, 'launch'), d.launch ?? 0)}
+      <p class="note" data-live="note">Lands <b>${Math.round(bp.land * 100)}%</b> · hits ${hits}${bp.friendly ? ' · <span class="warn">your own troopers are in the blast</span>' : ''}</p>
+      <div class="acts">${iconButton('bomb', 'aim', 'Re-aim')}${iconButton('nobomb', 'cancel', 'Cancel the bomb')}${iconButton('done', 'done', 'Done')}</div>`;
+  }
+  if (sliding && popEl.querySelector('input[type="range"]')) {
+    // mid-drag: update the numbers, not the slider the finger is on
+    const next = document.createElement('template');
+    next.innerHTML = html;
+    for (const el of next.content.querySelectorAll('[data-live]')) {
+      const here = popEl.querySelector(`[data-live="${/** @type {HTMLElement} */ (el).dataset.live}"]`);
+      if (here) here.innerHTML = el.innerHTML;
+    }
+    return;
   }
   popEl.innerHTML = html;
   popEl.hidden = false;
   placePopover();
 }
-
-/** @type {Map<string, Order|null>} */ let presetCache = new Map();
 
 const fmt = (/** @type {number} */ x) => (Math.round(x * 10) / 10).toString();
 
@@ -381,25 +397,29 @@ document.addEventListener('pointerdown', (e) => {
 popEl.addEventListener('click', (e) => {
   const b = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest('button'));
   const u = unitByLead(selected);
-  if (!b || !u) return;
+  const act = b?.dataset.act;
+  if (!b || !u || !act) return;
   plotTaps++;
   const d = draftOf(u);
-  if (b.dataset.adj) {
-    setDraft(u, plot.adjust(game, u, d, /** @type {'fire'|'dodge'|'overwatch'|'launch'} */ (b.dataset.adj), Number(b.dataset.d)));
-    if (pop?.kind === 'bomb' && !(draftOf(u).launch ?? 0)) pop = { kind: 'unit' };
-  } else if (b.dataset.preset) {
-    const p = presetCache.get(b.dataset.preset);
-    if (p) { setDraft(u, p); closePopover(); return; }
-  } else {
-    const act = b.dataset.act;
-    if (act === 'bomb') { aiming = true; hoverCell = -1; closePopover(); toast('Tap a cell to bomb'); updateUI(); return; }
-    if (act === 'clear') { drafts.delete(u.lead); refreshReach(); updateUI(); }
-    if (act === 'nofire') setDraft(u, { ...d, target: -1, fire: 0 });
-    if (act === 'nobomb') { setDraft(u, { ...d, launch: 0, launchAt: -1 }); pop = { kind: 'unit' }; }
-    if (act === 'done') { closePopover(); return; }
-  }
+  if (act === 'dodge' || act === 'watch') { setDraft(u, plot.stance(game, u, d, act === 'dodge' ? 'dodge' : 'overwatch')); closePopover(); return; }
+  if (act === 'bomb') { aiming = true; hoverCell = -1; closePopover(); toast('Tap a cell to bomb'); updateUI(); return; }
+  if (act === 'clear') { drafts.delete(u.lead); closePopover(); refreshReach(); updateUI(); return; }
+  if (act === 'nofire') { setDraft(u, { ...d, target: -1, fire: 0 }); closePopover(); return; }
+  if (act === 'nobomb') { setDraft(u, { ...d, launch: 0, launchAt: -1 }); pop = { kind: 'unit' }; }
+  if (act === 'done') { closePopover(); return; }
   renderPopover();
 });
+
+// The shot and bomb sliders: every step is a setting of the draft, and a drag counts as one tap.
+popEl.addEventListener('input', (e) => {
+  const el = /** @type {HTMLInputElement} */ (e.target);
+  const key = el.dataset?.slide;
+  const u = unitByLead(selected);
+  if (!u || (key !== 'fire' && key !== 'launch')) return;
+  sliding = true;
+  try { setDraft(u, plot.setPoints(game, u, draftOf(u), key, Number(el.value))); } finally { sliding = false; }
+});
+popEl.addEventListener('change', () => { plotTaps++; });
 
 // ---------------------------------------------------------------------------
 // HUD and bar
@@ -898,6 +918,7 @@ if (debug) {
     phase, turn: game.turn, stage: game.stage, winner: game.winner, selected, aiming, pop: pop?.kind ?? null,
     units: units.map((u) => ({ lead: u.lead, ids: u.ids, cell: u.cell, done: drafts.has(u.lead) })),
     enemies: living(game, CPU).map((t) => ({ id: t.id, cell: t.cell, visible: selVisible.has(t.id) })),
+    drafts: Object.fromEntries([...drafts].map(([k, d]) => [k, { fire: d.fire, dodge: d.dodge, overwatch: d.overwatch, launch: d.launch ?? 0, moves: d.path.length }])),
     reach: selReach ? [...selReach].map((c, i) => (c >= 0 ? i : -1)).filter((i) => i >= 0) : [],
     size: renderer.size, stats,
   });

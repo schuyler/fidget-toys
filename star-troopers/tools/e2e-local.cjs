@@ -24,6 +24,22 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   };
   const dbg = (p) => p.evaluate(() => starTroopersDebug());
   const at = (p, cell) => p.evaluate((c) => starTroopersCell(c), cell);
+  /** Drag the open popover's slider (real mouse events) to `to` points; returns its range and where it started. */
+  const dragSlider = async (p, to) => {
+    const info = await p.$eval('#popover input[type="range"]', (e) => {
+      const r = e.getBoundingClientRect();
+      return { l: r.left, w: r.width, y: r.top + r.height / 2, min: +e.min, max: +e.max, v: +e.value, ticks: e.parentElement.querySelectorAll('.ticks i').length };
+    });
+    const x = (v) => info.l + 12 + ((v - info.min) / Math.max(1, info.max - info.min)) * (info.w - 24); // 24px thumb
+    await p.evaluate(() => { window.__slider = document.querySelector('#popover input[type="range"]'); });
+    await p.mouse.move(x(info.v), info.y);
+    await p.mouse.down();
+    await p.mouse.move(x(to), info.y, { steps: 6 });
+    await p.mouse.up();
+    await p.waitForTimeout(30);
+    info.same = await p.evaluate(() => window.__slider === document.querySelector('#popover input[type="range"]') && document.body.contains(window.__slider));
+    return info;
+  };
   const onScreen = (vp, [x, y]) => x > 20 && x < vp.width - 20 && y > 60 && y < vp.height - 140;
 
   // 1. Settings are remembered between visits (R3).
@@ -112,6 +128,27 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
       await p.waitForTimeout(30);
       check(await popHidden(), 'tapping an enemy it cannot see closes the popover');
     }
+    // the bomb: pick a cell, then set its points with the slider
+    check(await openPopover(), 'popover opens for a bomb');
+    await p.click('#popover button[data-act="bomb"]');
+    const target = (await dbg(p)).enemies[0];
+    const tpos = await at(p, target.cell);
+    await p.mouse.click(tpos[0], tpos[1]);
+    await p.waitForTimeout(30);
+    check((await dbg(p)).pop === 'bomb', 'aiming a bomb opens its popover');
+    if ((await dbg(p)).pop === 'bomb') {
+      const launch = async () => (await dbg(p)).drafts[u.lead].launch;
+      const start = await launch();
+      const top = await dragSlider(p, 99);
+      const max = await launch();
+      check(max === top.max && max >= start && top.ticks === top.max - top.min + 1, `dragging the bomb slider to the right sets all its points (${start} → ${max}, ${top.ticks} ticks)`);
+      check(top.same && !(await popHidden()), 'the bomb slider is not rebuilt while it is dragged');
+      const bottom = await dragSlider(p, -99);
+      check(await launch() === bottom.min && bottom.min === 3, `dragging it to the left stops at the 3-point minimum (${await launch()})`);
+      await p.click('#popover button[data-act="nobomb"]');
+      const after = await dbg(p);
+      check(after.pop === 'unit' && after.drafts[u.lead].launch === 0, 'cancelling the bomb goes back to the trooper\'s popover');
+    }
     await ctx.close();
   }
 
@@ -161,7 +198,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
       }
       check(tapped, 'found a trooper on screen to tap');
     }
-    let stages = 0, moved = 0, fired = 0, popovers = 0, presets = 0, selectedOk = 0;
+    let stages = 0, moved = 0, fired = 0, popovers = 0, presets = 0, selectedOk = 0, sliderChecked = false;
     while (stages < 40) {
       let s = await dbg(p);
       if (s.phase === 'over') break;
@@ -196,8 +233,12 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
           await p.waitForTimeout(30);
           if ((await dbg(p)).pop === 'unit') {
             popovers++;
-            const preset = await p.$('#popover button[data-preset="hold"]:not([disabled])');
-            if (preset) { await preset.click(); presets++; }
+            const dodge = await p.$('#popover button[data-act="dodge"]:not([disabled])');
+            if (dodge) {
+              await dodge.click();
+              const dr = (await dbg(p)).drafts[u.lead];
+              if (dr && dr.dodge > 0 && dr.overwatch === 0 && (await dbg(p)).pop === null) presets++;
+            }
           }
         }
         // shoot at the first enemy it can see
@@ -212,7 +253,26 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
             if ((await dbg(p)).pop === 'fire') {
               fired++;
               if (shots && fired === 1) await p.screenshot({ path: `${shots}/fire-popover.png` });
-              await p.click('#popover button[data-act="done"]');
+              const room = await p.$eval('#popover input[type="range"]', (e) => +e.max);
+              if (!sliderChecked && room >= 2) {
+                sliderChecked = true;
+                const full = await dragSlider(p, 99);
+                const dFull = (await dbg(p)).drafts[u.lead];
+                check(full.max >= 2 && dFull.fire === full.max && full.ticks === full.max - full.min + 1, `a new shot starts all-in and the slider's right end is the same (${dFull.fire} of ${full.max}, ${full.ticks} ticks)`);
+                const one = await dragSlider(p, 1);
+                const dOne = (await dbg(p)).drafts[u.lead];
+                check(dOne.fire === 1 && one.same && !(await p.$eval('#popover', (e) => e.hidden)), `dragging the shot slider to 1 point sets it without rebuilding the slider (${dOne.fire})`);
+                await p.click('#popover button[data-act="done"]');
+                // Dodge now spends what's left and keeps the shot
+                await p.mouse.click(here[0], here[1]);
+                await p.waitForTimeout(30);
+                const dodgeBtn = await p.$('#popover button[data-act="dodge"]:not([disabled])');
+                if (dodgeBtn) {
+                  await dodgeBtn.click();
+                  const dKeep = (await dbg(p)).drafts[u.lead];
+                  check(dKeep.fire === 1 && dKeep.dodge > 0, `Dodge keeps the shot and puts the rest into dodge (fire ${dKeep.fire}, dodge ${dKeep.dodge})`);
+                } else check(false, 'Dodge is available after a 1-point shot');
+              } else await p.click('#popover button[data-act="done"]');
             }
           }
         }
@@ -244,8 +304,9 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const s = await dbg(p);
     check(selectedOk > 0, `tapping a chip selects its unit and shows its move range (${selectedOk})`);
     check(moved > 0, `dragging a trooper plots a move (${moved})`);
-    check(popovers > 0 && presets > 0, `tapping the selected trooper opens its popover; quick orders work (${popovers}, ${presets})`);
+    check(popovers > 0 && presets > 0, `tapping the selected trooper opens its popover; Dodge spends the spare points and closes it (${popovers}, ${presets})`);
     check(fired > 0, `tapping a visible enemy opens the fire popover (${fired})`);
+    check(sliderChecked, 'found a shot with room for the slider checks (so they ran)');
     check(s.phase === 'over' && s.winner >= 0, `the game reaches a result (phase ${s.phase}, winner ${s.winner}, ${stages} stages)`);
     const over = await p.$('#over[open]');
     const statsText = over ? await p.$eval('#over-stats', (e) => e.textContent) : '';

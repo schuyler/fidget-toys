@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createGame, resolveTurn, checkOrder, squadSizes, los, preview, stateHash, idle, spendable, blastCells,
-  fireLoss, meanFireShock, blastLoss, landChance, defenceOf, FIRE_CRT, LW_CRT, inCommand, canShare,
+  fireLoss, meanFireShock, blastLoss, landChance, defenceOf, FIRE_CRT, LW_CRT, inCommand, groupsFor, canTarget, swarmMates,
   cellAt, startRow, VICTORY_BAND, VICTORY_SPACING, ROCK, RUINS, HIGH, BRUSH, BUILDING, DRAW, DEFAULTS,
 } from '../src/sim.js';
 import { createGrid, reflect, axialToIndex, linePairs, rowOf, hexDist } from '../src/hex.js';
@@ -113,17 +113,16 @@ test('fire is simultaneous: a trooper that goes down still shoots', () => {
   assert.equal(game.winner, DRAW);
 });
 
-test('two troopers stepping into the same cell are both blocked', () => {
-  const game = board([{ side: 0, cell: C(4, 9) }, { side: 1, cell: C(6, 9) }]);
-  resolveTurn(game, orders(game, { 0: { path: [C(5, 9), C(5, 8)] }, 1: { path: [C(5, 9)] } }));
-  assert.equal(game.troopers[0].cell, C(4, 9));
-  assert.equal(game.troopers[1].cell, C(6, 9));
+test('troopers of either side move through and into the same cell; nobody blocks', () => {
+  const game = board([{ side: 0, cell: C(4, 9) }, { side: 1, cell: C(6, 9) }, { side: 0, cell: C(5, 8) }]);
+  resolveTurn(game, orders(game, { 0: { path: [C(5, 9), C(6, 9)] }, 1: { path: [C(5, 9)] }, 2: { path: [C(5, 9)] } }));
+  assert.deepEqual(game.troopers.map((t) => t.cell), [C(6, 9), C(5, 9), C(5, 9)]);
 });
 
-test('swapping is blocked, following right behind is not', () => {
+test('swapping and following right behind both work', () => {
   const swap = board([{ side: 0, cell: C(4, 9) }, { side: 0, cell: C(5, 9) }]);
   resolveTurn(swap, orders(swap, { 0: { path: [C(5, 9)] }, 1: { path: [C(4, 9)] } }));
-  assert.deepEqual(swap.troopers.map((t) => t.cell), [C(4, 9), C(5, 9)]);
+  assert.deepEqual(swap.troopers.map((t) => t.cell), [C(5, 9), C(4, 9)]);
 
   const follow = board([{ side: 0, cell: C(4, 9) }, { side: 0, cell: C(5, 9) }]);
   resolveTurn(follow, orders(follow, { 0: { path: [C(5, 9), C(6, 9)] }, 1: { path: [C(6, 9), C(7, 9)] } }));
@@ -204,6 +203,19 @@ test('victory hexes: taken unless an enemy is adjacent, and they stay taken', ()
   assert.equal(game.victory[0].owner, 0);
   resolveTurn(game, orders(game, { 0: { path: [C(6, 10)] }, 1: { path: [E(E(E(hex)))] } }));
   assert.equal(game.victory[0].owner, 0);     // sticky
+});
+
+test('victory hexes: an enemy on the hex too contests it', () => {
+  const hex = C(6, 9);
+  const game = board(
+    [{ side: 0, cell: C(6, 11) }, { side: 1, cell: C(6, 7) }],
+    { victory: [{ cell: hex, owner: -1 }, { cell: C(0, 0), owner: -1 }, { cell: C(12, 18), owner: -1 }] },
+  );
+  // both reach it in the same step: neither takes it
+  resolveTurn(game, orders(game, { 0: { path: [C(6, 10), hex] }, 1: { path: [C(6, 8), hex] } }));
+  assert.equal(game.troopers[0].cell, hex);
+  assert.equal(game.troopers[1].cell, hex);
+  assert.equal(game.victory[0].owner, -1);
 });
 
 test('Meeting: holding all three hexes wins; at the limit more hexes wins', () => {
@@ -448,31 +460,30 @@ test('a trooper hit by fire still gets its launch off in the same part of the st
 
 const V = 'vell';
 
-test('swarms: up to three Vell share a cell; nobody else does', () => {
+test('swarms: Vell deploy in threes; each cell\'s Vell group in threes by id; nobody else groups', () => {
   const g = createGame({ swarm: 1, faction0: V, squad0: 7 });
   const vell = g.troopers.filter((t) => t.side === 0);
   const cells = new Map();
   for (const t of vell) cells.set(t.cell, (cells.get(t.cell) ?? 0) + 1);
   assert.deepEqual([...cells.values()], [3, 3, 1]);
-  const [a, b, c, d] = vell;
-  assert.ok(canShare(g, [a, b, c]) && !canShare(g, [a, b, c, d]));
-  const terrans = g.troopers.filter((t) => t.side === 1);
-  assert.ok(!canShare(g, [terrans[0], terrans[1]]) && !canShare(g, [a, terrans[0]]));
-  assert.ok(!canShare(createGame({ faction0: V }), createGame({ faction0: V }).troopers.slice(0, 2)));
+  assert.deepEqual(groupsFor(g, 0).map((x) => x.length), [3, 3, 1]);
+  assert.deepEqual(groupsFor(g, 1).map((x) => x.length), [1, 1, 1, 1]);
+  // four Vell in one cell: a swarm of three and one alone; Terrans never group
+  const at = C(6, 9);
+  const four = board([0, 1, 2, 3].map(() => ({ side: 0, cell: at, faction: V })).concat([{ side: 0, cell: at }, { side: 1, cell: C(6, 1) }]), {}, { swarm: 1 });
+  assert.deepEqual(groupsFor(four, 0).map((x) => x.map((t) => t.id)), [[0, 1, 2], [3], [4]]);
+  const off = board([{ side: 0, cell: at, faction: V }, { side: 0, cell: at, faction: V }, { side: 1, cell: C(6, 1) }]);
+  assert.deepEqual(groupsFor(off, 0).map((x) => x.length), [1, 1]);
 });
 
-test('swarms move together, and a fourth Vell or a Terran trooper can\'t join', () => {
-  const at = C(4, 9), to = C(5, 9);
-  const game = board([
+test('a swarm pools its dodge with every Vell of its side in the cell, not with others there', () => {
+  const at = C(6, 9);
+  const g = board([
     { side: 0, cell: at, faction: V }, { side: 0, cell: at, faction: V }, { side: 0, cell: at, faction: V },
-    { side: 0, cell: C(5, 10), faction: V }, { side: 0, cell: C(6, 10) },
-    { side: 1, cell: C(6, 1) },
+    { side: 0, cell: at, faction: V }, { side: 0, cell: at }, { side: 1, cell: at, faction: V },
   ], {}, { swarm: 1 });
-  resolveTurn(game, orders(game, { 0: { path: [to] }, 1: { path: [to] }, 2: { path: [to] }, 3: { path: [to] }, 4: { path: [to] } }));
-  // all five wanted one cell: nobody gets in, since together they can't share
-  assert.deepEqual(game.troopers.slice(0, 5).map((t) => t.cell), [at, at, at, C(5, 10), C(6, 10)]);
-  resolveTurn(game, orders(game, { 0: { path: [to] }, 1: { path: [to] }, 2: { path: [to] } }));
-  assert.deepEqual(game.troopers.slice(0, 3).map((t) => t.cell), [to, to, to]);
+  assert.deepEqual(swarmMates(g, g.troopers[0]).map((t) => t.id), [1, 2, 3]);
+  assert.deepEqual(swarmMates(g, g.troopers[4]), []);
 });
 
 test('a swarm pools its dodge, and pools a shot when all three plot the same one', () => {
@@ -502,6 +513,35 @@ test('fire at a swarm hits every member, each separately', () => {
   ], {}, { swarm: 1 });
   const ev = resolveTurn(game, orders(game, { 3: { target: 1, fire: 6 } }));
   assert.deepEqual(ev.shots.map((x) => x.to).sort(), [0, 1, 2]);
+});
+
+test('fire hits every enemy in the cell, and can\'t go into a cell holding a friend, except your own', () => {
+  const at = C(6, 9);
+  const game = board([
+    { side: 0, cell: C(2, 9) }, { side: 1, cell: at }, { side: 1, cell: at }, { side: 0, cell: C(10, 9) },
+  ]);
+  const ev = resolveTurn(game, orders(game, { 0: { target: 1, fire: 6 } }));
+  assert.deepEqual(ev.shots.map((x) => x.to), [1, 2]);
+  // trooper 3 walks into the enemies' cell: now nobody else of side 0 may shoot there
+  const g2 = board([
+    { side: 0, cell: C(2, 9) }, { side: 1, cell: at }, { side: 0, cell: at },
+  ]);
+  assert.equal(canTarget(g2, 0, C(2, 9), g2.troopers[1]), false);
+  assert.equal(checkOrder(g2, g2.troopers[0], { ...idle(), target: 1, fire: 3 }), 'a friend is in the target cell');
+  // the friend in that cell may shoot the enemy beside it, and doesn't hit itself
+  assert.equal(canTarget(g2, 0, at, g2.troopers[1]), true);
+  const ev2 = resolveTurn(g2, orders(g2, { 2: { target: 1, fire: 3 } }));
+  assert.deepEqual(ev2.shots.map((x) => x.to), [1]);
+});
+
+test('overwatch doesn\'t shoot into a cell holding a friend', () => {
+  const game = board([{ side: 0, cell: C(6, 12) }, { side: 0, cell: C(6, 9) }, { side: 1, cell: C(6, 7) }]);
+  const ev = resolveTurn(game, orders(game, { 0: { overwatch: 4 }, 2: { path: [C(6, 8), C(6, 9)] } }));
+  // it stepped to (6, 8) first: watched and shot there, before reaching its foe's cell
+  assert.equal(ev.shots.filter((x) => x.kind === 'overwatch').length, 1);
+  const g2 = board([{ side: 0, cell: C(6, 12) }, { side: 0, cell: C(6, 8) }, { side: 1, cell: C(6, 7) }]);
+  const ev2 = resolveTurn(g2, orders(g2, { 0: { overwatch: 4 }, 2: { path: [C(6, 8)] } }));
+  assert.equal(ev2.shots.length, 0);
 });
 
 test('Assault squads: the attacker fields at least 1.2x the defender\'s value', () => {
@@ -678,7 +718,7 @@ test('R14: recording rolls changes nothing: a seeded CPU game ends in the same s
     for (const ai of ais) ai.plan(g).forEach((x, i) => { if (x) o[i] = x; });
     resolveTurn(g, o);
   }
-  assert.equal(stateHash(g), 3009200969); // recorded before the change (re-recorded when maps got random victory hexes)
+  assert.equal(stateHash(g), 2378365540); // recorded before the change (re-recorded when maps got random victory hexes, and when troopers began sharing cells)
 });
 
 test('the preview\'s cancelling dodge follows the combat setting: under the tables a shot needs +1 to hurt', () => {

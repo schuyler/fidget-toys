@@ -15,7 +15,7 @@
 /**
  * @typedef {{ kind: 'fire', wave: 'command'|'rest'|'all', shots: Shot[] }
  *   | { kind: 'launch', launches: TurnEvents['launches'] }
- *   | { kind: 'step', index: number, moves: TurnEvents['steps'][number], shots: Shot[], blocked: TurnEvents['blocked'], pinned: number[] }
+ *   | { kind: 'step', index: number, moves: TurnEvents['steps'][number], shots: Shot[], pinned: number[] }
  *   | { kind: 'blast', launches: TurnEvents['launches'], shots: Shot[] }
  *   | { kind: 'end', recovered: TurnEvents['recovered'], captures: TurnEvents['captures'] }} Beat
  */
@@ -42,10 +42,9 @@ export function buildTimeline(before, ev, commandIds) {
   if (ev.launches.length) beats.push({ kind: 'launch', launches: ev.launches });
   ev.steps.forEach((moves, index) => {
     const shots = ev.shots.filter((s) => s.kind === 'overwatch' && s.step === index);
-    const blocked = ev.blocked.filter((b) => b.step === index);
     // ev.pinned has no step: a trooper is pinned by the overwatch that hurt it.
     const pinned = [...new Set(shots.filter((s) => s.shock > 0).map((s) => s.to))];
-    if (moves.length || shots.length || blocked.length) beats.push({ kind: 'step', index, moves, shots, blocked, pinned });
+    if (moves.length || shots.length) beats.push({ kind: 'step', index, moves, shots, pinned });
   });
   if (ev.launches.length) beats.push({ kind: 'blast', launches: ev.launches, shots: ev.shots.filter((s) => s.kind === 'blast') });
   if (ev.recovered.length || ev.captures.length) beats.push({ kind: 'end', recovered: ev.recovered, captures: ev.captures });

@@ -78,7 +78,8 @@ export const BASE_SIZE = 24;
 /**
  * A trooper (or a swarm) as drawn. x, y are in board units (hex radius 1).
  * @typedef {{ id: number, x: number, y: number, side: number, faction: string, shock: number, pool: number,
- *   leader: boolean, count: number, dim?: boolean, selected?: boolean, done?: boolean }} Piece
+ *   leader: boolean, count: number, dim?: boolean, selected?: boolean, done?: boolean, scale?: number }} Piece
+ * scale shrinks a piece that shares its cell with others (1 when alone).
  */
 
 /**
@@ -178,6 +179,20 @@ export function createRenderer(canvas) {
     const [x, y] = centres[cell];
     return [ox + x * size, oy + y * size];
   }
+  /**
+   * The piece drawn under a screen point (the nearest, if they overlap), or
+   * null. Generous by a third, for fingers.
+   * @param {number} px @param {number} py @param {Piece[]} pieces
+   */
+  function pieceAt(px, py, pieces) {
+    let best = null, bestD = Infinity;
+    for (const p of pieces) {
+      const d = Math.hypot(sx(p.x) - px, sy(p.y) - py);
+      if (d <= size * 0.56 * (p.scale ?? 1) * 1.35 && d < bestD) { best = p; bestD = d; }
+    }
+    return best;
+  }
+
   /** Cell under a screen point, or -1. */
   function cellAtPoint(/** @type {number} */ px, /** @type {number} */ py) {
     if (!game) return -1;
@@ -438,10 +453,11 @@ export function createRenderer(canvas) {
 
   function drawPieces(/** @type {Piece[]} */ pieces) {
     for (const p of pieces) {
-      const x = sx(p.x), y = sy(p.y), r = size * 0.56;
+      const k = p.scale ?? 1;
+      const x = sx(p.x), y = sy(p.y), r = size * 0.56 * k;
       ctx.globalAlpha = p.dim ? 0.4 : 1;
       if (p.selected) {
-        ctx.beginPath(); ctx.arc(x, y, r + size * 0.2, 0, Math.PI * 2);
+        ctx.beginPath(); ctx.arc(x, y, r + size * 0.2 * k, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fill();
       }
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -449,27 +465,27 @@ export function createRenderer(canvas) {
       ctx.fill();
       // health ring: the part of the pool still usable
       const left = Math.max(0, (p.pool - p.shock) / p.pool);
-      ctx.lineWidth = Math.max(2, size * 0.11);
+      ctx.lineWidth = Math.max(1.5, size * 0.11 * k);
       ctx.strokeStyle = 'rgba(0,0,0,0.45)';
       ctx.beginPath(); ctx.arc(x, y, r + ctx.lineWidth / 2, 0, Math.PI * 2); ctx.stroke();
       ctx.strokeStyle = left > 0.5 ? '#7dffb0' : left > 0.25 ? COLORS.watch : COLORS.sides[1];
       ctx.beginPath(); ctx.arc(x, y, r + ctx.lineWidth / 2, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke();
       const icon = /** @type {keyof typeof ART} */ (ICON[/** @type {keyof typeof ICON} */ (p.faction)]);
-      if (!icon || !drawArt(icon, '#fff', x, y, size * ICON_FILL)) {
+      if (!icon || !drawArt(icon, '#fff', x, y, size * ICON_FILL * k)) {
         ctx.fillStyle = '#fff';
-        ctx.font = `700 ${Math.round(size * 0.6)}px system-ui, sans-serif`;
+        ctx.font = `700 ${Math.round(size * 0.6 * k)}px system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(GLYPH[/** @type {keyof typeof GLYPH} */ (p.faction)] ?? '?', x, y + 1);
       }
       if (p.leader) {
-        ctx.font = `${Math.round(size * 0.45)}px system-ui, sans-serif`;
+        ctx.font = `${Math.round(size * 0.45 * Math.max(k, 0.8))}px system-ui, sans-serif`;
         ctx.fillStyle = COLORS.watch;
         ctx.fillText('★', x - r * 0.9, y - r * 0.9);
       }
       if (p.count > 1) label(x + r * 0.95, y - r * 0.9, `×${p.count}`, COLORS.text);
       if (p.done) {
-        ctx.font = `700 ${Math.round(size * 0.42)}px system-ui, sans-serif`;
+        ctx.font = `700 ${Math.round(size * 0.42 * Math.max(k, 0.8))}px system-ui, sans-serif`;
         ctx.fillStyle = '#7dffb0';
         ctx.fillText('✓', x + r * 0.95, y + r * 0.9);
       }
@@ -586,7 +602,7 @@ export function createRenderer(canvas) {
   };
 
   return {
-    setGame, layout, home, pan, zoom, reveal, toScreen, cellAtPoint, draw, effects,
+    setGame, layout, home, pan, zoom, reveal, toScreen, cellAtPoint, pieceAt, draw, effects,
     get size() { return size; },
     get centres() { return centres; },
   };

@@ -55,7 +55,9 @@ what it borrows and what it changes.
     each turn are `pool − shock`. A trooper whose shock reaches its
     pool is **down** and out of the game;
   - its faction's **Aim** and **Recovery**.
-- Each cell holds at most one trooper.
+- Any number of troopers, of either side, may share a cell, and move
+  through or into one (rule 8.0). Crowding costs you: a shot at a cell
+  hits every enemy in it, and a blast hits everyone (see Shooting).
 
 ### Factions
 
@@ -141,6 +143,14 @@ defence = cover            (of the cell the target is in when shot)
   is never entirely safe.
 - There's no combined fire: every shot is worked out on its own, and
   their shock adds up.
+- **A shot hits the whole cell:** it's aimed at a trooper, but resolved,
+  separately, against every enemy in that trooper's cell (rule 9.35).
+- **Not into a cell holding a friend** (rule 9.14): a trooper can't shoot
+  at an enemy sharing a cell with one of its own side, unless that's the
+  shooter's own cell. Since shots come from where everyone stands at the
+  start of the stage, you know this while plotting. So a trooper that
+  walks into an enemy's cell shields it from the rest of its squad,
+  though not from the trooper itself, or from bombs.
 
 For example, a Terran trooper puts 6 points into a shot (attack 12)
 at another standing in the open 4 cells away (range 2). With no dodge,
@@ -185,20 +195,19 @@ cancel one.
 
 After the Rame's Killer Swarm (rule 23.1). With it on:
 
-- Up to **three Vell may share a cell**. Nobody else shares. Vell deploy
-  in stacks of three, after the original's Rame swarm.
-- **Pooled dodge:** every Vell in a cell counts the dodge of all of them
-  against direct fire.
-- **Pooled fire:** when exactly three share a cell and all put the same
-  points into a shot at the same target, it's one attack at three times
-  the strength (List's "maximum effort" was 72).
-- **Fire hits the whole cell:** a direct-fire shot is resolved, separately,
-  against every trooper in the target's cell (rule 9.35), and a blast hits
-  everyone in each cell it reaches. That's the price of swarming.
-  Overwatch still picks one target.
-- In the interface a swarm is one counter with one plot; the CPU also
-  plays each swarm as one piece. Nobody can split a swarm on purpose yet.
-  **(open: a split action)**
+- Vell deploy in stacks of three, after the original's Rame swarm.
+- **Pooled dodge:** every Vell in a cell counts the dodge of all the
+  other Vell of its side there against direct fire (rule 23.11).
+- **Pooled fire:** a swarm of three that all put the same points into a
+  shot at the same target make one attack at three times the strength
+  (rule 23.12; List's "maximum effort" was 72).
+- Anyone can share a cell, so what swarming adds is the pooling. The
+  price is the same as for anyone crowding: a shot at the cell hits every
+  member, and so does a blast. Overwatch still picks one target.
+- A side's Vell in a cell form swarms of three, by trooper number, and
+  any left over act alone. In the interface a swarm is one counter with
+  one plot; the CPU also plays each swarm as one piece. Nobody can split
+  a swarm on purpose yet. **(open: a split action)**
 
 Measured so far, swarms make the Vell worse, not better: bombs hit all
 three members, and the CPU doesn't yet play swarms well (it rarely dodges
@@ -280,13 +289,13 @@ A game-turn is two stages, and each stage runs the whole sequence below.
    move.
 3. **Move:** troopers move along their paths one cell per step, all at
    once.
-   - A move that would put two troopers in one cell, or swap two
-     troopers, is blocked, and that trooper stops for the rest of the
-     turn. Following right behind a moving friend is fine.
+   - Nobody blocks anybody: troopers pass through and stop in cells
+     whoever is there.
    - **Overwatch:** after each step, every trooper with overwatch
      points that hasn't fired yet shoots the nearest enemy that moved
-     that step and ended it in its line of sight, within 6 cells.
-     Enemies standing still don't set it off. All overwatch in a
+     that step and ended it in its line of sight, within 6 cells, and
+     not in a cell holding one of the watcher's side (unless it's the
+     watcher's own). Enemies standing still don't set it off. All overwatch in a
      step resolves together, at `overwatch points × Aim`, against the
      usual defence. Each trooper's overwatch fires once per stage.
    - **Pinned:** a trooper that takes shock from overwatch stops where
@@ -307,7 +316,8 @@ A game-turn is two stages, and each stage runs the whole sequence below.
 ### Victory hexes
 
 - A victory hex becomes yours at the end of a turn if one of your
-  troopers is on it and no enemy trooper is next to it.
+  troopers is on it and no enemy trooper is on it too or next to it.
+  Two sides reaching a hex together leave it contested.
 - It stays yours after you leave, until the enemy takes it the same way.
   Holding a hex means taking it and keeping it, not standing on it at
   the right moment.
@@ -378,10 +388,13 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
     or a shot at a target that's gone, go into dodge.
   - **Hold + watch:** stay put, a third of the points into dodge, the rest
     into overwatch.
-  - **To cover:** the cover in reach nearest a victory hex you don't hold,
+  - **To cover:** the empty cover in reach nearest a victory hex you don't hold,
     the rest into dodge.
-  - **Fall back:** somewhere in reach no enemy can see, the rest into
+  - **Fall back:** an empty cell in reach no enemy can see, the rest into
     dodge, so it can recover.
+- **Shared cells:** troopers sharing a cell are drawn smaller, around its
+  centre, yours first. Tap the one you mean. The chips in the bar
+  select yours too.
 - **Swarms** (with the setting on) are one counter with one plot, which
   every member carries out.
 - **Committing:** the bar shows the selected trooper's points for this
@@ -624,6 +637,22 @@ None of this is in the first version, but it's the plan.
     balance figure here is partly a measure of how well the CPU plays
     each faction, so CPU changes need checking against the old CPU
     before their balance effects are trusted.
+  - **Shared cells** (rule 8.0; troopers used to be one to a cell, and
+    moves into the same cell, or swaps, blocked both troopers for the
+    rest of the stage). Before the change, blocks were 1–2% of moving
+    orders in CPU games, but 74% of them were two troopers, one from each
+    side, bouncing off the same victory hex. Measured on the browser
+    settings, 300 games a pairing, half from each side (about ±5 points
+    on each figure):
+    - Most pairings moved by less than the noise. The Vell did better
+      against the Terrans on Lighter (Terrans won 59%, was 72%).
+    - Draws rose a little in mirror matches (up to 3–4%), and games run
+      about 0.3 of a turn longer.
+    - In about half of all stages, a trooper and an enemy share a victory
+      hex: the CPU walks onto a hex the enemy is on to contest it, and
+      nobody else from either side can then shoot into it. Whether that
+      makes good play, or just a scrum, is for human playtests.
+    - Swarms still make the Vell much worse.
   - Most games still run to the turn limit and are settled by hexes
     held.
   - History, briefly: one-stage turns with a 6-point shot cap left the

@@ -92,28 +92,29 @@ test('lastFor finds a swarm\'s last orders by any member, so they survive the le
 
 // ---- Selection: move range and sight (R5) ----
 
-test('R5: reachable costs open 1, brush 2; rock, other troopers\' cells and cells beyond the budget are out', () => {
+test('R5: reachable costs open 1, brush 2; other troopers\' cells are in; rock and cells beyond the budget are out', () => {
   const g = make([{ side: 0, cell: C(6, 14) }, { side: 0, cell: C(7, 14) }, { side: 1, cell: C(6, 3) }],
     { terrain: [[C(5, 14), BRUSH], [C(6, 13), ROCK]] });
   const cost = reachable(g, unitOf(g, 0), 3);
   assert.equal(cost[C(6, 14)], 0);
   assert.equal(cost[C(5, 14)], 2);   // brush
   assert.equal(cost[C(6, 13)], -1);  // rock
-  assert.equal(cost[C(7, 14)], -1);  // a friend stands there
+  assert.equal(cost[C(7, 14)], 1);   // a friend stands there: cells are shared
   assert.equal(cost[C(4, 14)], 3);   // through brush (2) then open (1)
   assert.equal(cost[C(6, 10)], -1);  // four steps away: beyond 3
   for (let c = 0; c < g.grid.N; c++) if (cost[c] > 3) assert.fail(`cell ${c} costs ${cost[c]}`);
 });
 
-test('R5: with swarms on, a lone Vell may join two others, but a pair may not (four can\'t share)', () => {
+test('R5: units move through and into any cell but rock, whoever is there', () => {
   const g = make([
     { side: 0, cell: C(6, 14), faction: 'vell' },
     { side: 0, cell: C(8, 14), faction: 'vell' }, { side: 0, cell: C(8, 14), faction: 'vell' },
     { side: 0, cell: C(7, 15), faction: 'vell' }, { side: 0, cell: C(7, 15), faction: 'vell' },
-    { side: 1, cell: C(6, 3) },
+    { side: 1, cell: C(6, 12) },
   ], {}, { swarm: 1, faction0: 'vell' });
   assert.equal(reachable(g, unitOf(g, 0), 6)[C(8, 14)], 2);
-  assert.equal(reachable(g, unitOf(g, 1), 6)[C(7, 15)], -1);
+  assert.equal(reachable(g, unitOf(g, 1), 6)[C(7, 15)], 1);
+  assert.equal(reachable(g, unitOf(g, 0), 6)[C(6, 12)], 2);   // an enemy's cell
 });
 
 test('R5: visibleEnemies are the foes in line of sight from where the unit stands', () => {

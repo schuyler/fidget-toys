@@ -5,7 +5,7 @@
 // See RULES.md, Controls.
 
 import {
-  living, spendable, pathCost, enterCost, los, occupants, canShare, idle, defenceOf, meanFireShock, cancelDodge,
+  living, spendable, pathCost, enterCost, los, occupants, groupsFor, canTarget, idle, defenceOf, meanFireShock, cancelDodge,
   dodgeValue, blastCells, meanBlastShock, landChance, coverValue, BLAST, ROCK, OPEN, COVER, COVER_ORIGINAL,
 } from './sim.js';
 import { hexDist } from './hex.js';
@@ -21,17 +21,7 @@ import { hexDist } from './hex.js';
 
 /** A side's units, in trooper order. A swarm is led by its lowest id. */
 export function unitsFor(/** @type {Game} */ game, /** @type {number} */ side) {
-  const mine = living(game, side);
-  /** @type {Unit[]} */
-  const out = [];
-  const done = new Set();
-  for (const t of mine) {
-    if (done.has(t.id)) continue;
-    const group = game.params.swarm ? mine.filter((m) => m === t || (m.cell === t.cell && canShare(game, [t, m]))) : [t];
-    for (const m of group) done.add(m.id);
-    out.push({ lead: t.id, ids: group.map((m) => m.id), cell: t.cell });
-  }
-  return out;
+  return groupsFor(game, side).map((g) => ({ lead: g[0].id, ids: g.map((m) => m.id), cell: g[0].cell }));
 }
 
 const members = (/** @type {Game} */ game, /** @type {Unit} */ u) => u.ids.map((id) => game.troopers[id]);
@@ -51,11 +41,9 @@ export function free(/** @type {Game} */ game, /** @type {Unit} */ u, /** @type 
   return budget(game, u) - used(game, u, d);
 }
 
-/** Can the unit step into this cell? Not rock, and not where others stand unless they could all share. */
+/** Can the unit step into this cell? Anything but rock: troopers share cells freely. */
 function passable(/** @type {Game} */ game, /** @type {Unit} */ u, /** @type {number} */ cell) {
-  if (game.terrain[cell] === ROCK) return false;
-  const others = occupants(game, cell).filter((o) => !u.ids.includes(o.id));
-  return !others.length || canShare(game, [...members(game, u), ...others]);
+  return game.terrain[cell] !== ROCK;
 }
 
 /**
@@ -124,7 +112,7 @@ export function route(game, u, dest) {
 /** Enemies the unit can see from where it stands (and so can shoot this stage). */
 export function visibleEnemies(/** @type {Game} */ game, /** @type {Unit} */ u) {
   const side = game.troopers[u.lead].side;
-  return living(game, 1 - side).filter((f) => los(game, u.cell, f.cell)).map((f) => f.id);
+  return living(game, 1 - side).filter((f) => canTarget(game, side, u.cell, f)).map((f) => f.id);
 }
 
 /**
@@ -208,7 +196,7 @@ export function shotPreview(game, u, targetId, points) {
   const n = u.ids.length;
   const shots = n === 3 ? 1 : n;
   const attack = points * shooter.aim * (n === 3 ? 3 : 1);
-  const victims = occupants(game, target.cell);
+  const victims = occupants(game, target.cell).filter((v) => v.side !== shooter.side);
   let shock = 0;
   for (const v of victims) shock += shots * meanFireShock(game.params, attack, defenceOf(game, v, shooter.cell, null));
   const defence = defenceOf(game, target, shooter.cell, null);
@@ -260,6 +248,11 @@ export function holdWatch(/** @type {Game} */ game, /** @type {Unit} */ u) {
   return { ...idle(), dodge, overwatch: b - dodge };
 }
 
+/** Is someone other than the unit in this cell? Quick orders don't send a unit there. */
+function taken(/** @type {Game} */ game, /** @type {Unit} */ u, /** @type {number} */ cell) {
+  return occupants(game, cell).some((o) => !u.ids.includes(o.id));
+}
+
 /** A move to `end`, with every point left over in dodge. */
 function moveAndDodge(/** @type {Game} */ game, /** @type {Unit} */ u, /** @type {number} */ end) {
   const path = /** @type {number[]} */ (route(game, u, end));
@@ -267,7 +260,7 @@ function moveAndDodge(/** @type {Game} */ game, /** @type {Unit} */ u, /** @type
 }
 
 /**
- * To cover: the cover in reach nearest a victory hex this side doesn't
+ * To cover: the empty cover in reach nearest a victory hex this side doesn't
  * hold (any hex, if it holds them all), then the best cover, then the
  * cheapest; the rest into dodge. null if there's no cover in reach.
  * @param {Game} game @param {Unit} u
@@ -280,7 +273,7 @@ export function toCover(game, u) {
   const near = (/** @type {number} */ c) => (hexes.length ? Math.min(...hexes.map((h) => hexDist(game.grid, c, h))) : 0);
   let best = -1;
   for (let c = 0; c < game.grid.N; c++) {
-    if (cost[c] < 0 || coverOf(game, c) <= openCover(game)) continue;
+    if (cost[c] < 0 || coverOf(game, c) <= openCover(game) || taken(game, u, c)) continue;
     if (best < 0 || near(c) < near(best) || (near(c) === near(best)
       && (coverOf(game, c) > coverOf(game, best) || (coverOf(game, c) === coverOf(game, best) && cost[c] < cost[best])))) best = c;
   }
@@ -288,7 +281,7 @@ export function toCover(game, u) {
 }
 
 /**
- * Fall back: a cell in reach out of every enemy's sight, with the best
+ * Fall back: an empty cell in reach out of every enemy's sight, with the best
  * cover, then the cheapest, then the farthest from them; the rest into
  * dodge. A trooper nobody hits recovers. null if there's nowhere hidden.
  * @param {Game} game @param {Unit} u
@@ -300,7 +293,7 @@ export function fallBack(game, u) {
   const away = (/** @type {number} */ c) => Math.min(...foes.map((f) => hexDist(game.grid, c, f.cell)));
   let best = -1;
   for (let c = 0; c < game.grid.N; c++) {
-    if (cost[c] < 0 || foes.some((f) => los(game, f.cell, c))) continue;
+    if (cost[c] < 0 || taken(game, u, c) || foes.some((f) => los(game, f.cell, c))) continue;
     if (best < 0) { best = c; continue; }
     const dc = coverOf(game, c) - coverOf(game, best);
     if (dc > 0 || (dc === 0 && (cost[c] < cost[best] || (cost[c] === cost[best] && away(c) > away(best))))) best = c;

@@ -86,7 +86,7 @@ export const DEFAULTS = {
   hexTerrain: 'building',   // what victory hexes stand on: 'building' | 'ruins' | 'brush' | 'open'
   combat: 'formula',        // damage: 'formula' (margin / damageDivisor), 'dice' (the 1977 tables, 2d6) or 'mean' (the tables' averages)
   defence: 'draft',         // 'draft' or 'original' (terrain values, +1 per 10 hexes of range, +1 per point spent moving)
-  swarm: 0,                 // Killer Swarm (rule 23.1): 1 = up to 3 Vell share a cell, pooling dodge and fire
+  swarm: 0,                 // Killer Swarm (rule 23.1): 1 = Vell sharing a cell pool their dodge, and three pool their fire
   command: 0,               // Command Communication (rule 16): 1 = troopers in command fire and launch first
   noise: 0,
   dodgeAimCap: 0,           // tuning knob: dodge counts at most this much per point (0 = full Aim)
@@ -147,7 +147,6 @@ export const DEFAULTS = {
  * @property {number} stage    1 or 2 (always 1 with one-stage turns)
  * @property {Shot[]} shots
  * @property {{id: number, from: number, to: number}[][]} steps
- * @property {{id: number, step: number}[]} blocked
  * @property {number[]} pinned
  * @property {{id: number, step: number}[]} downs   step -1 = fire phase
  * @property {{id: number, amount: number}[]} recovered
@@ -425,26 +424,64 @@ export function living(/** @type {Game} */ game, side = -1) {
   return game.troopers.filter((t) => !t.down && (side < 0 || t.side === side));
 }
 
-/** Every living trooper in a cell (more than one only for a Vell swarm). */
+/**
+ * Every living trooper in a cell. Any number of troopers, of either side,
+ * may share a cell (rule 8.0).
+ */
 export function occupants(/** @type {Game} */ game, /** @type {number} */ cell) {
   return game.troopers.filter((t) => !t.down && t.cell === cell);
 }
 
-/**
- * Can these troopers share one cell? One trooper always can; with swarms
- * on, so can up to three Vell of the same side (rule 23.1).
- * @param {Game} game @param {Trooper[]} group
- */
-export function canShare(game, group) {
-  if (group.length <= 1) return true;
-  if (!game.params.swarm || group.length > 3) return false;
-  return group.every((t) => FACTIONS[t.faction].alwaysInCommand && t.side === group[0].side);
+/** Does this trooper swarm (swarms on, and a Vell)? */
+function swarms(/** @type {Game} */ game, /** @type {Trooper} */ t) {
+  return !!game.params.swarm && FACTIONS[t.faction].alwaysInCommand;
 }
 
-/** The living trooper in a cell, or null. */
-export function occupant(/** @type {Game} */ game, /** @type {number} */ cell) {
-  for (const t of game.troopers) if (!t.down && t.cell === cell) return t;
-  return null;
+/**
+ * The swarm-mates whose dodge counts for this trooper: every other living
+ * Vell of its side in its cell, when swarms are on (rule 23.11).
+ * @param {Game} game @param {Trooper} t
+ */
+export function swarmMates(game, t) {
+  if (!swarms(game, t)) return [];
+  return occupants(game, t.cell).filter((m) => m !== t && m.side === t.side && swarms(game, m));
+}
+
+/**
+ * A side's living troopers grouped into the pieces that are plotted as
+ * one: with swarms on, the side's Vell in each cell, in threes by id (a
+ * swarm of three is the one that can pool its fire, rule 23.12); everyone
+ * else alone. In trooper order, each group in id order.
+ * @param {Game} game @param {number} side
+ * @returns {Trooper[][]}
+ */
+export function groupsFor(game, side) {
+  const mine = living(game, side);
+  /** @type {Trooper[][]} */
+  const out = [];
+  /** @type {Map<number, Trooper[]>} cell -> the swarm still filling there */
+  const filling = new Map();
+  for (const t of mine) {
+    if (!swarms(game, t)) { out.push([t]); continue; }
+    const g = filling.get(t.cell);
+    if (g && g.length < 3) { g.push(t); continue; }
+    const fresh = [t];
+    filling.set(t.cell, fresh);
+    out.push(fresh);
+  }
+  return out;
+}
+
+/**
+ * Can a trooper on `side` standing in `fromCell` shoot at `target`? It has
+ * to be an enemy in line of sight, and not in a cell holding one of the
+ * shooter's own side (rule 9.14), unless that's the shooter's own cell.
+ * @param {Game} game @param {number} side @param {number} fromCell @param {Trooper} target
+ */
+export function canTarget(game, side, fromCell, target) {
+  if (target.down || target.side === side) return false;
+  if (target.cell !== fromCell && occupants(game, target.cell).some((o) => o.side === side)) return false;
+  return los(game, fromCell, target.cell);
 }
 
 /** Cost to step from one cell into a neighbouring one (Infinity for rock). */
@@ -775,6 +812,7 @@ export function checkOrder(game, t, order) {
     const target = game.troopers[o.target];
     if (!target || target.down || target.side === t.side) return 'bad target';
     if (!los(game, t.cell, target.cell)) return 'no line of sight';
+    if (!canTarget(game, t.side, t.cell, target)) return 'a friend is in the target cell';
     if (game.params.maxShot > 0 && o.fire > game.params.maxShot) return 'shot too big';
   }
   if (o.launch > 0) {
@@ -809,7 +847,7 @@ export function resolveTurn(game, orders) {
     if (why) throw new Error(`trooper ${t.id}: ${why}`);
   }
   /** @type {TurnEvents} */
-  const ev = { turn: game.turn, stage: game.stage, shots: [], steps: [], blocked: [], pinned: [], downs: [], recovered: [], captures: [], launches: [], stunned: [] };
+  const ev = { turn: game.turn, stage: game.stage, shots: [], steps: [], pinned: [], downs: [], recovered: [], captures: [], launches: [], stunned: [] };
   for (const t of living(game)) {
     const o = ord[t.id];
     o.moveCost = pathCost(game, t.cell, o.path);
@@ -827,11 +865,7 @@ export function resolveTurn(game, orders) {
     const attack = points * from.aim * shooters;
     // A swarm pools its dodge: every Vell in the cell counts all of it.
     let defence = defenceOf(game, to, from.cell, ord[to.id]);
-    if (p.swarm) {
-      for (const m of occupants(game, to.cell)) {
-        if (m.id !== to.id && canShare(game, [m, to])) defence += dodgeValue(game, m, ord[m.id].dodge);
-      }
-    }
+    for (const m of swarmMates(game, to)) defence += dodgeValue(game, m, ord[m.id].dodge);
     let { shock, miss, roll } = fireLoss(game, attack, defence);
     if (!miss && p.noise > 0) shock = Math.max(0, shock + [-1, 0, 0, 1][game.rng.int(4)] * p.noise);
     pending[to.id] += shock;
@@ -879,25 +913,25 @@ export function resolveTurn(game, orders) {
         if (fire > 0) shots.set(t.id, { shooters: [t], target: o.target, points: fire });
         if (launch > 0 && launch >= p.minLaunch) launches.push({ t, from: t.cell, aimed: o.launchAt, points: launch });
       }
-      // Killer Swarm: exactly three Vell in a cell, all putting the same
-      // points into a shot at the same target, make one pooled attack.
+      // Killer Swarm: a swarm of three, all putting the same points into a
+      // shot at the same target, makes one pooled attack (rule 23.12).
       if (p.swarm) {
-        for (const t of living(game)) {
-          const mine = shots.get(t.id);
+        for (const mates of [0, 1].flatMap((side) => groupsFor(game, side))) {
+          if (mates.length !== 3) continue;
+          const mine = shots.get(mates[0].id);
           if (!mine) continue;
-          const mates = occupants(game, t.cell);
-          if (mates.length !== 3 || !canShare(game, mates)) continue;
           const same = mates.map((m) => shots.get(m.id));
           if (same.every((x) => x && x.target === mine.target && x.points === mine.points && x.shooters.length === 1)) {
             for (const m of mates) shots.delete(m.id);
-            shots.set(t.id, { shooters: mates, target: mine.target, points: mine.points });
+            shots.set(mates[0].id, { shooters: mates, target: mine.target, points: mine.points });
           }
         }
       }
-      // Direct fire is aimed at a hex and hits everyone in it, each
+      // Direct fire is aimed at a hex and hits every enemy in it, each
       // resolved separately (rule 9.35).
       for (const { shooters, target, points } of shots.values()) {
         for (const victim of occupants(game, game.troopers[target].cell)) {
+          if (victim.side === shooters[0].side) continue;
           shoot('fire', shooters[0], victim, points, -1, pending, shooters.length);
         }
       }
@@ -912,40 +946,14 @@ export function resolveTurn(game, orders) {
     const watched = new Uint8Array(game.troopers.length); // overwatch already fired
     const longest = Math.max(0, ...living(game).map((t) => ord[t.id].path.length));
     for (let s = 0; s < longest; s++) {
-      /** @type {Map<number, number>} trooper id -> cell it wants */
-      const want = new Map();
-      for (const t of living(game)) {
-        if (!stopped[t.id] && ord[t.id].path.length > s) want.set(t.id, ord[t.id].path[s]);
-      }
-      // Knock out blocked moves until nothing changes: two movers into one
-      // cell, a swap, or a cell held by someone who isn't leaving it.
-      let changed = true;
-      while (changed) {
-        changed = false;
-        // Who would be in each cell after this step: those staying put,
-        // plus those moving in. It has to be a group that can share.
-        /** @type {Map<number, Trooper[]>} */
-        const after = new Map();
-        for (const t of living(game)) {
-          const c = want.get(t.id) ?? t.cell;
-          after.set(c, [...(after.get(c) ?? []), t]);
-        }
-        for (const [id, cell] of want) {
-          const crowded = !canShare(game, /** @type {Trooper[]} */ (after.get(cell)));
-          const swap = occupants(game, cell).some((o) => want.get(o.id) === game.troopers[id].cell);
-          if (crowded || swap) {
-            want.delete(id);
-            stopped[id] = 1;
-            ev.blocked.push({ id, step: s });
-            changed = true;
-          }
-        }
-      }
+      // Any number of troopers may move through or into a cell (rule 8.0),
+      // so nobody blocks anybody.
       /** @type {{id: number, from: number, to: number}[]} */
       const moves = [];
-      for (const [id, cell] of want) {
-        const t = game.troopers[id];
-        moves.push({ id, from: t.cell, to: cell });
+      for (const t of living(game)) {
+        if (stopped[t.id] || ord[t.id].path.length <= s) continue;
+        const cell = ord[t.id].path[s];
+        moves.push({ id: t.id, from: t.cell, to: cell });
         t.cell = cell;
         if (t.dugIn && !inZone(game, t.side, cell)) t.dugIn = false;
       }
@@ -960,6 +968,8 @@ export function resolveTurn(game, orders) {
         for (const m of moves) {
           const e = game.troopers[m.id];
           if (e.side === w.side) continue;
+          // Not into a cell holding a friend, other than its own (rule 9.14).
+          if (e.cell !== w.cell && occupants(game, e.cell).some((o) => o.side === w.side)) continue;
           const d = hexDist(game.grid, w.cell, e.cell);
           if (d > p.overwatchRange || d >= bestD || !los(game, w.cell, e.cell)) continue;
           best = e; bestD = d;
@@ -1019,19 +1029,20 @@ export function resolveTurn(game, orders) {
     ev.recovered.push({ id: t.id, amount });
   }
 
-  // 5. Control: a victory hex goes to the side on it, unless an enemy is next to it.
+  // 5. Control: a victory hex goes to the side on it, unless an enemy is
+  // on it too or next to it.
   for (const v of game.victory) {
-    const occ = occupant(game, v.cell);
-    if (!occ) continue;
-    let contested = false;
-    for (let d = 0; d < 6; d++) {
+    const on = occupants(game, v.cell);
+    if (!on.length) continue;
+    const side = on[0].side;
+    let contested = on.some((o) => o.side !== side);
+    for (let d = 0; d < 6 && !contested; d++) {
       const n = game.grid.nbr[v.cell * 6 + d];
-      const o = n >= 0 ? occupant(game, n) : null;
-      if (o && o.side !== occ.side) contested = true;
+      if (n >= 0 && occupants(game, n).some((o) => o.side !== side)) contested = true;
     }
-    if (!contested && v.owner !== occ.side) {
-      ev.captures.push({ cell: v.cell, from: v.owner, to: occ.side });
-      v.owner = occ.side;
+    if (!contested && v.owner !== side) {
+      ev.captures.push({ cell: v.cell, from: v.owner, to: side });
+      v.owner = side;
     }
   }
 

@@ -86,7 +86,22 @@ function beginPlot() {
 }
 
 const unitByLead = (/** @type {number} */ lead) => units.find((u) => u.lead === lead) ?? null;
-const unitAt = (/** @type {number} */ cell) => units.find((u) => u.cell === cell) ?? null;
+/** The pieces last drawn, for telling apart troopers sharing a cell. @type {import('./render.js').Piece[]} */
+let lastPieces = [];
+/**
+ * What's under a press: the piece drawn there, or failing that the first of
+ * yours (then of theirs) in the cell.
+ * @param {number} px @param {number} py @param {number} cell
+ * @returns {{ mine: Unit | null, foe: import('./sim.js').Trooper | null }}
+ */
+function pickAt(px, py, cell) {
+  const p = renderer.pieceAt(px, py, lastPieces);
+  if (p && p.side === ME) return { mine: units.find((x) => x.ids.includes(p.id)) ?? null, foe: null };
+  if (p) return { mine: null, foe: game.troopers[p.id] };
+  if (cell < 0) return { mine: null, foe: null };
+  const mine = units.find((x) => x.cell === cell) ?? null;
+  return { mine, foe: mine ? null : living(game, CPU).find((t) => t.cell === cell) ?? null };
+}
 const draftOf = (/** @type {Unit} */ u) => drafts.get(u.lead) ?? idle();
 
 /** "Orrin 3": faction and its number in its squad. */
@@ -157,7 +172,7 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if (pointers.size > 2) return;
   const cell = renderer.cellAtPoint(e.clientX, e.clientY);
-  const u = phase === 'plot' && !aiming && cell >= 0 ? unitAt(cell) : null;
+  const u = phase === 'plot' && !aiming && cell >= 0 ? pickAt(e.clientX, e.clientY, cell).mine : null;
   press = { kind: u ? 'unit' : 'pan', x0: e.clientX, y0: e.clientY, moved: false, lead: u ? u.lead : -1, cell, dist: 0 };
 });
 
@@ -207,7 +222,7 @@ function endPress(/** @type {PointerEvent} */ e, cancelled = false) {
   }
   if (!p.moved) {
     if (phase === 'plot') plotTaps++;
-    tap(renderer.cellAtPoint(e.clientX, e.clientY));
+    tap(renderer.cellAtPoint(e.clientX, e.clientY), e.clientX, e.clientY);
   }
 }
 canvas.addEventListener('pointerup', (e) => endPress(e));
@@ -238,7 +253,7 @@ function dropUnit(/** @type {number} */ lead, /** @type {number} */ cell) {
   if (!setDraft(u, plot.setDestination(game, u, draftOf(u), cell))) toast('Not enough points');
 }
 
-function tap(/** @type {number} */ cell) {
+function tap(/** @type {number} */ cell, /** @type {number} */ px, /** @type {number} */ py) {
   if (phase === 'playback') { skipPlayback(); return; }
   if (phase !== 'plot') return;
   const u = unitByLead(selected);
@@ -250,15 +265,18 @@ function tap(/** @type {number} */ cell) {
     return;
   }
   if (cell < 0) { select(-1); updateUI(); return; } // off the board: let go of the selection
-  const mine = unitAt(cell);
+  const { mine, foe } = pickAt(px, py, cell);
   if (mine) {
     if (mine.lead === selected) { if (pop?.kind === 'unit') closePopover(); else openPopover({ kind: 'unit' }); }
     else { select(mine.lead); updateUI(); }
     return;
   }
-  const foe = living(game, CPU).find((t) => t.cell === cell);
   if (foe && u) {
-    if (!selVisible.has(foe.id)) { closePopover(); toast(`${nameOf(u.lead)} can't see it from here`); return; }
+    if (!selVisible.has(foe.id)) {
+      closePopover();
+      toast(los(game, u.cell, foe.cell) ? 'One of yours is in that cell' : `${nameOf(u.lead)} can't see it from here`);
+      return;
+    }
     const d = draftOf(u);
     const points = d.target === foe.id && d.fire > 0 ? d.fire : plot.free(game, u, { ...d, fire: 0 });
     if (setDraft(u, plot.setFire(game, u, d, foe.id, Math.max(1, points)))) openPopover({ kind: 'fire', target: foe.id });
@@ -636,7 +654,6 @@ function startBeat(/** @type {Beat} */ b, /** @type {number} */ now) {
     caption.textContent = `Moving · step ${b.index + 1}`;
     b.shots.forEach(shotFx);
     for (const id of b.pinned) fx.text(at.cell[id], 'pinned', COLORS.watch, now + 300, 2);
-    for (const bl of b.blocked) fx.text(at.cell[bl.id], 'blocked', COLORS.neutral, now, 1);
   } else if (b.kind === 'blast') {
     caption.textContent = 'Bombs go off';
     for (const l of b.launches) {
@@ -668,8 +685,12 @@ function piecesNow(/** @type {number} */ now) {
     }
   }
   const centres = renderer.centres;
-  /** @type {Map<string, import('./render.js').Piece>} */
-  const byPos = new Map();
+  // One piece per unit (a swarm draws as one counter with its size).
+  /** @type {Map<number, number>} trooper id -> its unit's lead */
+  const leadOf = new Map();
+  for (const side of [ME, CPU]) for (const x of plot.unitsFor(game, side)) for (const id of x.ids) leadOf.set(id, x.lead);
+  /** @type {Map<number, import('./render.js').Piece>} */
+  const byUnit = new Map();
   const u = unitByLead(selected);
   for (const t of game.troopers) {
     if (state.down[t.id]) continue;
@@ -678,9 +699,9 @@ function piecesNow(/** @type {number} */ now) {
     const [ax, ay] = centres[m ? m.from : state.cell[t.id]];
     const [bx, by] = m ? centres[m.to] : [ax, ay];
     const x = ax + (bx - ax) * ease, y = ay + (by - ay) * ease;
-    const key = `${t.side}:${x.toFixed(3)}:${y.toFixed(3)}`;
+    const key = leadOf.get(t.id) ?? t.id;
     const shock = state.shock[t.id];
-    const prev = byPos.get(key);
+    const prev = byUnit.get(key);
     if (prev) {
       prev.count++;
       // a swarm shows its most-hurt member
@@ -688,14 +709,42 @@ function piecesNow(/** @type {number} */ now) {
       continue;
     }
     const unit = phase === 'plot' && t.side === ME ? units.find((x2) => x2.ids.includes(t.id)) : null;
-    byPos.set(key, {
+    byUnit.set(key, {
       id: t.id, x, y, side: t.side, faction: t.faction, shock, pool: t.pool, leader: t.leader, count: 1,
       selected: !!u && u.ids.includes(t.id),
       dim: !!u && t.side === CPU && !selVisible.has(t.id),
       done: !!unit && drafts.has(unit.lead),
     });
   }
-  return [...byPos.values()];
+  return spreadShared([...byUnit.values()]);
+}
+
+/**
+ * Pieces in the same place (any number may share a cell) are drawn smaller
+ * and spread round its centre, yours first, so each can be seen and tapped.
+ * @param {import('./render.js').Piece[]} pieces
+ */
+function spreadShared(pieces) {
+  /** @type {Map<string, import('./render.js').Piece[]>} */
+  const at = new Map();
+  for (const p of pieces) {
+    const k = `${p.x.toFixed(3)}:${p.y.toFixed(3)}`;
+    at.set(k, [...(at.get(k) ?? []), p]);
+  }
+  for (const group of at.values()) {
+    const n = group.length;
+    if (n < 2) continue;
+    group.sort((a, b) => a.side - b.side || a.id - b.id);
+    const r = n === 2 ? 0.34 : 0.42;
+    group.forEach((p, i) => {
+      // two side by side; three or more round a circle, starting at the top
+      const a = n === 2 ? Math.PI * i : -Math.PI / 2 + (2 * Math.PI * i) / n;
+      p.x += r * Math.cos(a);
+      p.y += r * Math.sin(a);
+      p.scale = n === 2 ? 0.62 : n === 3 ? 0.56 : 0.48;
+    });
+  }
+  return pieces;
 }
 
 function scene(/** @type {number} */ now) {
@@ -711,7 +760,7 @@ function scene(/** @type {number} */ now) {
     if (at >= 0) aim = { cell: at, cells: blastCells(game, at).map((b) => b.cell) };
   }
   return {
-    pieces: piecesNow(now),
+    pieces: (lastPieces = piecesNow(now)),
     owners,
     reach: plotting && u && !aiming ? selReach : null,
     sight: plotting && u ? selSight : null,
@@ -765,9 +814,8 @@ function renderLog() {
   for (const b of beats) {
     if (b.kind === 'fire') { html += `<h4>Fire${b.wave === 'command' ? ' (in command)' : b.wave === 'rest' ? ' (everyone else)' : ''}</h4>`; html += b.shots.map(shotLine).join(''); }
     if (b.kind === 'launch') { html += '<h4>Launches</h4>'; html += b.launches.map((l) => `<p>${who(l.from)} bombs ${cellName(l.aimed)}</p>`).join(''); }
-    if (b.kind === 'step' && (b.shots.length || b.blocked.length)) {
+    if (b.kind === 'step' && b.shots.length) {
       html += `<h4>Step ${b.index + 1}</h4>${b.shots.map(shotLine).join('')}`;
-      html += b.blocked.map((x) => `<p>${who(x.id)} is blocked</p>`).join('');
       html += b.pinned.map((id) => `<p>${who(id)} is pinned</p>`).join('');
     }
     if (b.kind === 'blast') {

@@ -13,7 +13,7 @@
 import { createRng } from './rng.js';
 import { hexDist, reflect } from './hex.js';
 import {
-  living, usable, spendable, enterCost, blastCells, meanBlastShock, landChance, dodgeValue, BLAST, los, defenceOf, meanFireShock, occupant, held, ROCK, coverValue, isCover, idle, occupants, canShare,
+  living, usable, spendable, enterCost, blastCells, meanBlastShock, landChance, dodgeValue, BLAST, los, defenceOf, meanFireShock, held, ROCK, coverValue, isCover, idle, occupants, groupsFor, canTarget,
 } from './sim.js';
 
 /** @typedef {import('./sim.js').Game} Game */
@@ -74,12 +74,11 @@ export function createAI(side, seed, opts = {}) {
     // A swarm (Vell sharing a cell) is planned as one piece: one order,
     // within its most-hurt member's points, copied to every member.
     const planned = new Set();
-    for (const t of mine) {
-      if (planned.has(t.id)) continue;
-      const group = p.swarm ? mine.filter((m) => m.id === t.id || (m.cell === t.cell && canShare(game, [t, m]))) : [t];
+    for (const group of groupsFor(game, side)) {
+      const t = group[0];
       const size = group.length;
       const budget = Math.min(...group.map((m) => spendable(game, m)));
-      const field = reach(game, t, budget, group);
+      const field = reach(game, t, budget);
       const goal = /** @type {number} */ (goals.get(t.id));
       const gd = /** @type {Int32Array} */ (goalDist.get(goal));
 
@@ -92,7 +91,11 @@ export function createAI(side, seed, opts = {}) {
       // is mirrored, so ties never favour one side.
       for (let k = 0; k < g.N; k++) {
         const c = side === 0 ? k : reflect(g, k);
-        if (field.cost[c] <= budget && (c === t.cell || !reserved.has(c))) reachable.push(c);
+        if (field.cost[c] > budget) continue;
+        // Spread out: not where a friend will end, or stands now (it may
+        // stay). Fire and blasts hit everyone in a cell.
+        if (c !== t.cell && (reserved.has(c) || mine.some((m) => m.cell === c && !group.includes(m)))) continue;
+        reachable.push(c);
       }
       const ends = new Set([t.cell]);
       reachable.slice().sort((a, b) => gd[a] - gd[b] || field.cost[a] - field.cost[b]).slice(0, 5).forEach((c) => ends.add(c));
@@ -120,7 +123,7 @@ export function createAI(side, seed, opts = {}) {
       }
 
       // Who can it shoot from where it stands? (Fire happens before moving.)
-      const targets = foes.filter((f) => see(t.cell, f.cell));
+      const targets = foes.filter((f) => see(t.cell, f.cell) && canTarget(game, side, t.cell, f));
 
       // The best bomb it could launch from here, if any is worth it.
       const bomb = p.launched ? planLaunch(game, t, budget, foes, friendPlans, allocated) : null;
@@ -129,8 +132,6 @@ export function createAI(side, seed, opts = {}) {
       const cands = [];
       for (const end of ends) {
         const path = field.path(end);
-        // Two friends stepping into one cell, or swapping, both get blocked.
-        if (friendPlans.some((f) => clash(t.cell, path, f.start, f.path))) continue;
         const left = budget - field.cost[end];
         const splits = splitsFor(left, targets.length > 0, p.maxShot);
         // A bomb, if there's one worth launching and it won't land on us.
@@ -254,32 +255,6 @@ export function createAI(side, seed, opts = {}) {
   }
 
   return { side, plan };
-}
-
-/**
- * Where a trooper is after step k of its path (k = -1 is the start).
- * @param {number} start @param {number[]} path @param {number} k
- */
-function posAt(start, path, k) {
-  if (k < 0 || !path.length) return start;
-  return path[Math.min(k, path.length - 1)];
-}
-
-/**
- * Would these two friends' moves block each other: the same cell after the
- * same step (including one walking into where the other has stopped), or a
- * swap?
- * @param {number} aStart @param {number[]} aPath @param {number} bStart @param {number[]} bPath
- */
-function clash(aStart, aPath, bStart, bPath) {
-  const steps = Math.max(aPath.length, bPath.length);
-  for (let k = 0; k < steps; k++) {
-    const a = posAt(aStart, aPath, k), b = posAt(bStart, bPath, k);
-    if (a === b) return true;
-    const a0 = posAt(aStart, aPath, k - 1), b0 = posAt(bStart, bPath, k - 1);
-    if (a === b0 && b === a0 && a !== a0) return true;
-  }
-  return false;
 }
 
 /**
@@ -542,7 +517,7 @@ function choose(cands, level, rng) {
  * other troopers stand in at the start of the turn.
  * @param {Game} game @param {Trooper} t @param {number} budget
  */
-function reach(game, t, budget, group = [t]) {
+function reach(game, t, budget) {
   const g = game.grid;
   const cost = new Int32Array(g.N).fill(0x3fffffff);
   const prev = new Int32Array(g.N).fill(-1);
@@ -560,10 +535,6 @@ function reach(game, t, budget, group = [t]) {
         const d = t.side === 0 ? k : (6 - k) % 6;
         const n = g.nbr[c * 6 + d];
         if (n < 0 || game.terrain[n] === ROCK) continue;
-        // Cells others stand in are off limits, unless the whole group
-        // could share with them (a swarm joining friends).
-        const others = occupants(game, n).filter((o) => !group.includes(o));
-        if (others.length && !canShare(game, [...group, ...others])) continue;
         const nc = b + enterCost(game, c, n);
         if (nc <= budget && nc < cost[n]) { cost[n] = nc; prev[n] = c; buckets[nc].push(n); }
       }

@@ -86,6 +86,11 @@ export function createAudio() {
     splash() {
       burst(1800, 0.25, 0.06);
     },
+    /** Striking a rock hard enough to lose crew: a crunch of timber. */
+    crunch() {
+      burst(900, 0.3, 0.3);
+      tone('sawtooth', 90, 45, 0.25, 0.08);
+    },
     bump() {
       tone('triangle', 120, 70, 0.15, 0.08);
     },

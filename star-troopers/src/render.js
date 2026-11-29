@@ -273,9 +273,27 @@ export function createRenderer(canvas) {
   function drawReachOutline(reach) {
     if (!game) return;
     const g = game;
+    const N = g.grid.N, nbr = g.grid.nbr;
+    // Only the outer edge: out-of-reach cells the range surrounds (a friendly
+    // trooper's cell, a boulder) count as inside. Flood the out-of-reach cells
+    // from the board's rim; any it can't get to are holes.
+    const outside = new Uint8Array(N);
+    const stack = [];
+    for (let i = 0; i < N; i++) {
+      if (reach[i] >= 0) continue;
+      for (let j = 0; j < 6; j++) if (nbr[i * 6 + j] < 0) { outside[i] = 1; stack.push(i); break; }
+    }
+    while (stack.length) {
+      const i = /** @type {number} */ (stack.pop());
+      for (let j = 0; j < 6; j++) {
+        const c = nbr[i * 6 + j];
+        if (c >= 0 && !outside[c] && reach[c] < 0) { outside[c] = 1; stack.push(c); }
+      }
+    }
+    const inside = (/** @type {number} */ c) => c >= 0 && !outside[c];
     ctx.beginPath();
-    for (let i = 0; i < g.grid.N; i++) {
-      if (reach[i] < 0) continue;
+    for (let i = 0; i < N; i++) {
+      if (!inside(i)) continue;
       const [bx, by] = centres[i];
       const x = sx(bx), y = sy(by);
       if (x < -2 * size || x > cw + 2 * size || y < -2 * size || y > ch + 2 * size) continue;
@@ -286,18 +304,18 @@ export function createRenderer(canvas) {
         const ex = bx + Math.sqrt(3) * Math.cos(n), ey = by + Math.sqrt(3) * Math.sin(n);
         let across = -1;
         for (let j = 0; j < 6; j++) {
-          const c = g.grid.nbr[i * 6 + j];
+          const c = nbr[i * 6 + j];
           if (c >= 0 && Math.abs(centres[c][0] - ex) < 0.1 && Math.abs(centres[c][1] - ey) < 0.1) { across = c; break; }
         }
-        if (across >= 0 && reach[across] >= 0) continue;
+        if (inside(across)) continue;
         const a0 = Math.PI / 6 + k * Math.PI / 3, a1 = a0 + Math.PI / 3;
         ctx.moveTo(x + size * Math.cos(a0), y + size * Math.sin(a0));
         ctx.lineTo(x + size * Math.cos(a1), y + size * Math.sin(a1));
       }
     }
     ctx.lineCap = 'round';
-    ctx.lineWidth = Math.max(2, size * 0.09);
-    ctx.strokeStyle = COLORS.move;
+    ctx.lineWidth = Math.max(1.5, size * 0.07);
+    ctx.strokeStyle = 'rgba(158,195,255,0.8)'; // pale blue, softer than the white of a plotted move
     ctx.stroke();
   }
 

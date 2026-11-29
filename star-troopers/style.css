@@ -288,3 +288,6 @@ dialog.menu h1 { margin: 0 0 18px; font-size: 30px; letter-spacing: 0.5px; }
 ul.rules { padding-left: 18px; margin: 0 0 8px; font-size: 14px; line-height: 1.45; }
 ul.rules li { margin: 8px 0; color: var(--muted); }
 ul.rules b { color: var(--text); }
+
+/* A dialog's heading takes focus when it opens, so a long one opens at the top. */
+h2[tabindex="-1"]:focus { outline: none; }

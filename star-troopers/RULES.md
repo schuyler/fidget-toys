@@ -339,7 +339,8 @@ In any scenario, a side with no troopers left loses at once.
 Portrait first, built for a phone. You play the bottom squad, in blue.
 
 - **Looking around:** drag the map to scroll, pinch (or use the mouse
-  wheel) to zoom. Zoomed all the way out, the whole map fits.
+  wheel) to zoom. Zoomed all the way out, the whole map fits. A game opens
+  with the map's whole width in view, so both squads are on screen.
 - **Selecting:** tap one of your troopers, or its chip in the bar at the
   bottom. The cells it can reach are shaded, cells it can't see are
   darkened, and enemies it can't shoot from where it stands are dimmed.
@@ -347,13 +348,16 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
   cell. While you drag, a label says what the cell costs and how many
   enemies could see it there. The route is the cheapest one, and among the
   cheapest, the one that spends the least time in enemy view. Drop the
-  trooper back on itself to cancel the move. If the move needs points
+  trooper back on itself to cancel the move; if it had no move, that
+  counts as a tap. A finger can wander about 14 px before a press becomes
+  a drag (8 px for a mouse). If the move needs points
   you've put into dodge or overwatch, it takes them, dodge first. It never
   takes points from a shot or a bomb.
 - **Shooting:** tap an enemy the trooper can see. A popover sets the
   points and shows the preview (see Preview).
 - **Everything else:** tap the selected trooper again for a popover with
-  dodge, overwatch, **Bomb…** (then tap the cell to aim at; it puts in the
+  dodge, overwatch, **Bomb…** (then tap the cell to aim at, or Cancel, or
+  tap one of your troopers to change your mind; it puts in the
   fewest points that land the bomb if nobody dodges near it and the rest
   into dodge, and shows the blast, the chance it lands, and a warning if
   one of yours will be in it), and quick orders:

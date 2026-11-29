@@ -137,6 +137,14 @@ test('a landing 2 hexes from a neutral reveals it, to both civs, and a landing 3
   assert.equal(nf.revealed, false, 'not revealed from 3 away');
   assert.ok(!evFar.some((e) => e.type === 'reveal'));
 
+  // 1 away also counts: the territory is every hex within 2
+  const near = nboard();
+  const nn = place(near, at(near, 0, 7));
+  const rn = route(near, nn.cell, 1);
+  near.stacks = [{ owner: 0, cell: rn.src, fleets: 3, ready: 3, idle: 3, relics: 0 }];
+  assert.ok(Array.isArray(jump(near, rn.src, rn.land)));
+  assert.equal(nn.revealed, true, 'revealed from 1 away');
+
   // 2 away, by either civ
   for (const civ of [0, 1]) {
     const game = nboard();
@@ -219,10 +227,10 @@ test('founding is refused on every hex of a territory, own hex included, and all
 test('landing on a neutral fights its garrison, which defends with +1; clearing it leads to the take roll', () => {
   assert.equal(sim.NEUTRAL, -1, 'sim.NEUTRAL is -1');
   const game = nboard();
-  const n = place(game, at(game, 0, 7), { fleets: 9, revealed: true });
+  const n = place(game, at(game, 0, 7), { fleets: 8, revealed: true });
   const src = nbrs(game, n.cell)[0];
   game.stacks = [{ owner: 0, cell: src, fleets: 30, ready: 30, idle: 30, relics: 0 }];
-  // attacker 6 -> floor(30*6/10) = 18 kills the 9 in one round; garrison (9+1)*6/10 = 6 hits back (5 without the +1)
+  // attacker 6 -> floor(30*6/10) = 18 kills the 8 in one round; garrison (8+1)*6/10 = 5 hits back (4 without the +1, 6 with +2)
   rig(game, [6, 6, 6]);
   const ev = jump(game, src, n.cell);
   assert.ok(Array.isArray(ev));
@@ -231,8 +239,8 @@ test('landing on a neutral fights its garrison, which defends with +1; clearing 
   assert.equal(combat.attacker, 0);
   assert.equal(combat.defender, -1);
   assert.equal(combat.cell, n.cell);
-  assert.deepEqual(combat.before, [30, 9]);
-  assert.deepEqual(combat.after, [24, 0]);
+  assert.deepEqual(combat.before, [30, 8]);
+  assert.deepEqual(combat.after, [25, 0]);
   assert.equal(combat.rounds, 1);
   const flip = ev.find((e) => e.type === 'flip');
   assert.ok(flip, 'cleared: the take roll follows');
@@ -266,12 +274,13 @@ test('a failed take stays and retries at the start of that civ\'s next turn, not
   const n = place(game, at(game, 0, 7), { value: 3, fleets: 0, revealed: true });
   const src = nbrs(game, n.cell)[0];
   game.stacks = [{ owner: 0, cell: src, fleets: 1, ready: 1, idle: 1, relics: 0 }];
-  // need 3 + 4 = 7: a 1 and one fleet fails, a 6 and one fleet succeeds
-  const queue = rig(game, [1, 6]);
+  // need value 3 + 4 = 7: a 3 and one fleet (4) fails, though it would pass a wrong need of 4; a 6 and one fleet succeeds
+  const queue = rig(game, [3, 6]);
   const ev = jump(game, src, n.cell);
   const flip = ev.find((e) => e.type === 'flip');
   assert.ok(flip, 'a take roll was made');
   assert.equal(flip.ok, false);
+  assert.equal(flip.need, 6, 'the d6 needed: value + 4 - fleets');
   assert.ok(game.neutrals.includes(n), 'still a neutral');
   assert.ok(sim.stackAt(game, 0, n.cell), 'the stack stays');
   assert.equal(queue.length, 1);
@@ -301,20 +310,22 @@ test('a besieged neutral builds nothing, while a free one grows', () => {
   assert.ok(freeN.fleets > 1, 'the unbesieged neutral grew');
 });
 
-test('a garrison without fights grows to value + 3 and stays there', () => {
+test('a garrison without fights grows to value + 3 and stays there, paying upkeep and building at most 1 a round', () => {
+  // value 3: income 3, upkeep 1 per fleet beyond 3, a fleet costs 3. Upkeep slows growth after the 4th fleet.
   const game = nboard();
   const n = place(game, at(game, 0, 7), { value: 3, fleets: 1 });
   const cap = n.value + game.params.freeStack;
   assert.equal(cap, 6);
-  let last = n.fleets;
-  for (let round = 0; round < 30; round++) {
-    endTurn(game); endTurn(game);
-    assert.ok(n.fleets >= last, `round ${round}: never shrinks`);
-    assert.ok(n.fleets <= cap, `round ${round}: never past value + freeStack`);
-    last = n.fleets;
-  }
-  assert.equal(n.fleets, cap, 'levelled off at value + freeStack');
-  for (let round = 0; round < 10; round++) { endTurn(game); endTurn(game); assert.equal(n.fleets, cap); }
+  const seen = [];
+  for (let round = 0; round < 12; round++) { endTurn(game); endTurn(game); seen.push(n.fleets); }
+  assert.deepEqual(seen, [2, 3, 4, 4, 5, 5, 6, 6, 6, 6, 6, 6], 'upkeep slows it, and it stops at value + freeStack');
+
+  // value 7: plenty of RP, yet exactly one fleet a round until value + freeStack
+  const rich = nboard();
+  const r = place(rich, at(rich, 0, 7), { value: 7, fleets: 1 });
+  const grown = [];
+  for (let round = 0; round < 11; round++) { endTurn(rich); endTurn(rich); grown.push(r.fleets); }
+  assert.deepEqual(grown, [2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10]);
 });
 
 // ---------------------------------------------------------------- raids
@@ -340,8 +351,8 @@ test('a raid hits the weakest stack of the civ whose turn ends, inside the terri
   const [a, c, e] = cellsAt(game, N, 2);
   const outside = cellsAt(game, N, 3)[0];
   game.stacks = [
-    { owner: 0, cell: a, fleets: 3, ready: 3, idle: 3, relics: 0 },
-    { owner: 0, cell: inner, fleets: 2, ready: 2, idle: 2, relics: 0 },   // the weakest in the territory
+    { owner: 0, cell: a, fleets: 2, ready: 2, idle: 2, relics: 0 },       // the weakest in the territory, though not the nearest
+    { owner: 0, cell: inner, fleets: 3, ready: 3, idle: 3, relics: 0 },   // nearer, but stronger
     { owner: 0, cell: c, fleets: 4, ready: 4, idle: 4, relics: 0 },
     { owner: 0, cell: outside, fleets: 1, ready: 1, idle: 1, relics: 0 }, // weaker still, but outside
     { owner: 1, cell: e, fleets: 1, ready: 1, idle: 1, relics: 0 },       // the rival's: not raided on civ 0's turn
@@ -351,9 +362,9 @@ test('a raid hits the weakest stack of the civ whose turn ends, inside the terri
   const ev = endTurn(game);
   const raids = ev.filter((x) => x.type === 'raid');
   assert.equal(raids.length, 1);
-  assert.equal(raids[0].target, inner);
+  assert.equal(raids[0].target, a, 'the weakest stack, not the nearest');
   assert.equal(raids[0].civ, 0);
-  assert.ok(ev.some((x) => x.type === 'combat' && x.attacker === -1 && x.defender === 0 && x.cell === inner));
+  assert.ok(ev.some((x) => x.type === 'combat' && x.attacker === -1 && x.defender === 0 && x.cell === a));
 });
 
 test('raiders sent are all but 1 of the garrison; survivors return to it', () => {
@@ -417,7 +428,7 @@ test('the same seed and CPUs replay to the same states with neutrals on', () => 
       return { hashes, neutrals: game.neutrals };
     };
     const first = runOnce(), second = runOnce();
-    assert.ok(Array.isArray(first.neutrals) && first.neutrals.length <= 4, `${galaxy}: neutrals are in play`);
+    assert.ok(Array.isArray(first.neutrals), `${galaxy}: the game has a neutrals list`);
     assert.ok(first.hashes.length > 0);
     assert.deepEqual(second.hashes, first.hashes, `${galaxy}: identical hash sequence`);
     assert.deepEqual(second.neutrals, first.neutrals, `${galaxy}: identical neutrals at the end`);

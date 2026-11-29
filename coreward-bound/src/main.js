@@ -1,8 +1,8 @@
 // Wires the simulation, the CPU, the renderer and the page together.
 
 import {
-  createGame, act, preview, buildOptions, researchCost, stackAt, enemyAt, besieged, band, level, safeRange,
-  TERRAIN_NAMES, TECH_NAMES, TECH_TYPES, TECH_EFFECTS, techType, isCore, DRAW, VOID,
+  createGame, act, preview, buildOptions, researchCost, stackAt, enemyAt, neutralAt, besieged, band, level, safeRange,
+  TERRAIN_NAMES, TECH_NAMES, TECH_TYPES, TECH_EFFECTS, techType, isCore, DRAW, VOID, NEUTRAL,
 } from './sim.js';
 import { createAI } from './ai.js';
 import { createRenderer } from './render.js';
@@ -22,16 +22,17 @@ for (const type of ['gesturestart', 'gesturechange']) {
 
 const YOU = 0, CPU = 1;
 
-// Settings the player sees: two presets.
-const CHOICES = { level: ['easy', 'hard'], galaxy: ['small', 'medium', 'large'] };
+// Settings the player sees: three presets (CPU, Galaxy, Neutrals).
+const CHOICES = { level: ['easy', 'hard'], galaxy: ['small', 'medium', 'large'], neutrals: ['off', 'on'] };
 const SETTINGS_KEY = 'coreward-bound-settings-v1';
-const defaultSettings = { level: 'easy', galaxy: 'medium' };
+const defaultSettings = { level: 'easy', galaxy: 'medium', neutrals: 'off' };
 /** @param {any} raw */
 function sanitize(raw) {
   const out = { ...defaultSettings };
   if (raw && typeof raw === 'object') {
     if (CHOICES.level.includes(raw.level)) out.level = raw.level;
     if (CHOICES.galaxy.includes(raw.galaxy)) out.galaxy = raw.galaxy;
+    if (CHOICES.neutrals.includes(raw.neutrals)) out.neutrals = raw.neutrals;
   }
   return out;
 }
@@ -76,7 +77,7 @@ for (const el of document.querySelectorAll('[data-icon]')) el.innerHTML = ICONS[
 function newGame(quiet = false) {
   gameId++;
   const seed = (Math.random() * 2 ** 31) >>> 0;
-  game = createGame({ galaxy: /** @type {any} */ (settings.galaxy), seed });
+  game = createGame({ galaxy: /** @type {any} */ (settings.galaxy), seed, neutrals: settings.neutrals === 'on' ? 2 : 0 });
   ai = createAI(CPU, seed ^ 0x5bd1e995, { level: /** @type {any} */ (settings.level) });
   cpuRunning = false;
   renderer.setGame(game);
@@ -114,16 +115,24 @@ function playerEnd() {
   if (!('error' in ev)) for (const e of ev) { renderer.animate(e); narrate(e); }
   refresh();
   if (game.winner >= 0) { gameOver(); return; }
-  cpuTurn();
+  cpuTurn(!('error' in ev) && ev.some((e) => e.type === 'raid'));
 }
 
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms * pace));
 
-async function cpuTurn() {
+/** Wait for the animations (raids) to finish. @param {number} id */
+async function settle(id) {
+  while (id === gameId && renderer.busy()) await sleep(100);
+}
+
+/** @param {boolean} raided your end of turn produced a raid: let its animation finish first */
+async function cpuTurn(raided) {
   const id = gameId;
   cpuRunning = true;
   refresh();
   await sleep(350);
+  if (raided) await settle(id);
+  let cpuRaided = false;
   let guard = 0;
   while (id === gameId && game.current === CPU && game.winner < 0 && guard++ < 200) {
     const a = ai.next(game);
@@ -138,6 +147,7 @@ async function cpuTurn() {
     for (const e of ev) {
       renderer.animate(e);
       narrate(e);
+      if (e.type === 'raid') cpuRaided = true;
       if (e.type === 'jump') { wait = Math.max(wait, 700); if (e.landed >= 0) renderer.centerOn(e.landed, { ifOffscreen: true }); }
       if (e.type === 'combat' || e.type === 'flip' || e.type === 'pickup' || e.type === 'deliver') wait = Math.max(wait, 1100);
     }
@@ -145,6 +155,8 @@ async function cpuTurn() {
     if (a.kind === 'end') break;
     await sleep(wait);
   }
+  if (id !== gameId) return;
+  if (cpuRaided) await settle(id);
   if (id !== gameId) return;
   cpuRunning = false;
   view.visited.clear();
@@ -310,6 +322,10 @@ function renderPanel() {
   } else if (isCore(g, cell)) {
     parts.push('<p>The core. Nothing can be settled here; a jump in or out that misses is fatal, and every fleet that ends a turn here risks the glare (1 in 6).</p>');
   }
+  const nb = neutralAt(g, cell);
+  if (nb && nb.revealed) {
+    parts.push(`<p><b style="color:var(--muted)">Neutral system</b>, value ${nb.value}, garrison ${nb.fleets ? `${band(nb.fleets)} fleets` : 'none'}. It raids your stacks within ${g.params.neutralRange} hexes at the end of your turn, and nobody can settle within ${g.params.neutralRange} hexes until it's taken.</p>`);
+  }
   if (g.relicAt[cell]) parts.push('<p>A relic lies here. Hold the hex through the CPU\'s turn to pick it up.</p>');
 
   const foe = enemyAt(g, YOU, cell);
@@ -337,7 +353,10 @@ function renderPanel() {
         if (lose > 0) notes.push(`<b style="color:var(--bad)">${lose}% chance the stack is lost</b>`);
         if (pv.over) notes.push('over range: harder, and the move ends');
         if (pv.chain) notes.push('lands at your settlement: it can jump again');
-        const target = enemyAt(g, YOU, pv.to) ? ' · <b>attack!</b>' : g.owner[pv.to] === CPU ? ' · try to take it' : '';
+        const tn = neutralAt(g, pv.to);
+        const target = enemyAt(g, YOU, pv.to) ? ' · <b>attack!</b>'
+          : tn && tn.revealed ? (tn.fleets ? ' · <b>attack the neutral</b>' : ' · try to take it')
+          : g.owner[pv.to] === CPU ? ' · try to take it' : '';
         parts.push(`<hr><div class="row"><span class="odds ${cls}">${pct}%</span><span class="why">on target · ${pv.dist} hex${pv.dist > 1 ? 'es' : ''} · roll ${pv.need}+${pv.bonus ? ` with ${pv.bonus > 0 ? '+' : ''}${pv.bonus}` : ''}${target}</span></div>`);
         if (notes.length) parts.push(`<p>${notes.join('; ')}.</p>`);
         parts.push(`<div class="row"><button class="act go" data-act="jump">Jump ${pv.n} fleet${pv.n > 1 ? 's' : ''}</button><button class="act" data-act="unaim">Cancel</button><span class="why">or tap the hex again to cancel</span></div>`);
@@ -455,14 +474,22 @@ function narrate(e) {
       else if (e.scatter && mine) toast(`Missed: scattered ${e.scatter} hex${e.scatter > 1 ? 'es' : ''}${e.losses ? `, lost ${e.losses}` : ''}.`, 'bad');
       break;
     case 'combat': {
-      const youAtt = e.attacker === YOU;
       const [a, d] = e.after;
-      const won = youAtt ? a > 0 : d > 0;
-      toast(won ? 'You won the fight.' : 'You lost the fight.', won ? 'you' : 'cpu');
+      if (e.attacker === YOU || e.defender === YOU) {
+        const won = e.attacker === YOU ? a > 0 : d > 0;
+        toast(won ? 'You won the fight.' : 'You lost the fight.', won ? 'you' : 'cpu');
+      } else if (e.defender === NEUTRAL) toast('The CPU attacked a neutral system.', 'cpu');
       break;
     }
+    case 'reveal':
+      toast(mine ? 'A neutral system! It raids your stacks within 2 hexes, and nobody can settle there until it\'s taken.' : 'The CPU found a neutral system.', mine ? 'you' : 'cpu');
+      break;
+    case 'raid':
+      if (e.civ === YOU) toast('A neutral raided your stack.', 'bad');
+      break;
     case 'flip':
-      if (e.ok) toast(mine ? `Settlement taken!${e.tech >= 0 ? ` You learned ${TECH_NAMES[e.tech]}.` : ''}` : `The CPU took one of your settlements.${e.tech >= 0 ? ` It copied ${TECH_NAMES[e.tech]} (${TECH_TYPES[techType(e.tech)]}).` : ''}`, mine ? 'you' : 'cpu');
+      if (e.ok && e.from === NEUTRAL) toast(mine ? 'You took the neutral system.' : 'The CPU took a neutral system.', mine ? 'you' : 'cpu');
+      else if (e.ok) toast(mine ? `Settlement taken!${e.tech >= 0 ? ` You learned ${TECH_NAMES[e.tech]}.` : ''}` : `The CPU took one of your settlements.${e.tech >= 0 ? ` It copied ${TECH_NAMES[e.tech]} (${TECH_TYPES[techType(e.tech)]}).` : ''}`, mine ? 'you' : 'cpu');
       else if (mine) toast(`Couldn't take it (rolled ${e.roll}, needed ${e.need}). Stay to try again next turn.`);
       break;
     case 'pickup': toast(mine ? 'Relic picked up! Get it to one of your settlements.' : 'The CPU picked up a relic!', 'gold'); break;

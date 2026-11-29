@@ -119,7 +119,7 @@ A Worker plus a Durable Object class, about 50 lines:
   `webSocketMessage`, `webSocketClose`) so an idle room costs nothing.
 - When a socket closes, tell the other side `{k:'peer-left'}`.
 - Hygiene: reject a third connection; check `Origin` (allow
-  `https://schuyler.info` and `http://localhost:*`); cap message size (1 KB)
+  `https://toys.axolotl.club` and `http://localhost:*`); cap message size (1 KB)
   and rate (say 60 messages/s per socket) to protect the free tier.
 - `wrangler.toml`: a Durable Object binding and a migration with
   `new_sqlite_classes`. The free plan only offers SQLite-backed Durable
@@ -141,13 +141,12 @@ the free plan doesn't bill. Sources:
 [limits](https://developers.cloudflare.com/durable-objects/platform/limits/),
 [WebSockets](https://developers.cloudflare.com/durable-objects/best-practices/websockets/).
 
-**Custom domain gotcha.** `schuyler.info` is served by GitHub Pages. If its
-DNS moves to Cloudflare so the relay can live at, say, `dots.schuyler.info`,
-the existing Pages records (the apex A/AAAA records pointing at GitHub, and
-any `www` CNAME) must be recreated in Cloudflare and left **DNS-only (grey
+**Custom domain gotcha.** `toys.axolotl.club` is served by GitHub Pages. Its
+DNS is in Cloudflare, so the relay can live at, say, `rooms.axolotl.club`.
+The Pages record (a CNAME to `schuyler.github.io`) must stay **DNS-only (grey
 cloud)**, or Pages breaks and its HTTPS certificate fails to renew. The Worker
 then gets a custom domain in `wrangler.toml`
-(`routes = [{ pattern = "dots.schuyler.info", custom_domain = true }]`). A
+(`routes = [{ pattern = "rooms.axolotl.club", custom_domain = true }]`). A
 `*.workers.dev` address works with no DNS changes at all, if that's simpler.
 
 ### Client (superseded: built as `multiplayer/relay.js` and `lobby.js`, without reconnect)
@@ -157,7 +156,7 @@ then gets a custom domain in `wrangler.toml`
   dev option (`?via=bc`). The relay URL is a constant in `net.js` (fill it in
   once deployed), overridable with `?relay=`.
 - Start menu: add **Play online**. The host gets a room code and a link
-  (`https://schuyler.info/fidget-toys/dot-army/?room=CODE`), shown as text,
+  (`https://toys.axolotl.club/dot-army/?room=CODE`), shown as text,
   a QR code, and a Share button (`navigator.share` where available). Also add
   a **Join with code** box for typing a code.
 - QR code: no build step means either vendoring a small MIT-licensed

@@ -46,12 +46,12 @@ proxy that holds the TLS certificate and forwards the WebSocket upgrade,
 because a page served over https can only open `wss://`.
 
 ```
-PORT=8788 HOST=127.0.0.1 ALLOWED_ORIGINS=https://schuyler.info node multiplayer/server.js
+PORT=8788 HOST=127.0.0.1 ALLOWED_ORIGINS=https://toys.axolotl.club node multiplayer/server.js
 ```
 
 `HOST=0.0.0.0` if the proxy runs on another machine. `ALLOWED_ORIGINS` is
 comma-separated; an entry ending in `:*` allows any port. Unset, it allows
-`https://schuyler.info` plus `http://localhost` and `http://127.0.0.1` on
+`https://toys.axolotl.club` and `https://schuyler.info` (the old address, which now redirects) plus `http://localhost` and `http://127.0.0.1` on
 any port.
 
 **On Cloudflare.** From `multiplayer/`:
@@ -426,8 +426,9 @@ I'd accept the leak. **(open: owner's call)**
    on a server that runs the game.
 
 The owner deploys the Worker (`npx wrangler@4.158.0 deploy` from `multiplayer/`). The custom-domain
-caveat in NETWORK.md still applies: if `schuyler.info`'s DNS moves to
-Cloudflare, the GitHub Pages records must stay DNS-only.
+caveat in NETWORK.md still applies: the Pages domain's DNS record
+(`toys.axolotl.club`, a CNAME to `schuyler.github.io`) must stay DNS-only
+(grey cloud) in Cloudflare.
 
 ## References
 

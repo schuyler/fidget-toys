@@ -13,7 +13,7 @@ export const MAX_BYTES = 4096;
 /** Frames a socket may send in any one-second window. */
 export const MAX_PER_SECOND = 60;
 
-export const DEFAULT_ORIGINS = ['https://schuyler.info', 'http://localhost:*', 'http://127.0.0.1:*'];
+export const DEFAULT_ORIGINS = ['https://toys.axolotl.club', 'https://schuyler.info', 'http://localhost:*', 'http://127.0.0.1:*'];
 
 /**
  * The host's own socket object (ws on Node, a WebSocketPair end on Cloudflare).

@@ -119,8 +119,8 @@ the headless tool. Settings the player sees are the six presets in
 ## Deploying
 
 - `main` deploys automatically to GitHub Pages at
-  <https://schuyler.info/fidget-toys/> (the custom domain comes from the
-  `schuyler/schuyler.github.io` repo's `CNAME`). `.nojekyll` keeps Pages from
+  <https://toys.axolotl.club/> (the custom domain is set in this repo's Pages
+  settings; Cloudflare DNS has a DNS-only CNAME to `schuyler.github.io`). `.nojekyll` keeps Pages from
   processing files. Browsers may cache for ~10 minutes.
 - Work happens on a `claude/...` branch. The owner approves each change, then
   it is **squash-merged** to `main` via a pull request.

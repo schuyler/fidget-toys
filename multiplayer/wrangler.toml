@@ -13,6 +13,6 @@ class_name = "Room"
 tag = "v1"
 new_sqlite_classes = ["Room"]
 
-# ALLOWED_ORIGINS defaults to https://schuyler.info plus localhost. To change it:
+# ALLOWED_ORIGINS defaults to https://toys.axolotl.club, https://schuyler.info and localhost. To change it:
 # [vars]
 # ALLOWED_ORIGINS = "https://example.com,http://localhost:*"

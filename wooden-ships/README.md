@@ -2,7 +2,7 @@
 
 A two-ship sailing duel, against the CPU or another person online. You steer; the wind sets your speed. Line up a broadside before your rival does, cross her bow or stern if you can, and don't get caught head to wind with no way on.
 
-Play it at <https://schuyler.info/fidget-toys/wooden-ships/>, or serve the repo (`python3 -m http.server 8000`) and open <http://localhost:8000/wooden-ships/>. The rules are in [RULES.md](RULES.md).
+Play it at <https://toys.axolotl.club/wooden-ships/>, or serve the repo (`python3 -m http.server 8000`) and open <http://localhost:8000/wooden-ships/>. The rules are in [RULES.md](RULES.md).
 
 ## Playing
 

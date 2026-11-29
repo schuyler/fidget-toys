@@ -23,6 +23,116 @@ export const COLORS = {
 const SHALLOW_TILES = { 2: 9, 3: 10, 1: 11, 6: 25, 15: 26, 9: 27, 4: 41, 12: 42, 8: 43, 13: 57, 14: 58, 11: 73, 7: 74 };
 const BEACH_TILES = { 2: 0, 3: 1, 1: 2, 6: 16, 9: 18, 4: 32, 12: 33, 8: 34, 13: 3, 14: 4, 11: 19, 7: 20 };
 const SAND = [67, 68];
+// Beach edges with something washed up (a wreck, a cannon, a rock). The
+// Tiled map lists them as alternates for the land-to-the-north edge (33,
+// key 12); the other edges use them rotated.
+const DEBRIS = [80, 82, 84];
+const DEBRIS_TURN = { 12: 0, 6: Math.PI / 2, 3: Math.PI, 9: -Math.PI / 2 };
+// Grass. The sheet has whole grass tiles and a sand clearing in grass (its
+// four pieces are the sand tiles with grass on two sides), but its grass
+// edges come only as part of a ready-made island, with a beach rim on their
+// far side. GRASS_EDGES are those edges cut off before the rim, with the
+// sand made clear, to lay over a sand tile next to grass: [tile, x, y, w, h]
+// of the part kept, by where the grass is (E, W, S, N, the diagonals, then
+// two sides at once, from the clearing). The clearing's middle, which has a
+// darker patch, is left out.
+const GRASS = [22, 22, 38, 39, 23];
+/** @type {Record<string, [number, number, number, number, number][]>} */
+const GRASS_EDGES = {
+  E: [[21, 32, 0, 32, 64], [37, 32, 0, 32, 64]],
+  W: [[24, 0, 0, 32, 64], [40, 0, 0, 32, 64]],
+  S: [[6, 0, 32, 64, 32], [7, 0, 32, 64, 32]],
+  N: [[54, 0, 0, 64, 32], [55, 0, 0, 64, 32]],
+  SE: [[5, 32, 32, 32, 32]], SW: [[8, 0, 32, 32, 32]], NE: [[53, 32, 0, 32, 32]], NW: [[56, 0, 0, 32, 32]],
+  NE2: [[36, 0, 0, 64, 32], [36, 32, 32, 32, 32]], SE2: [[52, 32, 0, 32, 32], [52, 0, 32, 64, 32]],
+  SW2: [[51, 0, 0, 32, 32], [51, 0, 32, 64, 32]], NW2: [[35, 0, 0, 64, 32], [35, 0, 32, 32, 32]],
+};
+/** Two sides with grass (N=8, E=4, S=2, W=1): the clearing's piece for them. */
+const GRASS_POCKET = { 12: 'NE2', 6: 'SE2', 3: 'SW2', 9: 'NW2' };
+
+/** A small hash of a tile, for picking among pieces. @param {number} i @param {number} j @param {number} salt */
+function tileHash(i, j, salt) {
+  let h = Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(salt, 83492791);
+  h = Math.imul(h ^ (h >>> 13), 0x5bd1e995);
+  return (h ^ (h >>> 15)) >>> 0;
+}
+
+/**
+ * Each grass edge piece as the parts of tiles it's made from: one part each,
+ * except a clearing's piece, whose two parts make one piece.
+ * @returns {{dir: string, parts: [number, number, number, number, number][]}[]}
+ */
+function grassEdgeList() {
+  return Object.entries(GRASS_EDGES).flatMap(([dir, list]) => (dir.endsWith('2') ? [{ dir, parts: list }] : list.map((p) => ({ dir, parts: [p] }))));
+}
+const grassEdgePieces = () => grassEdgeList().map((e) => e.parts);
+
+/**
+ * The grass edge pieces on a sheet of their own: each kept part of its tile,
+ * in its place, with the sand cleared, so that pieces laid over the same
+ * sand tile add up. Piece n is at (n × 64, 0).
+ * @param {HTMLImageElement} tiles
+ */
+function grassEdgeSheet(tiles) {
+  const list = grassEdgePieces();
+  const c = document.createElement('canvas');
+  c.width = 64 * list.length;
+  c.height = 64;
+  const x = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d', { willReadFrequently: true }));
+  list.forEach((parts, n) => {
+    for (const [id, sx, sy, w, h] of parts) x.drawImage(tiles, (id % 16) * 64 + sx, Math.floor(id / 16) * 64 + sy, w, h, n * 64 + sx, sy, w, h);
+  });
+  const d = x.getImageData(0, 0, c.width, c.height);
+  for (let k = 0; k < d.data.length; k += 4) {
+    const r = d.data[k], gr = d.data[k + 1], b = d.data[k + 2];
+    if (Math.abs(r - 250) + Math.abs(gr - 232) + Math.abs(b - 194) < 16 || Math.abs(r - 253) + Math.abs(gr - 238) + Math.abs(b - 206) < 8) d.data[k + 3] = 0;
+  }
+  x.putImageData(d, 0, 0);
+  return c;
+}
+
+/**
+ * Which tiles are grass, for the whole sea: a tile all of whose corners are
+ * land, and so are the eight tiles round it, so every island keeps at least
+ * a tile of beach. Then sand left between grass on two opposite sides, or
+ * in a corner of grass that doesn't reach round it, is made grass too (if
+ * it qualifies), because the sheet has no pieces for those.
+ * @param {Game} g
+ */
+function grassMap(g) {
+  const { W, H, corners } = g;
+  const idx = (/** @type {number} */ i, /** @type {number} */ j) => ((j % H + H) % H) * W + ((i % W + W) % W);
+  const solid = new Uint8Array(W * H);
+  for (let j = 0; j < H; j++) {
+    for (let i = 0; i < W; i++) {
+      solid[j * W + i] = corners[idx(i, j)] === LAND && corners[idx(i + 1, j)] === LAND && corners[idx(i, j + 1)] === LAND && corners[idx(i + 1, j + 1)] === LAND ? 1 : 0;
+    }
+  }
+  const inland = new Uint8Array(W * H);
+  for (let j = 0; j < H; j++) {
+    for (let i = 0; i < W; i++) {
+      let ok = 1;
+      for (let dj = -1; dj <= 1 && ok; dj++) for (let di = -1; di <= 1; di++) if (!solid[idx(i + di, j + dj)]) { ok = 0; break; }
+      inland[j * W + i] = ok;
+    }
+  }
+  const grass = inland.slice();
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let j = 0; j < H; j++) {
+      for (let i = 0; i < W; i++) {
+        if (grass[j * W + i] || !inland[j * W + i]) continue;
+        const at = (/** @type {number} */ di, /** @type {number} */ dj) => grass[idx(i + di, j + dj)];
+        const n = at(0, -1), e = at(1, 0), s = at(0, 1), w = at(-1, 0);
+        if ((n && s) || (e && w) || (n && e && !at(1, -1)) || (e && s && !at(1, 1)) || (s && w && !at(-1, 1)) || (w && n && !at(-1, -1))) {
+          grass[j * W + i] = 1;
+          changed = true;
+        }
+      }
+    }
+  }
+  return grass;
+}
 
 /**
  * Load the sprite sheet (with its XML atlas), the terrain tiles and the
@@ -47,7 +157,8 @@ export async function loadAssets(base) {
     const n = (/** @type {string} */ k) => Number(el.getAttribute(k));
     atlas.set(String(el.getAttribute('name')).replace(/\.png$/, ''), { x: n('x'), y: n('y'), w: n('width'), h: n('height') });
   }
-  return { sheet: /** @type {HTMLImageElement} */ (sheet), tiles: /** @type {HTMLImageElement} */ (tiles), arrow: /** @type {HTMLImageElement} */ (arrow), atlas };
+  const tilesImg = /** @type {HTMLImageElement} */ (tiles);
+  return { sheet: /** @type {HTMLImageElement} */ (sheet), tiles: tilesImg, grassEdges: grassEdgeSheet(tilesImg), arrow: /** @type {HTMLImageElement} */ (arrow), atlas };
 }
 /** @typedef {Awaited<ReturnType<typeof loadAssets>>} Assets */
 
@@ -88,6 +199,8 @@ export function createRenderer(canvas, assets) {
   /** @type {string|null} */ let clock = null;
   let safe = { top: 0, bottom: 0, left: 0, right: 0 };
   /** @type {Game|null} */ let game = null;
+  /** which tiles are drawn as grass (see grassMap) */
+  /** @type {Uint8Array} */ let grass = new Uint8Array(0);
   /** island layer chunks, least recently used first */
   /** @type {Map<number, {canvas: HTMLCanvasElement, X0: number, Y0: number}>} */ const chunks = new Map();
   /** previous tick's ship poses, for interpolation */
@@ -122,6 +235,7 @@ export function createRenderer(canvas, assets) {
   /** @param {Game} g */
   function setGame(g) {
     game = g;
+    grass = grassMap(g);
     fx = [];
     streaks = [];
     camReady = false;
@@ -211,10 +325,17 @@ export function createRenderer(canvas, assets) {
     }
     c.globalAlpha = 1;
     const at = (/** @type {number} */ i, /** @type {number} */ j) => g.corners[(j % g.H) * g.W + (i % g.W)]; // the last row and column wrap to the first
-    const piece = (/** @type {number} */ id, /** @type {number} */ i, /** @type {number} */ j) => {
+    /** Draw a 64 px square of an image (the tiles, unless given) on tile (i, j), turned by `turn` radians clockwise. */
+    const piece = (/** @type {number} */ id, /** @type {number} */ i, /** @type {number} */ j, turn = 0, src = /** @type {CanvasImageSource} */ (assets.tiles)) => {
       const x0 = Math.round(i * t) - X0, y0 = Math.round(j * t) - Y0;
       const x1 = Math.round((i + 1) * t) - X0, y1 = Math.round((j + 1) * t) - Y0;
-      c.drawImage(assets.tiles, (id % 16) * 64, Math.floor(id / 16) * 64, 64, 64, x0, y0, x1 - x0, y1 - y0);
+      const sx = src === assets.tiles ? (id % 16) * 64 : id * 64, sy = src === assets.tiles ? Math.floor(id / 16) * 64 : 0;
+      if (!turn) { c.drawImage(src, sx, sy, 64, 64, x0, y0, x1 - x0, y1 - y0); return; }
+      c.save();
+      c.translate((x0 + x1) / 2, (y0 + y1) / 2);
+      c.rotate(turn);
+      c.drawImage(src, sx, sy, 64, 64, -(x1 - x0) / 2, -(y1 - y0) / 2, x1 - x0, y1 - y0);
+      c.restore();
     };
     for (const [level, set] of /** @type {[number, Record<number, number>][]} */ ([[SHALLOW, SHALLOW_TILES], [LAND, BEACH_TILES]])) {
       for (let j = j0; j < j0 + nj; j++) {
@@ -223,11 +344,45 @@ export function createRenderer(canvas, assets) {
           if (!key) continue;
           if (key === 15 && level === LAND) {
             piece(SAND[Math.abs((i * 73856093) ^ (j * 19349663)) % 2], i, j);
+          } else if (level === LAND && key in DEBRIS_TURN && tileHash(i % g.W, j % g.H, 1) % 9 === 0) {
+            piece(DEBRIS[tileHash(i % g.W, j % g.H, 2) % DEBRIS.length], i, j, DEBRIS_TURN[/** @type {12|6|3|9} */ (key)]);
           } else {
             const id = set[key];
             if (id !== undefined) piece(id, i, j);
           }
         }
+      }
+    }
+    // Grass over the sand, and its edges on the sand tiles round it.
+    const gi = (/** @type {number} */ i, /** @type {number} */ j) => grass[((j + g.H) % g.H) * g.W + ((i + g.W) % g.W)];
+    /** @type {Map<string, number[]>} pieces on the grass edge sheet, by direction */
+    const byDir = new Map();
+    grassEdgeList().forEach(({ dir }, n) => byDir.set(dir, [...(byDir.get(dir) ?? []), n]));
+    const edge = (/** @type {string} */ dir, /** @type {number} */ i, /** @type {number} */ j) => {
+      const ns = /** @type {number[]} */ (byDir.get(dir));
+      piece(ns[tileHash(i, j, dir.charCodeAt(0)) % ns.length], i, j, 0, assets.grassEdges);
+    };
+    for (let j = j0; j < j0 + nj; j++) {
+      for (let i = i0; i < i0 + ni; i++) {
+        if (gi(i, j)) {
+          const h = tileHash(i, j, 3) % 16;
+          piece(GRASS[h < 13 ? h % 4 : 4], i, j); // flowers on about 1 in 5
+          continue;
+        }
+        const n = gi(i, j - 1), e = gi(i + 1, j), s = gi(i, j + 1), w = gi(i - 1, j);
+        if (!(n || e || s || w || gi(i - 1, j - 1) || gi(i + 1, j - 1) || gi(i + 1, j + 1) || gi(i - 1, j + 1))) continue;
+        const sides = (n ? 8 : 0) | (e ? 4 : 0) | (s ? 2 : 0) | (w ? 1 : 0);
+        if (sides in GRASS_POCKET) edge(GRASS_POCKET[/** @type {12|6|3|9} */ (sides)], i, j);
+        else {
+          if (e) edge('E', i, j);
+          if (w) edge('W', i, j);
+          if (s) edge('S', i, j);
+          if (n) edge('N', i, j);
+        }
+        if (!s && !e && gi(i + 1, j + 1)) edge('SE', i, j);
+        if (!s && !w && gi(i - 1, j + 1)) edge('SW', i, j);
+        if (!n && !e && gi(i + 1, j - 1)) edge('NE', i, j);
+        if (!n && !w && gi(i - 1, j - 1)) edge('NW', i, j);
       }
     }
     return { canvas: canvasEl, X0, Y0 };

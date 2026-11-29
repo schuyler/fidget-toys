@@ -698,5 +698,19 @@ Each is a sketch, not a rule yet.
   - `cannonBall`, `explosion1–3` and `fire1–2` cover shots and hits.
     `flag (n)` can be lowered when a ship strikes. `wood (n)` can be
     wreckage from a magazine explosion.
+  - Islands are sand with a beach and shallows, from the corner terrain
+    set above. Now and then a straight beach edge is one of the three
+    the prototype's map lists as alternates (a wreck, a cannon, a rock
+    washed up), turned to face the sea.
+  - Bigger islands have grass inland. A tile is grass when its corners
+    are land and so are the eight tiles round it, so every island keeps
+    at least a tile of beach. The sheet has whole grass tiles and a sand
+    clearing in grass, but its grass edges only come as part of a
+    ready-made island with a beach rim, so the renderer cuts the rim
+    off and lays the edges over the sand next to the grass. Sand caught
+    between grass on opposite sides, or in a corner of grass, becomes
+    grass, because there are no pieces for those. Grass and debris are
+    picked when the island layer is drawn, not by the sim: ships and
+    balls treat grass as land like any other.
   - A hull sprite is 108 px long for a 40 m ship. So 64 px terrain
     tiles come out at about 22 m, which sets the tile size above.

@@ -156,7 +156,7 @@ crew.
 
 ### What headless runs showed
 
-Tried in November 2026 with a scratch harness (not committed): the
+Tried in November 2026 with the scripts in `tools/experiments/`: the
 frigate against a variant with the frigate's hull, sails and handling
 but different guns and crew, hard CPU on both sides, 200 games each (100
 seeds, each played with the variant on both sides), default wind and
@@ -312,21 +312,82 @@ changed (type-aware steering on both sides) shows it plainly:
 | 0.07 | 10.6 / 10.9 kt | 62 (35) | |
 | 0.1 | 9.9 / 10.7 kt | 75 (22) | 67 (29) |
 
-Part of it is the CPU's chase turn. A ship with the enemy astern and
-herself off the enemy's bow turns across and rakes her. The faster ship
-is usually the one closing from astern, so she's the one raked. With that
-turn switched off on both sides the effect shrinks, but the slower ship
-still wins. The rest is unexplained. Things to look at next: whether
-guns that aim at where the enemy is rather than where she's going favour
-the ship that changes the range more slowly; and the time each ship spends
-with the other inside her arc. Until then, extra speed is a cost, not a
-benefit, in CPU games. It should be checked in human games before any
-balance rests on it. A human may well use speed better than the CPU does.
+Part of it is the CPU's chase turn: the ship ahead with the enemy astern
+turns across and rakes her. With that turn off on both sides the effect
+shrinks but doesn't go away. The rest turned out to be that no ship can
+slow down. See Holding station, below.
 
 Type-aware steering made the big "fast" ships worse (55 m: 34% to 18%),
 presumably because their slow helm and long tacks are now honoured
 rather than hidden. It made no measurable difference between frigates:
 type-aware against current came out 45/51.
+
+### Holding station: sail control
+
+**Why the slower ship wins.** Sails trim themselves and there's no way to
+take any in, so nobody can slow down. The CPU steers for a spot alongside
+the enemy. If she's slower, the faster ship overshoots it, ends up ahead
+of her, and has to turn away and come back. Meanwhile the slower ship,
+just by falling behind, sits where the CPU's stern-rake spot is.
+Measured within 300 m of the enemy, frigate hulls, only `bowDrag`
+changed, type-aware steering:
+
+| | Faster ship | Slower ship |
+|---|---|---|
+| Time ahead of the enemy | 58–59% | 15% |
+| Time with hard rudder (whole game) | 42% | 35–36% |
+| Hits taken end-on | 24–36% | 16–17% |
+| Hits taken per game | 23.4–23.8 | 18.0–19.9 |
+
+Ruled out on the way: wind shadow (turning it off changed nothing), the
+approach (each lands the first hit about half the time), and accuracy
+(the same both ways). The difference was converting a lead: the slower
+ship won 86% of the games where she hit first, the faster ship 57%.
+
+**Sail control fixes it.** Tried with a `sail` input, 0 to 100%, that
+scales drive and changes by at most 50% per real second (a crew can't
+reef at once). The CPU uses it to keep station: within 300 m of the
+enemy and within some angle of her heading, shorten sail by
+`keepD × (metres ahead of her beam) + keepV × (m/s gaining on her)`.
+Wins for a frigate-sized ship with another `bowDrag` against the frigate:
+
+| Her `bowDrag` | No sail control | Gentle (1.2, 30, ≥ 25%, 45°) | Firm (6, 100, ≥ 0%, 120°) |
+|---|---|---|---|
+| 0.025 (faster) | 30 (69) | 44 (53) | 49 (45) |
+| 0.05 (frigate) | 48 (48) | | 48 (48) |
+| 0.1 (slower) | 75 (22) | 65 (32) | 50 (45) |
+
+With firm station-keeping, time ahead, end-on hits, rate of fire and
+accuracy all even out, chase turn on or off. Between two frigates, time
+with the enemy in the arc goes up from 34% to 57%, so fights become more
+broadside to broadside.
+
+**Speed is now neutral, not an advantage.** Our guess at why: the duel is
+symmetric, and both captains always want to close. Historically, speed
+gave a captain the choice of whether, when and at what range to fight,
+and a duel where nobody wants to avoid action never uses that choice.
+Speed should start to pay when the sides want different things:
+escaping, long guns against carronades (the faster ship picks the
+range), or holding the weather gauge. Not simulated yet.
+
+**As a player control.** Ships cleared for action often fought under
+reduced "battle sail", partly to make handling easier, so it fits the
+period. Open questions:
+
+- Three steps (full sail, battle sail, backed to stop) rather than a
+  slider. Easier on a phone beside the wheel and two fire buttons.
+- The rudder needs way. With little sail a ship drops below
+  `steerSpeed` and her helm goes soft, and taking in sail head to wind
+  puts her in irons. That's realistic, but the player needs to be able
+  to see it.
+- How fast sail comes in and out. 50% per second was a placeholder.
+- Online play: a new input type, carried like the rudder, as a whole
+  number so it stays deterministic. The experiment's sail state isn't in
+  `makeShip` or `stateHash` yet.
+- The CPU's station-keeper is about 15 lines. The firm gains worked and
+  the gentle ones didn't. They'll need tuning against a human.
+
+The patches and scripts are in `tools/experiments/` (see its README).
 
 ### Type-aware steering
 

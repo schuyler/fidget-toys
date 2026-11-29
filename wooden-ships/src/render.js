@@ -50,6 +50,14 @@ const GRASS_EDGES = {
 /** Two sides with grass (N=8, E=4, S=2, W=1): the clearing's piece for them. */
 const GRASS_POCKET = { 12: 'NE2', 6: 'SE2', 3: 'SW2', 9: 'NW2' };
 
+// Palms and plants, drawn over grass and inland sand: [tile, weight on
+// sand, weight on grass, largest scale]. 70 is a big palm, 71 a small one,
+// 69 a bush, 87 a clump of shoots and 86 a single shoot.
+/** @type {[number, number, number, number][]} */
+const PLANTS = [[70, 4, 3, 0.85], [71, 4, 3, 1], [69, 1, 3, 1], [87, 2, 3, 1], [86, 1, 2, 1]];
+/** Chance out of 100 that a tile has a plant, on sand and on grass. */
+const PLANT_ODDS = { sand: 7, grass: 12 };
+
 /** A small hash of a tile, for picking among pieces. @param {number} i @param {number} j @param {number} salt */
 function tileHash(i, j, salt) {
   let h = Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(salt, 83492791);
@@ -383,6 +391,36 @@ export function createRenderer(canvas, assets) {
         if (!s && !w && gi(i - 1, j + 1)) edge('SW', i, j);
         if (!n && !e && gi(i + 1, j - 1)) edge('NE', i, j);
         if (!n && !w && gi(i - 1, j - 1)) edge('NW', i, j);
+      }
+    }
+    // Palms and plants. Each chunk also draws those of the ring of tiles
+    // round it, in the same order, so one that hangs over a chunk's edge
+    // isn't cut off there.
+    const solidAt = (/** @type {number} */ i, /** @type {number} */ j) => at((i + g.W) % g.W, (j + g.H) % g.H) === LAND && at((i + 1 + g.W) % g.W, (j + g.H) % g.H) === LAND &&
+      at((i + g.W) % g.W, (j + 1 + g.H) % g.H) === LAND && at((i + 1 + g.W) % g.W, (j + 1 + g.H) % g.H) === LAND;
+    for (let j = j0 - 1; j <= j0 + nj; j++) {
+      for (let i = i0 - 1; i <= i0 + ni; i++) {
+        const wi = (i + g.W) % g.W, wj = (j + g.H) % g.H; // hashed by where the tile is on the sea, so every chunk agrees
+        if (!solidAt(i, j)) continue;
+        const onGrass = gi(i, j);
+        if (tileHash(wi, wj, 4) % 100 >= (onGrass ? PLANT_ODDS.grass : PLANT_ODDS.sand)) continue;
+        const weights = PLANTS.map((pl) => pl[onGrass ? 2 : 1]);
+        let pick = tileHash(wi, wj, 5) % weights.reduce((a, b) => a + b, 0), k = 0;
+        while (pick >= weights[k]) pick -= weights[k++];
+        const [id, , , most] = PLANTS[k];
+        const r = (/** @type {number} */ salt) => (tileHash(wi, wj, salt) % 1000) / 1000;
+        const size = t * most * (0.8 + 0.2 * r(6));
+        c.save();
+        c.translate((i + 0.5 + (r(7) - 0.5) * 0.4) * t - X0, (j + 0.5 + (r(8) - 0.5) * 0.4) * t - Y0);
+        c.rotate(r(9) * Math.PI * 2);
+        // A soft shadow, so plants show on grass of their own green.
+        // Shadow offsets ignore the rotation, so every shadow falls the same way.
+        c.shadowColor = 'rgba(20, 60, 30, 0.45)';
+        c.shadowBlur = t * 0.08;
+        c.shadowOffsetX = t * 0.06;
+        c.shadowOffsetY = t * 0.09;
+        c.drawImage(assets.tiles, (id % 16) * 64, Math.floor(id / 16) * 64, 64, 64, -size / 2, -size / 2, size, size);
+        c.restore();
       }
     }
     return { canvas: canvasEl, X0, Y0 };

@@ -690,8 +690,7 @@ Each is a sketch, not a rule yet.
     (`sailLarge`) on top, rotated to the sail's trim angle, so you can
     see how the ship is set to the wind. The four hull pictures show
     damage: (1) above two-thirds crew, (2), (3), and (4) once she
-    strikes. The palm and rock tiles aren't used: at this size they
-    read as arrows. The ready-made `ship (n)`
+    strikes. The ready-made `ship (n)`
     sprites have their sails fixed fore and aft. The sheet has sails in
     several colours, including blue (`sailLarge (5)`) and red
     (`sailLarge (3)`).
@@ -712,5 +711,10 @@ Each is a sketch, not a rule yet.
     grass, because there are no pieces for those. Grass and debris are
     picked when the island layer is drawn, not by the sim: ships and
     balls treat grass as land like any other.
+  - Palms and plants (69–71, 86, 87) stand on inland tiles: about 1 in
+    14 sand tiles and 1 in 8 grass tiles, nudged off the tile's middle,
+    turned any way and given a soft shadow so they show on grass of
+    their own green. The rock tiles aren't used: on the water they'd
+    look like a hazard the sim doesn't have.
   - A hull sprite is 108 px long for a 40 m ship. So 64 px terrain
     tiles come out at about 22 m, which sets the tile size above.

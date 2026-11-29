@@ -6,13 +6,14 @@
 //   scale=fast|slow  derive the variant's handling from v.length (see IDEAS.md, Size, speed and turning)
 //   aware=1       type-aware steering on both sides; awareV=1 on the variant only
 //   noChase=1     no chase turn; keep=1 sail station-keeping, tuned by keepD keepV keepMin keepAng
+//   f.<field>=N, fcrew=N  change the other ship (f.gunsPerSide=6 fcrew=18)
 //   look=0.8 horizon=45  lookahead tuning; any other key=value is a DEFAULTS override (wind=gusty)
 import { createGame, applyInput, step, SHIP_TYPES, DRAW } from './src/sim.js';
 import { createAI } from './src/ai.js';
 const [games, guns, crew, fireV, fireF, ...rest] = process.argv.slice(2);
 const variant = { ...SHIP_TYPES.frigate, gunsPerSide: Number(guns) };
-const params = {}, ao = {}; let scaleMode = null;
-for (const kv of rest) { const [k, v] = kv.split('='); if (k === 'scale') scaleMode = v; else if (k === 'aware') ao.aware = v === '1'; else if (k === 'noChase') ao.noChase = v === '1'; else if (k.startsWith('keep')) ao[k] = k === 'keep' ? v === '1' : Number(v); else if (k === 'awareV') params.__awareV = v === '1'; else if (k === 'look' || k === 'horizon') ao[k] = Number(v); else if (k.startsWith('v.')) variant[k.slice(2)] = Number(v); else params[k] = isNaN(Number(v)) ? v : Number(v); }
+const params = {}, ao = {}; const foeType = { ...SHIP_TYPES.frigate }; let foeCrew = 0; let scaleMode = null;
+for (const kv of rest) { const [k, v] = kv.split('='); if (k === 'scale') scaleMode = v; else if (k === 'aware') ao.aware = v === '1'; else if (k === 'noChase') ao.noChase = v === '1'; else if (k.startsWith('keep')) ao[k] = k === 'keep' ? v === '1' : Number(v); else if (k === 'awareV') params.__awareV = v === '1'; else if (k === 'look' || k === 'horizon') ao[k] = Number(v); else if (k.startsWith('v.')) variant[k.slice(2)] = Number(v); else if (k.startsWith('f.')) foeType[k.slice(2)] = Number(v); else if (k === 'fcrew') foeCrew = Number(v); else params[k] = isNaN(Number(v)) ? v : Number(v); }
 if (scaleMode) {
   const f = SHIP_TYPES.frigate, sc = variant.length / f.length;
   variant.lift = f.lift * sc * sc; variant.drag = f.drag * sc * sc;
@@ -28,6 +29,7 @@ for (let g = 0; g < n; g++) {
   const seed = 1000 + (g >> 1), vi = g & 1;
   const { __awareV, ...gp } = params; const game = createGame({ ...gp, seed });
   const s = game.ships[vi]; s.type = variant; s.crew = s.maxCrew = Number(crew);
+  const o = game.ships[1 - vi]; o.type = foeType; if (foeCrew) o.crew = o.maxCrew = foeCrew;
   const fires = vi === 0 ? [fireV, fireF] : [fireF, fireV];
   const ais = [0, 1].map((i) => createAI(i, seed * (i ? 7 : 3) + 1 + i, { level: 'hard', fire: fires[i], ...ao, ...(__awareV ? { aware: i === vi } : {}) }));
   const max = 6 * 60 * game.params.tickRate;

@@ -687,7 +687,7 @@ test('R14: recording rolls changes nothing: a seeded CPU game ends in the same s
     for (const ai of ais) ai.plan(g).forEach((x, i) => { if (x) o[i] = x; });
     resolveTurn(g, o);
   }
-  assert.equal(stateHash(g), 3009200969); // recorded before the change (re-recorded when maps got random victory hexes)
+  assert.equal(stateHash(g), 1024237143); // recorded before the change (re-recorded when maps got random victory hexes, and when the CPU began judging by the rules)
 });
 
 test('the preview\'s cancelling dodge: under the tables a shot needs +1 to hurt', () => {

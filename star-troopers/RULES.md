@@ -578,10 +578,9 @@ None of this is in the first version, but it's the plan.
   from 3 to 2. The browser game always played the 1977 tables once
   they were found; the formula stayed on as the tuning tools' default
   until it was retired. Measurements below that don't say "1977
-  tables" were made with it. The CPU still ranks cover and judges
-  danger with its numbers (`ai.js`), which is its own heuristic, not
-  the rules **(open: bring the CPU's estimates in line with the 1977
-  rules, measured against the current CPU)**.
+  tables" were made with it. The CPU kept ranking cover and judging
+  danger with the draft's numbers for a while after; it now uses the
+  rules' own functions (see below).
 - **Where balance stands (open).** Measured in CPU-vs-CPU games, 200 per
   pairing, half from each side of the map, so each figure is good to
   about ±7 points.
@@ -657,6 +656,37 @@ None of this is in the first version, but it's the plan.
     balance figure here is partly a measure of how well the CPU plays
     each faction, so CPU changes need checking against the old CPU
     before their balance effects are trusted.
+  - **The CPU judges by the rules.** It used to rank cover, estimate
+    danger and value held-back dodge and overwatch with the draft
+    formula's numbers (cover 0–3, +1 defence per 2 cells of range, a
+    third of the margin as shock), even in the browser game. It now
+    calls the same functions the turn is resolved with (`coverValue`,
+    `defenceOf`, `meanFireShock`), so later rule changes reach it too.
+    Two details needed measuring rather than copying:
+    - Held-back dodge is valued against a likely shot (half the
+      biggest), not the biggest: on the 1977 table a big Vell shot is
+      off the top column whatever the defence, and dodge looked
+      worthless. Valued against the biggest shot, the new CPU lost the
+      Vell mirror to the old one 112–176.
+    - Overwatch is valued at the chance it fires (about a quarter of
+      the times it's plotted, in CPU games) times its table damage
+      against a mover's typical defence (about 8, measured 7.6–10.7).
+      Valuing it as if it always fired at defence 5 made the CPU play
+      the Vell worse.
+    - Against the previous CPU, on fresh seeds, browser settings,
+      Lighter forces, 200 games a pairing (half each side, half each
+      faction): Hard 633–553 (Orrin mirror 130–68, Vell mirror 113–81),
+      Easy 618–568, Hard with swarms 149–136. The one pairing where it
+      may be worse is the Vell mirror on Easy (88–110, inside about two
+      standard errors). It stands in buildings more (35% of the time on
+      Hard, was 30%) and on ruins less, as the 1977 cover values say it
+      should.
+    - Faction balance moved against the Vell (300 games a pairing):
+      the Terrans beat them 81% on Lighter (was 72%) and 78% on
+      Standard (was 65%), the Orrin 87% and 98% (were 83% and 94%).
+      Terrans against Orrin didn't move beyond the noise. So, as with
+      bomb awareness, a better CPU helps the Terrans and the Orrin more
+      than the Vell. **(open: the forces table needs re-measuring)**
   - Most games still run to the turn limit and are settled by hexes
     held.
   - History, briefly: one-stage turns with a 6-point shot cap left the

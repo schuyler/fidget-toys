@@ -13,18 +13,22 @@
 import { createRng } from './rng.js';
 import { hexDist, reflect } from './hex.js';
 import {
-  living, usable, spendable, enterCost, blastCells, meanBlastShock, landChance, dodgeValue, BLAST, los, defenceOf, meanFireShock, occupant, held, ROCK, isCover, idle, occupants, canShare,
+  living, usable, spendable, enterCost, blastCells, meanBlastShock, landChance, dodgeValue, BLAST, los, defenceOf, meanFireShock, occupant, held, ROCK, isCover, coverValue, inZone, idle, occupants, canShare,
 } from './sim.js';
 
-// The CPU's own rough numbers for ranking cover and judging danger, kept
-// from the draft rules that came before the 1977 tables (cover 0-3, +1
-// defence per 2 cells of range, shock a third of the margin). They aren't
-// the rules (see defenceOf in sim.js); bringing them in line is a CPU
-// change, to be measured against this CPU before it's trusted.
-const GUESS_COVER = [0, 1, 2, 1, 0, 3];
-const GUESS_RANGE_STEP = 2;
-const GUESS_DIVISOR = 3;
-const guessCover = (/** @type {Game} */ game, /** @type {number} */ cell) => GUESS_COVER[game.terrain[cell]] * game.params.coverScale;
+// The CPU judges cover, defence and damage with the same functions the
+// turn is resolved with (coverValue, defenceOf, meanFireShock), so it sees
+// whatever the rules say. Its own guesses are only about what the other
+// side will do.
+
+/**
+ * Overwatch, as it goes in CPU games: it fires about a quarter of the times
+ * it's plotted, and the movers it shoots have a defence of about 8 (7.6 to
+ * 10.7 by faction: cover, range, the points they're moving and their
+ * dodge). Measured in Hard mirror matches, 60 games a faction.
+ */
+const OVERWATCH_FIRES = 0.25;
+const MOVER_DEFENCE = 8;
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').Trooper} Trooper */
@@ -109,7 +113,7 @@ export function createAI(side, seed, opts = {}) {
       reachable.filter((c) => hexDist(g, c, goal) <= 1).forEach((c) => ends.add(c));
       reachable
         .filter((c) => isCover(game, c) && foes.some((f) => see(c, f.cell)))
-        .sort((a, b) => guessCover(game, b) - guessCover(game, a) || gd[a] - gd[b])
+        .sort((a, b) => coverValue(game, b) - coverValue(game, a) || gd[a] - gd[b])
         .slice(0, 4).forEach((c) => ends.add(c));
       // The safest places to be next turn, and cover on the way to the goal.
       /** @type {Map<number, number>} */
@@ -183,11 +187,10 @@ export function createAI(side, seed, opts = {}) {
             + dealt + killBonus + (launching && bomb ? bomb.value * size : 0);
           if (size > 1) score -= (size - 1) * 0.4 * (1 + (2 * t.shock) / t.pool) * /** @type {number} */ (threatAt.get(end));
           // Points held back for the second stage are worth the fire they
-          // could dodge there: each one takes Aim off every shot at it, up
-          // to the danger it will actually be in.
+          // could dodge there: each one adds Aim to the defence against every
+          // shot at it, up to the danger it will actually be in.
           if (sp.reserve) {
-            const watchers = foes.filter((f) => see(f.cell, end)).length;
-            const saved = Math.min(/** @type {number} */ (threatAt.get(end)), (sp.reserve * t.aim * watchers) / GUESS_DIVISOR);
+            const saved = Math.min(/** @type {number} */ (threatAt.get(end)), dodgeSaving(game, t, end, foes, see, sp.reserve));
             score += saved * 0.4 * (1 + (2 * t.shock) / t.pool);
           }
           cands.push({ order, score, target: bestTarget, dealt, end, bomb: launching });
@@ -397,6 +400,49 @@ function biggestShot(game, f) {
 }
 
 /**
+ * Defence of `t` standing still at `cell` against a shot from `from`, with
+ * no dodge: the rules' own defence (cover, range, dug in while it stays in
+ * its zone).
+ * @param {Game} game @param {Trooper} t @param {number} cell @param {number} from
+ */
+function standingDefence(game, t, cell, from) {
+  const there = { ...t, cell, dugIn: t.dugIn && inZone(game, t.side, cell) };
+  return defenceOf(game, there, from, null);
+}
+
+/**
+ * The biggest shot a foe could make next stage: up to a full stage's worth
+ * again, within the shot cap.
+ * @param {Game} game @param {Trooper} f
+ */
+function nextShot(game, f) {
+  const p = game.params;
+  const next = p.stages === 2 ? Math.min(usable(f), p.stageCap) : usable(f);
+  return p.maxShot > 0 ? Math.min(next, p.maxShot) : next;
+}
+
+/**
+ * The expected shock `points` of dodge would save at `cell` next stage:
+ * for every foe that can see it, a likely shot (half its biggest, as
+ * guessShot guesses) against the defence there, with and without the
+ * dodge. Not the biggest shot: on the 1977 table a big enough shot is off
+ * the top column whatever the defence, and dodge would look worthless.
+ * @param {Game} game @param {Trooper} t @param {number} cell @param {Trooper[]} foes
+ * @param {(a: number, b: number) => boolean} see @param {number} points
+ */
+function dodgeSaving(game, t, cell, foes, see, points) {
+  const p = game.params;
+  let saved = 0;
+  for (const f of foes) {
+    if (!see(f.cell, cell)) continue;
+    const attack = Math.ceil(nextShot(game, f) / 2) * f.aim;
+    const defence = standingDefence(game, t, cell, f.cell);
+    saved += meanFireShock(p, attack, defence) - meanFireShock(p, attack, defence + dodgeValue(game, t, points));
+  }
+  return saved;
+}
+
+/**
  * How badly a trooper could be hurt next turn if it ends this turn at
  * `cell`: every foe that can see the cell takes the biggest shot it's
  * allowed, split among the troopers it can see, against cover and range
@@ -414,13 +460,7 @@ function threatNextTurn(game, t, cell, foes, see, friendEnds) {
   let threat = 0;
   for (const f of foes) {
     if (!see(f.cell, cell)) continue;
-    const defence = guessCover(game, cell)
-      + Math.floor(hexDist(game.grid, f.cell, cell) / GUESS_RANGE_STEP)
-      + (t.dugIn ? 1 : 0);
-    // Next stage it could have up to a full stage's worth again.
-    const next = p.stages === 2 ? Math.min(usable(f), p.stageCap) : usable(f);
-    const all = p.maxShot > 0 ? Math.min(next, p.maxShot) : next;
-    const s = meanFireShock(p, all * f.aim, defence);
+    const s = meanFireShock(p, nextShot(game, f) * f.aim, standingDefence(game, t, cell, f.cell));
     if (s > 0) threat += s / Math.max(1, friends.filter((m) => m.id === t.id || see(f.cell, m.cell)).length);
   }
   // Bombs need no line of sight. The more enemies that could launch one,
@@ -517,7 +557,7 @@ function scoreOrder(game, t, order, end, goal, gd, foes, see, urgency, threat, t
   // Overwatch is worth something if enemies could walk into view.
   if (order.overwatch > 0) {
     const near = foes.filter((f) => hexDist(g, end, f.cell) <= p.overwatchRange + 3).length;
-    score += near > 0 ? Math.max(0, (order.overwatch * t.aim - 3) / GUESS_DIVISOR) * 0.5 : -1;
+    score += near > 0 ? OVERWATCH_FIRES * meanFireShock(p, order.overwatch * t.aim, MOVER_DEFENCE) : -1;
   }
 
   // A little credit for dodge points, so leftovers aren't thrown away.

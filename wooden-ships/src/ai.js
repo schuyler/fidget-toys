@@ -11,7 +11,7 @@
 import { createRng } from './rng.js';
 import {
   TURN, deg, isin, icos, angleOf, angleDiff, aimGun, forwardSpeed, terrainAt,
-  hullDistance2, LAND, SHALLOW, STARBOARD, PORT,
+  hullDistance2, wrapDelta, LAND, SHALLOW, STARBOARD, PORT,
 } from './sim.js';
 
 /** Rough share of top speed at each angle off the true wind (measured headless at 14 kts). */
@@ -89,6 +89,8 @@ export function createAI(shipId, seed, opts = {}) {
     const wf = game.wind.dir; // wind blows FROM here
     const top = Math.max(1, game.wind.speed * 0.5144); // rough top speed, m per game s
     const fc = icos(foe.heading), fs = isin(foe.heading);
+    // The sea wraps round: work with the enemy where she is the shortest way from us.
+    const fx0 = me.x + wrapDelta(foe.x - me.x, game.seaW), fy0 = me.y + wrapDelta(foe.y - me.y, game.seaH);
     const R = 120;
     /** @type {{x: number, y: number, kind: 'beam'|'rake'}[]} */
     const spots = [
@@ -98,17 +100,17 @@ export function createAI(shipId, seed, opts = {}) {
     if (hard) spots.push({ x: fc * R * 1.2, y: fs * R * 1.2, kind: 'rake' }, { x: -fc * R * 1.2, y: -fs * R * 1.2, kind: 'rake' });
     let best = null, bestEta = Infinity;
     for (const s of spots) {
-      let gx = foe.x + s.x, gy = foe.y + s.y;
+      let gx = fx0 + s.x, gy = fy0 + s.y;
       let eta = 0;
       for (let k = 0; k < 2; k++) { // lead the enemy by our time to get there
         const lead = Math.min(eta, 25);
-        const px = foe.x + foe.vx * lead + s.x, py = foe.y + foe.vy * lead + s.y;
+        const px = fx0 + foe.vx * lead + s.x, py = fy0 + foe.vy * lead + s.y;
         gx = px; gy = py;
         const dx = gx - me.x, dy = gy - me.y;
         const off = Math.abs(angleDiff(wf, angleOf(dx, dy))) * 360 / TURN;
         eta = Math.sqrt(dx * dx + dy * dy) / (top * Math.max(0.05, madeGood(off)));
       }
-      // Off the map or on land: not a real option.
+      // On land: not a real option.
       if (terrainAt(game, gx, gy) === LAND) eta += 1000;
       if (eta < bestEta) { bestEta = eta; best = { x: gx, y: gy, kind: s.kind }; }
     }
@@ -207,6 +209,8 @@ export function createAI(shipId, seed, opts = {}) {
     const r = foe.type.beam / 2;
     const slop = hard ? 0 : 25;
     const ox = slop ? (rng.next() - 0.5) * 2 * slop : 0, oy = slop ? (rng.next() - 0.5) * 2 * slop : 0;
+    // The enemy the shortest way round from us (the sea wraps).
+    const fx0 = me.x + wrapDelta(foe.x - me.x, game.seaW), fy0 = me.y + wrapDelta(foe.y - me.y, game.seaH);
     let hits = 0;
     for (let g = 0; g < me.type.gunsPerSide; g++) {
       const aim = aimGun(game, me, b, g);
@@ -216,7 +220,7 @@ export function createAI(shipId, seed, opts = {}) {
       for (let k = 1; k <= life; k++) {
         const t = k0 + k;
         const bx = bx0 + vx * k, by = by0 + vy * k;
-        const fx = foe.x + foe.vx * dt * t + ox, fy = foe.y + foe.vy * dt * t + oy;
+        const fx = fx0 + foe.vx * dt * t + ox, fy = fy0 + foe.vy * dt * t + oy;
         if (hullDistance2({ ...foe, x: fx, y: fy }, bx, by) <= r * r) { hits++; break; }
         if (terrainAt(game, bx, by) === LAND) break;
       }

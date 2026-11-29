@@ -1,9 +1,12 @@
 // Canvas renderer: sea, islands, ships, balls, effects and the HUD.
 // Presentation only: floats and Math.random are fine here. Everything goes
-// through a camera (world metres → screen pixels), so a sea bigger than the
-// screen would be a camera change, not a rewrite.
+// through a camera (world metres → screen pixels).
+//
+// The sea wraps round. Every world position is drawn the shortest way round
+// from the camera (sx, sy), so the seam where coordinates jump is always
+// half a sea away from the middle of the screen, never on it.
 
-import { icos, isin, toRad, angleDiff, batteryDir, windAt, terrainAt, LAND, SHALLOW } from './sim.js';
+import { icos, isin, toRad, angleDiff, batteryDir, windAt, terrainAt, wrapDelta, LAND, SHALLOW } from './sim.js';
 
 /** @typedef {import('./sim.js').Game} Game @typedef {import('./sim.js').Events} Events */
 /** @typedef {{x: number, y: number, w: number, h: number}} Rect */
@@ -181,15 +184,23 @@ export function createRenderer(canvas, assets) {
     c.fillStyle = COLORS.ocean;
     c.fillRect(0, 0, canvasEl.width, canvasEl.height);
     // A faint swell so open water isn't flat. Each chunk also draws its
-    // neighbours' swells (same seeded positions), so none are cut at the seams.
+    // neighbours' swells (same seeded positions), so none are cut at the
+    // seams, and the sea wraps: the neighbour past the last chunk is the
+    // first, which may be wider than a short last chunk.
     c.globalAlpha = 0.18;
     c.fillStyle = COLORS.deep;
+    const nci = Math.ceil(g.W / CHUNK), ncj = Math.ceil(g.H / CHUNK);
+    const wrapC = (/** @type {number} */ k, /** @type {number} */ n) => (k + n) % n;
+    const span = (/** @type {number} */ k, /** @type {number} */ size) => Math.min(CHUNK, size - k * CHUNK); // tiles in chunk k
     for (let dj = -1; dj <= 1; dj++) {
       for (let di = -1; di <= 1; di++) {
-        let h = ((ci + di) * 73856093) ^ ((cj + dj) * 19349663) ^ 0x5bd1e995;
+        const ni2 = wrapC(ci + di, nci), nj2 = wrapC(cj + dj, ncj);
+        const wi = span(ni2, g.W), wj = span(nj2, g.H);
+        const offI = di === 0 ? 0 : di > 0 ? ni : -wi, offJ = dj === 0 ? 0 : dj > 0 ? nj : -wj;
+        let h = (ni2 * 73856093) ^ (nj2 * 19349663) ^ 0x5bd1e995;
         const rnd = () => { h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) + 0x6d2b79f5 | 0; return ((h >>> 0) % 10000) / 10000; };
         for (let k = 0; k < (CHUNK * CHUNK) / 6; k++) {
-          const x = (di * CHUNK + rnd() * CHUNK) * t, y = (dj * CHUNK + rnd() * CHUNK) * t;
+          const x = (offI + rnd() * wi) * t, y = (offJ + rnd() * wj) * t;
           c.beginPath();
           c.ellipse(x, y, t * (0.6 + rnd()), t * 0.18, 0, 0, Math.PI * 2);
           c.fill();
@@ -197,8 +208,7 @@ export function createRenderer(canvas, assets) {
       }
     }
     c.globalAlpha = 1;
-    const cw1 = g.W + 1;
-    const at = (/** @type {number} */ i, /** @type {number} */ j) => g.corners[j * cw1 + i];
+    const at = (/** @type {number} */ i, /** @type {number} */ j) => g.corners[(j % g.H) * g.W + (i % g.W)]; // the last row and column wrap to the first
     const piece = (/** @type {number} */ id, /** @type {number} */ i, /** @type {number} */ j) => {
       const x0 = Math.round(i * t) - X0, y0 = Math.round(j * t) - Y0;
       const x1 = Math.round((i + 1) * t) - X0, y1 = Math.round((j + 1) * t) - Y0;
@@ -221,23 +231,38 @@ export function createRenderer(canvas, assets) {
     return { canvas: canvasEl, X0, Y0 };
   }
 
-  /** The chunks of island layer that are on screen. */
+  /**
+   * The chunks of island layer that are on screen. The view can straddle
+   * the seam, so it's drawn from each copy of the sea it overlaps (copy
+   * (m, n) is the sea shifted by m × seaW, n × seaH), shifted by whole
+   * device pixels so the copies meet without a gap.
+   */
   function drawTerrain() {
     if (!game) return;
     const g = game;
     const cm = CHUNK * g.params.tile; // metres per chunk
-    const x0 = Math.max(0, -ox / scale), y0 = Math.max(0, -oy / scale);
-    const x1 = Math.min(g.seaW, (cw - ox) / scale), y1 = Math.min(g.seaH, (ch - oy) / scale);
+    const nci = Math.ceil(g.W / CHUNK), ncj = Math.ceil(g.H / CHUNK);
+    const t = g.params.tile * scale * dpr; // device pixels per tile
+    const PW = Math.round(g.W * t), PH = Math.round(g.H * t); // device pixels per copy
+    // The view in world metres: camX ± half the screen, so it may run past 0 or seaW.
+    const x0 = -ox / scale, y0 = -oy / scale, x1 = (cw - ox) / scale, y1 = (ch - oy) / scale;
     // Whole device pixels, unscaled: the camera offset is rounded for the islands.
     const px = Math.round(ox * dpr), py = Math.round(oy * dpr);
-    const m = ctx.getTransform(); // dpr scale, plus any screen shake and the flip
+    const tf = ctx.getTransform(); // dpr scale, plus any screen shake and the flip
     ctx.save();
     // A flipped view negates both axes: still whole pixels, turned 180°, not mirrored.
-    ctx.setTransform(Math.sign(m.a), 0, 0, Math.sign(m.d), Math.round(m.e), Math.round(m.f));
-    for (let cj = Math.floor(y0 / cm); cj * cm < y1; cj++) {
-      for (let ci = Math.floor(x0 / cm); ci * cm < x1; ci++) {
-        const c = chunk(ci, cj);
-        ctx.drawImage(c.canvas, px + c.X0, py + c.Y0);
+    ctx.setTransform(Math.sign(tf.a), 0, 0, Math.sign(tf.d), Math.round(tf.e), Math.round(tf.f));
+    for (let n = Math.floor(y0 / g.seaH); n * g.seaH < y1; n++) {
+      for (let m = Math.floor(x0 / g.seaW); m * g.seaW < x1; m++) {
+        // This copy's share of the view, in the sea's own metres.
+        const lx0 = Math.max(0, x0 - m * g.seaW), lx1 = Math.min(g.seaW, x1 - m * g.seaW);
+        const ly0 = Math.max(0, y0 - n * g.seaH), ly1 = Math.min(g.seaH, y1 - n * g.seaH);
+        for (let cj = Math.floor(ly0 / cm); cj < ncj && cj * cm < ly1; cj++) {
+          for (let ci = Math.floor(lx0 / cm); ci < nci && ci * cm < lx1; ci++) {
+            const c = chunk(ci, cj);
+            ctx.drawImage(c.canvas, px + m * PW + c.X0, py + n * PH + c.Y0);
+          }
+        }
       }
     }
     ctx.restore();
@@ -246,7 +271,8 @@ export function createRenderer(canvas, assets) {
   /**
    * Follow your ship, leading a little the way she's moving; when the enemy
    * is near, pan toward the middle so both fit, but never push your ship
-   * out of the middle 60% of the screen. Smoothed, and kept inside the sea.
+   * out of the middle 60% of the screen. Smoothed. The sea wraps, so the
+   * camera goes the shortest way round and is kept inside [0, seaW).
    * @param {{x: number, y: number}[]} poses @param {number} you @param {number} dt @param {number} ts
    */
   function updateCamera(poses, you, dt, ts) {
@@ -258,8 +284,8 @@ export function createRenderer(canvas, assets) {
     const foeIdx = g.ships.findIndex((s) => s.side !== ship.side);
     if (foeIdx >= 0) {
       const f = poses[foeIdx];
-      tx = (me.x + f.x) / 2;
-      ty = (me.y + f.y) / 2;
+      tx = me.x + wrapDelta(f.x - me.x, g.seaW) / 2;
+      ty = me.y + wrapDelta(f.y - me.y, g.seaH) / 2;
     }
     // lead: where she'll be in about a second and a half
     tx += Math.max(-vw * 0.2, Math.min(vw * 0.2, ship.vx * ts * 1.5));
@@ -272,17 +298,20 @@ export function createRenderer(canvas, assets) {
     else ty = Math.max(me.y - vh * below, Math.min(me.y + vh * 0.3, ty));
     if (!camReady) { camX = tx; camY = ty; camReady = true; }
     const k = 1 - Math.exp(-dt * 2.5);
-    camX += (tx - camX) * k;
-    camY += (ty - camY) * k;
-    camX = vw >= g.seaW ? g.seaW / 2 : Math.max(vw / 2, Math.min(g.seaW - vw / 2, camX));
-    camY = vh >= g.seaH ? g.seaH / 2 : Math.max(vh / 2, Math.min(g.seaH - vh / 2, camY));
+    camX += wrapDelta(tx - camX, g.seaW) * k;
+    camY += wrapDelta(ty - camY, g.seaH) * k;
+    camX -= Math.floor(camX / g.seaW) * g.seaW;
+    camY -= Math.floor(camY / g.seaH) * g.seaH;
     ox = cw / 2 - camX * scale;
     oy = ch / 2 - camY * scale;
   }
 
-  /** @param {number} x @param {number} y */
-  const sx = (x) => ox + x * scale;
-  const sy = (/** @type {number} */ y) => oy + y * scale;
+  /** World x or y, the shortest way round from the camera. @param {number} x */
+  const nearX = (x) => (game ? camX + wrapDelta(x - camX, game.seaW) : x);
+  const nearY = (/** @type {number} */ y) => (game ? camY + wrapDelta(y - camY, game.seaH) : y);
+  /** @param {number} x */
+  const sx = (x) => ox + nearX(x) * scale;
+  const sy = (/** @type {number} */ y) => oy + nearY(y) * scale;
   /**
    * World metres → where they are on screen, flip included. World drawing
    * uses sx/sy inside the flipped transform; things drawn straight on the
@@ -346,7 +375,8 @@ export function createRenderer(canvas, assets) {
     ctx.fillRect(0, 0, cw, ch);
     const poses = g.ships.map((s, i) => {
       const p = prev[i] ?? s;
-      return { x: p.x + (s.x - p.x) * alpha, y: p.y + (s.y - p.y) * alpha, heading: p.heading + angleDiff(p.heading, s.heading) * alpha };
+      // the shortest way, in case she crossed the seam this tick
+      return { x: p.x + wrapDelta(s.x - p.x, g.seaW) * alpha, y: p.y + wrapDelta(s.y - p.y, g.seaH) * alpha, heading: p.heading + angleDiff(p.heading, s.heading) * alpha };
     });
     updateCamera(poses, ui.you, dt, ui.timeScale);
 
@@ -416,7 +446,8 @@ export function createRenderer(canvas, assets) {
       s.x += ux * v * dt;
       s.y += uy * v * dt;
       s.life -= dt;
-      if (s.life <= 0 || s.x < vx0 - m || s.y < vy0 - m || s.x > vx0 + vw + m || s.y > vy0 + vh + m) spawn(s);
+      const qx = nearX(s.x), qy = nearY(s.y); // the camera may have wrapped since it spawned
+      if (s.life <= 0 || qx < vx0 - m || qy < vy0 - m || qx > vx0 + vw + m || qy > vy0 + vh + m) spawn(s);
       const a = Math.min(1, s.life, 3 - s.life);
       if (a <= 0 || terrainAt(game, s.x, s.y) === LAND) continue;
       const half = s.len * size, bow = half * 0.32;
@@ -502,8 +533,9 @@ export function createRenderer(canvas, assets) {
       const b = game.balls[i];
       const p = prevBalls[i];
       // new balls (no previous) or a reshuffled list after a hit: just draw where it is
-      const near = p && Math.hypot(p.x - b.x, p.y - b.y) < 12;
-      const x = near ? p.x + (b.x - p.x) * alpha : b.x, y = near ? p.y + (b.y - p.y) * alpha : b.y;
+      const ddx = p ? wrapDelta(b.x - p.x, game.seaW) : 0, ddy = p ? wrapDelta(b.y - p.y, game.seaH) : 0;
+      const near = p && Math.hypot(ddx, ddy) < 12;
+      const x = near ? p.x + ddx * alpha : b.x, y = near ? p.y + ddy * alpha : b.y;
       sprite('cannonBall', sx(x) - d / 2, sy(y) - d / 2, d, d);
     }
   }
@@ -608,7 +640,7 @@ export function createRenderer(canvas, assets) {
     if (dy < 0) t = Math.min(t, (top - cy) / dy);
     if (!isFinite(t)) return;
     const x = cx + dx * t, y = cy + dy * t;
-    const dist = Math.round(Math.hypot(f.x - mp.x, f.y - mp.y) / 10) * 10;
+    const dist = Math.round(Math.hypot(wrapDelta(f.x - mp.x, g.seaW), wrapDelta(f.y - mp.y, g.seaH)) / 10) * 10;
     arrow = { x, y, dist };
     const a = Math.atan2(dy, dx);
     ctx.save();

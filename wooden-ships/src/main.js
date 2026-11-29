@@ -10,6 +10,14 @@ import { relayTransport, DEFAULT_RELAY, SEAT_TAKEN } from '../../multiplayer/rel
 import { createLobby, roomCode, cleanCode } from '../../multiplayer/lobby.js';
 import { createNetPanel } from '../../multiplayer/netpanel.js';
 
+// iOS Safari ignores the viewport's user-scalable=no, so a pinch that starts
+// on a panel or button (anywhere outside the canvas, which handles its own
+// pinches) would zoom the whole page, and pinches on the canvas can't undo
+// it. style.css limits the page to panning; this catches what that misses.
+for (const type of ['gesturestart', 'gesturechange']) {
+  document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+}
+
 // The settings players see: six simple choices, each a preset. The tuning
 // parameters stay at the sim's DEFAULTS.
 const CHOICES = {

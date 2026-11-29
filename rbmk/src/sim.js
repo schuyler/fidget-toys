@@ -437,8 +437,11 @@ function substep(s, h, events) {
     s.printing = { value: margin(s), at: s.clock };
   }
 
-  // A completed scram that has brought power down ends the shift.
-  if (s.status === 'scramming' && s.scramX >= 1 && s.n < 0.01) {
+  // A completed scram ends the shift as soon as the outcome is settled: every
+  // rod in, reactivity negative (power can only fall) and the fuel cooling
+  // (it can't reach damage any more). Waiting for power to fall to 1% took
+  // ~35 real seconds of nothing.
+  if (s.status === 'scramming' && s.scramX >= 1 && s.r < 0 && heatIn <= heatOut) {
     s.status = 'shutdown';
     events.push({ type: 'shutdown' });
   }

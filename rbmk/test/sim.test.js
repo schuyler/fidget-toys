@@ -132,6 +132,16 @@ test('AZ-5 with a healthy margin shuts the reactor down', () => {
   assert.ok(events.some((e) => e.type === 'shutdown'));
 });
 
+test('AZ-5 ends the shift once every rod is in and power is falling, not when it reaches 1%', () => {
+  const s = createReactor();
+  scram(s);
+  let t = 0;
+  while (s.status === 'scramming' && t < 60) { step(s, 0.02); t += 0.02; }
+  assert.equal(s.status, 'shutdown');
+  assert.ok(t >= DEFAULTS.strokeTime - 0.05 && t < DEFAULTS.strokeTime + 1, `shut down after ${t.toFixed(2)} s`);
+  assert.ok(s.r < 0 && s.Tf < DEFAULTS.damageTemp);
+});
+
 test('AZ-5 in a xenon pit with few rods in goes prompt critical', () => {
   const s = createReactor({}, { power: 0.06, X: 2 });
   assert.ok(margin(s) < 12, `margin ${margin(s)}`);

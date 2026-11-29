@@ -87,7 +87,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     s = await until(p, (x) => x.reactor.status !== 'running', 'AZ-5 scrams');
     check(s.reactor.status === 'scramming' || s.reactor.status === 'shutdown', `AZ-5: ${s.reactor.status}`);
     check(await p.isDisabled('#rods'), 'controls lock after AZ-5');
-    s = await until(p, (x) => x.over, 'shift ends after the scram (rods 8 s, then power decays to 1%: ~35 s)', 60000);
+    s = await until(p, (x) => x.over, 'shift ends once the rods are in (~8 s)', 20000);
     await p.waitForSelector('#end[open]');
     const title = await p.textContent('#end-title');
     check(title === 'SHUT DOWN', `end screen: ${title}`);

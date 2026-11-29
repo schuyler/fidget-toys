@@ -266,8 +266,8 @@ dX/dt = yX · n + λI · I − λX · X − σ · n · X
   1986 lesson is now the player's own hand on the button.
 - **Plant upsets** don't end the shift by themselves. They make steam
   surge, and a surge you don't catch with rods runs away.
-- **AZ-5**: rods drive in. If power then falls below ~1% without
-  meltdown, the shift ends cleanly. Score = shift time. Scrammed from
+- **AZ-5**: rods drive in. Once they're all in, with power falling and
+  the fuel cooling, the shift ends cleanly. Score = shift time. Scrammed from
   30 rods it's dull and safe. Scrammed from 5 rods in a xenon pit at low
   pressure, the tip effect plus steam can push r past $1.
 
@@ -663,11 +663,9 @@ pressure needs a reason not to sit at maximum.
 
 - Visual details of the comic style, once there's something to look at.
 - Settings presets (see above).
-- **The wait after AZ-5.** The shift ends when power falls below 1%,
-  about 35 real seconds after a scram (8 s of rods, then decay on the
-  delayed-neutron time scale, ~12 s per factor of e). On the test panel
-  that's half a minute of nothing. Options: end at "rods fully in and
-  power falling", or speed time up once the reactor is subcritical.
+- ~~**The wait after AZ-5.**~~ Settled: the shift ends once every rod
+  is in, reactivity is negative and the fuel is cooling (about 8 real
+  seconds from full power), not when power falls below 1% (~35 s).
 - **The rod readout is the true margin.** Rods go in one at a time and
   fully, so `readouts().rods` equals the margin the inspector checks,
   and the printout told the player nothing new (it's off the panel now). Real ORM was a

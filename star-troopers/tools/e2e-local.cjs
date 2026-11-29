@@ -72,6 +72,49 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await ctx.close();
   }
 
+  // 2b. A press on the board that does nothing (off the board, or an enemy this trooper can't
+  // see) still dismisses the popover. Zoomed out, so both are on screen.
+  {
+    const vp = { width: 390, height: 780 };
+    const { p, ctx } = await open(vp, '&seed=21');
+    await p.click('#start-new');
+    await p.waitForTimeout(200);
+    for (let i = 0; i < 20; i++) await p.mouse.wheel(0, 400);
+    await p.waitForTimeout(100);
+    const popHidden = () => p.$eval('#popover', (e) => e.hidden);
+    const s0 = await dbg(p);
+    const u = s0.units[0];
+    const openPopover = async () => {
+      await p.click(`.unit-chip[data-lead="${u.lead}"]`);
+      const pos = await at(p, u.cell);
+      await p.mouse.click(pos[0], pos[1]);
+      await p.waitForTimeout(30);
+      return !(await popHidden());
+    };
+    // the popover sits near the trooper; only press somewhere it isn't
+    const clearOfPopover = async ([x, y]) => {
+      const r = await p.$eval('#popover', (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; });
+      return !(x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]);
+    };
+    check(await openPopover(), 'zoomed out: the trooper\'s popover opens');
+    const off = [195, 90]; // above the board (below the HUD)
+    check(await clearOfPopover(off), 'off-board spot is clear of the popover');
+    await p.mouse.click(off[0], off[1]);
+    await p.waitForTimeout(30);
+    check(await popHidden(), 'pressing off the board closes the popover');
+    const unseen = (await dbg(p)).enemies.find((e) => !e.visible);
+    check(!!unseen, 'there is an enemy this trooper cannot see');
+    if (unseen) {
+      check(await openPopover(), 'popover opens again');
+      const fpos = await at(p, unseen.cell);
+      check(onScreen(vp, fpos) && await clearOfPopover(fpos), 'the unseen enemy is on screen and clear of the popover');
+      await p.mouse.click(fpos[0], fpos[1]);
+      await p.waitForTimeout(30);
+      check(await popHidden(), 'tapping an enemy it cannot see closes the popover');
+    }
+    await ctx.close();
+  }
+
   // 3. A whole game, through taps and drags only (R1, R5, R6, R8, R9, R11, R13, R15).
   {
     const vp = { width: 390, height: 780 };
@@ -93,9 +136,12 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
         await p.mouse.click(pos[0], pos[1]);
         await p.waitForTimeout(30);
         check((await dbg(p)).pop === 'unit' && !(await p.$eval('#popover', (e) => e.hidden)), 'a second tap opens its popover');
-        // a press outside the popover closes it: on the HUD, on the bar, off the board, on an enemy it can't see
+        // a press outside the popover closes it: on the HUD and on the bar
         const popHidden = () => p.$eval('#popover', (e) => e.hidden);
-        const reopen = async () => { if (await popHidden()) { await p.mouse.click(pos[0], pos[1]); await p.waitForTimeout(30); } };
+        const reopen = async () => {
+          if (await popHidden()) { await p.mouse.click(pos[0], pos[1]); await p.waitForTimeout(30); }
+          check(!(await popHidden()), '(popover is open before the next press)');
+        };
         await p.click('#hud-turn');
         check(await popHidden(), 'pressing the HUD closes the popover');
         await reopen();
@@ -105,16 +151,6 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
         await p.mouse.click(pos[0], pos[1]);
         await p.waitForTimeout(30);
         check(await popHidden(), 'tapping the selected trooper again still closes its popover');
-        const unseen = (await dbg(p)).enemies.find((e) => !e.visible);
-        if (unseen) {
-          await reopen();
-          const fpos = await at(p, unseen.cell);
-          if (onScreen(vp, fpos)) {
-            await p.mouse.click(fpos[0], fpos[1]);
-            await p.waitForTimeout(30);
-            check(await popHidden(), 'tapping an enemy it cannot see closes the popover');
-          }
-        }
         await reopen();
         const other = s0.units.find((x) => x.lead !== u.lead);
         await p.click(`.unit-chip[data-lead="${other.lead}"]`);

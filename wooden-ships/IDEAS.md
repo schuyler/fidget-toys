@@ -56,9 +56,13 @@ pulled in from the corners on wide screens.
 
 ## The wind
 
-- **Bow wave.** A wave at your bow that shrinks as you lose way, so
+- **Bow wave (done).** A wave at your bow that shrinks as you lose way, so
   slowing toward irons shows on the ship itself rather than on a speed
-  readout.
+  readout. Water heaps up at the stem and two lines of foam flare aft at
+  about the Kelvin angle. Nothing below about 1.5 kts of forward speed,
+  full size at about 14 kts, on a square-root curve so the drop from 10
+  to 4 kts shows. Drawn fresh each frame from her forward speed, so it
+  answers at once rather than lagging like the wake's foam.
 - **Wind shifts you can see.** Shifts come without warning, and that
   should stay. But when one happens, something at sea could show it: the
   sails flog for a moment, or the crests turn visibly, rather than a text

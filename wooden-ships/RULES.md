@@ -718,7 +718,7 @@ Each is a sketch, not a rule yet.
     turned any way and given a soft shadow so they show on grass of
     their own green. Tiles without a plant may get a rock instead (about
     1 in 11 sand tiles and 1 in 14 grass tiles of those): plain rocks
-    mostly on sand, mossy ones (64–66) mostly on grass. Rocks are only
+    mostly on sand, mossy ones (64–66) mostly on grass, with no shadow. Rocks are only
     ever on land, never in the water, where they'd look like a hazard
     the sim doesn't have.
   - A hull sprite is 108 px long for a 40 m ship. So 64 px terrain

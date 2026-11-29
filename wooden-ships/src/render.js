@@ -453,12 +453,14 @@ export function createRenderer(canvas, assets) {
         c.save();
         c.translate((i + 0.5 + (r(7) - 0.5) * 0.4) * t - X0, (j + 0.5 + (r(8) - 0.5) * 0.4) * t - Y0);
         c.rotate(r(9) * Math.PI * 2);
-        // A soft shadow, so plants show on grass of their own green.
+        // A soft shadow under plants (not rocks), so they show on grass of their own green.
         // Shadow offsets ignore the rotation, so every shadow falls the same way.
-        c.shadowColor = 'rgba(20, 60, 30, 0.45)';
-        c.shadowBlur = t * 0.08;
-        c.shadowOffsetX = t * 0.06;
-        c.shadowOffsetY = t * 0.09;
+        if (set === PLANTS) {
+          c.shadowColor = 'rgba(20, 60, 30, 0.45)';
+          c.shadowBlur = t * 0.08;
+          c.shadowOffsetX = t * 0.06;
+          c.shadowOffsetY = t * 0.09;
+        }
         c.drawImage(assets.tiles, (id % 16) * 64, Math.floor(id / 16) * 64, 64, 64, -size / 2, -size / 2, size, size);
         c.restore();
       }

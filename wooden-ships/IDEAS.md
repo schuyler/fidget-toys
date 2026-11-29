@@ -227,6 +227,84 @@ span and handling, then search for the crew that wins about half its
 games against the frigate. The sample table above is untested and
 probably too hard on the ships with more guns.
 
+### Size, speed and turning
+
+In the sim, `length` and `beam` don't touch speed or turning. They're
+read only for the hit capsule, gun positions, land checks and
+collisions. A bigger hull is just a bigger target unless its handling
+numbers change with it.
+
+**Size alone is worth a lot.** Frigate handling, 4 guns, 24 crew, only
+the hull changed, current CPU, 200 games each:
+
+| Hull (length × beam) | Variant wins | Frigate wins | Frigate's accuracy against her |
+|---|---|---|---|
+| 25 × 8 | 78% | 19% | 69% |
+| 32 × 10 | 62% | 32% | 73% |
+| 40 × 12 (frigate) | 48% | 48% | 77% |
+| 48 × 14 | 35% | 60% | 79% |
+| 55 × 16 | 33% | 63% | 80% |
+
+Being a 25 m target is worth about as much as 25% more crew.
+
+**Two scaling rules** were tried, with `s = length / 40`:
+
+| Field | Scales as | Why |
+|---|---|---|
+| `lift`, `drag` | s² | Sail area. The no-go angle depends on their ratio, so it doesn't change |
+| `mass` | s³ | Displacement |
+| `bowDrag` | s ("fast") or s³ ("slow") | Top speed goes as √(drive / `bowDrag`), so roughly √s or 1/√s |
+| `keelDrag`, `windage` | s² | Lateral and topside area |
+| `turnRate` | 1 / s | Big ships turn slower |
+| `steerSpeed` | √s | And need more way before the rudder bites |
+
+"Fast" is closer to how hull speed works in real ships. "Slow" is closer
+to ships built for firepower, like many real ships of the line.
+
+What they do to handling, one ship alone in steady 14 kt wind, no CPU:
+
+| Length | Rule | Broad reach | Close-hauled (60°) | To 90% speed | Hard 90° turn |
+|---|---|---|---|---|---|
+| 25 m | fast | 12.6 kt | 3.7 kt | 1.1 s | 1.4 s |
+| 25 m | slow | 15.3 kt | 4.0 kt | 1.4 s | 1.4 s |
+| 40 m | (frigate) | 14.0 kt | 3.9 kt | 2.0 s | 2.3 s |
+| 55 m | fast | 14.9 kt | 4.0 kt | 3.0 s | 3.1 s |
+| 55 m | slow | 13.1 kt | 3.8 kt | 2.5 s | 3.1 s |
+
+Speed changes much less than √s predicts (−21% to +17% in theory,
+−10% to +6% on a reach, about ±3% close-hauled). Drive depends on the
+apparent wind, and a faster ship on a reach pulls the apparent wind
+forward and gets less drive. Speed differences damp themselves out.
+Turning and gathering way scale as intended. Every ship keeps about 45%
+of her speed through a hard 90° turn.
+
+In the fights (variant wins, frigate wins in brackets; 4 guns and 24 crew
+throughout):
+
+| Hull | Size only | Fast | Slow |
+|---|---|---|---|
+| 25 × 8 | 78 (19) | 89 (7) | 64 (31) |
+| 32 × 10 | 62 (32) | 72 (22) | 52 (47) |
+| 48 × 14 | 35 (60) | 36 (61) | 50 (46) |
+| 55 × 16 | 33 (63) | 34 (63) | 44 (56) |
+
+The unexpected part: the small ships do best under "fast", where they're
+*slower*. The two rules differ only in `bowDrag`. The 25 m ship wins 89%
+at 12.6 kt and 64% at 15.3 kt, and the frigate lands 9 hits a minute on
+the slower one against 14.5 on the faster. Likewise, the big ships do
+better when they're slower. I don't know why yet. A guess, not tested:
+the CPU's steering is tuned for the frigate (its `POLAR` table and its
+estimate of top speed are fixed), so a ship faster than it expects
+overshoots her firing positions and gives the frigate more angles. If
+that's right, these numbers say as much about the CPU as about the
+ships, the same lesson as the firing rule. Neither rule changed how
+often ships stopped head to wind (1–2% of the time either way).
+
+Before tuning types against these: give the CPU each ship's own speeds
+(measure a polar per type, or scale `POLAR` and the top-speed estimate),
+then run the series again. The firing rule and the steering should both
+be type-aware before the crew figures mean much.
+
 ### The lookahead firing rule
 
 For when the CPU needs it. Hard level only; easy keeps firing on any

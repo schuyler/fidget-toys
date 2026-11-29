@@ -170,7 +170,10 @@ Getting upwind of your rival lets you steal their wind. **(open)**
   An arc beside each button shows its reload.
 - **Hits:** a ball that crosses another ship's hull (a 40 × 12 m
   capsule, checked twice per tick) hits it and is removed. A ship can't
-  hit itself. Every hit kills 1 crew.
+  hit itself. Every hit kills 1 crew. A ship that has struck (including
+  a hulk from an earlier match online) still stops a ball, but that's no
+  hit: it isn't counted and doesn't restart the draw clock, so shooting
+  a wreck can't hold off a draw.
 - **Crossing the T.** Raking needs no special rule. It comes from the
   geometry:
   - Broadside to broadside, the target is 40 m long across your line of
@@ -386,7 +389,29 @@ fast enough to feel like a fidget toy)**
   that delay and sends it to the guest's with the settings.
 - ☰ pauses your device, and the other one waits for you with WAITING.
   Online, the pause menu has **Leave game** instead of New game and
-  Settings. When the fight's over, the host taps for a rematch.
+  Settings.
+- **Matches on the same sea.** When the fight's over, the end screen
+  shows the score under VICTORY or DEFEAT: matches each of you has won
+  since the room opened, like **BLUE 3 – RED 2** (draws count for
+  neither). Each player taps once, and once both have, the next match
+  counts down on the same sea, with the same settings, wind and islands.
+  It plays on from where the last one ended:
+  - **The winner keeps her ship** where she is, damage and all. Her crew
+    don't come back. Like the ships in Star Control, a winning streak
+    gets harder to keep up.
+  - **The loser comes in with a fresh ship**, 700 m from the winner,
+    across the wind so neither has the weather gauge, pointing to pass
+    120 m beside her (as at the start of a game). If that spot is within
+    160 m of land or 200 m of another ship, she tries the other side,
+    then turns the line round 15° at a time, then tries further out.
+  - **The struck ship stays where she is as a hulk**, drifting on the
+    wind. Hulks from every match stay for as long as the room does. They
+    bump like any ship and stop balls (see Gunnery).
+  - **After a draw:** if both struck, both come in fresh, 700 m apart
+    either side of the point between the two hulks, across the wind,
+    blue on the south side. If the draw clock ran out, nobody struck, so
+    there's no hulk: red comes back 700 m from blue in the same way,
+    keeping the crew she had.
 - If the other player leaves, the connection drops or the two devices
   ever compute different games (OUT OF SYNC), the game stops and says
   so.

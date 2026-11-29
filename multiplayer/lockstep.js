@@ -55,8 +55,11 @@ export function createLockstep(game, adapter, localSeat, send, opts = {}) {
   /** Every input applyInput accepted, in order: [tick, seat, input]. Enough to replay the game. */
   /** @type {[number, number, I][]} */
   const log = [];
-  // Ticks 1..delay have no inputs from anyone.
-  let lastSent = tick(game) + delay;
+  // The first `delay` ticks after the one the game is at now have no inputs
+  // from anyone. (A game needn't start at tick 0: Wooden Ships plays its next
+  // match on from where the last one ended.)
+  const start = tick(game);
+  let lastSent = start + delay;
   /** @type {I[]} */
   let pending = [];
   let desyncAt = -1;
@@ -92,7 +95,7 @@ export function createLockstep(game, adapter, localSeat, send, opts = {}) {
   /** Can the next tick be simulated yet? */
   function ready() {
     const t = tick(game) + 1;
-    return t <= delay || inputs.every((m) => m.has(t));
+    return t <= start + delay || inputs.every((m) => m.has(t));
   }
 
   /** Simulate the next tick. Call only when ready(). */

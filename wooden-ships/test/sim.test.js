@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createGame, step, applyInput, stateHash, drawIn, isin, icos, angleOf, angleDiff, deg, TURN, KTS,
+  createGame, nextRound, step, applyInput, stateHash, drawIn, isin, icos, angleOf, angleDiff, deg, TURN, KTS,
   forwardSpeed, aimGun, terrainAt, wrapDelta, LAND, SHALLOW, DEEP, PORT, STARBOARD, BLUE, RED, DRAW,
 } from '../src/sim.js';
 import { createAI } from '../src/ai.js';
@@ -461,5 +461,128 @@ test('CPU vs CPU games finish, and the CPU only acts through inputs', () => {
       step(g);
     }
     assert.ok(g.winner === BLUE || g.winner === RED || g.winner === DRAW, `seed ${seed} unfinished`);
+  }
+});
+
+/** Strike these ships and step until the end screen would show. */
+function finish(g, ...losers) {
+  for (const id of losers) Object.assign(g.ships[id], { crew: 0, struck: true, rudder: 0 });
+  g.ending = g.tick;
+  run(g, 4 * 30);
+  assert.ok(g.winner >= 0, 'the game is over');
+}
+/** Shortest distance between two ships, and the line between them as a unit vector. */
+function apart(g, a, b) {
+  const dx = wrapDelta(b.x - a.x, g.seaW), dy = wrapDelta(b.y - a.y, g.seaH);
+  const d = Math.hypot(dx, dy);
+  return { d, ux: dx / d, uy: dy / d };
+}
+
+test('next match: the loser is a hulk where she struck, a fresh ship comes in across the wind, the winner keeps her damage', () => {
+  const g = sea({ two: true, windDir: 90, width: 448, height: 448 });
+  Object.assign(g.ships[0], { x: 5000, y: 5000, crew: 7 });
+  Object.assign(g.ships[1], { x: 5000, y: 4800, heading: deg(200) });
+  g.stats.fired = [12, 9]; g.stats.hits = [17, 5];
+  finish(g, RED);
+  assert.equal(g.winner, BLUE);
+  const blue = { ...g.ships[0] }, was = { ...g.ships[1] }, tick = g.tick;
+  nextRound(g);
+  assert.equal(g.ships.length, 3);
+  const hulk = g.ships[2];
+  assert.ok(hulk.struck && hulk.side === RED && hulk.id === 2 && hulk.x === was.x && hulk.y === was.y && hulk.heading === deg(200));
+  const red = g.ships[1];
+  assert.ok(!red.struck && red.crew === red.maxCrew && red.id === 1 && red.side === RED);
+  assert.equal(g.ships[0].crew, 7, 'the winner keeps her damage');
+  assert.ok(g.ships[0].x === blue.x && g.ships[0].y === blue.y && g.ships[0].heading === blue.heading, 'and stays where she is');
+  const { d, ux, uy } = apart(g, g.ships[0], red);
+  assert.ok(Math.abs(d - Math.hypot(700, 120)) < 1, `${d} m apart`);
+  // The wind blows from the south (90°), so across it is east-west.
+  assert.ok(Math.abs(uy) < 0.2, `the line between them is across the wind (${ux}, ${uy})`);
+  // She points back along that line, to pass 120 m off.
+  assert.ok(Math.abs(icos(red.heading) * ux + isin(red.heading) * uy + 0.99) < 0.02, 'she heads back toward the winner');
+  assert.ok(g.winner === -1 && g.ending === -1 && !g.timedOut && g.lastHit === tick && g.tick === tick);
+  assert.deepEqual(g.stats, { fired: [0, 0], hits: [0, 0] });
+  run(g, 30);
+  assert.equal(g.tick, tick + 30, 'the sea plays on');
+  assert.ok(g.ships.every((s) => Number.isFinite(s.x) && Number.isFinite(s.y)));
+});
+
+test('next match is deterministic: the same finished game gives the same next one', () => {
+  const play = () => {
+    const g = createGame({ seed: 4242, islands: 'many' });
+    run(g, 60);
+    finish(g, BLUE);
+    nextRound(g);
+    run(g, 200);
+    finish(g, RED);
+    nextRound(g);
+    run(g, 200);
+    return g;
+  };
+  const a = play(), b = play();
+  assert.equal(a.ships.length, 4);
+  assert.equal(stateHash(a), stateHash(b));
+});
+
+test('a ball that hits a hulk stops there, but it is no hit', () => {
+  const g = sea({ two: true, windDir: 0 });
+  Object.assign(g.ships[1], { struck: true, crew: 0 });
+  g.balls.push({ x: 1300, y: 1250, vx: 0, vy: -5, life: 60, owner: 0 });
+  let wreck = 0, hits = 0;
+  for (let i = 0; i < 60; i++) {
+    const ev = step(g);
+    wreck += ev.splashes.filter((s) => s.wreck).length;
+    hits += ev.hits.length;
+  }
+  assert.equal(wreck, 1);
+  assert.equal(hits, 0);
+  assert.equal(g.balls.length, 0);
+  assert.deepEqual(g.stats.hits, [0, 0]);
+  assert.equal(g.lastHit, 0, 'the draw clock does not restart');
+});
+
+test('next match after a draw: both struck, both come in fresh about the hulks; a timeout brings red back beside blue', () => {
+  const g = sea({ two: true, windDir: 0, width: 448, height: 448 });
+  Object.assign(g.ships[0], { x: 3000, y: 3000 });
+  Object.assign(g.ships[1], { x: 3400, y: 3000 });
+  finish(g, BLUE, RED);
+  assert.equal(g.winner, DRAW);
+  nextRound(g);
+  assert.equal(g.ships.length, 4);
+  assert.ok(g.ships[2].struck && g.ships[3].struck);
+  const [blue, red] = g.ships;
+  assert.ok(!blue.struck && !red.struck && blue.crew === blue.maxCrew && red.crew === red.maxCrew);
+  const { d, ux } = apart(g, blue, red);
+  assert.ok(Math.abs(d - Math.hypot(700, 120)) < 1, `${d} m apart`);
+  assert.ok(Math.abs(ux) < 0.2, 'across the wind from the east');
+  const mx = (blue.x + red.x) / 2, my = (blue.y + red.y) / 2;
+  const hx = (g.ships[2].x + g.ships[3].x) / 2, hy = (g.ships[2].y + g.ships[3].y) / 2;
+  assert.ok(Math.hypot(mx - hx, my - hy) < 1e-6, 'about the point between the hulks');
+  assert.ok(blue.y > red.y, 'blue on the south side');
+
+  const t = sea({ two: true, windDir: 0, width: 448, height: 448 });
+  Object.assign(t.ships[0], { x: 3000, y: 3000 });
+  Object.assign(t.ships[1], { x: 7000, y: 6000, crew: 5 });
+  t.ending = t.tick; t.timedOut = true;
+  run(t, 4 * 30);
+  assert.equal(t.winner, DRAW);
+  nextRound(t);
+  assert.equal(t.ships.length, 2, 'no hulks: nobody struck');
+  assert.equal(t.ships[1].crew, 5, 'red keeps her crew');
+  assert.ok(Math.abs(apart(t, t.ships[0], t.ships[1]).d - Math.hypot(700, 120)) < 1);
+});
+
+test('a new ship never comes in on or beside an island', () => {
+  for (let seed = 1; seed <= 30; seed++) {
+    const g = createGame({ seed, islands: 'many' });
+    finish(g, RED);
+    nextRound(g);
+    const red = g.ships[1];
+    for (let r = 0; r <= 160; r += 20) {
+      for (let k = 0; k < 32; k++) {
+        const a = (k * TURN) / 32;
+        assert.notEqual(terrainAt(g, red.x + icos(a) * r, red.y + isin(a) * r), LAND, `seed ${seed}`);
+      }
+    }
   }
 });

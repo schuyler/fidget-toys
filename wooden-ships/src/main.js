@@ -1,6 +1,6 @@
 // Wires the simulation, renderer, input, CPU and sound together.
 
-import { createGame, applyInput, step, stateHash, isin, deg, PORT, STARBOARD, BLUE, RED, DRAW } from './sim.js';
+import { createGame, nextRound, applyInput, step, stateHash, isin, deg, PORT, STARBOARD, BLUE, RED, DRAW } from './sim.js';
 import { createAI } from './ai.js';
 import { createRenderer, loadAssets, COLORS } from './render.js';
 import { createAudio } from './audio.js';
@@ -83,9 +83,12 @@ let leftIsStarboard = false;
  *   role: 'host'|'guest', local: number, room: string,
  *   transport: import('../../multiplayer/relay.js').Transport,
  *   ls: ReturnType<typeof createLockstep> | null,
- *   gameNo: number, waitingSince: number, joinedAt: number,
+ *   gameNo: number, waitingSince: number, joinedAt: number, delay: number,
  *   status: 'lobby'|'playing'|'version'|'desync'|'left'|'full'|'unreachable'|'lost',
+ *   score: number[], ready: boolean[],
  * }}
+ * score: matches each seat has won this session (draws count for neither).
+ * ready: who has tapped for the next match on the end screen.
  */
 let net = null;
 /** Your ship: blue against the CPU, or this device's seat online (host blue, guest red). */
@@ -115,9 +118,29 @@ function deal() {
 function newGame(start = true, fixed) {
   const d = fixed ?? deal();
   game = createGame({ ...d });
-  hashAt.clear();
-  if (net) net.ls = null; // the old game's lockstep is done; attachLockstep() makes the next
   ai = net ? null : createAI(RED, (d.seed * 7 + 3) >>> 0, { level: settings.mode === 'cpu' ? 'hard' : 'easy' });
+  resetPlay(start);
+}
+
+/**
+ * Online: the next match on the same sea, after both players tapped. Both
+ * devices hold the same finished game, so nextRound (deterministic) turns
+ * it into the same next one on each; then a fresh lockstep starts from its tick.
+ */
+function nextMatch() {
+  if (!net) return;
+  nextRound(game);
+  resetPlay(true);
+  attachLockstep(net.delay);
+}
+
+/** Point everything at `game` and clear the last game's input. @param {boolean} start */
+function resetPlay(start) {
+  hashAt.clear();
+  if (net) {
+    net.ls = null; // the old game's lockstep is done; attachLockstep() makes the next
+    net.ready = [false, false];
+  }
   renderer.setSteering(steerMode);
   renderer.setView({ flip: !!net && net.local === RED, local: you() });
   renderer.setGame(game);
@@ -298,7 +321,11 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
   } else if (!e.repeat && (e.key === 'z' || e.key === 'Z' || e.key === 'q' || e.key === 'Q')) fire(0);
   else if (!e.repeat && (e.key === 'x' || e.key === 'X' || e.key === 'e' || e.key === 'E')) fire(1);
-  else if (e.key === ' ' && phase === 'over' && performance.now() - overAt > 900) again();
+  else if (e.key === ' ' && phase === 'over') {
+    // Space would also press whatever button has focus (☰ keeps it after the pause menu closes).
+    e.preventDefault();
+    if (performance.now() - overAt > 900) again();
+  }
 });
 window.addEventListener('keyup', (e) => { const k = KEYMAP[e.key]; if (k) keys.delete(k); });
 
@@ -354,7 +381,14 @@ function frame(/** @type {number} */ now) {
   requestAnimationFrame(frame);
 }
 
+/** ?debug: changes for browser tests to make at a given tick, the same tick on every device. @type {{tick: number, game?: Record<string, number>, ships?: Record<string, Record<string, any>>}[]} */
+const debugAt = [];
+
 function tick() {
+  for (const c of debugAt.filter((c) => c.tick === game.tick)) {
+    Object.assign(game, c.game ?? {});
+    for (const [id, f] of Object.entries(c.ships ?? {})) Object.assign(game.ships[Number(id)], f);
+  }
   if (ai) for (const input of ai.think(game)) applyInput(game, ai.ship, input);
   const ev = net && net.ls ? net.ls.advance() : step(game);
   renderer.onTick(ev);
@@ -378,16 +412,34 @@ function tick() {
   if (game.winner >= 0) {
     phase = 'over';
     overAt = performance.now();
+    if (net && game.winner !== DRAW) net.score[game.winner]++;
     audio.end(game.winner === game.ships[you()].side);
   }
 }
 
-/** Tap (or space) on the end screen: a new game against the CPU, a rematch from the host online. */
+/**
+ * Tap (or space) on the end screen: a new game against the CPU. Online, you're
+ * ready for the next match, which starts once both players are.
+ */
 function again() {
   if (!net) newGame();
   else if (NET_ERRORS[net.status]) leaveToMenu();
-  else if (net.role === 'host' && net.status === 'playing') hostStart(); // rematch
+  else if (net.status === 'playing' && game.winner >= 0 && !net.ready[net.local]) {
+    net.ready[net.local] = true;
+    net.transport.send({ k: 'ready', g: net.gameNo });
+    hostNext();
+  }
 }
+
+/** Host: once both players have tapped, start the next match on both devices. */
+function hostNext() {
+  if (!net || net.role !== 'host' || !net.ready.every(Boolean) || game.winner < 0) return;
+  net.gameNo++;
+  net.transport.send({ k: 'next', g: net.gameNo });
+  nextMatch();
+}
+
+const sideName = (/** @type {number} */ s) => (s === BLUE ? 'blue' : 'red');
 
 /** The WAITING overlay is showing: the other device has stalled for more than 600 ms. */
 const waitingShown = () => !!net && phase === 'play' && !!net.waitingSince && performance.now() - net.waitingSince > 600;
@@ -415,13 +467,17 @@ function overlay() {
   if (phase === 'over') {
     const w = game.winner;
     const lines = w === DRAW ? ['DRAW!'] : w === game.ships[you()].side ? ['VICTORY!'] : ['DEFEAT!'];
-    const next = !net ? 'tap to sail again' : net.role === 'host' ? 'tap for a rematch' : 'waiting for the host to start a rematch';
+    const them = net ? sideName(1 - net.local) : '';
+    const next = !net ? 'tap to sail again'
+      : net.ready[net.local] ? `waiting for ${them} to tap`
+      : net.ready[1 - net.local] ? `${them} is ready · tap to sail again` : 'tap to sail again';
     const a = game.params.drawAfter;
     const why = game.timedOut ? `no hits for ${a % 60 ? `${a} s` : `${a / 60} minute${a === 60 ? '' : 's'}`} · ` : '';
     return {
       lines,
       color: w === DRAW ? COLORS.text : COLORS.players[w],
       sub: `${why}${Math.round(game.ending / game.params.tickRate)}s · ${next}`,
+      score: net ? [...net.score] : undefined,
       stats: statRows(),
     };
   }
@@ -561,7 +617,10 @@ function startNet(room, role) {
     ? broadcastTransport('wooden-ships', room, seat)
     : relayTransport(relayParam || DEFAULT_RELAY, 'wooden-ships', room, seat, { ping: debug });
   /** @type {NonNullable<typeof net>} */
-  const session = { role, local: seat, room, transport, ls: null, gameNo: 0, waitingSince: 0, joinedAt: performance.now(), status: 'lobby' };
+  const session = {
+    role, local: seat, room, transport, ls: null, gameNo: 0, waitingSince: 0, joinedAt: performance.now(), delay: DELAY,
+    status: /** @type {const} */ ('lobby'), score: [0, 0], ready: [false, false],
+  };
   net = session;
   transport.onMessage(onNetMessage);
   transport.onEvent(onNetEvent);
@@ -658,12 +717,19 @@ function onNetMessage(msg) {
     net.gameNo = msg.g;
     newGame(true, d);
     attachLockstep(msg.delay);
+  } else if (msg.k === 'ready' && msg.g === net.gameNo) {
+    net.ready[1 - net.local] = true;
+    hostNext();
+  } else if (msg.k === 'next' && net.role === 'guest' && msg.g === net.gameNo + 1 && game.winner >= 0) {
+    // The host only sends this after our own 'ready', which we send only once our game is over.
+    net.gameNo = msg.g;
+    nextMatch();
   } else if ((msg.k === 'in' || msg.k === 'h') && msg.g === net.gameNo && net.ls) {
     net.ls.receive(msg);
   }
 }
 
-/** Host: deal a fresh game (also used for rematches) and tell the guest. */
+/** Host: deal the session's first game and tell the guest. Later matches go through hostNext(). */
 function hostStart() {
   if (!net) return;
   lobby.close();
@@ -679,6 +745,7 @@ function attachLockstep(delay) {
   if (!net) return;
   const g = net.gameNo;
   const transport = net.transport;
+  net.delay = delay;
   net.ls = createLockstep(game, net.local, (m) => transport.send({ ...m, g }), { delay });
   net.status = 'playing';
 }
@@ -687,7 +754,8 @@ if (debug) {
   /** @type {any} */ (window).woodenShipsDebug = () => ({
     phase, tick: game.tick, winner: game.winner, lastHit: game.lastHit, timedOut: game.timedOut, paused, leftIsStarboard,
     hash: stateHash(game), delay: net?.ls?.delay ?? null, hashes: Object.fromEntries(hashAt), status: net?.status, desync: net?.ls?.desyncAt ?? -1, net: net?.transport.stats() ?? null,
-    overlay: (() => { const o = overlay(); return o ? { lines: o.lines, sub: o.sub } : null; })(),
+    overlay: (() => { const o = overlay(); return o ? { lines: o.lines, sub: o.sub, score: o.score ?? null } : null; })(),
+    score: net ? [...net.score] : null, ready: net ? [...net.ready] : null, gameNo: net?.gameNo ?? 0,
     buttons: renderer.buttonSpots(), wheel: renderer.wheelSpot(),
     wind: { ...game.wind },
     ships: game.ships.map((s) => ({ x: s.x, y: s.y, heading: s.heading, rudder: s.rudder, crew: s.crew, struck: s.struck, reload: s.batteries.map((b) => b.reloadLeft) })),
@@ -696,6 +764,11 @@ if (debug) {
   });
   /** For browser tests: set game fields, e.g. { lastHit } to run the draw clock down. */
   /** @type {any} */ (window).woodenShipsDebugGame = (/** @type {Record<string, number>} */ fields) => { Object.assign(game, fields); };
+  /**
+   * For browser tests online: make changes when the game reaches `tick`, so
+   * both devices make them at the same point, e.g. { tick, ships: { 1: { crew: 0, struck: true } }, game: { ending: tick } }.
+   */
+  /** @type {any} */ (window).woodenShipsDebugAt = (/** @type {typeof debugAt[number]} */ c) => { debugAt.push(c); };
   /** For browser tests: set a ship's fields, e.g. { x, y } to move her (she's left stopped unless vx/vy are given). */
   /** @type {any} */ (window).woodenShipsDebugSet = (/** @type {number} */ id, /** @type {Record<string, number>} */ fields) => {
     Object.assign(game.ships[id], { vx: 0, vy: 0 }, fields);

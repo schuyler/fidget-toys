@@ -110,8 +110,8 @@ need = 2 + floor(distance / 3)
 ## Combat
 
 Combat happens when a stack lands in a hex holding a rival stack, on
-target or by scattering, or in a neutral system's hex (see Neutral
-systems). With neutral systems on, it also happens when a neutral raids a
+target or by scattering, or in a neutral system's hex while it still
+has a garrison (see Neutral systems). With neutral systems on, it also happens when a neutral raids a
 stack at the end of its owner's turn. It's fought to the finish:
 
 ```
@@ -131,10 +131,10 @@ hits     = floor(strength * d6 / 10), minimum 1
   **take** it: when it arrives, and again at the start of each of its
   owner's turns while it stays.
 - The attempt succeeds if `d6 + fleets + Force >= settlement value + 4`.
+- A neutral system with no garrison left can be taken the same way,
+  with the number to beat set by the system's value (see Neutral systems).
 - A settlement with a rival stack in it is **besieged**: it produces no
   RP and nothing can be built there.
-- The same goes for a neutral system once its garrison is gone, with
-  the number to beat set by the system's value (see Neutral systems).
 - A taken settlement becomes yours, with its value lowered by 1
   (minimum 0). Like a new one, it isn't working until your next turn:
   it can't build or grow, anchor chain or over-range jumps, or take
@@ -228,7 +228,8 @@ At the start of your turn:
    third in any one hex. Fleets you can't pay for are lost, from your
    biggest stacks.
 4. Stacks holding a relic's hex pick one up.
-5. Stacks in rival settlements try again to take them.
+5. Stacks in rival settlements (or on a neutral system's hex) try again
+   to take them.
 
 Then, in any order:
 
@@ -269,12 +270,12 @@ untested guess (`neutrals`, `neutralRange`, `neutralHomeGap`,
 
 - **Placement.** Four per galaxy, in two mirrored pairs (the layout is
   point-symmetric, so both civs face the same ones). Each is on an arm
-  hex, outside the inner third of the map, at least 4 hexes from either
+  hex (not a beacon), outside the inner third of the map, at least 4 hexes from either
   home and at least 5 from each other. Its **value** is the hex's
   potential, and its garrison starts at value + 1 fleets.
 - **Discovery.** A neutral is hidden until a stack of either civ lands
   within 2 hexes of it, on target or by scattering, even if that stack is
-  destroyed on landing. It's then revealed to **both** civs: everyone sees
+  destroyed on landing (a stack lost in space doesn't count). It's then revealed to **both** civs: everyone sees
   its value, and its garrison as a size band (none, 1, 2–3, 4–6, 7+).
 - **Territory.** Every hex within 2 of a neutral, its own hex included.
   Nobody can found a settlement in a territory until the neutral is
@@ -306,7 +307,7 @@ untested guess (`neutrals`, `neutralRange`, `neutralHomeGap`,
   rebuilds slowly.
 - **Setting.** The "Neutrals" choice in the settings, Off or On (On is
   2 pairs). The CPU uses only neutrals that have been revealed, avoids
-  founding in or loitering in their territories, and attacks one when it
+  loitering in their territories, and attacks one when it
   judges it can win.
 
 ### First playtest numbers
@@ -320,7 +321,8 @@ medium / large), `tools/headless.js`:
   medium or large. In practice neutrals mostly get routed around, not
   cleared.
 - Civ-vs-civ fights in the arms didn't increase.
-- Games ran about 1 to 2 rounds longer.
+- Games ran about 2 rounds longer on small and medium galaxies and under
+  1 on large, and the first relic was delivered about 2 rounds later.
 
 So the rule currently works as a hazard that makes the arms a little
 costlier to scout, and not yet as a prize worth fighting for. That may

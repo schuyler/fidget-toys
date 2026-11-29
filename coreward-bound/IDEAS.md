@@ -92,8 +92,8 @@ periphery hexes were ever visited.
   stacks in their territory and can be attacked and taken. Placement,
   territory, raids and the take roll came from the design that used to be
   here. What follows wasn't built. Each part was tried in design and
-  dropped for complexity: two design reviews kept finding bookkeeping and
-  fog-of-war holes in it, and the owner cut it down to "pirates only".
+  dropped for complexity: the diplomacy kept growing special cases, so I
+  cut it down to "pirates only".
   - **Attitudes.** Each neutral holds one toward each civ, on a ladder:
     Hostile ← Indifferent → Friendly → annexed, changed only by what
     players do. Attacking one, or founding in its territory, would make it

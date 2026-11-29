@@ -29,7 +29,7 @@ what it borrows and what it changes.
   | **Open** | 1 | 0 | clear |
   | **Brush** | 2 | 1 | clear |
   | **Ruins** | 2 | 2 | blocks |
-  | **High ground** | 2 to climb onto, 1 along or off | 1 | clear; see below |
+  | **High ground** | 2 to climb onto, 1 along | 1 | clear; see below |
   | **Rock** | impassable | — | blocks |
   | **Building** | 2 | 3 | blocks, even from high ground |
 
@@ -223,25 +223,41 @@ from direct fire, and lob bombs, which need no line of sight.
   `Aim × points − (range rating + countermeasures)`, where the range
   rating is 1 per 5 cells (rounded up) and the countermeasures are the
   dodge (points × Aim) of everyone, friend or enemy, within the blast
-  radius of the target cell. Zero or more and it lands. Below zero, roll
-  a die: at −1 it scatters on a 5 or 6, at −2 on a 4 or more, and so
-  on, down to 2 or more at −4 and worse. A bomb that scatters lands one
-  cell away in a random direction, or off the map. **(Stand-in: the
-  original's scatter table isn't available. This one agrees with the
-  rulebook's worked examples.)**
+  radius of the target cell (rule 10.12). Zero or more and it lands.
+  Below zero, roll a die on the original's scatter table (10.4):
+
+  | Die | −1 | −2 | −3 | −4 | −5 | −6 or less |
+  |---|---|---|---|---|---|---|
+  | 1 | — | — | — | — | — | 1 |
+  | 2 | — | — | — | — | 1 | 1 |
+  | 3 | — | — | 1 | 1 | 1 | 2 |
+  | 4 | — | 1 | 1 | 1 | 2 | 2 |
+  | 5 | 1 | 1 | 1 | 2 | 2 | 3 |
+  | 6 | 1 | 2 | 2 | 2 | 3 | 3 |
+
+  A dash means it lands where it was aimed; a number is how many cells
+  it scatters, in a straight line in a random direction. One that
+  scatters off the map is lost.
 - **The blast:** strength 30 in the cell where it goes off, 15 one cell
   away, 5 two cells away. It only spreads into cells within 2 points of
-  movement at the original's terrain costs, so it reaches into open
-  ground and ruins next door but not into brush or buildings, and only
-  open ground two cells away.
+  movement at the original's terrain costs (rule 10.3: the terrain
+  values below), so it reaches into open ground and ruins next door but
+  not into brush or buildings, and only open ground two cells away.
 - **Damage:** divide the strength by the original's terrain value of
   the trooper's cell (open 1, ruins 2, brush and high ground 3,
-  buildings 6) to get odds, count anything above 10 to 1 as 10 to 1,
-  and divide by 2.5, rounding down. A direct hit in the open deals 4; on
-  a building, 2. **(Stand-in for the original's results table, which
-  isn't available. It matches the rulebook's example, where 15 against
-  terrain 2 costs 3 points. The cap is an inference from the table's
-  banded columns, like "6-1 through 10-1".)**
+  buildings 6) to get odds.
+  - Under the 1977 rules (`combat=dice`, the browser game), roll two
+    dice on the original's launched weapons table (26.2), whose columns
+    are 1–5, 6–10, 11–15, 16–20, 21–25 and 26 or more to 1. Odds under
+    1 to 1 do nothing. The result is points lost or a **stun**: no
+    shock, but no recovery that stage (rule 10.37). A direct hit in the
+    open (30 to 1) loses about 8 points on average, and 9 or more on a
+    roll of 7 or less.
+    `combat=mean` takes each column's average instead, with no stuns.
+  - Under the draft formula (the tuning tools' default), count anything
+    above 10 to 1 as 10 to 1 and divide by 2.5, rounding down. A direct
+    hit in the open deals 4; on a building, 2. This was written before
+    the table turned up and is about half as strong.
 - Blasts hit everyone, friends included, and count as being hit, so no
   recovery that stage.
 
@@ -419,8 +435,8 @@ candidates under those rules (see Notes) and live in one table in
 | `overwatchRange` | 6 | How far overwatch reaches |
 | `launched` | 1 | Launched weapons on (1) or off (0) |
 | `minLaunch` | 3 | Fewest points a launch takes |
-| `blastPer` | 2.5 | Stand-in: blast shock = odds ÷ this |
-| `blastOddsCap` | 10 | Stand-in: blast odds above this count as this |
+| `blastPer` | 2.5 | Draft formula only: blast shock = odds ÷ this |
+| `blastOddsCap` | 10 | Draft formula only: blast odds above this count as this |
 | `surplusPct` | 120 | Attacker's value as a percentage of the defender's |
 | `holdToWin` | 2 | Victory hexes the attacker needs in Assault |
 | `turnLimit` | 12 | Turns before a scenario is decided |
@@ -662,8 +678,33 @@ None of this is in the first version, but it's the plan.
     orders was what reviewers complained about most.
   - Five tasks instead of the original's longer list (grounding,
     altitude, free-flight missiles, homing missiles, search and so on).
-    The one launched weapon is the guided bomb, and its scatter and
-    damage tables are stand-ins.
+    The one launched weapon is the guided bomb. Its scatter always uses
+    the original's table; its damage uses the original's table in the
+    browser game and a gentler formula in the tuning tools by default.
+  - The terrain is our own, built on the original's terrain values
+    (rule 12.6: clear 1, broken 2, forest 3, mountain and urban 6, lake
+    and crater 2). Brush, ruins and buildings take the values of forest,
+    broken ground and urban, but not all their other rules:
+    - In the original a soldier on the ground pays the terrain value to
+      enter a hex (rule 8.11), so forest costs 3 and a city 6. Here
+      everything but open ground costs 2. Blasts still spread by the
+      original's costs.
+    - In the original, forest blocks the line of fire at ground level
+      and broken ground blocks nothing (12.6). Here it's the other way
+      round: ruins block and brush doesn't.
+    - High ground (cover 1, terrain value 3, sees over ruins) is ours.
+      The original's mountains are terrain value 6 and block the line of
+      fire; nothing on its map gives a better view. Height there belongs
+      to the soldier (next point). Rock, which can't be entered, is ours
+      too: nothing on the original's map is impassable.
+    - No lakes, and bombs don't leave craters (rule 10.36).
+  - No flight. In the original a soldier is on the ground, at Nap of
+    Earth (tree-top height) or at High Altitude, and pays task points to
+    change (rule 8.0). In the air it moves at ½ point a hex whatever the
+    terrain, but its countermeasures are halved (the Rame's are the
+    reverse: halved on the ground), and at High Altitude it sees and is
+    seen everywhere and its terrain value is always 1. Ground-level
+    blasts reach only the ground and Nap of Earth.
   - By default, damage is a third of the margin by which attack beats
     defence, with optional ±1 noise, instead of dice and a results
     table. The browser game uses the original's tables.

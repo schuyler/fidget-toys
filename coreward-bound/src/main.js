@@ -120,9 +120,9 @@ function playerEnd() {
 
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms * pace));
 
-/** Wait for the animations (raids) to finish. @param {number} id */
+/** Wait for the animations (raids) to finish, but not forever (a hidden tab doesn't draw, so they never end). @param {number} id */
 async function settle(id) {
-  while (id === gameId && renderer.busy()) await sleep(100);
+  for (let k = 0; k < 20 && id === gameId && renderer.busy(); k++) await sleep(100);
 }
 
 /** @param {boolean} raided your end of turn produced a raid: let its animation finish first */

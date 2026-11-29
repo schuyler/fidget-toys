@@ -36,8 +36,6 @@
  * @property {number} I           iodine-135, 1 = full-power equilibrium
  * @property {number} X           xenon-135, 1 = full-power equilibrium
  * @property {number} damage      fuel damage 0..1
- * @property {boolean} tripArmed  emergency protection: AZ-5 fires by itself on a short period
- * @property {boolean} tripped    AZ-5 was pressed by the protection, not the operator
  * @property {number} slow        slow motion: physics seconds per real second, 1 normally (as of the last advance)
  * @property {boolean} relief     relief valves open
  * @property {number} reliefTime  game seconds the relief valves have been open
@@ -52,7 +50,6 @@
  *
  * @typedef {{ type: 'meltdown', cause: 'prompt'|'fuel' }
  *   | { type: 'shutdown' }
- *   | { type: 'trip' }
  *   | { type: 'upset', kind: 'pump'|'bus', loss: number }
  *   | { type: 'upsetEnd', kind: 'pump'|'bus' }
  *   | { type: 'relief', open: boolean }
@@ -92,15 +89,17 @@ export const DEFAULTS = {
                          // which is where the displacers arrive
   tipWidth: 0.3,         // the displacer effect is felt over this much of a rod's travel
   startRods: 0.5,        // bank insertion at full power, used to set the core's excess reactivity
-  // Emergency protection: AZ-5 by itself when the doubling time falls below
-  // this (game over if the scram comes from the wrong state). 0 = no trip.
-  tripDoubling: 10,      // s
+  // Short-period warning: a lamp, and the panel's power marker turns red, when
+  // the doubling time falls below this. Only a warning: there's no automatic
+  // AZ-5 (it took the decision away from the player). What to do about a
+  // runaway, and whether AZ-5 is safe to press, is the player's call.
+  alarmDoubling: 15,     // s
   // Slow motion: as the doubling time falls from slowDoubling to slowFull, time
   // eases from full speed down to slowMin, so a person gets a few more seconds
   // near the edge. Worked out here from r, not by the interface, so two devices
   // stepping the same ticks agree. slowMin 1 turns it off.
   slowDoubling: 20,      // s
-  slowFull: 10,          // s (the trip)
+  slowFull: 10,          // s
   slowMin: 0.25,
   // Plant upsets (src/upsets.js schedules them): pump flow falls over upsetFall,
   // stays down for the upset's hold, and comes back over upsetRise (physics s).
@@ -257,7 +256,7 @@ export function createReactor(params = {}, start = {}) {
     params: p, status: 'running', cause: null, clock: 0,
     C: n, n, r: 0, rods: 0, rodsTarget: 0, scramX: 0, scramFrom: 0,
     P, pTarget: P, flow: 1, upsets: [], alpha, Tf: fuelEq(p, n, P, alpha),
-    I: start.I ?? eq.I, X: start.X ?? eq.X, damage: 0, tripArmed: true, tripped: false, slow: 1, relief: false, reliefTime: 0,
+    I: start.I ?? eq.I, X: start.X ?? eq.X, damage: 0, slow: 1, relief: false, reliefTime: 0,
     printout: { value: 0, at: 0 }, printing: null,
   };
   // Solve r = 0 for the rods. With few rods in the void worth depends on them
@@ -278,17 +277,14 @@ export function createReactor(params = {}, start = {}) {
 export const margin = (s) => s.rods * s.params.rodCount;
 
 /**
- * The player's controls. Ignored once AZ-5 is pressed. `tripArmed` false is
- * the bypass switch: it blocks the emergency protection (as the 1986 crew
- * blocked some trips).
+ * The player's controls. Ignored once AZ-5 is pressed.
  * @param {State} s
- * @param {{ rodsTarget?: number, pTarget?: number, tripArmed?: boolean }} c rodsTarget in rods (0..rodCount), pTarget in bar
+ * @param {{ rodsTarget?: number, pTarget?: number }} c rodsTarget in rods (0..rodCount), pTarget in bar
  */
 export function setControls(s, c) {
   if (s.status !== 'running') return;
   if (c.rodsTarget !== undefined) s.rodsTarget = clamp(c.rodsTarget / s.params.rodCount, 0, 1);
   if (c.pTarget !== undefined) s.pTarget = clamp(c.pTarget, s.params.pMin, s.params.pMax);
-  if (c.tripArmed !== undefined) s.tripArmed = c.tripArmed;
 }
 
 /** Press AZ-5: every rod drives in, and the controls lock. @param {State} s */
@@ -418,15 +414,6 @@ function substep(s, h, events) {
   s.n = s.C / (1 - s.r);
   s.C += p.lambda * (s.n - s.C) * h;
 
-  // Emergency protection: a short period presses AZ-5. Compared as a growth
-  // rate, λr/(1−r) > ln 2 / tripDoubling, so no log is needed.
-  if (s.status === 'running' && s.tripArmed && p.tripDoubling > 0
-    && p.lambda * s.r / (1 - s.r) > LN2 / p.tripDoubling) {
-    scram(s);
-    s.tripped = true;
-    events.push({ type: 'trip' });
-  }
-
   // Fuel damage
   if (s.Tf >= p.meltTemp) return melt(s, 'fuel', events);
   if (s.Tf > p.damageTemp) {
@@ -489,8 +476,8 @@ export function readouts(s) {
     dryout: s.alpha > p.dryoutAlpha,
     damageLamp: s.damage > 0,
     relief: s.relief,
-    tripArmed: s.tripArmed,
-    tripped: s.tripped,
+    /** Short-period warning: the doubling time is under alarmDoubling (compared as a growth rate, no log). */
+    periodAlarm: s.status === 'running' && p.lambda * s.r / (1 - s.r) > LN2 / p.alarmDoubling,
     /** Slow motion: 1 at full speed, down to slowMin near the edge. */
     slow: s.slow,
     /** Main pump flow, 1 = nominal. */

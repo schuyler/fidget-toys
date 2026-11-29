@@ -154,7 +154,7 @@ test('prompt critical is declared at $0.985, a little short of $1, so near misse
   assert.equal(DEFAULTS.promptLimit, 0.985);
   for (const [dollars, melts] of [[0.98, false], [0.99, true]]) {
     for (const dt of [0.02, 0.005]) {
-      const s = createReactor({ ...bare, tripDoubling: 0, slowMin: 1 });
+      const s = createReactor({ ...bare, slowMin: 1 });
       s.rods -= dollars / 12; s.rodsTarget = s.rods;
       step(s, dt);
       assert.equal(s.status === 'meltdown', melts, `$${dollars}, step ${dt}`);
@@ -163,59 +163,49 @@ test('prompt critical is declared at $0.985, a little short of $1, so near misse
   }
 });
 
-test('pulling every rod at full power melts the reactor if the protection is off', () => {
-  const s = createReactor({ tripDoubling: 0 });
-  setControls(s, { rodsTarget: 0 });
-  run(s, 30);
-  assert.equal(s.status, 'meltdown');
-});
-
-test('a short period trips AZ-5 by itself; from a healthy margin that shuts the reactor down', () => {
+test('pulling every rod at full power melts the reactor: nothing presses AZ-5 for you', () => {
   const s = createReactor();
   setControls(s, { rodsTarget: 0 });
-  const events = run(s, 60);
-  const trip = events.findIndex((e) => e.type === 'trip');
-  assert.ok(trip >= 0, 'tripped');
-  assert.ok(s.tripped);
-  assert.ok(events.slice(trip).some((e) => e.type === 'shutdown'));
-  assert.equal(s.status, 'shutdown');
+  const events = run(s, 30);
+  assert.equal(s.status, 'meltdown');
+  assert.ok(!events.some((e) => e.type === 'shutdown'));
 });
 
-test('the trip fires at the doubling time it is set to, not before', () => {
-  // doubling = ln2 (1 − r) / (λ r): 0.4 dollars → 13 s, 0.5 → 8.7 s
-  for (const [dollars, trips] of [[0.4, false], [0.5, true]]) {
+test('the short-period warning comes on at the doubling time it is set to, and does nothing else', () => {
+  // doubling = ln2 (1 − r) / (λ r): $0.30 → 20 s, $0.40 → 13 s
+  for (const [dollars, on] of [[0.3, false], [0.4, true]]) {
     const s = createReactor(bare);
     s.rods -= dollars / 12; s.rodsTarget = s.rods;
-    const events = run(s, 0.1);
-    assert.equal(events.some((e) => e.type === 'trip'), trips, `${dollars} dollars`);
+    run(s, 0.1);
+    assert.equal(readouts(s).periodAlarm, on, `${dollars} dollars`);
+    assert.equal(s.status, 'running');
   }
+  assert.equal(readouts(createReactor()).periodAlarm, false);
 });
 
-test('the protection fires the same scram: from a pit at low power it is fatal', () => {
-  const s = createReactor({}, { power: 0.06, X: 1.8 });
-  assert.ok(margin(s) < 12, `margin ${margin(s)}`);
-  setControls(s, { rodsTarget: margin(s) - 2 }); // two more rods out, at drive speed: a surge
-  run(s, 30);
-  assert.ok(s.tripped);
-  assert.equal(s.status, 'meltdown');
-  assert.equal(s.cause, 'prompt');
+test('a surge in a pit: AZ-5 at the warning is fatal, inserting rods steadily is not', () => {
+  const surge = () => {
+    const s = createReactor({}, { power: 0.06, X: 1.8 });
+    assert.ok(margin(s) < 12, `margin ${margin(s)}`);
+    setControls(s, { rodsTarget: margin(s) - 2 }); // two more rods out, at drive speed
+    for (let i = 0; i < 1500 && !readouts(s).periodAlarm; i++) step(s, 0.02);
+    assert.ok(readouts(s).periodAlarm, 'the warning came on');
+    return s;
+  };
+  const panic = surge();
+  scram(panic);
+  run(panic, 30);
+  assert.equal(panic.status, 'meltdown');
+  assert.equal(panic.cause, 'prompt');
+
+  const calm = surge();
+  setControls(calm, { rodsTarget: 40 }); // rods go in one at a time: no tip effect
+  run(calm, 30);
+  assert.equal(calm.status, 'running');
+  assert.ok(calm.n < 0.06, `power ${calm.n}`);
 });
 
-test('the bypass switch blocks the protection; AZ-5 still works, and it locks with the rest', () => {
-  const s = createReactor({ ...bare });
-  setControls(s, { tripArmed: false });
-  s.rods -= 0.5 / 12; s.rodsTarget = s.rods; // $0.50: an 8.7 s doubling time, past the trip
-  const events = run(s, 2);
-  assert.ok(!events.some((e) => e.type === 'trip'), 'no trip while bypassed');
-  assert.equal(s.status, 'running');
-  setControls(s, { tripArmed: true });
-  assert.ok(run(s, 0.1).some((e) => e.type === 'trip'), 'trips once re-armed');
-  setControls(s, { tripArmed: false });
-  assert.equal(s.tripArmed, true, 'the switch locks after AZ-5');
-  assert.equal(readouts(s).tripArmed, true);
-});
-
-test('slow motion: full speed until the doubling time nears the trip, then down to a quarter', () => {
+test('slow motion: full speed until the doubling time nears 10 s, then down to a quarter', () => {
   const at = (dollars) => {
     const s = createReactor(bare);
     s.r = dollars;
@@ -227,13 +217,13 @@ test('slow motion: full speed until the doubling time nears the trip, then down 
   assert.equal(at(0.25), 1);
   const mid = at(0.38);
   assert.ok(mid > 0.25 && mid < 1, `between: ${mid}`);
-  assert.ok(Math.abs(at(0.4642) - 0.25) < 0.01, `at the trip: ${at(0.4642)}`);
+  assert.ok(Math.abs(at(0.4642) - 0.25) < 0.01, `at 10 s: ${at(0.4642)}`);
   assert.equal(at(0.9), 0.25);
   assert.equal(slowFactor(createReactor({ slowMin: 1 }, {})), 1, 'slowMin 1 turns it off');
 });
 
 test('advance slows physics time near the edge, and readouts show it', () => {
-  const s = createReactor({ voidWorth: 0, dopplerWorth: 0, tripDoubling: 0 }); // the clock runs (bare stops it)
+  const s = createReactor({ voidWorth: 0, dopplerWorth: 0 }); // the clock runs (bare stops it)
   s.rods -= 0.45 / 12; s.rodsTarget = s.rods;
   s.r = reactivity(s); // as the last step would have left it
   const clock = s.clock;
@@ -265,7 +255,7 @@ test('a pump trip cuts flow: it falls, holds, and recovers', () => {
 });
 
 test('overlapping upsets add up, down to natural circulation', () => {
-  const s = createReactor({ tripDoubling: 0 });
+  const s = createReactor();
   startUpset(s, { kind: 'pump', loss: 0.15, hold: 20 });
   startUpset(s, { kind: 'pump', loss: 0.1, hold: 20 });
   run(s, 2);
@@ -278,7 +268,7 @@ test('overlapping upsets add up, down to natural circulation', () => {
 test('a pump trip is a nuisance at full power, and worst at low power with few rods in', () => {
   // Hands off: how far does the period meter swing in the first two seconds?
   const surge = (power, X) => {
-    const s = createReactor({ tripDoubling: 0 }, { power, X });
+    const s = createReactor({}, { power, X });
     startUpset(s, { kind: 'pump', loss: 0.15, hold: 10 });
     let peak = 0;
     for (let i = 0; i < 100 && s.status === 'running'; i++) { step(s, 0.02); peak = Math.max(peak, readouts(s).growthRate); }

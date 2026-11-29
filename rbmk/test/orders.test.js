@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createReactor, scram } from '../src/sim.js';
 import {
-  createShift, updateShift, schedule, nextOrder, trapChance, tolerance, lowRange, electricMW, snapshotShift, ORDER_DEFAULTS,
+  createShift, updateShift, schedule, nextOrder, trapChance, holdGain, tolerance, lowRange, electricMW, snapshotShift, ORDER_DEFAULTS,
 } from '../src/orders.js';
 import { createRng } from '../src/rng.js';
 
@@ -127,13 +127,32 @@ test('no penalty before the deadline; points lost at the set rate after it', () 
   const sh = createShift(1, noVisits), s = createReactor();
   const o = sh.order;
   drive(sh, s, o.deadline, 'off');
-  assert.equal(sh.rating, 100);
+  assert.equal(sh.rating, P.startRating);
   drive(sh, s, o.deadline + 30 * MIN, 'off');
-  assert.ok(Math.abs(sh.rating - (100 - P.missRate / 2)) < 1e-9, `${sh.rating}`);
+  assert.ok(Math.abs(sh.rating - (P.startRating - P.missRate / 2)) < 1e-9, `${sh.rating}`);
+});
+
+test('the gain in band fades through the shift, to nothing at holdFade', () => {
+  assert.equal(holdGain(P, 0), P.holdRate);
+  assert.equal(holdGain(P, P.holdFade / 2), P.holdRate / 2);
+  assert.equal(holdGain(P, P.holdFade), 0);
+  assert.equal(holdGain(P, 2 * P.holdFade), 0);
+  assert.equal(holdGain({ ...P, holdFade: 0 }, 100 * HOUR), P.holdRate, 'holdFade 0: no fade');
+});
+
+test('the rating starts below the cap and climbs while an order is held in band, up to 100', () => {
+  const sh = createShift(1, { ...noVisits, holdFade: 0 }), s = createReactor();
+  const o = sh.order;
+  drive(sh, s, o.deadline, 'band');
+  assert.equal(sh.rating, P.startRating, 'nothing for the ramp');
+  drive(sh, s, o.deadline + 30 * MIN, 'band');
+  assert.ok(Math.abs(sh.rating - (P.startRating + P.holdRate / 2)) < 1e-9, `${sh.rating}`);
+  drive(sh, s, 30 * HOUR, 'band');
+  assert.equal(sh.rating, 100);
 });
 
 test('an order held in band is met (+5, capped at 100); one mostly out is missed', () => {
-  const sh = createShift(1, { ...noVisits, missRate: 1 }), s = createReactor();
+  const sh = createShift(1, { ...noVisits, missRate: 1, holdRate: 0, startRating: 100 }), s = createReactor();
   const first = sh.order;
   let ev = drive(sh, s, first.end, 'band');
   assert.deepEqual(ev.map((e) => e.type), ['met', 'order']);
@@ -153,16 +172,16 @@ test('relief valves cost rating for the time they are open', () => {
   setOutput(s, sh.order.target);
   s.clock = 10 * MIN; s.reliefTime = 30 * MIN;
   updateShift(sh, s);
-  assert.ok(Math.abs(sh.rating - (100 - P.reliefRate / 2)) < 1e-9);
+  assert.ok(Math.abs(sh.rating - (P.startRating - P.reliefRate / 2)) < 1e-9);
 });
 
 test('inspectors check the true margin and report late; only below 15 rods costs rating', () => {
   for (const [rods, reprimand] of [[10, true], [30, false]]) {
-    const sh = createShift(5, { visitGap: [60, 60], missRate: 0 }), s = createReactor();
+    const sh = createShift(5, { visitGap: [60, 60], missRate: 0, holdRate: 0 }), s = createReactor();
     s.rods = rods / s.params.rodCount;
     let ev = drive(sh, s, 60 * MIN + 29 * MIN);
     assert.equal(ev.filter((e) => e.type === 'inspection').length, 0, 'not reported yet');
-    assert.equal(sh.rating, 100);
+    assert.equal(sh.rating, P.startRating);
     ev = drive(sh, s, 60 * MIN + 61 * MIN).filter((e) => e.type === 'inspection');
     assert.equal(ev.length, 1);
     const r = ev[0].report;
@@ -170,7 +189,7 @@ test('inspectors check the true margin and report late; only below 15 rods costs
     assert.ok(r.at >= r.visit + 30 * MIN && r.at <= r.visit + 60 * MIN);
     assert.ok(Math.abs(r.margin - rods) < 1e-9);
     assert.equal(r.reprimand, reprimand);
-    assert.equal(sh.rating, reprimand ? 100 - P.reprimand : 100);
+    assert.equal(sh.rating, reprimand ? P.startRating - P.reprimand : P.startRating);
   }
 });
 

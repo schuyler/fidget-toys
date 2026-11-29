@@ -114,8 +114,7 @@ the headless tool. Settings the player sees are the six presets in
   in `orders.js` and `UPSET_DEFAULTS` in `upsets.js`. Tests:
   `rbmk/test/sim.test.js`, `orders.test.js`, `upsets.test.js`,
   `shift.test.js`. Balance: `node rbmk/tools/headless.js 40` (and
-  `100 seed=101`) must pass its checks. (Right now "greedy: meltdown in
-  15–60%" fails; see "Integration step" in `DESIGN.md`.)
+  `100 seed=101`) must pass its checks.
 - The browser panel (`index.html`, `src/main.js`) is presentation. It
   sends input only through `tick()`. Slow motion is `advance` in
   `sim.js`, never the interface. `rbmk/tools/e2e.cjs` plays it (static

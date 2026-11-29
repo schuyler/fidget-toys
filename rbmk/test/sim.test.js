@@ -150,6 +150,19 @@ test('AZ-5 at low power with ~20 rods in survives', () => {
   assert.equal(s.status, 'shutdown');
 });
 
+test('prompt critical is declared at $0.985, a little short of $1, so near misses melt whatever the step size', () => {
+  assert.equal(DEFAULTS.promptLimit, 0.985);
+  for (const [dollars, melts] of [[0.98, false], [0.99, true]]) {
+    for (const dt of [0.02, 0.005]) {
+      const s = createReactor({ ...bare, tripDoubling: 0, slowMin: 1 });
+      s.rods -= dollars / 12; s.rodsTarget = s.rods;
+      step(s, dt);
+      assert.equal(s.status === 'meltdown', melts, `$${dollars}, step ${dt}`);
+      if (melts) assert.equal(s.cause, 'prompt');
+    }
+  }
+});
+
 test('pulling every rod at full power melts the reactor if the protection is off', () => {
   const s = createReactor({ tripDoubling: 0 });
   setControls(s, { rodsTarget: 0 });

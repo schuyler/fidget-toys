@@ -17,9 +17,8 @@ Questions still open are marked **(open)**.
 > shift loop (`src/shift.js`) are built and tested, and `tools/headless.js` plays whole shifts with CPU
 > operators (results under "Headless tuning"). A plain test panel
 > (`index.html`, `src/main.js`: numbers and sliders, step 4) is playable
-> at `/rbmk/`, with slow motion and the trip bypass. **The balance is
-> broken**: one headless check fails, because the meltdowns it relied on
-> were partly a step-size artifact (see "Integration step").
+> at `/rbmk/`, with slow motion and the trip bypass. All headless checks
+> pass; nobody has playtested it yet.
 
 ## Name
 
@@ -167,7 +166,8 @@ dC/dt = λ · (n − C)          λ ≈ 0.08 /s
   - r = $0.90 → ~1 s
 - **r ≥ $1 means prompt critical**: the formula breaks, and so does the
   reactor. Game over. (The real excursion goes on in milliseconds after
-  that; we cut to the explosion.)
+  that; we cut to the explosion.) The game calls it at $0.985
+  (`promptLimit`), a 0.13 s doubling time; see "Integration step" for why.
 - A rod movement changes r, which changes n *at once* (the prompt jump),
   then C follows over seconds. A scram drops power promptly to
   `C/(1 − r)`, then it decays on the delayed-neutron time scale.
@@ -509,20 +509,19 @@ moves rods by a rule of thumb ($0.20 a rod).
   (~3% of the shift), which is exactly when the rule binds.
 - **idle**: touches nothing.
 
-Results with the defaults before slow motion (seeds 1–40 / 101–200;
-with it, see "Integration step" below):
+Results with the defaults, slow motion on (seeds 1–40 / 101–200):
 
 | | cautious | greedy | gentle | idle |
 |---|---|---|---|---|
-| Sacked | 37/40 · 83/100 | 0 · 0 | 14 · 33 | 40 · 97 |
-| Meltdown | 0 · 0 | 7 · 19 (all prompt, all after a pit) | 8 · 16 (same) | 0 · 3 (fuel) |
-| Trip (safe) | 0 · 0 | 30 · 76 | 11 · 26 | 0 · 0 |
-| Reached the 96 h cap | 3 · 17 | 3 · 5 | 7 · 25 | 0 · 0 |
+| Sacked | 37/40 · 83/100 | 0 · 0 | 14 · 35 | 40 · 97 |
+| Meltdown | 0 · 0 | 10 · 23 (all prompt, all after a pit) | 14 · 32 (same) | 0 · 3 (fuel) |
+| Trip (safe) | 0 · 0 | 27 · 71 | 5 · 10 | 0 · 0 |
+| Reached the 96 h cap | 3 · 17 | 3 · 6 | 7 · 23 | 0 · 0 |
 | Median hours | 44 · 49 | 17 · 23 | 41 · 57 | 4 · 4 |
-| Mean score (h) | 47 · 51 | 28 · 29 | 42 · 48 | 4 · 4 |
+| Mean score (h) | 47 · 51 | 26 · 27 | 41 · 46 | 4 · 4 |
 
-All checks pass on both seed sets. Obeying the rule pays, but against
-the gentle rule-breaker only by 3–5 h; it's the most fragile check.
+All checks pass on both seed sets. Obeying the rule pays, against the
+gentle rule-breaker by 5–6 h; it's still the most fragile check.
 Idle can now melt down: untended, a pump trip nudges the reactor off
 equilibrium, xenon burns off and power creeps up over hours (xenon
 instability). Its check is "every shift over within 8 h".
@@ -536,37 +535,35 @@ gentle at 72 h and cost cautious ~5 h (the bots catch every surge, see
 earlier, from safer states. The inspector doesn't fix it either (visits
 every ~2 h with a 40-point reprimand still left gentle at 58 h).
 
-### Integration step (open)
+### Integration step, and why the cutoff is $0.985
 
-Slow motion moved the meltdown counts, and the reason is the physics
-step, not slow motion. `step` uses explicit Euler with sub-steps of up to
-20 ms (`maxDt`). Snapshotting every greedy trip in seeds 1–40 and
-replaying only the scram at finer steps:
+Adding slow motion cut the meltdowns (greedy 7 → 4 of 40), and the
+reason was the physics step. `step` uses explicit Euler with sub-steps
+of up to 20 ms (`maxDt`). Snapshotting every greedy trip in seeds 1–40
+and replaying only the scram at finer steps:
 
-- All 7 of greedy's meltdowns are scrams whose peak reactivity, at a
-  converged step, is $0.987–0.993: just under the $0.995 cutoff. At
-  20 ms Euler overshoots by $0.01–0.02 and tips them over. By 5 ms the
-  peaks have converged and all 7 are safe.
+- All 7 of greedy's meltdowns were scrams whose peak reactivity, at a
+  converged step, is $0.987–0.993: just under the old $0.995 cutoff.
+  At 20 ms Euler overshoots by $0.01–0.02 and tipped them over. By 5 ms
+  the peaks converge and all 7 are safe.
 - The clear-cut cases (the `sim.test.js` scrams in a deep pit) melt at
-  every step size, so the trap itself is real; its *margin* was
-  numerical.
+  every step size, so the trap was real; its *margin* was numerical.
 - Slow motion takes a quarter-size step during the excursion, so it
-  lands near the converged answer. With it on, greedy melts 4/40 and
-  12/100, gentle 3/40 and 10/100, and the check "greedy: meltdown in
-  15–60%" fails on both seed sets. Every other check passes; cautious
-  still beats both rule-breakers (47 h against 29 and 44; 51 against 30
-  and 49).
-- With slow motion off and `maxDt` 0.002 (converged), greedy and gentle
-  melt 0/40.
-- `tipXenon` 4 or 5 at a converged step only reaches 2–4/40 for greedy:
-  the tip alone won't restore it.
+  landed near the converged answer, and "greedy: meltdown in 15–60%"
+  failed. With a converged step and no slow motion, greedy and gentle
+  melted 0/40. A stronger tip (`tipXenon` 4–5) only got greedy to
+  2–4/40.
 
-So the game as tuned rests on a numerical overshoot, and the browser
-(slowed near the edge) would disagree with the headless tool if slow
-motion were left off there. Fixing it means converging the step (`maxDt`
-0.005, `maxRateDt` 0.0125: runs stay fast, 40 shifts in about a second
-per operator) and retuning the trap (tip, void worth, cutoff, or the
-operators) until breaking the rule costs again. Not done yet.
+**Fix: lower the cutoff, not the step.** `promptLimit` 0.995 → 0.985
+puts the line below that cluster of near misses, so they melt whatever
+the step. The outcome no longer hangs on the integration error: greedy
+melts 10/40 at 20 ms and 10/40 at 5 ms (at 0.98: 19 and 18). That also
+means slow motion's speed, or a Pace setting, can't change who melts.
+The step stays 20 ms. A finer one would have been cheap (5 ms is still
+40 shifts in about a second), but it isn't needed. $0.985 is still a
+runaway: a 0.13 s doubling time. 0.98 was the other candidate (greedy
+19/40, gentle 17/40); 0.985 was picked as the smaller change, with
+gentle still clearly behind cautious.
 
 ## Settings (presets, as in the other toys) (open)
 
@@ -629,8 +626,6 @@ pressure needs a reason not to sit at maximum.
 
 - Visual details of the comic style, once there's something to look at.
 - Settings presets (see above).
-- **Retune at a converged step** (see "Integration step"). Blocks
-  trusting any balance number.
 - **The wait after AZ-5.** The shift ends when power falls below 1%,
   about 35 real seconds after a scram (8 s of rods, then decay on the
   delayed-neutron time scale, ~12 s per factor of e). On the test panel

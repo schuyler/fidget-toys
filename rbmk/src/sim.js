@@ -70,7 +70,10 @@ export const DEFAULTS = {
   rodCount: 60,          // rods in the bank; the margin printout counts these
   // Kinetics
   lambda: 0.08,          // delayed-neutron decay constant, 1/s (one group)
-  promptLimit: 0.995,    // r at or above this is prompt critical: meltdown
+  // r at or above this is prompt critical: meltdown. Below $1 on purpose: the
+  // scrams that matter peak around $0.987–0.993, and with the line just above
+  // them (it was 0.995) whether they melted came down to the step size.
+  promptLimit: 0.985,
   maxDt: 0.02,           // physics sub-step, s
   maxRateDt: 0.05,       // sub-step shrinks so λ·r/(1−r)·dt stays under this
   // Reactivity, dollars

@@ -106,17 +106,49 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await ctx.close();
   }
 
-  // 3. Phone width: no sideways scroll, controls reachable.
-  {
-    const { p, ctx } = await open({ width: 390, height: 844 }, 'seed=3');
+  // 3. Phones: what you watch and what you press stay on screen without
+  // scrolling. Heights are what a browser tab leaves after its bars: a small
+  // phone (iPhone SE, 375 × 548) and a common one (390 × 664).
+  const PINNED = ['#s-order', '#s-status', '#s-mwe', '#s-period', '#s-rods', '#s-last', '#rods-out', '#rods', '#rods-in',
+    '#p-down', '#pressure', '#p-up', '#cover', '#az5'];
+  for (const [w, h] of [[375, 548], [390, 664]]) {
+    const { p, ctx } = await open({ width: w, height: h }, 'seed=3');
     await p.click('#start-go');
     await until(p, (x) => x.ticks > 10, 'phone ticks');
     const wide = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-    check(wide <= 0, `no horizontal scroll at 390 px (overflow ${wide})`);
+    check(wide <= 0, `${w}×${h}: no horizontal scroll (overflow ${wide})`);
+    const off = await p.evaluate((sel) => sel.filter((q) => {
+      const r = document.querySelector(q).getBoundingClientRect();
+      return !(r.width > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth);
+    }), PINNED);
+    check(off.length === 0, `${w}×${h}: order, output, doubling time and controls all on screen${off.length ? ` (off: ${off.join(' ')})` : ''}`);
+    const small = await p.evaluate(() => ['#rods-out', '#rods-in', '#p-down', '#p-up', '#az5']
+      .filter((q) => document.querySelector(q).getBoundingClientRect().height < 44));
+    check(small.length === 0, `${w}×${h}: tap targets at least 44 px tall${small.length ? ` (short: ${small.join(' ')})` : ''}`);
+    const scrolls = await p.evaluate(() => { const m = document.getElementById('panel'); return m.scrollHeight > m.clientHeight; });
+    check(scrolls, `${w}×${h}: the instruments scroll between the strip and the dock`);
+    check((await p.textContent('#s-last')).includes('DISPATCH'), `${w}×${h}: the strip shows the latest teletype line`);
+
+    // A tap is one rod; holding repeats.
+    let s = await dbg(p);
+    const before = Math.round(s.want.rodsTarget);
     await p.click('#rods-in');
-    const s = await until(p, (x) => x.want.rodsTarget === Math.round(x.reactor.rodsTarget) && x.reactor.rodsTarget > 30.5, 'phone tap');
-    check(s.reactor.rodsTarget > 30.5, 'a tap on + in inserts a rod');
-    if (shots) await p.screenshot({ path: `${shots}/phone.png`, fullPage: true });
+    s = await until(p, (x) => x.want.rodsTarget === before + 1, 'one click, one rod');
+    check(s.want.rodsTarget === before + 1, `${w}×${h}: a click on + in is one rod`);
+    const box = await p.locator('#rods-in').boundingBox();
+    await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await p.mouse.down();
+    await p.waitForTimeout(1000);
+    await p.mouse.up();
+    s = await dbg(p);
+    const held = s.want.rodsTarget - (before + 1);
+    check(held >= 4 && held <= 7, `${w}×${h}: holding + in for 1 s repeats (${held} rods)`);
+    await p.waitForTimeout(400);
+    check((await dbg(p)).want.rodsTarget === s.want.rodsTarget, `${w}×${h}: and stops on release`);
+    // The label text no longer presses a button.
+    await p.click('#dock .ctl .label >> nth=0');
+    check((await dbg(p)).want.rodsTarget === s.want.rodsTarget, `${w}×${h}: tapping the "Rods in" label moves nothing`);
+    if (shots) await p.screenshot({ path: `${shots}/phone-${w}x${h}.png` });
     await ctx.close();
   }
 

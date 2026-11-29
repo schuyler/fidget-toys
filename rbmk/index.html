@@ -13,8 +13,27 @@
     <h1>Prompt Critical</h1>
     <span id="clock" class="digits">00:00</span>
     <button id="btn-pause" type="button">Pause</button>
-    <button id="btn-rules" type="button">How to play</button>
+    <button id="btn-rules" type="button" aria-label="How to play"><span class="wide">How to play</span><span class="narrow">?</span></button>
   </header>
+
+  <div class="app">
+  <!-- Phones: what you watch every second, pinned above the scrolling instruments. -->
+  <section id="strip" aria-label="Order and key readings">
+    <div class="strip-row">
+      <span class="digits" id="s-order">—</span>
+      <span id="s-status" class="chip">—</span>
+      <span class="rating mini"><span id="s-rating-bar" class="bar"></span><span id="s-rating">100</span></span>
+    </div>
+    <div class="strip-row big">
+      <span><span class="digits" id="s-mwe">992</span> <small>MWe</small></span>
+      <span id="s-period-box"><small>doubles</small> <span class="digits" id="s-period">∞</span></span>
+      <span><small>rods</small> <span class="digits" id="s-rods">30.0</span></span>
+    </div>
+    <div class="strip-row ticker">
+      <span id="s-last">—</span>
+      <span id="s-lamps"></span>
+    </div>
+  </section>
 
   <main id="panel">
     <section class="order" aria-label="Dispatcher order">
@@ -47,32 +66,6 @@
       <span class="lamp" id="l-az5">AZ-5</span>
     </section>
 
-    <section class="controls" aria-label="Controls">
-      <label class="ctl">
-        <span class="label">Rods in <b id="c-rods">30</b> <small>(↑ out, ↓ in)</small></span>
-        <span class="row">
-          <button type="button" id="rods-out" title="Withdraw a rod">− out</button>
-          <input type="range" id="rods" min="0" max="60" step="1" value="30">
-          <button type="button" id="rods-in" title="Insert a rod">+ in</button>
-        </span>
-      </label>
-      <label class="ctl">
-        <span class="label">Pressure <b id="c-p">70.0</b> bar <small>(← →)</small></span>
-        <span class="row">
-          <button type="button" id="p-down">−</button>
-          <input type="range" id="pressure" min="55" max="80" step="0.5" value="70">
-          <button type="button" id="p-up">+</button>
-        </span>
-      </label>
-      <div class="ctl switches">
-        <label class="switch"><input type="checkbox" id="bypass"> Bypass protection</label>
-        <span class="az5">
-          <label class="switch"><input type="checkbox" id="cover"> Lift cover</label>
-          <button type="button" id="az5" disabled>AZ-5</button>
-        </span>
-      </div>
-    </section>
-
     <section class="teletype" aria-label="Teletype">
       <div class="label">Teletype</div>
       <ol id="teletype" aria-live="polite"></ol>
@@ -80,6 +73,34 @@
 
     <section id="debug" class="debug" hidden></section>
   </main>
+
+  <!-- Phones: pinned below the instruments. -->
+  <section id="dock" class="controls" aria-label="Controls">
+    <div class="ctl">
+      <span class="label">Rods in <b id="c-rods">30</b> <small class="keys">(↑ out, ↓ in)</small></span>
+      <span class="row">
+        <button type="button" id="rods-out" class="step" title="Withdraw a rod (hold to repeat)">− out</button>
+        <input type="range" id="rods" min="0" max="60" step="1" value="30" aria-label="Rods in">
+        <button type="button" id="rods-in" class="step" title="Insert a rod (hold to repeat)">+ in</button>
+      </span>
+    </div>
+    <div class="ctl">
+      <span class="label">Pressure <b id="c-p">70.0</b> bar <small class="keys">(← →)</small></span>
+      <span class="row">
+        <button type="button" id="p-down" class="step" title="Lower pressure (hold to repeat)">−</button>
+        <input type="range" id="pressure" min="55" max="80" step="0.5" value="70" aria-label="Pressure">
+        <button type="button" id="p-up" class="step" title="Raise pressure (hold to repeat)">+</button>
+      </span>
+    </div>
+    <div class="ctl switches">
+      <label class="switch"><input type="checkbox" id="bypass"> Bypass<span class="wide">protection</span></label>
+      <span class="az5">
+        <label class="switch"><input type="checkbox" id="cover"> Lift cover</label>
+        <button type="button" id="az5" disabled>AZ-5</button>
+      </span>
+    </div>
+  </section>
+  </div>
 
   <dialog id="start" class="menu">
     <h2>Prompt Critical</h2>

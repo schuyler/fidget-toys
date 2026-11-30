@@ -94,7 +94,7 @@ export const BASE_SIZE = 24;
  * @property {Uint8Array|null} sight       1 = in sight from the selection's cell
  * @property {{ from: number, d: Order, side: number, selected: boolean, air?: boolean }[]} plans  plotted orders to draw (air: the unit is flying now)
  * @property {{ cell: number, cells: number[] } | null} aim   bomb footprint under the finger
- * @property {{ x: number, y: number, cell: number, label: string } | null} drag  destination drag ghost
+ * @property {{ cell: number, label: string } | null} [dest]  the selected trooper's plotted destination and its cost/sight label
  */
 
 /** @param {HTMLCanvasElement} canvas */
@@ -535,22 +535,11 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawDrag(/** @type {Scene} */ scene) {
-    const d = scene.drag;
+  function drawDest(/** @type {Scene} */ scene) {
+    const d = scene.dest;
     if (!d) return;
-    if (d.cell >= 0) {
-      const [x, y] = toScreen(d.cell);
-      hexPath(x, y, size * 0.94);
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 0.7;
-    ctx.beginPath(); ctx.arc(d.x, d.y, size * 0.56, 0, Math.PI * 2);
-    ctx.fillStyle = COLORS.sides[0]; ctx.fill();
-    ctx.globalAlpha = 1;
-    // the bubble sits above the finger, where it can be read
-    if (d.label) label(d.x, d.y - size * 2.2, d.label, COLORS.text);
+    const [x, y] = toScreen(d.cell);
+    label(x, y - size * 1.25, d.label, COLORS.text);
   }
 
   /** @param {Scene} scene @param {number} now */
@@ -565,7 +554,7 @@ export function createRenderer(canvas) {
     drawPieces(scene.pieces);
     fx = fx.filter((f) => now - f.t0 < f.life);
     for (const f of fx) if (now >= f.t0) f.draw(Math.min(1, (now - f.t0) / f.life));
-    drawDrag(scene);
+    drawDest(scene);
   }
 
   // ---- Effects for playback ----

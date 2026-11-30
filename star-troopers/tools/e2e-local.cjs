@@ -55,7 +55,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.waitForTimeout(200);
     // the game opens zoomed in, at the bottom of the map: there's somewhere to scroll
     const before = await at(p, 0);
-    // drag from the middle of the screen (empty ground or not, a press there that moves pans, unless it's on our trooper)
+    // drag from the middle of the screen (a press that moves pans, whatever it starts on)
     const from = [195, 300];
     await p.mouse.move(from[0], from[1]);
     await p.mouse.down();
@@ -188,7 +188,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
       }
       check(tapped, 'found a trooper on screen to tap');
     }
-    let stages = 0, moved = 0, fired = 0, popovers = 0, dodged = 0, selectedOk = 0;
+    let stages = 0, moved = 0, fired = 0, popovers = 0, dodged = 0, selectedOk = 0, cancelled = false, cancelledPop = false;
     while (stages < 40) {
       let s = await dbg(p);
       if (s.phase === 'over') break;
@@ -200,7 +200,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
         s = await dbg(p);
         if (s.selected === u.lead && s.reach.length > 0) selectedOk++;
         const here = await at(p, u.cell);
-        // even units: drag to the reachable cell nearest the centre row; odd units: dodge from the popover
+        // even units: tap the reachable cell nearest the centre row; odd units: dodge from the popover
         if (u.lead % 2 === 0) {
           let best = null, bestScore = Infinity;
           for (const c of s.reach) {
@@ -211,12 +211,33 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
             if (score < bestScore) { bestScore = score; best = pos; }
           }
           if (best) {
-            await p.mouse.move(here[0], here[1]);
-            await p.mouse.down();
-            await p.mouse.move(best[0], best[1], { steps: 8 });
-            await p.mouse.up();
+            await p.mouse.click(best[0], best[1]);
             await p.waitForTimeout(30);
-            if ((await dbg(p)).units.find((x) => x.lead === u.lead).done) moved++;
+            if ((await dbg(p)).units.find((x) => x.lead === u.lead).done) {
+              moved++;
+              if (moved === 1) {
+                // tapping the destination again cancels the move; tapping it once more plots it again
+                await p.mouse.click(best[0], best[1]);
+                await p.waitForTimeout(30);
+                cancelled = !(await dbg(p)).units.find((x) => x.lead === u.lead).done;
+                await p.mouse.click(best[0], best[1]);
+                await p.waitForTimeout(30);
+                // and so does Cancel move in its popover
+                await p.mouse.click(here[0], here[1]);
+                await p.waitForTimeout(30);
+                const btn = await p.$('#popover button[data-act="nomove"]');
+                if (btn && !(await btn.isDisabled())) {
+                  await btn.click();
+                  await p.waitForTimeout(30);
+                  cancelledPop = !(await dbg(p)).units.find((x) => x.lead === u.lead).done
+                    && !!(await p.$('#popover button[data-act="nomove"][disabled]'));
+                }
+                await p.mouse.click(here[0], here[1]); // close the popover
+                await p.waitForTimeout(30);
+                await p.mouse.click(best[0], best[1]);
+                await p.waitForTimeout(30);
+              }
+            }
           }
         } else {
           await p.mouse.click(here[0], here[1]); // second tap: its popover
@@ -276,7 +297,9 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     }
     const s = await dbg(p);
     check(selectedOk > 0, `tapping a chip selects its unit and shows its move range (${selectedOk})`);
-    check(moved > 0, `dragging a trooper plots a move (${moved})`);
+    check(moved > 0, `tapping a shaded cell plots a move (${moved})`);
+    check(cancelled, 'tapping the destination again cancels the move');
+    check(cancelledPop, 'Cancel move in the popover cancels the move, then is disabled');
     check(popovers > 0 && dodged > 0, `tapping the selected trooper opens its popover; its Dodge stepper plots orders (${popovers}, ${dodged})`);
     check(fired > 0, `tapping a visible enemy opens the fire popover (${fired})`);
     check(s.phase === 'over' && s.winner >= 0, `the game reaches a result (phase ${s.phase}, winner ${s.winner}, ${stages} stages)`);
@@ -347,6 +370,15 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.click('#aim-cancel');
     s = await dbg(p);
     check(!s.aiming && s.pop === 'unit' && !s.units.find((u) => u.lead === b.lead).done, 'Cancel stops aiming and goes back to the popover');
+    // a drag that starts on a trooper scrolls the map; it doesn't move the trooper
+    const pa0 = await at(p, a.cell);
+    await touch('touchStart', [pa0]);
+    for (let k = 1; k <= 8; k++) await touch('touchMove', [[pa0[0], pa0[1] + 10 * k]]); // down: the view opens at the bottom edge
+    await touch('touchEnd', []);
+    await p.waitForTimeout(80);
+    const pa1 = await at(p, a.cell);
+    s = await dbg(p);
+    check(pa1[1] - pa0[1] > 50 && !s.units.find((u) => u.lead === a.lead).done, `a drag starting on a trooper scrolls the map and gives it no orders (moved ${(pa1[1] - pa0[1]).toFixed(0)} px)`);
     await ctx.close();
   }
 
@@ -363,12 +395,6 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const cdp = await ctx.newCDPSession(p);
     const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) });
     const tapAt = async ([x, y]) => { await touch('touchStart', [[x, y]]); await touch('touchEnd', []); await p.waitForTimeout(80); };
-    const dragTo = async ([x0, y0], [x1, y1]) => {
-      await touch('touchStart', [[x0, y0]]);
-      for (let k = 1; k <= 8; k++) await touch('touchMove', [[x0 + ((x1 - x0) * k) / 8, y0 + ((y1 - y0) * k) / 8]]);
-      await touch('touchEnd', []);
-      await p.waitForTimeout(80);
-    };
     let s = await dbg(p);
     check(Math.abs(s.size - 24) < 0.01, `${tag}: opens with hexes ${(s.size * Math.sqrt(3)).toFixed(0)} px across`);
     if (shots) await p.screenshot({ path: `${shots}/se-${tag}-open.png` });
@@ -392,7 +418,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.tap(`.unit-chip[data-lead="${u.lead}"]`);
     await p.waitForTimeout(60);
     s = await dbg(p);
-    // drag it to the reachable cell farthest up the screen that's on screen
+    // tap the reachable cell farthest up the screen that's on screen
     let best = null;
     for (const c of s.reach) {
       const pos = await at(p, c);
@@ -400,9 +426,9 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
       if (!best || pos[1] < best[1]) best = pos;
     }
     check(!!best, `${tag}: a flying destination on screen`);
-    if (best) await dragTo(await at(p, u.cell), best);
+    if (best) await tapAt(best);
     s = await dbg(p);
-    check(s.units.find((x) => x.lead === u.lead).done, `${tag}: dragging the flyer plots its flight`);
+    check(s.units.find((x) => x.lead === u.lead).done, `${tag}: tapping a cell plots the flyer's flight`);
     if (shots) await p.screenshot({ path: `${shots}/se-${tag}-flight.png` });
     await p.tap('#btn-commit');
     await p.waitForTimeout(80);

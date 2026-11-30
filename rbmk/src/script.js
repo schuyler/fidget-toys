@@ -76,6 +76,13 @@ export const SCRIPT_DEFAULTS = {
   herringGap: 60,         // minutes clear of the pit and its trigger
   turbineBar: [6, 10],    // a turbine trip: pressure rise (bar)...
   turbineHold: [10, 20],  // ...for this many physics s
+  // The rating, for an 8-hour night (orders.js keeps the open-ended shift's).
+  // There, +20 an hour in band fading over 18 h left almost every surviving
+  // night at the 100 cap, so the score couldn't tell good nights apart.
+  nightStartRating: 60,
+  nightHoldRate: 4,       // points per game hour in band, steady all night
+  nightMissRate: 25,      // points per game hour out of band (orders.js: 40). At 40, with the
+                          // smaller gain, the gentle rule-breaker matched cautious on Hard
   // Refusing an order (urgent rises and tests only)
   refuse: 0,              // 1: allowed
   refuseCost: 20,         // rating points

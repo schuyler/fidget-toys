@@ -170,3 +170,15 @@ test('refusing is off unless the plan allows it', () => {
   assert.equal(sh.order.kind, 'urgent');
   assert.equal(ORDER_DEFAULTS.startMWe, 990, 'the open-ended game still starts at full power');
 });
+
+test('the night keeps its own rating; the open-ended shift keeps the dispatcher\'s; a parameter overrides either', () => {
+  const night = createGame(3, { script: 1 }).shift.params, open = createGame(3).shift.params;
+  assert.equal(night.startRating, SP.nightStartRating);
+  assert.equal(night.holdRate, SP.nightHoldRate);
+  assert.equal(night.holdFade, 0, 'no fade in an 8-hour night');
+  assert.equal(night.missRate, SP.nightMissRate);
+  assert.equal(open.startRating, ORDER_DEFAULTS.startRating);
+  assert.equal(open.holdRate, ORDER_DEFAULTS.holdRate);
+  assert.equal(open.missRate, ORDER_DEFAULTS.missRate);
+  assert.equal(createGame(3, { script: 1, holdRate: 9 }).shift.params.holdRate, 9);
+});

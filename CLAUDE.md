@@ -147,7 +147,8 @@ the headless tool. Settings the player sees are the five presets in
   in `orders.js` and `UPSET_DEFAULTS` in `upsets.js`. Tests:
   `rbmk/test/sim.test.js`, `orders.test.js`, `upsets.test.js`,
   `shift.test.js`, `script.test.js`. Balance: `node rbmk/tools/headless.js 40` (and
-  `100 seed=101`, and `200 script=1` for the night) must pass its checks.
+  `100 seed=101`, `200 script=1` for the night, and `200 levels=1` for
+  the three Difficulty levels) must pass its checks.
   `headless.js probe=1` tries responses at every upset, and
   `node rbmk/tools/danger.js` maps what each upset does from each state.
 - The browser panel (`index.html`, `src/main.js`) is presentation. It

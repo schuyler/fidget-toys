@@ -57,6 +57,13 @@ export function createGame(seed, params = {}) {
   const sp = { ...SCRIPT_DEFAULTS, ...script };
   // The night plan starts from the day shift's half power.
   if (sp.script && !('startMWe' in orders)) orders.startMWe = 10 * Math.round(sp.startPower * 99);
+  // ...and keeps its own rating (unless a parameter says otherwise).
+  if (sp.script) {
+    if (!('startRating' in orders)) orders.startRating = sp.nightStartRating;
+    if (!('holdRate' in orders)) orders.holdRate = sp.nightHoldRate;
+    if (!('holdFade' in orders)) orders.holdFade = 0;
+    if (!('missRate' in orders)) orders.missRate = sp.nightMissRate;
+  }
   const shift = createShift(seed, orders);
   let start = {};
   let dayHours = 0;

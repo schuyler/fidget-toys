@@ -752,7 +752,8 @@ included, sometimes ends harmlessly and sometimes doesn't, that a bot
 scramming on event names does worse than cautious, that cautious never
 melts, and that where danger arrives varies; (5) difficulty and pacing,
 each level with its own checks, and the rating retuned for 8-hour nights
-(`holdFade` is 18 game hours, which a night never reaches).
+(`holdFade` is 18 game hours, which a night never reaches), *built*: see
+"Difficulty and pacing".
 
 ## The night plan (experiment, off by default)
 
@@ -905,6 +906,48 @@ headless operators: *quitter* (cautious, but AZ-5 at the first warning),
   night, so those parts of each score are untested by bots: heroism
   needs a runaway inside the rules, which cautious never has.
 
+## Difficulty and pacing (step 5)
+
+**A bot that feels pace.** The other bots look every half physics second
+and move any number of rods, so pace can't touch them: they score the
+same at every level. A person's limit is bandwidth: a faster clock asks
+for more rods and more corrections per real second. The *human* bot is
+cautious with a person's hands: it looks every 1.5 real seconds (slow
+motion gives it more looks, as it gives a person more time) and moves
+the rods at most a rod and the pressure half a bar a look, dragging the
+slider only on an alarm. `headless.js 200 levels=1` plays the night at
+all three levels and checks them.
+
+**The rating, retuned for the night** (`nightStartRating`,
+`nightHoldRate`, `nightMissRate` in `script.js`; the open-ended shift
+keeps `ORDER_DEFAULTS`). As it was (start 80, +20 an hour in band
+fading over 18 h, which a night never reaches), almost every surviving
+night ended at the 100 cap: cautious's night score p10/p50/p90 was
+77/100/100, and the levels couldn't show. Now: start 60, +4 an hour in
+band all night, −25 an hour out of band, +5 an order met. With −40 out
+of band the smaller gain let the gentle rule-breaker match cautious on
+Hard (77.3 to 77.1 on seeds 1001–1200); −25 costs cautious less in the
+pits it can't reach within the rule than it saves gentle. Sacking from
+the start now takes 2.4 game hours out of band.
+
+| Level | Real min | cautious | human | gentle | greedy |
+|---|---|---|---|---|---|
+| Easy | 8.0 | 90.8 · 87.7 · 88.8 | 86.8 · 83.4 · 85.1 | 81.3 · 79.1 · 80.8 | 80.1 · 76.8 · 78.8 |
+| Normal | 5.0 | 89.6 · 85.6 · 87.0 | 84.0 · 80.9 · 80.8 | 82.1 · 78.9 · 81.8 | 79.3 · 75.6 · 77.7 |
+| Hard | 4.0 | 87.3 · 82.4 · 84.0 | 81.4 · 78.2 · 78.2 | 82.9 · 79.4 · 80.1 | 79.3 · 75.8 · 76.4 |
+
+Night scores, seeds 1–200 · 1001–1200 · 2001–2200. The checks, per
+level: cautious never melts down; the human bot scores at least 80, 77
+and 74 and hands over at least 90% of nights; cautious beats gentle and
+greedy; and the human bot's scores fall from Easy to Normal to Hard.
+All pass on all three seed sets. The rule-breakers barely notice the
+level (they react in physics time, like cautious); only bandwidth does.
+
+**Fast-forward** (parked). Cautious's longest quiet stretch is a median
+60 game minutes: a minute of real time on Easy, 30 s on Hard. Easy is
+where fast-forward through stable stretches would help most, if the
+8 minutes feel long in a playtest.
+
 ## Settings (presets, as in the other toys)
 
 Two settings on the start screen (and the end screen), `CHOICES` in
@@ -915,6 +958,11 @@ Two settings on the start screen (and the end screen), `CHOICES` in
 | Shift | Night, Open-ended | Night | `script` 1 or 0: the night plan (00:00 to the 08:00 handover) or the shift that lasts until it ends badly |
 | Difficulty | Easy, Normal, Hard | Easy | `xenonScale` 60, 96, 120: a game hour takes 60, 37.5 or 30 real s, so the night takes about 8, 5 or 4 minutes before slow motion |
 
+- **Measured (step 5)**: the night takes 8.0, 5.0 and 4.0 real minutes
+  (slow motion adds under 0.2). Pace alone separates the levels for a
+  person, so tolerances, pit depth and trigger danger stay the same at
+  every level, and the Settings hint ("mostly how fast the clock runs")
+  stays true. See "Difficulty and pacing" below.
 - **Difficulty is pace.** Xenon, the orders, the rating and the clock run
   in game time; kinetics, rods, steam and pump surges in physics time. So
   a slower clock gives a player more real time to see a pit coming and to
@@ -1020,6 +1068,9 @@ pressure needs a reason not to sit at maximum.
   handing over at low power. That needs a new start line, so it waits
   for the owner.
 - **Text for the copy pass** (gameplay changed under it): How to play's
+  first page says the rating climbs fast early and the dispatcher stops
+  being impressed later; on the night it now climbs a steady 4 an hour.
+  How to play's
   score line says anything that ends the night early scores nothing
   unless you're decorated; a safe AZ-5 now scores the rating times the
   share of the night. Turbine trips have no teletype line of their own.

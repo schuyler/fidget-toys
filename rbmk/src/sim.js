@@ -43,15 +43,15 @@
  * @property {{ value: number, at: number } | null} printing  the one being computed
  *
  * @typedef {Object} ActiveUpset
- * @property {'pump'|'bus'} kind
+ * @property {'pump'|'bus'|'coast'} kind
  * @property {number} loss      share of flow lost at the bottom, 0..1
  * @property {number} hold      physics s at the bottom
  * @property {number} t         physics s since it started
  *
  * @typedef {{ type: 'meltdown', cause: 'prompt'|'fuel' }
  *   | { type: 'shutdown' }
- *   | { type: 'upset', kind: 'pump'|'bus', loss: number }
- *   | { type: 'upsetEnd', kind: 'pump'|'bus' }
+ *   | { type: 'upset', kind: 'pump'|'bus'|'coast', loss: number }
+ *   | { type: 'upsetEnd', kind: 'pump'|'bus'|'coast' }
  *   | { type: 'relief', open: boolean }
  *   | { type: 'printout', value: number }
  *   | { type: 'dryout', on: boolean }} SimEvent
@@ -299,7 +299,7 @@ export function scram(s) {
  * A plant upset begins: main pumps trip and flow falls. Not a control: the
  * shift loop hands these over from the seed's schedule (src/upsets.js).
  * Upsets may overlap; their losses add. Ignored once the shift has ended.
- * @param {State} s @param {{ kind: 'pump'|'bus', loss: number, hold: number }} u
+ * @param {State} s @param {{ kind: 'pump'|'bus'|'coast', loss: number, hold: number }} u
  * @returns {SimEvent[]}
  */
 export function startUpset(s, u) {

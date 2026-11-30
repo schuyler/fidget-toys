@@ -134,10 +134,11 @@ the headless tool. Settings the player sees are the five presets in
   their own RNG streams, and reach the reactor only through `shift.js`
   calling `startUpset`.
 - `// @ts-check` files: `sim.js`, `orders.js`, `upsets.js`, `rng.js`,
-  `shift.js`. Tuning numbers are `DEFAULTS` in `sim.js`, `ORDER_DEFAULTS`
+  `shift.js`, `script.js` (the night plan, an experiment off by default:
+  `node rbmk/tools/headless.js 200 script=1`). Tuning numbers are `DEFAULTS` in `sim.js`, `ORDER_DEFAULTS`
   in `orders.js` and `UPSET_DEFAULTS` in `upsets.js`. Tests:
   `rbmk/test/sim.test.js`, `orders.test.js`, `upsets.test.js`,
-  `shift.test.js`. Balance: `node rbmk/tools/headless.js 40` (and
+  `shift.test.js`, `script.test.js`. Balance: `node rbmk/tools/headless.js 40` (and
   `100 seed=101`) must pass its checks.
 - The browser panel (`index.html`, `src/main.js`) is presentation. It
   sends input only through `tick()`. Slow motion is `advance` in

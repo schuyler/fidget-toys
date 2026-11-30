@@ -11,7 +11,8 @@
 // reactor's state, so two devices stepping the same ticks agree.
 
 import { createReactor, advance, setControls, scram, startUpset, snapshot, readouts, margin, DEFAULTS } from './sim.js';
-import { createShift, updateShift, snapshotShift, ORDER_DEFAULTS } from './orders.js';
+import { createShift, updateShift, snapshotShift, applyPlan, refuseOrder, dueScripted, ORDER_DEFAULTS } from './orders.js';
+import { planShift, dayHistory, SCRIPT_DEFAULTS } from './script.js';
 import { createUpsets, dueUpsets, snapshotUpsets, UPSET_DEFAULTS } from './upsets.js';
 
 /** Physics seconds per tick (30 a second, as Wooden Ships). */
@@ -25,7 +26,7 @@ export const TICK = 1 / 30;
  * @typedef {import('./upsets.js').Upsets} Upsets
  * @typedef {{ minRods: number, maxP: number }} Book  the lowest rod margin and highest pressure while running
  * @typedef {{ reactor: Reactor, shift: Shift, upsets: Upsets, ticks: number, book: Book }} Game
- * @typedef {{ rodsTarget?: number, pTarget?: number, scram?: boolean }} Input
+ * @typedef {{ rodsTarget?: number, pTarget?: number, scram?: boolean, refuse?: boolean }} Input  refuse: turn down the order in force (night plan only)
  */
 
 /**
@@ -41,21 +42,34 @@ export function createGame(seed, params = {}) {
   const orders = {};
   /** @type {Record<string, any>} */
   const upsets = {};
+  /** @type {Record<string, any>} */
+  const script = {};
   for (const [k, v] of Object.entries(params)) {
     if (k in DEFAULTS) sim[k] = v;
     else if (k in ORDER_DEFAULTS) orders[k] = v;
     else if (k in UPSET_DEFAULTS) upsets[k] = v;
+    else if (k in SCRIPT_DEFAULTS) script[k] = v;
     else throw new Error(`unknown parameter ${k}`);
   }
-  const reactor = createReactor(sim);
+  const sp = { ...SCRIPT_DEFAULTS, ...script };
+  // The night plan starts from the day shift's half power.
+  if (sp.script && !('startMWe' in orders)) orders.startMWe = 10 * Math.round(sp.startPower * 99);
+  const shift = createShift(seed, orders);
+  let start = {};
+  if (sp.script) {
+    const plan = planShift(seed, shift.params, sp, shift.orderRng);
+    applyPlan(shift, plan, sp);
+    start = { power: sp.startPower, ...dayHistory({ ...DEFAULTS, ...sim }, plan.dayHours, sp.startPower) };
+  }
+  const reactor = createReactor(sim, start);
   return {
-    reactor, shift: createShift(seed, orders), upsets: createUpsets(seed, upsets), ticks: 0,
+    reactor, shift, upsets: createUpsets(seed, upsets), ticks: 0,
     book: { minRods: margin(reactor), maxP: reactor.P },
   };
 }
 
 /** Whether the shift is still going (not sacked, scrammed to shutdown, or melted). @param {Game} g */
-export const isOver = (g) => g.shift.status === 'sacked' || g.reactor.status === 'shutdown' || g.reactor.status === 'meltdown';
+export const isOver = (g) => g.shift.status === 'sacked' || g.shift.status === 'done' || g.reactor.status === 'shutdown' || g.reactor.status === 'meltdown';
 
 /**
  * Apply the operator's input, then advance one tick.
@@ -68,6 +82,9 @@ export function tick(g, input = {}) {
   /** @type {SimEvent[]} */
   const sim = [];
   for (const u of dueUpsets(g.upsets, s.clock)) sim.push(...startUpset(s, u));
+  for (const u of dueScripted(g.shift, s.clock)) sim.push(...startUpset(s, u));
+  /** @type {ShiftEvent[]} */
+  const refused = input.refuse ? refuseOrder(g.shift) : [];
   setControls(s, input);
   if (input.scram) scram(s);
   sim.push(...advance(s, TICK));
@@ -75,7 +92,7 @@ export function tick(g, input = {}) {
     g.book.minRods = Math.min(g.book.minRods, margin(s));
     g.book.maxP = Math.max(g.book.maxP, s.P);
   }
-  const shift = updateShift(g.shift, s);
+  const shift = [...refused, ...updateShift(g.shift, s)];
   g.ticks++;
   return { sim, shift };
 }
@@ -93,17 +110,28 @@ export function snapshotGame(g) {
  */
 export const byTheBook = (g) => g.book.minRods >= g.shift.params.minRods && g.book.maxP <= g.reactor.params.reliefP;
 
-/** How far ahead `wouldMelt` looks, in physics seconds (slow motion doesn't shorten it). */
-export const SAVE_HORIZON = 60;
+/**
+ * How far ahead `wouldMelt` looks, in physics seconds (slow motion doesn't
+ * shorten it). Short on purpose: it's a game hour of xenon, and over two
+ * (60 s) a night's xenon burning off ran almost any frozen reactor away, so
+ * the headless quitter, scramming at the first warning, was "decorated" 75
+ * times in 100. At 30 s it's 0; at 20 s the open-ended greedy bot's 15
+ * heroic scrams go too (DESIGN.md, "Losing and ending").
+ */
+export const SAVE_HORIZON = 30;
 
 /**
  * Whether the reactor would melt down within `horizon` physics seconds if
- * nobody touched anything: no scram, controls left where they are, the
- * seed's upsets still arriving. Runs on a copy.
+ * nobody touched anything: no scram, the rods stopped where they are (not
+ * carried on to where they were going: a withdrawal the operator was making
+ * would otherwise count as the danger), pressure held, the seed's upsets
+ * still arriving. Runs on a copy.
  * @param {Game} g @param {number} [horizon]
  */
 export function wouldMelt(g, horizon = SAVE_HORIZON) {
   const c = snapshotGame(g), s = c.reactor;
+  s.rodsTarget = s.rods;
+  s.pTarget = s.P;
   const until = s.clock + horizon * s.params.xenonScale; // the reactor's clock is game time
   while (s.clock < until && !isOver(c)) tick(c);
   return s.status === 'meltdown';
@@ -126,10 +154,11 @@ export function warning(g) {
  * that goes prompt critical is a meltdown whatever this says). 'sacked': a
  * meltdown or a warning, but the rules were broken or the danger wasn't real.
  * 'sabotage': nothing was wrong at all.
- * @param {Game} g @returns {'heroic' | 'sacked' | 'sabotage'}
+ * @param {Game} g @param {number} [horizon] physics s to look ahead
+ * @returns {'heroic' | 'sacked' | 'sabotage'}
  */
-export function scramVerdict(g) {
-  const melting = wouldMelt(g);
+export function scramVerdict(g, horizon = SAVE_HORIZON) {
+  const melting = wouldMelt(g, horizon);
   if (melting && byTheBook(g)) return 'heroic';
   return melting || warning(g) ? 'sacked' : 'sabotage';
 }

@@ -85,6 +85,8 @@ export function createAI(civ, seed, opts = {}) {
   let chained = new Set();
   /** hexes stacks have jumped from this turn: nobody jumps back into one */
   let left = new Set();
+  /** the same, last turn: going straight back into one costs a little, to damp going back and forth */
+  let leftBefore = new Set();
   /** the hunt's state when it last changed, and the half-turn it did (see stalled) */
   let lastSig = '';
   let sigSince = 0;
@@ -113,7 +115,7 @@ export function createAI(civ, seed, opts = {}) {
   /** @param {Game} game @returns {Action} */
   function next(game) {
     if (game.turn !== turn) {
-      turn = game.turn; chained = new Set(); left = new Set(); vetoed = new Set(); actions = 0;
+      turn = game.turn; chained = new Set(); leftBefore = left; left = new Set(); vetoed = new Set(); actions = 0;
       remembered = doing; doing = new Map();
     }
     if (game.winner >= 0 || game.current !== civ || ++actions > 80) return { kind: 'end' };
@@ -829,6 +831,7 @@ export function createAI(civ, seed, opts = {}) {
           let s = hit * there + (1 - hit) * (Math.min(missValue, there) - lossCost) - (v.desperate ? 0 : lose * (25 * pv.n + (carrying ? relicWorth(v.myHeld) : 0))) - stay;
           if (!hard) s -= rng.int(40);
           if (doing.get(o.cell) === o.task.key || remembered.get(o.cell) === o.task.key) s += 1;
+          if (leftBefore.has(to) && !v.mine[to]) s -= 4;
           if (s > (bestFor.get(o.task.key) ?? -Infinity)) bestFor.set(o.task.key, s);
           if (!best || s > best.s) best = { a: { kind: 'jump', from: o.cell, to, n: pv.n }, s, task: o.task };
         }

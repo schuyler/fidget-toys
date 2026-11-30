@@ -56,9 +56,11 @@ const OPS = {
  * on its share of handovers. levels=1 runs all three and checks they're in order.
  */
 const LEVELS = {
-  easy: { xenonScale: 60, humanFloor: 80, handovers: 0.9 },
-  normal: { xenonScale: 96, humanFloor: 77, handovers: 0.9 },
-  hard: { xenonScale: 120, humanFloor: 74, handovers: 0.9 },
+  // Lowered when a third of nights began starting in the pit (taking over a
+  // poisoned reactor sacks a person more often, the faster the clock).
+  easy: { xenonScale: 60, humanFloor: 80, handovers: 0.88 },
+  normal: { xenonScale: 96, humanFloor: 75, handovers: 0.87 },
+  hard: { xenonScale: 120, humanFloor: 72, handovers: 0.85 },
 };
 let levelsMode = false;
 
@@ -580,6 +582,9 @@ function scriptReport() {
   console.log(`\nRule-breakers' meltdowns by hour of the night: ${hours.map((h, i) => `${String(i).padStart(2, '0')}h ${h}`).join('  ')}`);
   const share = melts.length ? Math.max(...hours) / melts.length : 1;
   checks.push([`danger arrives at different times: meltdowns in ${hours.filter((h) => h > 0).length} of 8 hours, the busiest ${Math.round(100 * share)}%`, hours.filter((h) => h > 0).length >= 5 && share <= 0.35]);
+  // ...including early: the first three hours aren't safe (nights that start in the pit).
+  const early = hours[0] + hours[1] + hours[2];
+  checks.push([`danger can come early: ${early} of ${melts.length} meltdowns before 03:00`, early >= 0.1 * melts.length]);
 
   // Boredom: how much of a careful night asks something of the operator.
   if (all.cautious) {

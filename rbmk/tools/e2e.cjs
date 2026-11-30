@@ -219,6 +219,16 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     if (shots) await p.screenshot({ path: `${shots}/handover.png` });
     await ctx.close();
   }
+  // A night that starts in the pit (seed 2: the evening shift cut to 260 MWe at 23:09).
+  {
+    const { p, ctx } = await open({ width: 1200, height: 860 }, 'seed=2', { shift: 'night', level: 'easy' });
+    await p.click('#start-go');
+    const first = await p.textContent('#teletype li');
+    check(/^00:00 SHIFT 2 BEGINS\. UNIT AT 260 MWe SINCE 23:09, [\d.]+ RODS IN\.$/.test(first), `pit start line: ${first}`);
+    const s = await dbg(p);
+    check(s.shift.order.kind === 'low' && s.shift.order.target === 260, 'the first order holds the pit');
+    await ctx.close();
+  }
   // A night that ends early scores 0: AZ-5 from a healthy reactor.
   {
     const { p, ctx } = await open({ width: 1200, height: 860 }, 'seed=11', { shift: 'night', level: 'easy' });

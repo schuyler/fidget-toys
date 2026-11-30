@@ -103,8 +103,30 @@ test('red herrings: harmless versions of the events, in load following, clear of
   assert.ok(nights > 200, `${nights} of 300 nights have a red herring`);
 });
 
+test('a night that starts in the pit: the evening shift\'s cut, never below the rule', () => {
+  let n = 0;
+  for (let seed = 1; seed <= 300; seed++) {
+    const g = createGame(seed, { script: 1 });
+    if (!g.startPit) continue;
+    n++;
+    const s = g.reactor, o = g.shift.order, rods = s.rods * 60;
+    assert.equal(o.kind, 'low', 'the pit is the first order');
+    assert.equal(o.target, g.startPit.mwe);
+    assert.equal(o.deadline, 0, 'already reached');
+    assert.ok(Math.abs(s.n * s.params.nominalMW * s.params.efficiency - o.target) < 1e-6, 'output on the order');
+    assert.equal(rods, Math.round(rods * 4) / 4, 'rods on a quarter');
+    assert.ok(rods >= SP.startMinRods, `seed ${seed}: ${rods} rods`);
+    assert.ok(Math.abs(s.r) < 1e-9 && s.P > 68 && s.P < 72, 'critical, pressure moved a little to make it so');
+    assert.ok(g.startPit.since >= 24 * HOUR - SP.startPitAgo[1] * MIN && g.startPit.since <= 24 * HOUR, 'cut the evening before');
+    assert.ok(s.X > 1.2, `seed ${seed}: xenon already climbing (${s.X.toFixed(2)})`);
+  }
+  assert.ok(n > 70 && n < 130, `${n} of 300 nights start in the pit`);
+});
+
 test('a game with the plan starts at half power and ends at handover', () => {
-  const g = createGame(7, { script: 1 });
+  let seed = 7;
+  while (createGame(seed, { script: 1 }).startPit) seed++;
+  const g = createGame(seed, { script: 1 });
   // Rods on a quarter (as the controls set them), the power moved to stay critical.
   const rods = g.reactor.rods * 60;
   assert.equal(rods, Math.round(rods * 4) / 4, `rods ${rods}`);

@@ -412,7 +412,10 @@ function start() {
   /** @type {HTMLDialogElement} */ ($('start')).close();
   /** @type {HTMLDialogElement} */ ($('end')).close();
   started = true;
-  if (game.dayHours) {
+  if (game.startPit) {
+    // The evening shift cut power: the night starts in the pit.
+    teletype(`SHIFT ${seed} BEGINS. UNIT AT ${game.startPit.mwe} MWe SINCE ${hhmm(game.startPit.since)}, ${rodsText(readouts(game.reactor).rods)} RODS IN.`);
+  } else if (game.dayHours) {
     // The clue: how long the unit has held half power says how much xenon is coming.
     teletype(`SHIFT ${seed} BEGINS. UNIT AT HALF POWER SINCE ${String(24 - game.dayHours).padStart(2, '0')}:00, ${rodsText(readouts(game.reactor).rods)} RODS IN.`);
   } else teletype(`SHIFT ${seed} BEGINS. UNIT AT FULL POWER, ${Math.round(readouts(game.reactor).rods)} RODS IN.`);

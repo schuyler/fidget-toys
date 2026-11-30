@@ -785,6 +785,23 @@ shift (the default setting).
   nights without a test announce one anyway and then cancel it. About 1
   night in 20 the trigger would fall after handover, and the night has
   none.
+- **Starting in the pit**: a third of nights (`startPit`, seed-only on its
+  own stream, `nightStart`), the evening shift has already cut to 150–300
+  MWe, 30–90 minutes before midnight; the pit is the first order, already
+  reached, and lasts 30–90 minutes (xenon is climbing all the while). The
+  teletype opens "SHIFT 7 BEGINS. UNIT AT 180 MWe SINCE 22:40, 17.5 RODS
+  IN.": low power, a recent cut and rods near 15 are the clues. A night
+  never starts below the rule: if it would, the cut came later, 15
+  minutes at a time, until 16 rods are in. Below ~30% power the power
+  coefficient is near zero, so the start balances the quarter-rod rounding
+  with pressure (69.4–71 bar) instead of power. Tuning: 100–250 MWe cut up
+  to 2 hours before brought meltdowns as early as 00:00 but sacked the
+  human bot on 1 night in 6 on Hard; 200–350 cut 15–60 minutes before
+  brought none before 03:00. With the chosen numbers, on seeds 1–200 the
+  rule-breakers' meltdowns by hour are 00h 8, 01h 2, 02h 1, 03h 4, 04h 8,
+  05h 9, 06h 4, 07h 6 (18–24% before 03:00 on three seed sets), and the
+  human bot's floors were lowered (Easy 80 / 88% handovers, Normal 75 /
+  87%, Hard 72 / 85%). Starting in the pit is on at every level.
 - **Red herrings**: 1–3 a night, the same events at harmless moments, in
   load following an hour clear of the pit and its trigger and at 500 MWe
   or more: a bus loss, a turbine test at the power the unit is at
@@ -930,6 +947,9 @@ Hard (77.3 to 77.1 on seeds 1001–1200); −25 costs cautious less in the
 pits it can't reach within the rule than it saves gentle. Sacking from
 the start now takes 2.4 game hours out of band.
 
+Before nights could start in the pit (the floors are lower now; see the
+night plan):
+
 | Level | Real min | cautious | human | gentle | greedy |
 |---|---|---|---|---|---|
 | Easy | 8.0 | 90.8 · 87.7 · 88.8 | 86.8 · 83.4 · 85.1 | 81.3 · 79.1 · 80.8 | 80.1 · 76.8 · 78.8 |
@@ -1063,10 +1083,8 @@ pressure needs a reason not to sit at maximum.
   the margin (the rod readout equals the true margin; below), and
   moments where the order, the margin and a surge pull different ways.
   The boredom proxy (above) is the number to tune against.
-- **Danger never comes before 03:00** (the pit takes hours to dig). Fix
-  to propose: some nights start already in a pit, the evening shift
-  handing over at low power. That needs a new start line, so it waits
-  for the owner.
+- ~~**Danger never comes before 03:00.**~~ Settled: a third of nights
+  start in the pit ("The night plan", below).
 - **Text for the copy pass** (gameplay changed under it): How to play's
   first page says the rating climbs fast early and the dispatcher stops
   being impressed later; on the night it now climbs a steady 4 an hour.

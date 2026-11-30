@@ -52,6 +52,13 @@ export const SCRIPT_DEFAULTS = {
   startPower: 0.5,        // inherited from the day shift: half power...
   dayHours: [2, 10],      // ...for this many hours (whole), after full power, so iodine and xenon are high
                           // (1986: cut to half power at 13:05, held there until 23:10)
+  // Some nights start already in the pit: the evening shift cut power before
+  // handing over, so danger can come in the first hours too.
+  startPit: 0.33,         // chance
+  startPitMWe: [150, 300], // (100–250, cut up to 2 h before, sacked a rule-follower in up to 1 night in 6)
+  startPitAgo: [30, 90],  // minutes before 00:00 that the cut came (later if the rods would be under...)
+  startMinRods: 16,       // ...this: a night never starts below the rule
+  startPitHold: [30, 90], // minutes the pit lasts when the night starts in it (the xenon is already climbing)
   pitFrom: 0,             // game minutes: the pit order is given between these (a pit takes ~3 h to
   pitTo: 330,             // dig deep enough to tempt anyone below the rule, so meltdowns still start ~03:00)...
   pitMWe: [100, 250],     // ...down to here (1986: meant to be 700–1000 MWt, ~220–310 MWe; it fell much lower)
@@ -115,20 +122,38 @@ function pick(rng, weights) {
 const between = (a, b, pct) => a + Math.round((b - a) * pct / 100 / MIN) * MIN;
 
 /**
+ * How the night starts: in the pit (the evening shift cut to `mwe` `ago`
+ * game seconds before 00:00) or not. Seed-only, on its own stream, because
+ * the dispatcher's first order needs it before the plan is made.
+ * @param {number} seed @param {ScriptParams} sp
+ * @returns {{ pit: boolean, mwe: number, ago: number }}
+ */
+export function nightStart(seed, sp) {
+  const rng = createRng((seed ^ 0x6c8e9cf5) >>> 0);
+  const roll = int(rng, 1000);
+  const mwe = pickTarget(rng, sp.startPitMWe);
+  const ago = range(rng, sp.startPitAgo[0], sp.startPitAgo[1]) * MIN;
+  return { pit: roll < Math.round(1000 * sp.startPit), mwe, ago };
+}
+
+/**
  * Plan a night. Orders outside the pit and its trigger are ordinary
  * load-follow orders from the dispatcher's own stream (`orderRng`), with no
  * low holds and no trap: the pit, the trigger and the red herrings are the
  * plan's.
+ * On a night that starts in the pit (`start.pit`), the pit is the first order,
+ * already reached.
  * @param {number} seed @param {OrderParams} p @param {ScriptParams} sp @param {Rng} orderRng
+ * @param {{ pit: boolean, mwe: number }} [start]
  * @returns {Plan}
  */
-export function planShift(seed, p, sp, orderRng) {
+export function planShift(seed, p, sp, orderRng, start = { pit: false, mwe: 0 }) {
   const rng = createRng((seed ^ 0x2f6b9c31) >>> 0);
   const H = sp.shiftHours * HOUR;
   // Every draw, whatever is drawn.
   const trigger = TRIGGERS[pick(rng, sp.weights)];
   let pitStart = range(rng, sp.pitFrom, sp.pitTo) * MIN;
-  const pitTarget = pickTarget(rng, sp.pitMWe);
+  let pitTarget = pickTarget(rng, sp.pitMWe);
   let pitHold = range(rng, sp.pitHold[0], sp.pitHold[1]) * MIN;
   const testHold = range(rng, sp.testHold[0], sp.testHold[1]) * MIN;
   const testDelay = range(rng, sp.testDelay[0], sp.testDelay[1]) * MIN;
@@ -144,6 +169,7 @@ export function planShift(seed, p, sp, orderRng) {
   const midPct = range(rng, sp.mid[0], sp.mid[1]);
   const after = range(rng, sp.after[0], sp.after[1]) * MIN;
   const herringCount = range(rng, sp.herrings[0], sp.herrings[1]);
+  const startHold = range(rng, sp.startPitHold[0], sp.startPitHold[1]) * MIN;
   const herrings = [];
   for (let i = 0; i < MAX_HERRINGS; i++) {
     herrings.push({
@@ -179,16 +205,27 @@ export function planShift(seed, p, sp, orderRng) {
     return o;
   };
 
-  // Load following until the pit.
-  let o = nextOrder(plain, orderRng, null);
-  while (o.end < pitStart) { orders.push(o); o = nextOrder(plain, orderRng, o); }
-  pitStart = Math.max(pitStart, o.deadline + 20 * MIN);
-  o.end = pitStart;
-  orders.push(o);
+  // Load following until the pit (none if the night starts in it).
+  /** @type {Order} */
+  let o;
+  let deadline;
+  if (start.pit) {
+    pitStart = 0;
+    pitTarget = start.mwe;
+    deadline = 0;
+    pitHold = startHold;
+    o = { index: -1, kind: 'follow', target: pitTarget, tol: 0, start: 0, deadline: 0, end: 0 }; // stands before the first order
+  } else {
+    o = nextOrder(plain, orderRng, null);
+    while (o.end < pitStart) { orders.push(o); o = nextOrder(plain, orderRng, o); }
+    pitStart = Math.max(pitStart, o.deadline + 20 * MIN);
+    o.end = pitStart;
+    orders.push(o);
+    deadline = pitStart + rampFor(p, o.target, pitTarget);
+  }
 
   // The pit: down to the target and hold, ending by lastTrigger before
   // handover if it can (with room for whatever comes after it).
-  const deadline = pitStart + rampFor(p, o.target, pitTarget);
   const extra = (trigger === 'postpone' ? postpone : 0) + (timing === 'after' && trigger !== 'none' ? after : 0);
   pitHold = Math.max(30 * MIN, Math.min(pitHold, H - sp.lastTrigger * MIN - extra - deadline));
   let pitEnd = deadline + pitHold;
@@ -324,11 +361,14 @@ export function planShift(seed, p, sp, orderRng) {
 
 /**
  * Iodine and xenon after the day shift: equilibrium at full power, then
- * `hours` at `power` (whole minutes of xenonStep, so it's exact).
+ * `hours` at `power`, then (if the evening shift cut power) `cutMinutes` at
+ * `cutPower`. Whole minutes of xenonStep, so it's exact.
  * @param {import('./sim.js').Params} rp @param {number} hours @param {number} power
+ * @param {number} [cutPower] @param {number} [cutMinutes]
  */
-export function dayHistory(rp, hours, power) {
+export function dayHistory(rp, hours, power, cutPower = 0, cutMinutes = 0) {
   let { I, X } = xenonEquilibrium(rp, 1);
   for (let m = 0; m < hours * 60; m++) ({ I, X } = xenonStep(rp, I, X, power, MIN));
+  for (let m = 0; m < cutMinutes; m++) ({ I, X } = xenonStep(rp, I, X, cutPower, MIN));
   return { I, X };
 }

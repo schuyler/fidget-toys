@@ -196,13 +196,20 @@ export function backdropKeys(game, L, world) {
   return buf;
 }
 
+/** A site's lights for no one, side 0 and side 1: what the beacon's cyan and pale-blue keys become. */
+const SITE_LIGHTS = [{ cy: 'x4', w4: 't3' }, { cy: 'A3', w4: 'A4' }, { cy: 'E3', w4: 'E4' }];
+
 /**
  * A victory site for one frame of its animation: a round landing pad with a
  * dashed glowing ring, two modules and the beacon. Keys for a box `w` × `h`
- * whose centre pixel sits on the cell's centre at (ax, ay).
+ * whose centre pixel sits on the cell's centre at (ax, ay). Its lights (the
+ * ring, the beacon's bands and tip) are white while no one holds it, else in
+ * the holder's colour.
  * @param {number} frame 0–3
+ * @param {number} [owner] -1 for no one, else the side holding it
  */
-export function siteKeys(frame) {
+export function siteKeys(frame, owner = -1) {
+  const lights = SITE_LIGHTS[owner + 1];
   const w = 25, h = 30, ax = 12, ay = 19;
   const { buf, set, blit } = keyBuffer(w, h);
   for (let dy = -8; dy <= 8; dy++) for (let dx = -11; dx <= 11; dx++) {
@@ -210,12 +217,15 @@ export function siteKeys(frame) {
     if (e > 1) continue;
     const ring = e > 0.62 && e <= 0.82, rim = e > 0.88;
     const seg = Math.floor((Math.atan2(dy, dx) + Math.PI) * 12 / Math.PI);
-    set(ax + dx, ay + 2 + dy, rim ? 'out' : ring ? (((seg + frame) & 3) < 2 ? 'cy' : 't1') : dy < -5 ? 't2' : 't1');
+    set(ax + dx, ay + 2 + dy, rim ? 'out' : ring ? (((seg + frame) & 3) < 2 ? lights.cy : 't1') : dy < -5 ? 't2' : 't1');
   }
   blit('module', ax - 11, ay - 1);
   blit('module', ax + 5, ay - 1, true);
   const b = SPRITES['beacon' + (frame & 3)];
-  blit('beacon' + (frame & 3), ax - (b.w >> 1), ay + 5 - b.h);
+  blit('beacon' + (frame & 3), ax - (b.w >> 1), ay + 5 - b.h, false, lights);
   return { buf, w, h, ax, ay };
 }
 
+
+/** A 4×4 ordered dither, thresholds 0–15: the renderer thins smoke and beams away with it. */
+export const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];

@@ -10,7 +10,7 @@
 // resolution, where it can be read.
 
 import { pixLayout, cellAtPixel, HW, HH, HALF } from './pixgeom.js';
-import { backdropKeys, siteKeys } from './backdrop.js';
+import { backdropKeys, siteKeys, BAYER } from './backdrop.js';
 import { WORLDS, SPRITES, worldFor } from './sprites.js';
 
 /** @typedef {import('./sim.js').Game} Game */
@@ -35,13 +35,28 @@ export const BASE_SIZE = 24;
 
 /** How long each frame of the beacons' animation lasts, in ms. */
 const BEACON_MS = 330;
+/** How long a frame of jetpack flame lasts, and of the Vell's wobble, in ms. */
+const FLAME_MS = 110, WOBBLE_MS = 420;
+/** A shot: the muzzle flash, then the beam reaching the target after HIT_MS, gone after BEAM_MS. */
+export const HIT_MS = 145;
+const BEAM_MS = 700;
+/** A falling trooper: white for FALL_WHITE ms, kneeling until FALL_KNEEL, then lying. */
+const FALL_WHITE = 180, FALL_KNEEL = 330;
+/** How far in from the board canvas's edge, in board pixels, its ground is solid (PAD, plus half a hex for the notched edges). */
+const INSET = 25;
+/** Each side's beam: [dim, bright], pulsing with white. */
+const BEAM = [['cy', 'bc'], ['x2', 'x3']];
+/** Where a swarm's small figures stand, from the hex centre, for two and for three. */
+const SWARM = [[], [], [[-4, -1], [5, 2]], [[-5, -3], [5, -2], [0, 3]]];
 
 /**
  * A trooper (or a swarm) as drawn. x, y are board pixels (renderer.centres).
  * `air` is how far up it is, 0 (on the ground) to 1 (flying): drawn raised,
  * with a shadow on the ground under it.
- * @typedef {{ id: number, x: number, y: number, side: number, faction: string, shock: number, pool: number,
- *   leader: boolean, count: number, air: number, dim?: boolean, selected?: boolean, done?: boolean }} Piece
+ * `cell` is the hex it's in (or moving to), which playback effects find it by.
+ * `dying` is how long ago (ms) it was downed, while it falls.
+ * @typedef {{ id: number, x: number, y: number, cell: number, side: number, faction: string, shock: number, pool: number,
+ *   leader: boolean, count: number, air: number, dim?: boolean, selected?: boolean, done?: boolean, dying?: number }} Piece
  */
 
 /**
@@ -55,7 +70,8 @@ const BEACON_MS = 330;
  * @property {{ from: number, d: Order, side: number, selected: boolean, air?: boolean }[]} plans  plotted orders to draw (air: the unit is flying now)
  * @property {{ cell: number, cells: number[] } | null} aim   bomb footprint under the finger
  * @property {{ cell: number, label: string } | null} [dest]  the selected trooper's plotted destination and its cost/sight label
- * @property {boolean} [still]             hold the beacons' animation (during playback)
+ * @property {{ id: number, cell: number }[]} [bodies]  the fallen, where they lie (the last in a hex is drawn)
+ * @property {boolean} [still]             hold the board's animations: beacons, flames, the Vell's wobble (during playback)
  */
 
 /** '#rrggbb' → [r, g, b] */
@@ -80,15 +96,8 @@ function paint(keys, w, h, pal) {
 
 const ENEMY = { A1: 'E1', A2: 'E2', A3: 'E3', A4: 'E4' };
 
-/** The hex's outline, as pixel offsets from its top-left corner. */
-const HEX_EDGE = (() => {
-  /** @type {[number, number][]} */ const out = [];
-  const inHex = (/** @type {number} */ x, /** @type {number} */ y) => y >= 0 && y < HH && x >= HW / 2 - HALF[y] && x < HW / 2 + HALF[y];
-  for (let y = 0; y < HH; y++) for (let x = 0; x < HW; x++) {
-    if (inHex(x, y) && (!inHex(x - 1, y) || !inHex(x + 1, y) || !inHex(x, y - 1) || !inHex(x, y + 1))) out.push([x, y]);
-  }
-  return out;
-})();
+/** Whether a pixel is gone at dither step n (0 none, 4 all). */
+const dropped = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ n) => BAYER[(y & 3) * 4 + (x & 3)] < n * 4;
 
 /** @param {HTMLCanvasElement} canvas */
 export function createRenderer(canvas) {
@@ -104,9 +113,9 @@ export function createRenderer(canvas) {
   let k = 2, zf = 2, ox = 0, oy = 0;
   /** The part of the screen the board may use (between the HUD and the bar). */
   let area = { top: 0, bottom: 0 };
-  /** @type {{ t0: number, life: number, draw: (k: number) => void }[]} */
+  /** @type {{ t0: number, life: number, draw: (t: number, ms: number) => void }[]} */
   let fx = [];
-  /** Text to draw over the board this frame, at screen resolution. @type {[number, number, string, string, number][]} */
+  /** Text to draw over the board this frame, at screen resolution (bare: a callout, no box). @type {[number, number, string, string, number, boolean][]} */
   let texts = [];
 
   // The board canvas, at native resolution, and the cached layers on it.
@@ -115,12 +124,16 @@ export function createRenderer(canvas) {
   /** The context the pixel helpers draw on: the board, or a layer being cached. */
   let b = boardCtx;
   /** @type {HTMLCanvasElement|null} */ let back = null;
-  /** @type {HTMLCanvasElement[]} */ let sites = [];
+  /** Site canvases by owner and frame. @type {Map<string, HTMLCanvasElement>} */ const sites = new Map();
+  /** Pieces in this frame by hex, for effects to find shooters and targets. @type {Map<number, Piece>} */ let byCell = new Map();
+  /** A white flash on whoever's in a hex, from a time. @type {Map<number, number>} */ let hits = new Map();
+  /** A shooter turned to face its target: by hex, which way (-1 left, 1 right) and until when. @type {Map<number, { dir: number, until: number }>} */ let turns = new Map();
   /** Where a site's box sits relative to its cell's centre. */
   let siteAt = { ax: 0, ay: 0 };
   /** @type {Map<string, HTMLCanvasElement>} */ const sprites = new Map();
   /** @type {{ key: unknown, canvas: HTMLCanvasElement } | null} */ let sightLayer = null;
   /** @type {{ key: unknown, canvas: HTMLCanvasElement } | null} */ let reachLayer = null;
+  /** @type {{ key: unknown, canvas: HTMLCanvasElement } | null} */ let planLayer = null;
 
   /**
    * @param {Game} g
@@ -135,10 +148,11 @@ export function createRenderer(canvas) {
     pal = WORLDS[world];
     board.width = L.W; board.height = L.H;
     back = paint(backdropKeys(g, L, world), L.W, L.H, pal);
-    sites = [0, 1, 2, 3].map((f) => { const s = siteKeys(f); siteAt = s; return paint(s.buf, s.w, s.h, pal); });
+    sites.clear();
+    siteAt = siteKeys(0);
     sprites.clear();
-    sightLayer = reachLayer = null;
-    fx = [];
+    sightLayer = reachLayer = planLayer = null;
+    fx = []; hits = new Map(); turns = new Map();
   }
 
   /** Resize the canvas; keep the board where it was, clamped. */
@@ -266,14 +280,6 @@ export function createRenderer(canvas) {
     for (let r = 0; r < HH; r++) b.fillRect(x + HW / 2 - HALF[r], y + r, 2 * HALF[r], 1);
   }
 
-  /** A cell's outline. */
-  function edgeHex(/** @type {number} */ cell, /** @type {string} */ col, every = 1) {
-    if (!L) return;
-    const x = L.ox[cell], y = L.oy[cell];
-    b.fillStyle = col;
-    HEX_EDGE.forEach(([dx, dy], j) => { if (j % every === 0) dot(x + dx, y + dy); });
-  }
-
   /** A ring of pixels: a circle of radius r (whole pixels). */
   function ring(/** @type {number} */ cx, /** @type {number} */ cy, /** @type {number} */ r, /** @type {string} */ col, gap = 0) {
     b.fillStyle = col;
@@ -296,15 +302,18 @@ export function createRenderer(canvas) {
 
   /**
    * A sprite as a canvas: its colours from the world's palette, the enemy's
-   * team colours swapped in and mirrored, and optionally a one-pixel outline
-   * round it (the halo that keeps a figure readable on busy ground).
-   * @param {string} name @param {{ side?: number, halo?: string, glow?: boolean }} [o]
+   * team colours swapped in, mirrored when it faces left (side 1 does unless
+   * told otherwise), and optionally a one-pixel outline round it (the halo
+   * that keeps a figure readable on busy ground). `white` is a hit's flash:
+   * everything but the outline in white.
+   * @param {string} name @param {{ side?: number, mirror?: boolean, halo?: string, white?: boolean }} [o]
    */
   function spriteCanvas(name, o = {}) {
-    const id = `${name}|${o.side ?? 0}|${o.halo ?? ''}|${o.glow ? 1 : 0}`;
+    const flip = o.mirror ?? o.side === 1;
+    const id = `${name}|${o.side ?? 0}|${flip ? 1 : 0}|${o.halo ?? ''}|${o.white ? 1 : 0}`;
     let c = sprites.get(id);
     if (c) return c;
-    const s = SPRITES[name], m = o.halo ? 1 : 0, w = s.w + 2 * m, h = s.h + 2 * m, flip = o.side === 1;
+    const s = SPRITES[name], m = o.halo ? 1 : 0, w = s.w + 2 * m, h = s.h + 2 * m;
     const keys = /** @type {string[]} */ (new Array(w * h).fill(''));
     const on = (/** @type {number} */ r, /** @type {number} */ c2) => r >= 0 && c2 >= 0 && r < s.h && c2 < s.w && s.rows[r][flip ? s.w - 1 - c2 : c2] !== '.';
     for (let r = -m; r < s.h + m; r++) for (let c2 = -m; c2 < s.w + m; c2++) {
@@ -312,8 +321,8 @@ export function createRenderer(canvas) {
       if (on(r, c2)) {
         let key = s.legend[s.rows[r][flip ? s.w - 1 - c2 : c2]];
         if (o.side === 1) key = /** @type {Record<string, string>} */ (ENEMY)[key] ?? key;
-        keys[p] = key;
-      } else if (o.halo && (on(r - 1, c2) || on(r + 1, c2) || on(r, c2 - 1) || on(r, c2 + 1))) keys[p] = o.halo;
+        keys[p] = o.white && key !== 'out' ? 'x4' : key;
+      } else if (o.halo && (on(r - 1, c2) || on(r + 1, c2) || on(r, c2 - 1) || on(r, c2 + 1))) keys[p] = o.white ? 'x4' : o.halo;
     }
     c = paint(keys, w, h, pal);
     sprites.set(id, c);
@@ -388,40 +397,121 @@ export function createRenderer(canvas) {
 
   // ---- Scene parts ----
 
+  /** A site for an owner and frame, painted once. */
+  function siteCanvas(/** @type {number} */ owner, /** @type {number} */ frame) {
+    const id = `${owner}|${frame}`;
+    let c = sites.get(id);
+    if (!c) { const k = siteKeys(frame, owner); c = paint(k.buf, k.w, k.h, pal); sites.set(id, c); }
+    return c;
+  }
+
   function drawSites(/** @type {Scene} */ scene, /** @type {number} */ now) {
     if (!game || !L) return;
     const frame = scene.still ? 3 : Math.floor(now / BEACON_MS) & 3;
     const s = siteAt;
     game.victory.forEach((v, n) => {
       const owner = scene.owners[n] ?? v.owner;
-      if (owner >= 0) edgeHex(v.cell, pal[owner ? 'E3' : 'A3']);
-      b.drawImage(sites[frame], centres[v.cell][0] - s.ax, centres[v.cell][1] - s.ay);
+      b.drawImage(siteCanvas(owner, frame), centres[v.cell][0] - s.ax, centres[v.cell][1] - s.ay);
     });
+  }
+
+  /**
+   * Heavy marks (plotted orders): pixels in their colours, a dark outline
+   * round them and a shadow below, so they read over busy terrain.
+   * @param {[number, number, string][]} px
+   */
+  function heavy(px) {
+    if (!L) return;
+    const W = L.W, inSet = new Set(px.map(([x, y]) => y * W + x)), dark = new Set();
+    for (const [x, y] of px) {
+      for (const [dx, dy] of [[1, 2], [0, 2], [1, 1]]) dark.add((y + dy) * W + x + dx); // the shadow
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) dark.add((y + dy) * W + x + dx); // the outline
+    }
+    b.fillStyle = pal.out;
+    for (const p of dark) if (!inSet.has(p)) dot(p % W, Math.floor(p / W));
+    for (const [x, y, k] of px) { b.fillStyle = pal[k]; dot(x, y); }
+  }
+
+  /** A heavy line's pixels: two wide, the upper (or left) row light; dashed with on/off. */
+  function thick(/** @type {number} */ x0, /** @type {number} */ y0, /** @type {number} */ x1, /** @type {number} */ y1, /** @type {string} */ light, /** @type {string} */ dark, on = 0, off = 0) {
+    x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1), steep = Math.abs(y1 - y0) > Math.abs(x1 - x0);
+    /** @type {[number, number, string][]} */ const out = [];
+    for (let s = 0; s <= n; s++) {
+      if (on && s % (on + off) >= on) continue;
+      const x = Math.round(x0 + ((x1 - x0) * s) / n), y = Math.round(y0 + ((y1 - y0) * s) / n);
+      out.push([x, y, light], steep ? [x + 1, y, dark] : [x, y + 1, dark]);
+    }
+    return out;
+  }
+
+  /** A heavy dashed ring round (x, y), two wide like the lines. */
+  function thickRing(/** @type {number} */ x, /** @type {number} */ y, /** @type {string} */ light, /** @type {string} */ dark) {
+    /** @type {[number, number, string][]} */ const out = [];
+    for (let dy = -10; dy <= 10; dy++) for (let dx = -10; dx <= 10; dx++) {
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d < 7.5 || d >= 9.5) continue;
+      const seg = Math.floor(((Math.atan2(dy, dx) + Math.PI) / (2 * Math.PI)) * 12);
+      if (seg & 1) continue; // six dashes
+      out.push([x + dx, y + dy, d < 8.5 ? light : dark]);
+    }
+    return out;
+  }
+
+  /**
+   * The plotted orders' pixel art, cached: drawn again only when the orders,
+   * the selection or the targets' hexes change, since the heavy lines take
+   * real work. Their labels are queued every frame (planLabels).
+   */
+  function planCanvas(/** @type {Scene} */ scene) {
+    const key = JSON.stringify(scene.plans.map((x) => [x.from, x.side, x.selected, x.air, x.d,
+      game && x.d.target >= 0 ? game.troopers[x.d.target].cell : -1]));
+    planLayer = layer(planLayer, key, () => drawPlans(scene));
+    return planLayer.canvas;
+  }
+
+  /** The plotted orders' labels: shots and bombs. */
+  function planLabels(/** @type {Scene} */ scene) {
+    if (!game) return;
+    for (const { d, selected } of scene.plans) {
+      const a = selected ? 1 : 0.6;
+      if (d.fire > 0 && d.target >= 0) { const [bx, by] = centres[game.troopers[d.target].cell]; say(bx + 9, by - 9, String(d.fire), COLORS.fire, a); }
+      if ((d.launch ?? 0) > 0 && (d.launchAt ?? -1) >= 0) { const [bx, by] = centres[/** @type {number} */ (d.launchAt)]; say(bx + 9, by + 9, String(d.launch), COLORS.bomb, a); }
+    }
   }
 
   function drawPlans(/** @type {Scene} */ scene) {
     if (!game) return;
     for (const { from, d, side, selected, air = false } of scene.plans) {
       b.globalAlpha = selected ? 1 : 0.6;
-      const col = pal[side ? 'E3' : 'A3'];
+      const [light, dark] = side ? ['E3', 'E2'] : ['A3', 'A2'];
       let [x, y] = centres[from];
       if (d.path.length) {
-        let [px, py] = [x, y];
-        for (const c of d.path) { const [qx, qy] = centres[c]; line(px, py, qx, qy, col); [px, py] = [qx, qy]; }
-        [x, y] = [px, py];
-        ring(x, y, 8, pal.out, 2);
-        ring(x, y - 1, 8, col, 2);
+        /** @type {[number, number, string][]} */ const px = [];
+        let [px0, py0] = [x, y];
+        d.path.forEach((c, i) => {
+          const [qx, qy] = centres[c];
+          let [ex, ey] = [qx, qy];
+          if (i === d.path.length - 1) { // stop at the ring
+            const dx = qx - px0, dy = qy - py0, len = Math.sqrt(dx * dx + dy * dy) || 1;
+            ex = qx - (dx / len) * 9; ey = qy - (dy / len) * 9;
+          }
+          px.push(...thick(px0, py0, ex, ey, light, dark));
+          [px0, py0] = [qx, qy];
+        });
+        [x, y] = [px0, py0];
+        px.push(...thickRing(x, y - 1, light, dark));
+        heavy(px);
       }
       const endAir = d.air ?? air;
-      if (endAir !== air) say(x - 9, y + 9, endAir ? '▲' : '▼', COLORS.dodge, b.globalAlpha);
+      if (endAir !== air) b.drawImage(spriteCanvas(endAir ? 'arrow' : 'arrowDown', { side, mirror: false }), x - 15, y + 6);
       if (d.overwatch > 0) { // brackets either side
         b.fillStyle = COLORS.watch;
         for (const sx of [-1, 1]) { b.fillRect(x + sx * 11, y - 5, 1, 10); b.fillRect(x + sx * 11 - (sx > 0 ? 2 : 0), y - 5, 3, 1); b.fillRect(x + sx * 11 - (sx > 0 ? 2 : 0), y + 4, 3, 1); }
       }
       if (d.fire > 0 && d.target >= 0) {
         const [ax, ay] = centres[from], [bx, by] = centres[game.troopers[d.target].cell];
-        line(ax, ay - 4, bx, by - 4, COLORS.fire, 3, 2);
-        say(bx + 9, by - 9, String(d.fire), COLORS.fire, b.globalAlpha);
+        heavy(thick(ax, ay - 4, bx, by - 4, 'fo', 'x1', 4, 3));
       }
       if ((d.launch ?? 0) > 0 && (d.launchAt ?? -1) >= 0) {
         const [ax, ay] = centres[from], [bx, by] = centres[/** @type {number} */ (d.launchAt)];
@@ -433,7 +523,6 @@ export function createRenderer(canvas) {
           [px, py] = [qx, qy];
         }
         crosshair(bx, by, COLORS.bomb);
-        say(bx + 9, by + 9, String(d.launch), COLORS.bomb, b.globalAlpha);
       }
       b.globalAlpha = 1;
     }
@@ -449,22 +538,62 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawPieces(/** @type {Piece[]} */ pieces) {
+  /** A figure's sprite name, and its top-left corner when standing at (cx, cy) raised by `lift`. */
+  function figure(/** @type {string} */ name, /** @type {number} */ cx, /** @type {number} */ cy, /** @type {number} */ lift, /** @type {boolean} */ left) {
+    const s = SPRITES[name] ?? SPRITES.terrans, ax = s.ax ?? s.w >> 1;
+    return { s, sx: cx - (left ? s.w - ax : ax), sy: cy - s.h + 9 - lift };
+  }
+
+  /** The fallen, under everyone: the last to fall in a hex is the one drawn. */
+  function drawBodies(/** @type {Scene} */ scene) {
+    if (!game || !scene.bodies) return;
+    /** @type {Map<number, number>} */ const last = new Map();
+    for (const d of scene.bodies) last.set(d.cell, d.id);
+    for (const [cell, id] of last) {
+      const t = game.troopers[id], [cx, cy] = centres[cell];
+      const { sx, sy } = figure(t.faction + 'D', cx, cy, 0, t.side === 1);
+      b.drawImage(spriteCanvas(t.faction + 'D', { side: t.side, halo: t.side ? 'HE' : 'HA' }), sx - 1, sy - 1);
+    }
+  }
+
+  /** Whether a hit's flash shows white at this moment: two blinks. */
+  const flashing = (/** @type {number} */ dt) => (dt >= 0 && dt < 60) || (dt >= 120 && dt < 180);
+
+  function drawPieces(/** @type {Piece[]} */ pieces, /** @type {Scene} */ scene, /** @type {number} */ now) {
     for (const p of [...pieces].sort((a, z) => a.y - z.y)) {
       const cx = Math.round(p.x), cy = Math.round(p.y), lift = Math.round(p.air * 8);
+      const turn = turns.get(p.cell), left = turn && now < turn.until ? turn.dir < 0 : p.side === 1;
+      const hit = hits.get(p.cell), white = (hit !== undefined && flashing(now - hit)) || (p.dying !== undefined && p.dying < FALL_WHITE && flashing(p.dying));
+      const halo = p.side ? 'HE' : 'HA';
       b.globalAlpha = p.dim ? 0.45 : 1;
+      if (p.dying !== undefined && p.dying >= FALL_KNEEL) { // fallen: drawn as a body, no base or bar
+        const { sx, sy } = figure(p.faction + 'D', cx, cy, 0, left);
+        b.drawImage(spriteCanvas(p.faction + 'D', { side: p.side, mirror: left, halo }), sx - 1, sy - 1);
+        b.globalAlpha = 1;
+        continue;
+      }
       base(cx, cy + 8, p.side, lift > 0);
       if (p.selected) { b.fillStyle = pal.cy; b.fillRect(cx - 9, cy + 11, 19, 1); }
-      const name = p.leader && SPRITES[p.faction + 'L'] ? p.faction + 'L' : p.faction;
-      const s = SPRITES[name] ?? SPRITES.terrans;
-      const ax = s.ax ?? s.w >> 1;
-      const sx = cx - (p.side === 1 ? s.w - ax : ax), sy = cy - s.h + 9 - lift;
-      if (lift > 0) b.drawImage(spriteCanvas('flame'), cx - 3, sy + s.h - 1);
-      b.drawImage(spriteCanvas(name, { side: p.side, halo: p.side ? 'HE' : 'HA' }), sx - 1, sy - 1);
+      let name = p.leader && SPRITES[p.faction + 'L'] ? p.faction + 'L' : p.faction;
+      if (p.dying !== undefined && p.dying >= FALL_WHITE) name = p.faction + 'K';
+      else if (p.faction === 'vell' && !scene.still) name = ['vell', 'vellW1', 'vell', 'vellW3'][Math.floor((now + p.id * 397) / WOBBLE_MS) & 3];
+      const flame = spriteCanvas(!scene.still && Math.floor(now / FLAME_MS) & 1 ? 'flame1' : 'flame');
+      if (p.faction === 'vell' && p.count > 1 && p.dying === undefined) { // a swarm: small figures, two or three
+        for (const [dx, dy] of SWARM[Math.min(3, p.count)]) {
+          const { s, sx, sy } = figure('vellS', cx + dx, cy + dy, lift, left);
+          if (lift > 0) b.drawImage(flame, cx + dx - 3, sy + s.h - 1);
+          b.drawImage(spriteCanvas('vellS', { side: p.side, mirror: left, halo, white }), sx - 1, sy - 4);
+        }
+      } else {
+        const { s, sx, sy } = figure(name, cx, cy, lift, left);
+        if (lift > 0) b.drawImage(flame, cx - 3, sy + s.h - 1);
+        b.drawImage(spriteCanvas(name, { side: p.side, mirror: left, halo, white }), sx - 1, sy - 1);
+        if (p.count > 1) say(cx + 11, cy - 14 - lift, `×${p.count}`, COLORS.text, b.globalAlpha);
+      }
       // a bar under the feet, only when hurt
-      const left = Math.max(0, p.pool - p.shock);
-      if (left < p.pool) {
-        const frac = left / p.pool, n = left > 0 ? Math.max(1, Math.round((17 * left) / p.pool)) : 0;
+      const left2 = Math.max(0, p.pool - p.shock);
+      if (left2 < p.pool) {
+        const frac = left2 / p.pool, n = left2 > 0 ? Math.max(1, Math.round((17 * left2) / p.pool)) : 0;
         b.fillStyle = pal.out; b.fillRect(cx - 9, cy + 12, 19, 4);
         b.fillStyle = pal.g1; b.fillRect(cx - 8, cy + 13, 17, 2);
         b.fillStyle = frac > 0.5 ? pal.hp : frac > 0.25 ? pal.hl : pal.hd; b.fillRect(cx - 8, cy + 13, n, 2);
@@ -473,7 +602,6 @@ export function createRenderer(canvas) {
         b.fillStyle = pal.out; for (const [dx, dy] of [[0, 1], [1, 2], [2, 1], [3, 0], [4, -1]]) b.fillRect(cx + 8 + dx, cy + 3 + dy, 1, 2);
         b.fillStyle = pal.hp; for (const [dx, dy] of [[0, 1], [1, 2], [2, 1], [3, 0], [4, -1]]) dot(cx + 8 + dx, cy + 3 + dy);
       }
-      if (p.count > 1) say(cx + 11, cy - 14 - lift, `×${p.count}`, COLORS.text, b.globalAlpha);
       b.globalAlpha = 1;
     }
   }
@@ -491,16 +619,30 @@ export function createRenderer(canvas) {
     say(x, y - 18, d.label, COLORS.text);
   }
 
-  /** Queue a callout at a board pixel, drawn over the board at screen resolution. */
+  /** Queue a label at a board pixel, drawn over the board at screen resolution in a dark box. */
   function say(/** @type {number} */ x, /** @type {number} */ y, /** @type {string} */ s, /** @type {string} */ col, alpha = 1) {
     const [sx, sy] = bpToScreen(x, y);
-    texts.push([sx, sy, s, col, alpha]);
+    texts.push([sx, sy, s, col, alpha, false]);
+  }
+  /** Queue a playback callout: no box, an outline and a drop shadow. */
+  function callout(/** @type {number} */ x, /** @type {number} */ y, /** @type {string} */ s, /** @type {string} */ col, alpha = 1) {
+    const [sx, sy] = bpToScreen(x, y);
+    texts.push([sx, sy, s, col, alpha, true]);
   }
 
-  function label(/** @type {number} */ x, /** @type {number} */ y, /** @type {string} */ s, /** @type {string} */ col) {
-    ctx.font = `600 ${Math.round(Math.max(11, 7 * scale()))}px system-ui, sans-serif`;
+  function label(/** @type {number} */ x, /** @type {number} */ y, /** @type {string} */ s, /** @type {string} */ col, /** @type {boolean} */ bare) {
+    const fs = Math.round(Math.max(11, 7 * scale()));
+    ctx.font = `${bare ? 700 : 600} ${fs}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    if (bare) {
+      const sh = Math.max(1, Math.round(fs / 12)), a = ctx.globalAlpha;
+      ctx.fillStyle = COLORS.bg;
+      ctx.globalAlpha = a * 0.85; ctx.fillText(s, x + sh, y + 1 + sh);
+      ctx.globalAlpha = a; ctx.lineJoin = 'round'; ctx.lineWidth = 2 * sh; ctx.strokeStyle = COLORS.bg; ctx.strokeText(s, x, y + 1);
+      ctx.fillStyle = col; ctx.fillText(s, x, y + 1);
+      return;
+    }
     const w = ctx.measureText(s).width + 8, h = Math.max(14, 9 * scale());
     ctx.fillStyle = 'rgba(7,6,15,0.85)';
     ctx.fillRect(x - w / 2, y - h / 2, w, h);
@@ -508,77 +650,195 @@ export function createRenderer(canvas) {
     ctx.fillText(s, x, y + 1);
   }
 
+  /**
+   * The background round the board, filled only outside the board's solid
+   * ground (an inner box INSET board pixels in from its edge, past the rim
+   * and the hexes' notched edges), since the board covers the rest.
+   */
+  function drawBackground() {
+    if (!L) return;
+    const W = canvas.width, H = canvas.height;
+    const ix0 = devX() + INSET * k, iy0 = devY() + INSET * k, ix1 = devX() + (L.W - INSET) * k, iy1 = devY() + (L.H - INSET) * k;
+    if (ix0 <= 0 && iy0 <= 0 && ix1 >= W && iy1 >= H) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, W, H);
+    if (ix1 > ix0 && iy1 > iy0) ctx.rect(ix0, iy0, ix1 - ix0, iy1 - iy0);
+    ctx.clip('evenodd');
+    ctx.fillStyle = COLORS.bg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
   /** @param {Scene} scene @param {number} now */
   function draw(scene, now) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = COLORS.bg;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (!game || !L || !back) return;
+    if (!game || !L || !back) { ctx.fillStyle = COLORS.bg; ctx.fillRect(0, 0, canvas.width, canvas.height); return; }
+    drawBackground();
     texts = [];
     b.globalAlpha = 1;
+    b.clearRect(0, 0, L.W, L.H);
     b.drawImage(back, 0, 0);
     if (scene.sight) b.drawImage(sightCanvas(scene.sight), 0, 0);
     drawSites(scene, now);
     if (scene.reach) b.drawImage(reachCanvas(scene.reach, scene.reachAlt), 0, 0);
+    drawBodies(scene);
     drawAim(scene);
-    drawPlans(scene);
-    drawPieces(scene.pieces);
+    if (scene.plans.length) { b.drawImage(planCanvas(scene), 0, 0); planLabels(scene); }
+    byCell = new Map(scene.pieces.map((p) => [p.cell, p]));
+    drawPieces(scene.pieces, scene, now);
     fx = fx.filter((f) => now - f.t0 < f.life);
-    for (const f of fx) if (now >= f.t0) f.draw(Math.min(1, (now - f.t0) / f.life));
+    for (const f of fx) if (now >= f.t0) f.draw(Math.min(1, (now - f.t0) / f.life), now - f.t0);
     drawDest(scene);
     ctx.imageSmoothingEnabled = k < 1;
     ctx.drawImage(board, devX(), devY(), L.W * k, L.H * k);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    for (const [x, y, s, col, a] of texts) { ctx.globalAlpha = a; label(x, y, s, col); }
+    for (const [x, y, s, col, a, bare] of texts) { ctx.globalAlpha = a; label(x, y, s, col, bare); }
     ctx.globalAlpha = 1;
   }
 
   // ---- Effects for playback ----
 
+  /** Paste a sprite centred on a board pixel, optionally dithered away (0–4). */
+  function centred(/** @type {string} */ name, /** @type {number} */ x, /** @type {number} */ y, fade = 0) {
+    const s = SPRITES[name], x0 = Math.round(x - (s.w - 1) / 2), y0 = Math.round(y - (s.h - 1) / 2);
+    if (!fade) { b.drawImage(spriteCanvas(name), x0, y0); return; }
+    for (let r = 0; r < s.h; r++) for (let c = 0; c < s.w; c++) {
+      const ch = s.rows[r][c];
+      if (ch === '.' || dropped(x0 + c, y0 + r, fade)) continue;
+      b.fillStyle = pal[s.legend[ch]]; dot(x0 + c, y0 + r);
+    }
+  }
+
+  /** Where a hex's figure fires from (just past its muzzle), and which way it faces, at this moment. */
+  function muzzle(/** @type {number} */ cell, /** @type {number} */ now) {
+    const p = byCell.get(cell), [cx, cy] = centres[cell];
+    if (!p) return { x: cx, y: cy - 6 };
+    const turn = turns.get(cell), left = turn && now < turn.until ? turn.dir < 0 : p.side === 1;
+    const name = p.faction === 'vell' && p.count > 1 ? 'vellS' : p.leader && SPRITES[p.faction + 'L'] ? p.faction + 'L' : p.faction;
+    const s = SPRITES[name], row = name === 'vellS' ? 5 : 11, last = s.rows[row].replace(/\.+$/, '').length - 1;
+    const { sx, sy } = figure(name, Math.round(p.x), Math.round(p.y), Math.round(p.air * 8), left);
+    const col = left ? s.w - 1 - last : last;
+    return { x: sx + col + (left ? -1 : 1), y: sy + row + (name === 'vellS' ? -3 : 0), left };
+  }
+  /** Where a shot at a hex's figure lands: its chest. */
+  function chest(/** @type {number} */ cell) {
+    const p = byCell.get(cell);
+    return p ? [Math.round(p.x), Math.round(p.y) - 4 - Math.round(p.air * 8)] : [centres[cell][0], centres[cell][1] - 4];
+  }
+
+  /**
+   * A beam from (ax, ay) to (bx, by) at t (0–1 of its life): one pixel wide
+   * with a dark outline, it reaches the target over the first 15%, its core
+   * pulsing between white and its colour, then dims and dithers out.
+   */
+  function beam(/** @type {number} */ ax, /** @type {number} */ ay, /** @type {number} */ bx, /** @type {number} */ by, /** @type {number} */ t, /** @type {string[]} */ k2) {
+    ax = Math.round(ax); ay = Math.round(ay); bx = Math.round(bx); by = Math.round(by);
+    const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay), 1), reach = Math.min(1, t / 0.15), steep = Math.abs(by - ay) > Math.abs(bx - ax);
+    const fade = t > 0.75 ? Math.min(4, 1 + Math.floor((t - 0.75) / 0.07)) : 0;
+    const core = t > 0.6 ? k2[0] : Math.floor(t * 12) & 1 ? 'x4' : k2[1];
+    /** @type {[number, number][]} */ const pts = [];
+    for (let s = 0; s <= Math.round(n * reach); s++) {
+      const x = Math.round(ax + ((bx - ax) * s) / n), y = Math.round(ay + ((by - ay) * s) / n);
+      if (!dropped(x, y, fade)) pts.push([x, y]);
+    }
+    b.fillStyle = pal.out;
+    for (const [x, y] of pts) { if (steep) { dot(x - 1, y); dot(x + 1, y); } else { dot(x, y - 1); dot(x, y + 1); } }
+    b.fillStyle = pal[core];
+    for (const [x, y] of pts) dot(x, y);
+  }
+
   const effects = {
-    /** A shot: a line that grows to the target and fades. */
-    tracer(/** @type {number} */ from, /** @type {number} */ to, /** @type {string} */ col, /** @type {number} */ now) {
-      fx.push({ t0: now, life: 700, draw: (t) => {
-        const [ax, ay] = centres[from], [bx, by] = centres[to];
-        b.globalAlpha = 1 - t;
-        line(ax, ay - 6, bx, by - 6, col, 0, 0, 0, Math.min(1, t * 3));
+    /**
+     * A shot from one hex at another: the shooter turns to face it if it must,
+     * a muzzle flash, and a beam in the side's colour that reaches the target
+     * after HIT_MS. A hit flashes the target white; a miss is drawn at half
+     * strength, passing beside the target and on past it.
+     */
+    shot(/** @type {number} */ from, /** @type {number} */ to, /** @type {number} */ side, /** @type {boolean} */ miss, /** @type {number} */ now) {
+      const p = byCell.get(from), [fx0] = centres[from], [tx] = centres[to];
+      const facesLeft = p ? p.side === 1 : side === 1;
+      if (tx !== fx0 && (tx < fx0) !== facesLeft) turns.set(from, { dir: tx < fx0 ? -1 : 1, until: now + BEAM_MS + 200 });
+      if (!miss) hits.set(to, now + HIT_MS);
+      fx.push({ t0: now, life: BEAM_MS + 40, draw: (_, ms) => {
+        const m = muzzle(from, now + ms);
+        if (ms < 140) {
+          const fl = SPRITES[ms < 70 ? 'mflash0' : 'mflash1'];
+          b.drawImage(spriteCanvas(ms < 70 ? 'mflash0' : 'mflash1', { mirror: m.left }), m.left ? m.x - fl.w + 1 : m.x, m.y - (fl.h >> 1));
+        }
+        if (ms < 40) return;
+        let [bx, by] = chest(to);
+        if (miss) { // half a hex to one side, and on past
+          const ux = bx - m.x, uy = by - m.y, ul = Math.sqrt(ux * ux + uy * uy) || 1, sgn = ux >= 0 ? -1 : 1;
+          const ex = bx + (uy / ul) * 11 * sgn, ey = by - (ux / ul) * 11 * sgn, dx = ex - m.x, dy = ey - m.y, dl = Math.max(Math.abs(dx), Math.abs(dy)) || 1;
+          bx = ex + (dx / dl) * 14; by = ey + (dy / dl) * 14;
+          b.globalAlpha = 0.5;
+        }
+        beam(m.x, m.y, bx, by, (ms - 40) / BEAM_MS, BEAM[side]);
         b.globalAlpha = 1;
       } });
     },
+    /** A white flash on whoever's in a hex (a blast's hit). */
+    hit(/** @type {number} */ cell, /** @type {number} */ at) { hits.set(cell, at); },
+    /** A callout over a hex: it rises from above the figure's head and fades. */
     text(/** @type {number} */ cell, /** @type {string} */ s, /** @type {string} */ col, /** @type {number} */ now, offset = 0) {
-      fx.push({ t0: now, life: 1300, draw: (t) => {
-        const [x, y] = centres[cell];
-        say(x, y - 14 - offset * 10 - t * 12, s, col, t < 0.7 ? 1 : (1 - t) / 0.3);
+      fx.push({ t0: now, life: 1100, draw: (t) => {
+        const [x, y] = centres[cell], rise = 1 - (1 - t) * (1 - t);
+        callout(x, y - 22 - offset * 9 - rise * 12, s, col, t < 0.65 ? 1 : (1 - t) / 0.35);
       } });
     },
+    /** A bomb in flight: the shell, blinking, with a trail of sparks; the crosshair where it's aimed. */
     arc(/** @type {number} */ from, /** @type {number} */ to, /** @type {number} */ now) {
-      fx.push({ t0: now, life: 900, draw: (t) => {
+      fx.push({ t0: now, life: 900, draw: (t, ms) => {
         const [ax, ay] = centres[from], [bx, by] = centres[to];
         const mx = (ax + bx) / 2, my = Math.min(ay, by) - 48, u = Math.min(1, t * 1.2);
-        const x = Math.round((1 - u) * (1 - u) * ax + 2 * (1 - u) * u * mx + u * u * bx);
-        const y = Math.round((1 - u) * (1 - u) * ay + 2 * (1 - u) * u * my + u * u * by);
-        b.fillStyle = pal.out; b.fillRect(x - 2, y - 2, 5, 5);
-        b.fillStyle = COLORS.bomb; b.fillRect(x - 1, y - 1, 3, 3);
+        const at = (/** @type {number} */ v) => [(1 - v) * (1 - v) * ax + 2 * (1 - v) * v * mx + v * v * bx, (1 - v) * (1 - v) * ay + 2 * (1 - v) * v * my + v * v * by];
         crosshair(bx, by, COLORS.bomb);
+        ['x4', 'x3', 'x3', 'x2', 'x2', 'x1'].forEach((key, i) => {
+          const v = u - (i + 1) * 0.025;
+          if (v <= 0) return;
+          const [x, y] = at(v);
+          b.fillStyle = pal.out; dot(Math.round(x), Math.round(y) - 5);
+          b.fillStyle = pal[key]; dot(Math.round(x), Math.round(y) - 6);
+        });
+        const [x, y] = at(u);
+        centred(Math.floor(ms / 120) & 1 ? 'shell1' : 'shell0', x, y - 6);
       } });
     },
+    /** A bomb going off: a big boom where it lands, smaller ones round it a beat later, then smoke that drifts up and thins. */
     blast(/** @type {number[]} */ cells, /** @type {number} */ centre, /** @type {number} */ now) {
-      fx.push({ t0: now, life: 900, draw: (t) => {
-        for (const c of cells) fillHex(c, c === centre ? `rgba(255,210,77,${0.8 * (1 - t)})` : `rgba(255,138,77,${0.55 * (1 - t)})`);
+      fx.push({ t0: now, life: 1500, draw: (_, e) => {
+        for (const c of cells) {
+          const [x, y] = centres[c];
+          if (c === centre) {
+            const f = Math.floor(e / 80);
+            if (f < 4) centred('boom' + f, x, y - 6);
+            else { const pe = e - 320, fade = Math.floor(pe / 220); if (fade < 4) centred('puff', x, y - 10 - Math.floor(pe / 160), fade); }
+          } else {
+            const delay = 60 + ((c * 37) % 3) * 40, f = Math.floor((e - delay) / 70);
+            if (e < delay) continue;
+            if (f < 3) centred('boomS' + f, x, y - 2);
+            else { const pe = e - delay - 210, fade = Math.floor(pe / 180); if (fade < 4) centred('puffS', x, y - 5 - Math.floor(pe / 200), fade); }
+          }
+        }
       } });
     },
-    /** A bomb that scattered: from where it was aimed to where it landed. */
+    /** A bomb that scattered: a trail of dots from where it was aimed to where it landed. */
     arrow(/** @type {number} */ from, /** @type {number} */ to, /** @type {number} */ now) {
-      fx.push({ t0: now, life: 1400, draw: (t) => {
+      fx.push({ t0: now, life: 900, draw: (t) => {
         const [ax, ay] = centres[from], [bx, by] = centres[to];
+        const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay), 1), u = Math.min(1, t / 0.35);
         b.globalAlpha = t < 0.7 ? 1 : (1 - t) / 0.3;
-        line(ax, ay, bx, by, COLORS.bomb);
-        const a = Math.atan2(by - ay, bx - ax);
-        for (const s of [-0.5, 0.5]) line(bx, by, bx - 6 * Math.cos(a + s), by - 6 * Math.sin(a + s), COLORS.bomb);
+        if (t < 0.25) crosshair(ax, ay, COLORS.bomb);
+        for (let s = 0; s <= n * u; s += 3) {
+          const x = Math.round(ax + ((bx - ax) * s) / n), y = Math.round(ay + ((by - ay) * s) / n);
+          b.fillStyle = pal.out; dot(x, y + 1);
+          b.fillStyle = COLORS.bomb; dot(x, y);
+        }
         b.globalAlpha = 1;
       } });
     },
-    clear() { fx = []; },
+    clear() { fx = []; hits = new Map(); turns = new Map(); },
   };
 
   return {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createGame, resolveTurn, inCommand, living, idle, cellAt, DEFAULTS } from '../src/sim.js';
 import { createGrid } from '../src/hex.js';
 import { createAI } from '../src/ai.js';
-import { buildTimeline, stateAfter } from '../src/playback.js';
+import { buildTimeline, stateAfter, bodiesAfter } from '../src/playback.js';
 
 const C = (col, row) => cellAt(createGrid(DEFAULTS.width, DEFAULTS.height), col, row);
 
@@ -134,4 +134,51 @@ test('R13: a flyer is shown in the air from its take-off beat, through its steps
   assert.deepEqual(stateAfter(before, beats, 0).air, [true, true]);
   assert.deepEqual(stateAfter(before, beats, 2).air, [true, true]);   // the lander is still up while it moves
   assert.deepEqual(stateAfter(before, beats, 3).air, [true, false]);
+});
+
+// ---- Bodies (presentation: where the fallen lie) ----
+
+const twoTroopers = (air = [false, false]) => ({ cell: [5, 9], air, shock: [0, 0], down: [false, false], pool: [3, 3], owner: [], victoryCells: [] });
+const kill = (to) => ({ kind: 'fire', wave: 'all', shots: [{ kind: 'fire', from: 1 - to, to, shock: 3 }] });
+const step = (id, from, to) => ({ kind: 'step', index: 0, moves: [{ id, from, to }], shots: [], blocked: [], pinned: [] });
+
+test('a trooper downed leaves a body in its hex, from the beat it falls', () => {
+  const before = twoTroopers(), beats = [kill(1)];
+  assert.deepEqual(bodiesAfter([], before, beats, -1), []);
+  assert.deepEqual(bodiesAfter([], before, beats, 0), [{ id: 1, cell: 9 }]);
+});
+
+test('walking into a hex clears its bodies; flying over leaves them', () => {
+  const beats = [kill(1), step(0, 5, 9)];
+  assert.deepEqual(bodiesAfter([], twoTroopers(), beats, 1), []);
+  assert.deepEqual(bodiesAfter([], twoTroopers([true, false]), beats, 1), [{ id: 1, cell: 9 }]);
+});
+
+test('landing in a hex clears its bodies', () => {
+  const before = twoTroopers([true, false]);
+  const beats = [kill(1), step(0, 5, 9), { kind: 'settle', heights: [{ id: 0, air: false }] }];
+  assert.deepEqual(bodiesAfter([], before, beats, 1), [{ id: 1, cell: 9 }]);
+  assert.deepEqual(bodiesAfter([], before, beats, 2), []);
+});
+
+test('bodies from earlier stages stay until someone walks in', () => {
+  const old = [{ id: 7, cell: 9 }, { id: 8, cell: 40 }];
+  assert.deepEqual(bodiesAfter(old, twoTroopers(), [step(0, 5, 9)], 0), [{ id: 8, cell: 40 }]);
+});
+
+test('over CPU games, bodies are only of the downed, each where it fell', () => {
+  for (const seed of [3, 11, 29]) {
+    let bodies = [];
+    const fell = new Map();
+    eachStage({ ...PLAYTEST, seed }, 60, ({ game, before, beats }) => {
+      bodies = bodiesAfter(bodies, before, beats, beats.length - 1);
+      for (const t of game.troopers) if (t.down && !before.down[t.id]) fell.set(t.id, t.cell);
+      for (const d of bodies) {
+        assert.ok(game.troopers[d.id].down, `body of a living trooper ${d.id}`);
+        assert.equal(d.cell, fell.get(d.id));
+      }
+      assert.equal(new Set(bodies.map((d) => d.id)).size, bodies.length);
+    });
+    assert.ok(fell.size > 0, 'someone fell');
+  }
 });

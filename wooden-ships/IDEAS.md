@@ -66,9 +66,14 @@ pulled in from the corners on wide screens.
   as twin propellers; it's one lobe down her track now, each blob
   spreading as it fades so the wash widens behind her. (Wave arcs and
   wave lines were tried for the wake and didn't look right.)
-- **Wind shifts you can see.** Shifts come without warning, and that
+- **Wind shifts you can see (done).** Shifts come without warning, and that
   should stay. But when one happens, something at sea could show it: the
   sails flog for a moment, or the crests turn visibly, rather than a text
+  notice. Both ships' sails flog for 1.2 s (the yard shakes, the canvas
+  empties and fills, the ensign flutters), and a cat's paw, a band of
+  small crests already turned to the new wind, sweeps across the view
+  from upwind in 2 s. The crests themselves already turned with the wind,
+  but over the 5 s the shift eases in, and by at most 30°, too gently to
   notice.
 
 - **Calmer water in a wind shadow.** With wind shadow on, a ship just

@@ -39,7 +39,11 @@ last two also need a relay: `node multiplayer/server.js`. Wooden Ships has
 `RELAY=ws://127.0.0.1:8788`, through a relay).
 `coreward-bound/tools/e2e.cjs` plays Coreward Bound turns and a whole game.
 `star-troopers/tools/e2e-local.cjs` plays a whole Star Troopers game through
-taps and drags (same server, no relay). `coreward-bound/tools/e2e-two-tab.cjs`
+taps and drags (same server, no relay). `star-troopers/tools/render-shots.cjs <dir>`
+draws Star Troopers scenes (shots, bombs, the fallen, beacons, plotting,
+figures) with the real renderer at set moments, as PNGs and a contact sheet,
+for looking at art changes; `render-shots.cjs perf` times `draw()` with the
+CPU throttled (same server). `coreward-bound/tools/e2e-two-tab.cjs`
 and `star-troopers/tools/e2e-two-tab.cjs` play online games between two
 tabs (with `RELAY=ws://127.0.0.1:8788`, through a relay).
 

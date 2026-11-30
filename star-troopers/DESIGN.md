@@ -793,3 +793,7 @@ homage, but they said "board game", and this isn't one.
   and a drop shadow, and rise from above the figure's head as they fade.
 - Everything was drawn for this game, as character grids in
   `sprites.js`; no asset packs.
+- To look at an art change, `tools/render-shots.cjs` draws fixed scenes
+  (shots, a miss, a kill, bombs, beacons, plotting, figures) with the real
+  renderer at set moments in any world, flipped too, and `perf` times
+  `draw()` with the CPU throttled.

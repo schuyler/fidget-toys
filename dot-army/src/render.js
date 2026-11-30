@@ -51,11 +51,16 @@ function safeInsets() {
  * @typedef {Object} Particle
  * @property {number} x @property {number} y @property {number} vx @property {number} vy
  * @property {number} life @property {number} max @property {string} color @property {number} size
- * @property {number} kind 0 = spark, 1 = ring
+ * @property {number} kind 0 = spark, 1 = ring, 2 = puff (filled, soft; only with the `fx` option)
  */
 
-/** @param {HTMLCanvasElement} canvas */
-export function createRenderer(canvas) {
+/**
+ * @param {HTMLCanvasElement} canvas
+ * @param {{ fx?: boolean }} [opts] fx: experimental effects (a filled puff where a dot
+ *   dies, a brief brightening of the dot that killed it). Off by default.
+ */
+export function createRenderer(canvas, opts = {}) {
+  const fancy = !!opts.fx;
   const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
   let dpr = 1, cw = 0, ch = 0;
   let size = 8, ox = 0, oy = 0, bw = 0, bh = 0;
@@ -76,6 +81,8 @@ export function createRenderer(canvas) {
   /** @type {Particle[]} */ let particles = [];
   /** @type {Map<number, {flash: number, shake: number, wave: number, waveColor: string, alert: number}>} */
   let spawnFx = new Map();
+  /** Brightening on dots that just landed a kill (fx only): dot id → 1..0. @type {Map<number, number>} */
+  let dotFlash = new Map();
   let shake = 0;
 
   /** @param {Game} g */
@@ -83,6 +90,7 @@ export function createRenderer(canvas) {
     game = g;
     particles = [];
     spawnFx = new Map();
+    dotFlash = new Map();
     heat = [new Float32Array(g.grid.N), new Float32Array(g.grid.N)];
     glowCanvas.width = g.grid.W * 2 + 1;
     glowCanvas.height = g.grid.H;
@@ -162,7 +170,13 @@ export function createRenderer(canvas) {
         const v = (0.6 + Math.random() * 1.6) * size * 6;
         particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: 0.35 + Math.random() * 0.3, color, size: size * (0.25 + Math.random() * 0.25), kind: 0 });
       }
-      particles.push({ x, y, vx: 0, vy: 0, life: 0, max: 0.25, color: '#ffffff', size: size * 0.6, kind: 1 });
+      if (fancy) {
+        particles.push({ x, y, vx: 0, vy: 0, life: 0, max: 0.32, color, size, kind: 2 });
+        const killer = game.occ[k.killerCell];
+        if (killer) dotFlash.set(killer.id, 1);
+      } else {
+        particles.push({ x, y, vx: 0, vy: 0, life: 0, max: 0.25, color: '#ffffff', size: size * 0.6, kind: 1 });
+      }
     }
     for (const h of ev.hits) {
       const fx = fxFor(h.spawn);
@@ -250,7 +264,7 @@ export function createRenderer(canvas) {
     ctx.restore();
 
     drawSpawns(dt);
-    drawDots(alpha);
+    drawDots(alpha, dt);
     drawClashes();
     drawParticles(dt);
     drawTargets(ui);
@@ -342,34 +356,49 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawDots(/** @type {number} */ alpha) {
+  function drawDots(/** @type {number} */ alpha, /** @type {number} */ dt) {
     if (!game) return;
     const g = game.grid;
     const t = alpha * alpha * (3 - 2 * alpha); // smoothstep: a little "march" in each step
     const r = size * 0.78;
+    /** Add one dot's arrowhead to the current path. */
+    const addArrow = (/** @type {import('./sim.js').Dot} */ d) => {
+      const [x0, y0] = cellCenter(g, d.prevCell, size);
+      const [x1, y1] = cellCenter(g, d.cell, size);
+      const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+      let a0 = dirAngle(d.prevFacing), a1 = dirAngle(d.facing);
+      let da = a1 - a0;
+      if (da > Math.PI) da -= Math.PI * 2;
+      if (da < -Math.PI) da += Math.PI * 2;
+      const a = a0 + da * Math.min(1, t * 1.6);
+      // arrowhead: tip, two back corners, and a notch
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const pt = (/** @type {number} */ fx, /** @type {number} */ fy) => [x + fx * ca - fy * sa, y + fx * sa + fy * ca];
+      const [tx, ty] = pt(r * 1.1, 0);
+      const [lx, ly] = pt(-r * 0.75, -r * 0.8);
+      const [nx, ny] = pt(-r * 0.35, 0);
+      const [rx, ry] = pt(-r * 0.75, r * 0.8);
+      ctx.moveTo(tx, ty); ctx.lineTo(lx, ly); ctx.lineTo(nx, ny); ctx.lineTo(rx, ry); ctx.closePath();
+    };
     for (let p = 0; p < 2; p++) {
       ctx.beginPath();
-      for (const d of game.dots) {
-        if (d.player !== p) continue;
-        const [x0, y0] = cellCenter(g, d.prevCell, size);
-        const [x1, y1] = cellCenter(g, d.cell, size);
-        const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
-        let a0 = dirAngle(d.prevFacing), a1 = dirAngle(d.facing);
-        let da = a1 - a0;
-        if (da > Math.PI) da -= Math.PI * 2;
-        if (da < -Math.PI) da += Math.PI * 2;
-        const a = a0 + da * Math.min(1, t * 1.6);
-        // arrowhead: tip, two back corners, and a notch
-        const ca = Math.cos(a), sa = Math.sin(a);
-        const pt = (/** @type {number} */ fx, /** @type {number} */ fy) => [x + fx * ca - fy * sa, y + fx * sa + fy * ca];
-        const [tx, ty] = pt(r * 1.1, 0);
-        const [lx, ly] = pt(-r * 0.75, -r * 0.8);
-        const [nx, ny] = pt(-r * 0.35, 0);
-        const [rx, ry] = pt(-r * 0.75, r * 0.8);
-        ctx.moveTo(tx, ty); ctx.lineTo(lx, ly); ctx.lineTo(nx, ny); ctx.lineTo(rx, ry); ctx.closePath();
-      }
+      for (const d of game.dots) if (d.player === p) addArrow(d);
       ctx.fillStyle = COLORS.players[p];
       ctx.fill();
+    }
+    if (fancy && dotFlash.size) {
+      // brighten dots that just killed: a white wash over the same arrowhead
+      const live = new Map(game.dots.map((d) => [d.id, d]));
+      for (const [id, f] of dotFlash) {
+        const d = live.get(id);
+        const left = f - dt * 4;
+        if (!d || left <= 0) { dotFlash.delete(id); continue; }
+        dotFlash.set(id, left);
+        ctx.beginPath();
+        addArrow(d);
+        ctx.fillStyle = `rgba(255,255,255,${(f * 0.5).toFixed(3)})`;
+        ctx.fill();
+      }
     }
   }
 
@@ -403,7 +432,18 @@ export function createRenderer(canvas) {
       p.x += p.vx * dt; p.y += p.vy * dt;
       p.vx *= 1 - dt * 4; p.vy *= 1 - dt * 4;
       ctx.globalAlpha = k;
-      if (p.kind === 1) {
+      if (p.kind === 2) {
+        // soft filled puff: grows and fades; alpha is eased so it dies out smoothly
+        const rad = size * (0.3 + (1 - k) * 1.3);
+        const gr = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad);
+        gr.addColorStop(0, p.color);
+        gr.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.globalAlpha = k * k * 0.7;
+        ctx.fillStyle = gr;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.kind === 1) {
         ctx.strokeStyle = p.color;
         ctx.lineWidth = 1.5;
         ctx.beginPath();

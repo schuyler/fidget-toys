@@ -60,6 +60,12 @@ export const DEFAULTS = {
   relicsToWin: 3,
   relicRespawn: 3,     // rounds after a pickup before a new relic appears on a free spawn hex
   turnLimit: 60,       // rounds; then the higher score wins
+  neutrals: 0,         // mirrored pairs of neutral systems; 0 = off. The setting sets 2.
+  neutralRange: 2,     // territory radius (neutralGap and neutralHomeGap must stay above 2× and 1× this plus 1, or territories overlap / reach homes)
+  neutralHomeGap: 4,   // min distance from either home
+  neutralGap: 5,       // min distance between neutrals
+  neutralGarrison: 1,  // starting fleets = value + this
+  raidMin: 3,          // a neutral raids only with at least this many fleets (it keeps 1 home)
   seed: 1,
 };
 
@@ -73,6 +79,18 @@ export const DEFAULTS = {
  * @property {number} ready   fleets that may still jump this turn
  * @property {number} idle    fleets that began this turn here and haven't left: only these can be spent on growing, building and research
  * @property {number} relics  relics carried
+ */
+
+/** The neutral side in combat and flip events. */
+export const NEUTRAL = -1;
+
+/**
+ * @typedef {Object} Neutral
+ * @property {number} cell
+ * @property {number} value     fixed (= the hex's potential)
+ * @property {number} fleets    garrison
+ * @property {number} rp        bank, starts at 0
+ * @property {boolean} revealed revealed to both civs
  */
 
 /**
@@ -104,6 +122,7 @@ export const DEFAULTS = {
  * @property {number[]} spawns      the hexes a relic can appear on: the centre and its six neighbours
  * @property {number[]} respawn     pending new relics, each the rounds left (0 = waiting for a free spawn hex)
  * @property {Stack[]} stacks
+ * @property {Neutral[]} neutrals   neutral systems, [] when off; a taken one is removed
  * @property {Civ[]} civs
  * @property {number} turn          half-turns played: civ turn+0 = first player
  * @property {number} current       civ whose turn it is
@@ -125,6 +144,8 @@ export const DEFAULTS = {
  * | {type: 'deliver', civ: number, cell: number, relics: number, total: number}
  * | {type: 'combat', cell: number, attacker: number, defender: number, before: [number, number], after: [number, number], rounds: number}
  * | {type: 'flip', civ: number, from: number, cell: number, roll: number, need: number, ok: boolean, tech: number}
+ * | {type: 'reveal', civ: number, cell: number}
+ * | {type: 'raid', cell: number, target: number, civ: number, n: number}
  * | {type: 'found', civ: number, cell: number}
  * | {type: 'grow', civ: number, cell: number, value: number}
  * | {type: 'build', civ: number, cell: number}
@@ -265,7 +286,7 @@ export function createGame(opts = {}) {
     owner: new Int8Array(N).fill(-1), value: new Uint8Array(N),
     founded: new Int32Array(N).fill(-1), grown: new Int32Array(N).fill(-1), built: new Uint8Array(N),
     relicAt: new Uint8Array(N), spawns: [], respawn: [],
-    stacks: [], civs: [civ(), civ()],
+    stacks: [], neutrals: [], civs: [civ(), civ()],
     turn: 0, current: 0, first: 0, winner: -1, winBy: '',
     epoch: 0, sightCache: [{ key: -1, map: new Uint8Array(N) }, { key: -1, map: new Uint8Array(N) }],
   };
@@ -280,8 +301,36 @@ export function createGame(opts = {}) {
     for (const i of within(grid, home, 1)) game.civs[c].known[i] = 1;
     drawOffer(game, c);
   }
+  if (params.neutrals > 0) placeNeutrals(game);
   game.civs[1].rp += params.secondRp;
   return game;
+}
+
+/**
+ * Mirrored pairs of neutral systems on arm hexes outside the inner third,
+ * away from both homes and from each other. Stops early if none fit.
+ * @param {Game} game
+ */
+function placeNeutrals(game) {
+  const { grid: g, params: p, rng } = game;
+  /** @type {number[]} */ const cands = [];
+  for (let i = 0; i < g.N; i++) {
+    if (game.terrain[i] !== ARM || game.beacon[i] || ring(g, i) * 3 <= g.R) continue;
+    if (game.civs.every((c) => hexDist(g, i, c.home) >= p.neutralHomeGap)) cands.push(i);
+  }
+  for (let pair = 0; pair < p.neutrals; pair++) {
+    for (let i = cands.length - 1; i > 0; i--) {
+      const j = rng.int(i + 1);
+      [cands[i], cands[j]] = [/** @type {number} */ (cands[j]), /** @type {number} */ (cands[i])];
+    }
+    const far = (/** @type {number} */ c) => game.neutrals.every((n) => hexDist(g, n.cell, c) >= p.neutralGap);
+    const pick = cands.find((c) => far(c) && far(rotate(g, c)));
+    if (pick === undefined) break;
+    for (const cell of [pick, rotate(g, pick)]) {
+      const value = game.potential[cell];
+      game.neutrals.push({ cell, value, fleets: value + p.neutralGarrison, rp: 0, revealed: false });
+    }
+  }
 }
 
 // ---------------------------------------------------------------- queries
@@ -306,6 +355,16 @@ export function stackAt(game, owner, cell) {
 /** The enemy stack in a hex, if any. */
 export function enemyAt(/** @type {Game} */ game, /** @type {number} */ c, /** @type {number} */ cell) {
   return game.stacks.find((s) => s.owner !== c && s.cell === cell) ?? null;
+}
+
+/** The neutral system on a hex, if any. */
+export function neutralAt(/** @type {Game} */ game, /** @type {number} */ cell) {
+  return game.neutrals.find((n) => n.cell === cell) ?? null;
+}
+
+/** The neutral whose territory (every hex within neutralRange, its own included) holds a hex, if any. */
+export function territoryOf(/** @type {Game} */ game, /** @type {number} */ cell) {
+  return game.neutrals.find((n) => hexDist(game.grid, n.cell, cell) <= game.params.neutralRange) ?? null;
 }
 
 /** A settlement with an enemy stack in it is besieged: it makes nothing and builds nothing. */
@@ -539,10 +598,28 @@ export function jump(game, from, to, n) {
  */
 function arrive(game, c, cell, fleets, relics, chain, ev) {
   game.civs[c].known[cell] = 1;
+  const territory = territoryOf(game, cell);
+  if (territory && !territory.revealed) {
+    territory.revealed = true;
+    for (const civ of game.civs) civ.known[territory.cell] = 1;
+    ev.push({ type: 'reveal', civ: c, cell: territory.cell });
+  }
   const foe = enemyAt(game, c, cell);
   if (foe) {
     const r = fight(game, c, fleets, foe, ev, cell);
     fleets = r;
+    if (fleets <= 0) {
+      if (relics) dropRelics(game, cell, relics, ev);
+      return;
+    }
+  }
+  const garrison = neutralAt(game, cell);
+  if (garrison && garrison.fleets > 0) {
+    const before = /** @type {[number, number]} */ ([fleets, garrison.fleets]);
+    const [a, d, rounds] = battle(game, fleets, level(game, c, FORCE), garrison.fleets, 1);
+    fleets = a;
+    garrison.fleets = d;
+    ev.push({ type: 'combat', cell, attacker: c, defender: NEUTRAL, before, after: [a, d], rounds });
     if (fleets <= 0) {
       if (relics) dropRelics(game, cell, relics, ev);
       return;
@@ -558,25 +635,38 @@ function arrive(game, c, cell, fleets, relics, chain, ev) {
   mine.relics += relics;
   deliver(game, mine, ev);
   if (mine.relics > 1) { dropRelics(game, cell, mine.relics - 1, ev); mine.relics = 1; } // only by scatter
-  if (game.owner[cell] >= 0 && game.owner[cell] !== c) tryFlip(game, mine, ev);
+  tryFlip(game, mine, ev);
 }
 
 /**
- * Fight to the finish. Returns the attacker's surviving fleets.
+ * Rounds of combat to the finish: the attacker's dice first, then the
+ * defender's, each side hitting for (fleets + Force) × d6 / 10, at least 1.
+ * @param {Game} game @param {number} a @param {number} fa @param {number} d @param {number} fd
+ * @returns {[number, number, number]} the survivors of each side and the rounds fought
+ */
+function battle(game, a, fa, d, fd) {
+  let rounds = 0;
+  while (a > 0 && d > 0) {
+    rounds++;
+    const ha = Math.max(1, Math.floor(((a + fa) * rollD6(game, 0)) / 10));
+    const hd = Math.max(1, Math.floor(((d + fd) * rollD6(game, 1)) / 10));
+    a = Math.max(0, a - hd);
+    d = Math.max(0, d - ha);
+  }
+  return [a, d, rounds];
+}
+
+/**
+ * Fight a rival stack to the finish. Returns the attacker's surviving fleets.
  * @param {Game} game @param {number} c @param {number} fleets @param {Stack} foe
  * @param {GameEvent[]} ev @param {number} cell
  */
 function fight(game, c, fleets, foe, ev, cell) {
   const before = /** @type {[number, number]} */ ([fleets, foe.fleets]);
   const fa = level(game, c, FORCE), fd = level(game, foe.owner, FORCE) + (game.owner[cell] === foe.owner ? 1 : 0);
-  let rounds = 0;
-  while (fleets > 0 && foe.fleets > 0) {
-    rounds++;
-    const ha = Math.max(1, Math.floor(((fleets + fa) * rollD6(game, c)) / 10));
-    const hd = Math.max(1, Math.floor(((foe.fleets + fd) * rollD6(game, foe.owner)) / 10));
-    fleets = Math.max(0, fleets - hd);
-    foe.fleets = Math.max(0, foe.fleets - ha);
-  }
+  const [a, d, rounds] = battle(game, fleets, fa, foe.fleets, fd);
+  fleets = a;
+  foe.fleets = d;
   foe.ready = Math.min(foe.ready, foe.fleets);
   foe.idle = Math.min(foe.idle, foe.fleets);
   ev.push({ type: 'combat', cell, attacker: c, defender: foe.owner, before, after: [fleets, foe.fleets], rounds });
@@ -597,23 +687,25 @@ function deliver(game, s, ev) {
 }
 
 /**
- * Try to take an undefended enemy settlement.
+ * Try to take an undefended enemy settlement, or a neutral system with no garrison.
  * @param {Game} game @param {Stack} s @param {GameEvent[]} ev
  */
 function tryFlip(game, s, ev) {
   const cell = s.cell, from = game.owner[cell];
-  if (from < 0 || from === s.owner || enemyAt(game, s.owner, cell)) return;
+  const neutral = neutralAt(game, cell);
+  if ((from < 0 && !neutral) || from === s.owner || enemyAt(game, s.owner, cell)) return;
   const roll = rollD6(game, s.owner);
-  const need = game.value[cell] + 4;
+  const need = (neutral ? neutral.value : game.value[cell]) + 4;
   const ok = roll + s.fleets + level(game, s.owner, FORCE) >= need;
   let tech = -1;
   if (ok) {
     game.owner[cell] = s.owner;
     game.epoch++;
-    game.value[cell] = Math.max(0, game.value[cell] - 1);
+    game.value[cell] = Math.max(0, (neutral ? neutral.value : game.value[cell]) - 1);
     game.founded[cell] = game.turn;
     game.civs[s.owner].known[cell] = 1;
-    if (rollD6(game, s.owner) >= 5) {
+    if (neutral) game.neutrals.splice(game.neutrals.indexOf(neutral), 1);
+    else if (rollD6(game, s.owner) >= 5) {
       const mine = game.civs[s.owner].techs;
       const theirs = game.civs[from].techs.filter((t) => !mine.includes(t));
       if (theirs.length) {
@@ -623,7 +715,7 @@ function tryFlip(game, s, ev) {
     }
   }
   ev.push({ type: 'flip', civ: s.owner, from, cell, roll, need: need - s.fleets - level(game, s.owner, FORCE), ok, tech });
-  if (ok) {
+  if (ok && !neutral) {
     if (!game.owner.some((o) => o === from)) eliminate(game, from, ev);
   }
 }
@@ -729,6 +821,7 @@ export function buildOptions(game, cell) {
   else if (game.terrain[cell] === VOID) out.found = 'Nothing can be settled in the void.';
   else if (isCore(game, cell)) out.found = 'Nothing can be settled in the core.';
   else if (!game.civs[c].known[cell]) out.found = 'Land here first, to see what it is worth.';
+  else if (territoryOf(game, cell)) out.found = "Inside a neutral's territory: take it first.";
   else if (!s || s.fleets < p.foundCost) out.found = `Needs ${p.foundCost} fleets here.`;
   else if (s.relics && s.fleets <= p.foundCost) out.found = RELIC_STAYS;
   if (!mine) out.grow = out.build = 'Not your settlement.';
@@ -844,6 +937,7 @@ export function endTurn(game) {
       removeStack(game, s);
     }
   }
+  raid(game, ev);
   game.turn++;
   game.current = 1 - game.current;
   const c = game.current, p = game.params;
@@ -859,6 +953,7 @@ export function endTurn(game) {
       } else waiting.push(left);
     }
     game.respawn = waiting;
+    growNeutrals(game);
   }
   // a carrier that waited at a settlement founded or taken last turn delivers now
   for (const s of game.stacks) if (s.owner === c) deliver(game, s, ev);
@@ -898,10 +993,61 @@ export function endTurn(game) {
   }
   // sieges: stacks sitting in enemy settlements try again to take them
   for (const s of game.stacks.slice()) {
-    if (s.owner === c && game.owner[s.cell] >= 0 && game.owner[s.cell] !== c && game.stacks.includes(s)) tryFlip(game, s, ev);
+    if (s.owner === c && game.stacks.includes(s)) tryFlip(game, s, ev);
   }
   checkWin(game, ev);
   return ev;
+}
+
+/**
+ * As a civ's turn ends, each neutral with enough fleets raids that civ's
+ * weakest stack in its territory (nearer, then lower cell, on a tie),
+ * sending all but one fleet. Survivors go home.
+ * @param {Game} game @param {GameEvent[]} ev
+ */
+function raid(game, ev) {
+  const g = game.grid, c = game.current;
+  for (const n of game.neutrals) {
+    if (n.fleets < game.params.raidMin) continue;
+    const dist = (/** @type {Stack} */ s) => hexDist(g, s.cell, n.cell);
+    const target = game.stacks
+      .filter((s) => s.owner === c && dist(s) <= game.params.neutralRange)
+      .sort((a, b) => a.fleets - b.fleets || dist(a) - dist(b) || a.cell - b.cell)[0];
+    if (!target) continue;
+    const sent = n.fleets - 1;
+    n.fleets = 1;
+    ev.push({ type: 'raid', cell: n.cell, target: target.cell, civ: c, n: sent });
+    const before = /** @type {[number, number]} */ ([sent, target.fleets]);
+    const [a, d, rounds] = battle(game, sent, 0, target.fleets, level(game, c, FORCE));
+    target.fleets = d;
+    target.ready = Math.min(target.ready, d);
+    target.idle = Math.min(target.idle, d);
+    n.fleets += a;
+    ev.push({ type: 'combat', cell: target.cell, attacker: NEUTRAL, defender: c, before, after: [a, d], rounds });
+    if (d <= 0) {
+      if (target.relics) dropRelics(game, target.cell, target.relics, ev);
+      removeStack(game, target);
+    }
+  }
+}
+
+/**
+ * Once a round, each neutral nobody is besieging earns its value, pays upkeep
+ * like a civ and builds a fleet if it can afford one and is below value + freeStack.
+ * @param {Game} game
+ */
+function growNeutrals(game) {
+  const p = game.params;
+  for (const n of game.neutrals) {
+    if (game.stacks.some((s) => s.cell === n.cell)) continue;
+    n.rp += n.value - Math.max(0, n.fleets - p.freeStack);
+    while (n.rp < 0) {
+      if (n.fleets <= p.freeStack) { n.rp = 0; break; }
+      n.fleets--;
+      n.rp++;
+    }
+    if (n.rp >= p.fleetCost && n.fleets < n.value + p.freeStack) { n.rp -= p.fleetCost; n.fleets++; }
+  }
 }
 
 /** @param {Game} game @param {GameEvent[]} ev */
@@ -945,6 +1091,7 @@ export function stateHash(/** @type {Game} */ game) {
   for (const civ of game.civs) { mix(civ.rp); mix(civ.relics); for (const t of civ.techs) mix(t); }
   for (let i = 0; i < game.grid.N; i++) mix(game.founded[i] + 1);
   for (const t of game.respawn) mix(t);
+  for (const n of game.neutrals) { mix(n.cell); mix(n.value); mix(n.fleets); mix(n.rp); mix(n.revealed ? 1 : 0); }
   return h;
 }
 

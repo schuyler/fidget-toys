@@ -7,10 +7,11 @@
 //   cpu=easy|hard, forces=lighter|standard, swarms=off|on, terrain=open|some|dense: browser settings
 //   seed=N   first seed (default 70000)
 //   ai=opt:v,...   CPU options for both sides (createAI's opts), e.g. ai=fly:0
+//   p=key:v,...    sim parameters over the browser settings (tuning, e.g. p=airHold:2 or p=mirror:0)
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { createGame, resolveTurn, living, los, DRAW, URBAN, endAir } from '../src/sim.js';
+import { createGame, resolveTurn, living, los, DRAW, URBAN, endAir, holdsFromAir } from '../src/sim.js';
 import { hexDist as hd } from '../src/hex.js';
 import { createAI } from '../src/ai.js';
 import { paramsFor, DEFAULT_SETTINGS } from '../src/settings.js';
@@ -20,12 +21,13 @@ const FACTIONS = ['terrans', 'orrin', 'vell'];
 const BUCKETS = [[0, 3], [4, 6], [7, 10], [11, 20], [21, 99]];
 
 const blankFaction = () => ({ stages: 0, air: 0, landings: 0, landHex: 0, landTown: 0, takeoffs: 0, captures: 0,
-  shockAir: 0, shockGround: 0, stagesAir: 0, stagesGround: 0, seen: 0 });
+  shockAir: 0, shockGround: 0, stagesAir: 0, stagesGround: 0, seen: 0,
+  airCaptures: 0, sitAir: 0, sitGround: 0, sitShockAir: 0, sitShockGround: 0 });
 
 /** One game; returns its tallies. */
 function play(/** @type {any} */ job) {
-  const { settings, seed, f0, f1, ai } = job;
-  const game = createGame(paramsFor({ ...settings, you: f0, enemy: f1 }, seed));
+  const { settings, seed, f0, f1, ai, over } = job;
+  const game = createGame({ ...paramsFor({ ...settings, you: f0, enemy: f1 }, seed), ...over });
   const ais = [0, 1].map((side) => createAI(side, (seed * 31 + side * 7 + 1) >>> 0, { level: settings.cpu, ...ai }));
   const fac = Object.fromEntries(FACTIONS.map((f) => [f, blankFaction()]));
   const range = BUCKETS.map(() => ({ shots: 0, attack: 0, defence: 0, miss: 0, shock: 0 }));
@@ -52,7 +54,16 @@ function play(/** @type {any} */ job) {
       if (seen) f.seen++;
     }
     const cells = game.troopers.map((t) => t.cell);
+    // Sitting on a victory hex: starting the stage there and not moving off it.
+    const sitting = game.troopers.map((t) => !t.down && hexes.has(t.cell) && !(orders[t.id]?.path?.length) ? (t.air ? 'air' : 'ground') : '');
     const ev = resolveTurn(game, orders);
+    const took = game.troopers.map(() => 0);
+    for (const s of ev.shots) took[s.to] += s.shock;
+    game.troopers.forEach((t, i) => {
+      if (!sitting[i]) return;
+      const f = fac[t.faction];
+      if (sitting[i] === 'air') { f.sitAir++; f.sitShockAir += took[i]; } else { f.sitGround++; f.sitShockGround += took[i]; }
+    });
     for (const s of ev.shots) {
       const to = game.troopers[s.to];
       // height when hit: fire at the start, overwatch while moving, blasts at the end
@@ -75,8 +86,8 @@ function play(/** @type {any} */ job) {
       else if (game.terrain[t.cell] === URBAN) f.landTown++;
     }
     for (const c of ev.captures) {
-      const taker = game.troopers.find((t) => !t.down && t.cell === c.cell && !t.air);
-      if (taker) fac[taker.faction].captures++;
+      const taker = game.troopers.find((t) => !t.down && t.cell === c.cell && (!t.air || holdsFromAir(game.params, t)));
+      if (taker) { fac[taker.faction].captures++; if (taker.air) fac[taker.faction].airCaptures++; }
     }
   }
   const allHexes = game.winner !== DRAW && game.victory.every((v) => v.owner === game.winner);
@@ -93,16 +104,19 @@ if (!isMainThread) {
   let first = 70000;
   /** @type {Record<string, any>} */
   let ai = {};
+  /** @type {Record<string, any>} */
+  let over = {};
   const settings = { ...DEFAULT_SETTINGS, cpu: 'hard' };
   for (const kv of args.slice(1)) {
     const [k, v] = kv.split('=');
     if (k === 'seed') first = Number(v);
+    else if (k === 'p') over = Object.fromEntries(v.split(',').map((x) => { const [a, b] = x.split(':'); return [a, Number.isNaN(Number(b)) ? b : Number(b)]; }));
     else if (k === 'ai') ai = Object.fromEntries(v.split(',').map((x) => { const [a, b] = x.split(':'); return [a, b === '0' ? false : b === '1' ? true : b]; }));
     else /** @type {any} */ (settings)[k] = v;
   }
   const jobs = [];
   for (const [a, b] of PAIRS) {
-    for (let n = 0; n < per; n++) jobs.push({ settings, seed: first + n, f0: n % 2 ? b : a, f1: n % 2 ? a : b, ai });
+    for (let n = 0; n < per; n++) jobs.push({ settings, seed: first + n, f0: n % 2 ? b : a, f1: n % 2 ? a : b, ai, over });
   }
   const threads = Math.min(availableParallelism(), 8);
   const chunks = Array.from({ length: threads }, (_, i) => jobs.filter((_, j) => j % threads === i));
@@ -112,7 +126,7 @@ if (!isMainThread) {
     w.on('error', reject);
   })))).flat();
 
-  console.log(`settings: ${JSON.stringify({ cpu: settings.cpu, forces: settings.forces, swarms: settings.swarms, terrain: settings.terrain })}${Object.keys(ai).length ? ` ai: ${JSON.stringify(ai)}` : ''}`);
+  console.log(`settings: ${JSON.stringify({ cpu: settings.cpu, forces: settings.forces, swarms: settings.swarms, terrain: settings.terrain })}${Object.keys(ai).length ? ` ai: ${JSON.stringify(ai)}` : ''}${Object.keys(over).length ? ` p: ${JSON.stringify(over)}` : ''}`);
   // 1. Balance and game length.
   /** @type {Record<string, any>} */
   const bal = {};
@@ -147,13 +161,17 @@ if (!isMainThread) {
       'take-offs': t.takeoffs, landings: t.landings,
       'on a hex': `${Math.round((100 * t.landHex) / Math.max(1, t.landings))}%`,
       'on a building': `${Math.round((100 * t.landTown) / Math.max(1, t.landings))}%`,
-      captures: t.captures,
+      captures: t.captures, 'flying': t.airCaptures,
       'shock/stage air': +(t.shockAir / Math.max(1, t.stagesAir)).toFixed(2),
       'shock/stage ground': +(t.shockGround / Math.max(1, t.stagesGround)).toFixed(2),
       'in sight': `${Math.round((100 * t.seen) / Math.max(1, t.stages))}%`,
+      'sit air': `${Math.round((100 * t.sitAir) / Math.max(1, t.stages))}%`,
+      'sit ground': `${Math.round((100 * t.sitGround) / Math.max(1, t.stages))}%`,
+      'sit shock air': +(t.sitShockAir / Math.max(1, t.sitAir)).toFixed(2),
+      'sit shock ground': +(t.sitShockGround / Math.max(1, t.sitGround)).toFixed(2),
     };
   }
-  console.log('\nHow each faction flies (per trooper-stage; landings: where they put down; a hex is a building too, counted once)');
+  console.log('\nHow each faction flies (per trooper-stage; landings: where they put down; a hex is a building too, counted once;\n  captures: flying = taken from the air; sit: stages spent on a victory hex without moving, at each height, and shock per such stage)');
   console.table(fl);
   // 3. Range.
   const tot = BUCKETS.map(() => ({ shots: 0, attack: 0, defence: 0, miss: 0, shock: 0 }));

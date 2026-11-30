@@ -10,6 +10,7 @@
 //            a=airDanger:0 for one that ignores halved dodge in its danger estimates
 //   cpu=easy|hard, forces=lighter|standard, swarms=off|on, terrain=open|some|dense: browser settings
 //   seed=N   first seed (default 50000)
+//   p=key:v,...   sim parameters over the browser settings (tuning, e.g. p=airHold:2)
 // e.g. node star-troopers/tools/versus.js 200 b=fly:0 cpu=hard swarms=off
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
@@ -37,9 +38,9 @@ function parseOpts(/** @type {string} */ s) {
  * @returns {{ winner: 'a'|'b'|'draw', turns: number }}
  */
 function play(/** @type {any} */ job) {
-  const { settings, seed, aSide, fa, fb, a, b } = job;
+  const { settings, seed, aSide, fa, fb, a, b, over } = job;
   const s = { ...settings, you: aSide === 0 ? fa : fb, enemy: aSide === 0 ? fb : fa };
-  const game = createGame(paramsFor(s, seed));
+  const game = createGame({ ...paramsFor(s, seed), ...over });
   const ais = [0, 1].map((side) => createAI(side, (seed * 31 + side * 7 + 1) >>> 0, { level: settings.cpu, ...(side === aSide ? a : b) }));
   while (game.winner < 0) {
     const x = ais[0].plan(game), y = ais[1].plan(game);
@@ -56,12 +57,15 @@ if (!isMainThread) {
   const args = process.argv.slice(2);
   const per = Number(args[0] ?? 200);
   let a = {}, b = {}, first = 50000;
+  /** @type {Record<string, any>} */
+  let over = {};
   const settings = { ...DEFAULT_SETTINGS, cpu: 'hard' };
   for (const kv of args.slice(1)) {
     const [k, v] = kv.split('=');
     if (k === 'a') a = parseOpts(v);
     else if (k === 'b') b = parseOpts(v);
     else if (k === 'seed') first = Number(v);
+    else if (k === 'p') over = Object.fromEntries(v.split(',').map((x) => { const [m, n] = x.split(':'); return [m, Number.isNaN(Number(n)) ? n : Number(n)]; }));
     else /** @type {any} */ (settings)[k] = v;
   }
   // Each pairing: per games, split four ways (A's side x which faction A plays).
@@ -69,7 +73,7 @@ if (!isMainThread) {
   for (const [x, y] of PAIRS) {
     for (let n = 0; n < per; n++) {
       const aSide = n % 2, swap = (n >> 1) % 2;
-      jobs.push({ key: `${x}/${y}`, settings, seed: first + n, aSide, fa: swap ? y : x, fb: swap ? x : y, a, b });
+      jobs.push({ key: `${x}/${y}`, settings, seed: first + n, aSide, fa: swap ? y : x, fb: swap ? x : y, a, b, over });
     }
   }
   const threads = Math.min(availableParallelism(), 8);
@@ -90,7 +94,7 @@ if (!isMainThread) {
     rows[`${x} v ${y}`] = { 'A wins': t.a, 'B wins': t.b, draws: t.draw, turns: +(t.turns / r.length).toFixed(1) };
   }
   rows.all = { 'A wins': total.a, 'B wins': total.b, draws: total.draw, turns: '' };
-  console.log(`A: ${JSON.stringify(a)}  B: ${JSON.stringify(b)}  settings: ${JSON.stringify({ ...settings, you: undefined, enemy: undefined, clock: undefined })}`);
+  console.log(`A: ${JSON.stringify(a)}  B: ${JSON.stringify(b)}  settings: ${JSON.stringify({ ...settings, you: undefined, enemy: undefined, clock: undefined })}${Object.keys(over).length ? `  p: ${JSON.stringify(over)}` : ''}`);
   console.table(rows);
   const n = total.a + total.b;
   const se = Math.sqrt(n) / 2;

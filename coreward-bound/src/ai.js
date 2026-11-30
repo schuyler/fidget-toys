@@ -40,13 +40,16 @@ export const TUNING = {
   worthStep: 40,   // ...plus this per relic already held (up to 3)
   decay: 0.88,     // a goal's value, per turn of travel away
   stall: 6,        // rounds without any change in relics held, found or left to find before taking more risks
-  fightMin: 0.4,   // the least chance of winning a fight it starts (5% when the rival is about to win)
   forceWant: 0.7,  // the chance of winning a campaign gathers fleets for
   lossCost: 25,    // per fleet, weighed by the chance of losing the jump
-  keepHome: 4,     // most fleets home keeps back (half the threat)
   keepRest: 2,     // most other settlements without relics keep back (a third of the threat)
   press: 1.5,      // weight on raids on relic settlements when the rival is one relic short
 };
+// Not in TUNING because a sweep found they rarely bind (DESIGN.md, "Tuning the CPU"): Hard's least
+// chance of winning a fight it starts (fights are nearly always ruled in or out by what they're
+// expected to gain first), and the most fleets home keeps back (home nearly always holds relics,
+// and then keeps what a relic settlement keeps).
+const FIGHT_MIN = 0.4, KEEP_HOME = 4;
 
 /** Exact odds of the attacker winning a fight to the finish, by the dice (see battle in sim.js). */
 const oddsMemo = new Map();
@@ -440,7 +443,7 @@ export function createAI(civ, seed, opts = {}) {
     if (!v.mine[cell] || v.desperate) return 0; // nothing to keep back when the rival wins as its turn starts
     const t = v.threat[cell];
     if (v.heldAt[cell]) return Math.min(hard ? 10 : 8, Math.max(Math.ceil(v.stalled ? t / 2 : t) + 1, v.closing ? 3 : 1));
-    if (cell === game.civs[civ].home) return Math.min(T.keepHome, Math.ceil(t / 2));
+    if (cell === game.civs[civ].home) return Math.min(KEEP_HOME, Math.ceil(t / 2));
     return Math.min(T.keepRest, Math.ceil(t / 3));
   }
 
@@ -756,7 +759,7 @@ export function createAI(civ, seed, opts = {}) {
       const p = winChance(n, v.fa, est, fd);
       const stakes = (foe.relic >= 0 ? relicWorth(v.theirHeld) : 0) + (v.loose.get(cell) ?? 0) * 60 + (game.owner[cell] === rival ? 20 + v.heldAt[cell] * 80 : 0);
       const ev = p * (6 * est + stakes) - (v.desperate ? 0 : (1 - p) * 8 * n);
-      if (p < (v.desperate ? 0.05 : hard ? T.fightMin : 0.55) || ev <= 0) return s - 60;
+      if (p < (v.desperate ? 0.05 : hard ? FIGHT_MIN : 0.55) || ev <= 0) return s - 60;
       // the goal's value at the target is only got by winning
       if (f && f[cell] === 0) s = s * p;
       return s + ev;
@@ -766,7 +769,7 @@ export function createAI(civ, seed, opts = {}) {
       const est = garrisonGuess(nb);
       const p = winChance(n, v.fa, est, 1);
       const ev = p * 6 * est - (1 - p) * 8 * n;
-      if (p < (hard ? T.fightMin : 0.55) || ev <= 0) return s - 60;
+      if (p < (hard ? FIGHT_MIN : 0.55) || ev <= 0) return s - 60;
       if (f && f[cell] === 0) s = s * p;
       s += ev;
     }

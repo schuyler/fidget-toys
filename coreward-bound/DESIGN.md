@@ -516,7 +516,49 @@ Rough edges: stacks sometimes go back and forth between neighbouring
 hexes when two goals pull about evenly (5–9% of jumps go straight back);
 a few small games still stall at 3–3 with the last relic unfound behind
 the rival's lines; and the values (relic worth, the 0.88 decay, the
-garrison shares) were tuned by eye against these numbers, not searched.
+garrison shares) were tuned by eye against these numbers (searched
+since: see below).
+
+### Tuning the CPU
+
+The CPU's hand-set values are `TUNING` in `src/ai.js`. `tools/headless.js
+try=key:v` plays a variant against the unchanged CPU, alternating seats,
+and `galaxy=mix` cycles the sizes. Each variant's win rate is compared
+with a control row (the unchanged CPU against itself on the same games),
+not with 50%.
+
+A first screen, 1,000 games each, tried every value at about half and
+double its distance from the default (relic worth 90 / 150 and +20 / +60
+per relic held, decay 0.82 / 0.93, stall 3 / 10 rounds, fight threshold
+0.3 / 0.5, campaign odds 0.6 / 0.8, loss cost 12 / 40, garrison caps,
+the pressed raid weight 1 / 2.5). Every variant won 48.4–51.9% against a
+control of 49.1%, about the spread twenty identical CPUs would show. The
+leaders, re-run on 3,000 games each (2,000 of them new galaxies):
+
+| Variant | Wins vs the unchanged CPU | Fights outside the inner third, per game |
+|---|---|---|
+| control (unchanged) | 49.5% | 1.84 |
+| decay 0.76 / 0.80 / 0.82 / 0.85 | 47.5 / 48.7 / 49.8 / 48.1% | 1.97 / 1.87 / 1.91 / 1.85 |
+| relic worth +20 per relic held | 50.0% | 1.76 |
+| garrisons elsewhere keep 1 | 49.1% | 2.12 |
+| the three together (decay 0.82) | 47.6% | 2.18 |
+
+One standard error is about 0.9 points here. decay 0.82's lead in the
+screen (+2.8) was the luck of picking the best of twenty, and nothing
+beats the current values. Their strength sits on a plateau, so the
+values stay. Gains in play are more likely to come from what the CPU
+does than from these numbers.
+
+Two values didn't change a single game in the screen and were taken out
+of `TUNING` (now fixed constants): the fight threshold, since fights are
+ruled in or out by their expected gain first, and home's garrison cap,
+since home nearly always holds relics and keeps what a relic settlement
+keeps.
+
+One value changes the game without changing strength: other settlements
+keeping at most 1 fleet instead of 2 raised fights outside the inner
+third from 1.84 to 2.12 a game, with only one side using it. It's a
+lever for contact if playtests want more.
 
 ## Implementation steps
 

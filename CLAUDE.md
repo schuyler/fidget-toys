@@ -39,7 +39,7 @@ last two also need a relay: `node multiplayer/server.js`. Wooden Ships has
 `wooden-ships/tools/e2e-two-tab.cjs` (online between two tabs; with
 `RELAY=ws://127.0.0.1:8788`, through a relay).
 `wooden-ships/tools/sound-sampler.cjs <dir> [scene ...]` renders the
-synthesised sound (`src/audio.js`) offline to WAV and MP3 through the real
+synthesized sound (`src/audio.js`) offline to WAV and MP3 through the real
 code, for listening to sound changes (same server).
 `coreward-bound/tools/e2e.cjs` plays Coreward Bound turns and a whole game.
 `star-troopers/tools/e2e-local.cjs` plays a whole Star Troopers game through

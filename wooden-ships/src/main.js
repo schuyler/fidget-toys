@@ -438,7 +438,7 @@ function frame(/** @type {number} */ now) {
 // ---------------------------------------------------------------------------
 // Sound: what the audio needs from the game, read and never changed.
 
-/** Metres to the nearest land, searched out to SHORE_HEARD; refreshed a few times a second. */
+/** Meters to the nearest land, searched out to SHORE_HEARD; refreshed a few times a second. */
 const SHORE_HEARD = 400;
 let shore = Infinity, shoreAt = 0;
 /** Rings of points round your ship, nearest first, until one is on land. */

@@ -1,4 +1,4 @@
-// Synthesised sound (Web Audio, no assets): one-off effects for what happens
+// Synthesized sound (Web Audio, no assets): one-off effects for what happens
 // in the game, and a bed of wind, sea, surf, gulls and canvas that follows
 // the wind and your ship from frame to frame. Presentation only: it reads
 // numbers main.js hands it and never touches the game.
@@ -7,7 +7,7 @@
 // render it offline to WAV. createAudio wraps it for the page: the context
 // can only start after a user gesture, so call unlock() from a pointer handler.
 
-/** Speed of sound, metres per second: the other ship's guns are heard after their flash. */
+/** Speed of sound, meters per second: the other ship's guns are heard after their flash. */
 const SOUND_SPEED = 343;
 /** The bed's share of the mix: well under the guns, so they carry on a small speaker too. */
 const BED_LEVEL = 0.6;
@@ -19,7 +19,7 @@ const MAX_DELAY = 1.5;
 /**
  * What the bed needs each frame. wind: knots. speed: your forward speed,
  * knots. luff: 0–1, how much your sail is shaking (head to wind, in a wind
- * shadow, struck). shore: metres to the nearest land (Infinity for none in
+ * shadow, struck). shore: meters to the nearest land (Infinity for none in
  * hearing). level: 0 silent … 1 full (paused and menus fade it out).
  * @typedef {{ wind: number, speed: number, luff: number, shore: number, level: number }} Bed
  */
@@ -39,7 +39,7 @@ export function createSynth(ctx, out) {
     const b = ctx.createBuffer(1, Math.round(sr * secs), sr);
     const d = b.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = fn(i, Math.random() * 2 - 1);
-    // normalise, so every colour comes out at the same peak
+    // normalize, so every color comes out at the same peak
     let peak = 0;
     for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
     if (peak > 0) for (let i = 0; i < d.length; i++) d[i] /= peak;
@@ -86,8 +86,8 @@ export function createSynth(ctx, out) {
   // echo (a generated room: a few seconds of decaying, darkening noise) gives
   // the guns their roll across open water.
   const comp = ctx.createDynamicsCompressor();
-  // a safety limiter, not a leveller: compressing harder turned a whole
-  // broadside's mix down ~8 dB (mostly on the guns' sub-bass), cancelling
+  // a safety limiter, not a leveler: compressing harder turned a whole
+  // broadside's mix down ~8 dB (mostly on the guns' sub-bass), canceling
   // the ducking and burying the part of the boom a small speaker plays
   comp.threshold.value = -6;
   comp.knee.value = 4;
@@ -202,7 +202,7 @@ export function createSynth(ctx, out) {
   /**
    * One gun. Near, it's a crack, a deep body and a long rumble; with
    * distance it comes late, quieter and darker, and more of it is echo.
-   * @param {number} dist metres from you (0 for your own) @param {number} [pan]
+   * @param {number} dist meters from you (0 for your own) @param {number} [pan]
    */
   function gun(dist, pan = 0) {
     const at = Math.min(MAX_DELAY, dist / SOUND_SPEED);
@@ -216,8 +216,8 @@ export function createSynth(ctx, out) {
     const wet = gain((0.25 + 0.75 * (1 - near)) * GUN_LEVEL);
     p.connect(wet).connect(echoIn);
     // Measured against recordings (tools/sound-sampler.cjs isolated): a real
-    // boom is broadband rumble centred ~50–70 Hz with plenty at 150–400 Hz,
-    // swelling over 30–50 ms, under a crack centred at 200–600 Hz.
+    // boom is broadband rumble centered ~50–70 Hz with plenty at 150–400 Hz,
+    // swelling over 30–50 ms, under a crack centered at 200–600 Hz.
     // the crack: instant, low-mid, a thump with body rather than a click
     noise({ type: 'bandpass', f0: 200 + 200 * dark, f1: 120, q: 0.6, attack: 0.001, dur: 0.15, vol: 1.6 * near, at, dest: p });
     noise({ f0: 1000 + 2000 * sharp, f1: 300, attack: 0.001, dur: 0.04, vol: 0.7 * near * sharp, at, dest: p });
@@ -470,7 +470,7 @@ export function createSynth(ctx, out) {
 
   return {
     bed,
-    /** One gun firing: your own at 0 metres, the other ship's at her distance. @param {number} dist @param {number} [pan] */
+    /** One gun firing: your own at 0 meters, the other ship's at her distance. @param {number} dist @param {number} [pan] */
     gun,
     /** A ball striking timber. */
     hit() {

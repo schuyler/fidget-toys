@@ -24,7 +24,7 @@ Plain ES modules, no build step, same layout as Dot Army.
 - `test/sim.test.js` covers the sailing model (no-go zone, keel, rudder), gunnery (raking, reloads), striking, the island and rock generators, rock strikes, matches on the same sea and determinism. `npm test` runs it with the rest of the repo's tests.
 - `tools/headless.js` runs CPU-vs-CPU games for tuning: `node wooden-ships/tools/headless.js 40 islands=many wind=gusty`.
 - `tools/e2e-local.cjs` drives a real browser (Playwright) through a game. It needs the repo served on port 8765.
-- `tools/sound-sampler.cjs <dir> [scene ...]` renders the sound to WAV and MP3 without playing: scenes for the guns at several distances, sails, wind, the shore, the one-off sounds alone, and a full mix. All sound is synthesised in `src/audio.js` (no sound files); broadsides in the scenes fire 0.4 s a gun, slower than the game's 0.1 s for now. Same server as the browser checks.
+- `tools/sound-sampler.cjs <dir> [scene ...]` renders the sound to WAV and MP3 without playing: scenes for the guns at several distances, sails, wind, the shore, the one-off sounds alone, and a full mix. All sound is synthesized in `src/audio.js` (no sound files); broadsides in the scenes fire 0.4 s a gun, slower than the game's 0.1 s for now. Same server as the browser checks.
 - `tools/e2e-two-tab.cjs` plays online between two tabs (`?relay=bc`) and checks both compute the same game, through two matches on the same sea. With `RELAY=ws://127.0.0.1:8788` and `node multiplayer/server.js` running, it goes through the relay and checks leaving too.
 
 ## Rough edges

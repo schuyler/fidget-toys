@@ -1,4 +1,4 @@
-// Renders Wooden Ships' synthesised sound to audio files, for listening to
+// Renders Wooden Ships' synthesized sound to audio files, for listening to
 // sound changes without playing a game: each scene drives src/audio.js the
 // way main.js does (bed state every frame, one-off sounds at set moments)
 // through an OfflineAudioContext in headless Chromium.

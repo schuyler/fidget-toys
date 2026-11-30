@@ -169,6 +169,83 @@ spacing to 2 after a few thousand draws). The draws are
 cheap and come from the seeded RNG, so both devices place the same
 relics.
 
+### How the placement plays out (two simulations)
+
+Two scratch simulations of the placement rule, 300 games per galaxy
+size, no CPU and nothing committed.
+
+**Travel cost.** For each relic, the number of jumps from each home:
+2 hexes a jump; dust blocks jumps longer than 1; no stopping in the core
+on the way; stopping in a neutral's territory counts double (raid risk).
+How far the two civs' totals over all seven relics differ, against a
+typical total of 44–53 jumps:
+
+| Galaxy | 0 jumps | 1 | 2 | 3–4 | 5+ | Rounding alone: 2+ | 4+ relics 2+ jumps nearer one civ |
+|---|---|---|---|---|---|---|---|
+| small | 19% | 37% | 20% | 16% | 3% | 4% | 12% |
+| medium | 25% | 36% | 23% | 11% | 2% | 5% | 10% |
+| large | 30% | 35% | 21% | 9% | 1% | 2% | 8% |
+
+(Rows sum to 95–98%. The rest are games with a relic on the centre hex,
+which needs a stop in the core or an over-range jump, outside this
+model.)
+
+Real routes add some imbalance on top of rounding: a difference of 3+
+jumps, about 6% of a total, in 10–19% of games. That's a wash, as
+expected. Balancing on jump counts instead of hexes is easy to compute
+(it was tried: every draw still placed), but it didn't change the race
+results below, so the rule stays in hexes.
+
+**An idealised race.** Each civ knows where every relic is. It sends 1
+or 2 stacks, which never fight. Each stack goes for the relic it can
+reach soonest:
+- 1 jump a turn, chaining through its own relic settlements on the way
+  out;
+- a turn to hold the hex;
+- then it founds a settlement at the nearest settleable hex and
+  delivers.
+
+A relic counts as **contested** if the rival could stand on it before
+the pickup completes. These players are perfectly informed and never
+fight, so this is a lower bound on contact.
+
+| Galaxy | Stacks per civ | Contest before anyone has 4 | Trailing civ held 3 when 4 came home | The last relic, when it reached 3–3: in the outer third | …rival within 4 turns of it | Relic settlements of the two civs within 5 hexes |
+|---|---|---|---|---|---|---|
+| small | 1 | 42% | 95% | 74% | 76% | 53% |
+| small | 2 | 51% | 64% | 75% | 90% | 41% |
+| medium | 1 | 53% | 93% | 74% | 75% | 43% |
+| medium | 2 | 55% | 59% | 76% | 76% | 31% |
+| large | 1 | 46% | 92% | 78% | 67% | 30% |
+| large | 2 | 50% | 59% | 78% | 70% | 20% |
+
+What it shows:
+
+- **Placement alone doesn't force contact early.** Even perfect
+  collectors run into each other before someone has four in only about
+  half of games. Two stricter versions of the rule changed that by
+  under 5 points: balancing on jumps, and requiring two relics within 3
+  hexes of equidistant. Neither is worth adopting.
+- **The races are close, and the end of the game forces contact.** When
+  one civ brings home its fourth relic, the other usually has three
+  (59–95%). With 7 relics and 4 to win, a 3–3 game has one relic left.
+  The trailing civ can then either race for it or capture one, because
+  four has to be held through its turn. The doc's capture rules are what
+  give that moment teeth.
+- **The last relic is usually at the edge.** When a game reaches 3–3, the
+  remaining relic is in the outer third about three times in four, and
+  the rival can reach it within 4 turns in 67–90% of games. The reason:
+  each civ takes its easy relics first, and what's left is the awkward,
+  far one out at the rim, roughly between them. That is the "meet at the
+  edges" the design is after, and it falls out of greedy play rather than
+  needing a placement rule.
+- **The race model ends in 12–24 turns** with 1 jump a turn and little
+  chaining. Real games have more settlements to chain through, and
+  fighting and searching too, so this isn't a prediction of game length.
+
+What the model leaves out: searching (relics are hidden in the real
+game, which adds wandering and makes contact likelier), fighting,
+capture, expansion beyond relic settlements, and the core's glare.
+
 ### Finding relics
 
 - A relic is hidden until one of your stacks lands within the reveal
@@ -308,12 +385,13 @@ other means going around it or risking it.
 
 What could go wrong:
 
-- **Civs collect quietly on their own sides.** About half of games still
-  give one civ four relics nearer by 1–2 hexes. Capture should punish a
-  civ that never defends, but if headless runs show parallel collecting,
-  a loose fix is to require at least two relics with advantage within 3.
-  That's a band about 7 hexes wide, not a line, so it stays
-  unpredictable.
+- **Civs collect quietly on their own sides.** In the idealised race,
+  about half of games had no contest until three relics each were home.
+  The end of the game still forces contact (see the simulations), but
+  the early game may be quiet if searching doesn't bring the civs
+  together. Stricter placement didn't help in the model; if it's a
+  problem, the levers are elsewhere: reveal distance, neutrals, or rim
+  weighting.
 - **Ping-pong.** With capture, relics can change hands back and forth
   and games may not end. Watch games at the 60-round limit and the
   number of lead changes.

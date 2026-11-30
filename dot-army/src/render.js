@@ -171,7 +171,7 @@ export function createRenderer(canvas, opts = {}) {
         particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: 0.35 + Math.random() * 0.3, color, size: size * (0.25 + Math.random() * 0.25), kind: 0 });
       }
       if (fancy) {
-        particles.push({ x, y, vx: 0, vy: 0, life: 0, max: 0.32, color, size, kind: 2 });
+        particles.push({ x, y, vx: 0, vy: 0, life: 0, max: 0.45, color: COLORS.playersDim[k.victim], size, kind: 2 });
         const killer = game.occ[k.killerCell];
         if (killer) dotFlash.set(killer.id, 1);
       } else {
@@ -387,18 +387,27 @@ export function createRenderer(canvas, opts = {}) {
       ctx.fill();
     }
     if (fancy && dotFlash.size) {
-      // brighten dots that just killed: a white wash over the same arrowhead
+      // Brighten dots that just killed: add the dot's own colour back on top
+      // ('lighter' blend) so it gets a little more luminous without
+      // changing hue, plus a halo in that colour. (White washes it out to pale; a
+      // strong additive boost pushes blue toward cyan, so the boost is light and
+      // the halo does most of the work.)
       const live = new Map(game.dots.map((d) => [d.id, d]));
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
       for (const [id, f] of dotFlash) {
         const d = live.get(id);
-        const left = f - dt * 4;
+        const left = f - dt * 3;
         if (!d || left <= 0) { dotFlash.delete(id); continue; }
         dotFlash.set(id, left);
         ctx.beginPath();
         addArrow(d);
-        ctx.fillStyle = `rgba(255,255,255,${(f * 0.5).toFixed(3)})`;
+        ctx.shadowColor = COLORS.players[d.player];
+        ctx.shadowBlur = size * 1.4 * f;
+        ctx.fillStyle = `${COLORS.playersDim[d.player]}${(0.3 * f).toFixed(3)})`;
         ctx.fill();
       }
+      ctx.restore();
     }
   }
 
@@ -433,16 +442,23 @@ export function createRenderer(canvas, opts = {}) {
       p.vx *= 1 - dt * 4; p.vy *= 1 - dt * 4;
       ctx.globalAlpha = k;
       if (p.kind === 2) {
-        // soft filled puff: grows and fades; alpha is eased so it dies out smoothly
-        const rad = size * (0.3 + (1 - k) * 1.3);
+        // Puff: a filled disc in the victim's colour with a crisp rim, shooting out
+        // fast and slowing (ease-out), fading over the last half.
+        const u = 1 - k, e = 1 - (1 - u) * (1 - u);
+        const rad = size * (0.4 + e * 1.2);
+        const fade = Math.min(1, k * 2);
         const gr = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad);
-        gr.addColorStop(0, p.color);
-        gr.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.globalAlpha = k * k * 0.7;
+        gr.addColorStop(0, `${p.color}${0.35 * fade})`);
+        gr.addColorStop(0.65, `${p.color}${0.6 * fade})`);
+        gr.addColorStop(1, `${p.color}${0.15 * fade})`);
+        ctx.globalAlpha = 1;
         ctx.fillStyle = gr;
         ctx.beginPath();
         ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = `${p.color}${0.95 * fade})`;
+        ctx.lineWidth = Math.max(1.5, size * 0.12);
+        ctx.stroke();
       } else if (p.kind === 1) {
         ctx.strokeStyle = p.color;
         ctx.lineWidth = 1.5;

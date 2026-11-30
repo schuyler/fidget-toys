@@ -28,9 +28,10 @@ const blank = () => ({ games: 0, wins: 0, turns: 0, captures: 0,
   bombs: { n: 0, pts: 0, exact: 0, off: 0, sd: 0 },
   bombsIn: { n: 0, exact: 0 },
   // Swarms: trooper-stages starting with a swarm mate, and those spent
-  // dodging (3+ points) for mates who shoot or bomb; pooled shots fired;
+  // dodging (3+ points) for mates who shoot or bomb, or with mates at all
+  // (cover, by stage); pooled shots fired;
   // dodge added by mates to shots taken; bombs that hit 2+ of a side.
-  swarm: { stages: 0, shared: 0, detail: 0, pooled: 0, shotsIn: 0, mateDodge: 0, multiBlast: 0, multiHits: 0 },
+  swarm: { stages: 0, shared: 0, detail: 0, cover1: 0, cover2: 0, pooled: 0, shotsIn: 0, mateDodge: 0, multiBlast: 0, multiHits: 0 },
   downs: 0, troopers: 0 });
 
 function play(/** @type {any} */ job) {
@@ -64,6 +65,7 @@ function play(/** @type {any} */ job) {
       if (mates[t.id].length) {
         sw.shared++;
         if (o && o.dodge >= 3 && mates[t.id].some((m) => (orders[m.id]?.fire ?? 0) > 0 || (orders[m.id]?.launch ?? 0) > 0)) sw.detail++;
+        if (o && o.dodge >= 3) sw[stage === 1 ? 'cover1' : 'cover2']++;
       }
       if (!o) continue;
       const mc = orderMoveCost(game, t, o);
@@ -178,6 +180,7 @@ if (!isMainThread) {
     row['bombs/game, exact, sd'] = `${(X.bombs.n / g).toFixed(1)}, ${pct(X.bombs.exact, X.bombs.n)}, ${(X.bombs.sd / Math.max(1, X.bombs.n)).toFixed(1)}`;
     row['swarm: stages shared'] = pct(X.swarm.shared, X.swarm.stages);
     row['swarm: detailed dodgers'] = pct(X.swarm.detail, X.swarm.stages);
+    row['swarm: covering S1/S2 (3+ dodge, mates)'] = `${pct(X.swarm.cover1, X.s[0].n)} / ${pct(X.swarm.cover2, X.s[1].n)}`;
     row['swarm: pooled shots/game'] = (X.swarm.pooled / g).toFixed(2);
     row['swarm: mate dodge per shot in'] = (X.swarm.mateDodge / Math.max(1, X.swarm.shotsIn)).toFixed(1);
     row['swarm: bombs hitting 2+/game'] = `${(X.swarm.multiBlast / g).toFixed(2)} (${(X.swarm.multiHits / Math.max(1, X.swarm.multiBlast)).toFixed(1)} each)`;

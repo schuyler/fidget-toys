@@ -4,9 +4,9 @@
 
 import { createGame, resolveTurn, checkOrder, inCommand, living, held, los, blastCells, stateHash, DRAW, FACTIONS, idle } from './sim.js';
 import { createAI } from './ai.js';
-import { createRenderer, COLORS, BASE_SIZE } from './render.js';
+import { createRenderer, COLORS, BASE_SIZE, HIT_MS } from './render.js';
 import * as plot from './plot.js';
-import { buildTimeline, stateAfter } from './playback.js';
+import { buildTimeline, stateAfter, bodiesAfter } from './playback.js';
 import { sanitize, paramsFor, DEFAULT_SETTINGS } from './settings.js';
 import { PROTOCOL, checkDeal, packOrders, unpackOrders } from './net.js';
 import { createOnline, STATUS_TEXT, ended } from '../../multiplayer/session.js';
@@ -62,9 +62,14 @@ let plotStart = 0, plotTaps = 0;
 
 /**
  * The stage being played back (or the last one, for Replay and the log).
- * @type {null | { before: ReturnType<typeof snapshot>, beats: Beat[], ev: import('./sim.js').TurnEvents, cpuOrders: (Order|null)[], k: number, t0: number, started: boolean, replaying: boolean }}
+ * `bodies0` is where the fallen lay when it started.
+ * @type {null | { before: ReturnType<typeof snapshot>, beats: Beat[], ev: import('./sim.js').TurnEvents, cpuOrders: (Order|null)[], k: number, t0: number, started: boolean, replaying: boolean, bodies0: import('./playback.js').Body[] }}
  */
 let show = null;
+/** Where the fallen lie, between stages (playback works them out beat by beat). @type {import('./playback.js').Body[]} */
+let bodies = [];
+/** Troopers falling in the beat being played: id -> when they were hit (ms). */
+const falling = new Map();
 
 /**
  * A game against another person, or null against the CPU. `stage` numbers
@@ -101,6 +106,8 @@ function newGame(start = true, deal) {
   last = new Map();
   stats = { plots: 0, ms: 0, taps: 0 };
   show = null;
+  bodies = [];
+  falling.clear();
   renderer.effects.clear();
   caption.hidden = true;
   hideOver();
@@ -688,7 +695,7 @@ function resolve(orders, theirs) {
   const before = snapshot();
   const cmd = game.params.command ? new Set(living(game).filter((t) => inCommand(game, t)).map((t) => t.id)) : null;
   const ev = resolveTurn(game, orders);
-  show = { before, beats: buildTimeline(before, ev, cmd), ev, cpuOrders: theirs, k: 0, t0: 0, started: false, replaying: false };
+  show = { before, beats: buildTimeline(before, ev, cmd), ev, cpuOrders: theirs, k: 0, t0: 0, started: false, replaying: false, bodies0: bodies };
   select(-1);
   startPlayback();
   return true;
@@ -705,6 +712,7 @@ function startPlayback() {
   phase = 'playback';
   show.k = 0;
   show.started = false;
+  falling.clear();
   renderer.effects.clear();
   caption.hidden = false;
   updateUI();
@@ -713,12 +721,15 @@ function startPlayback() {
 function skipPlayback() {
   if (!show) return;
   show.k = show.beats.length;
+  falling.clear();
   renderer.effects.clear();
   finishPlayback();
 }
 
 function finishPlayback() {
   caption.hidden = true;
+  falling.clear();
+  if (show && !show.replaying) bodies = bodiesAfter(show.bodies0, show.before, show.beats, show.beats.length - 1);
   if (show?.replaying) {
     // A replay ends back where it started: plotting (drafts intact), waiting
     // for the other side online, or the end screen.
@@ -744,15 +755,20 @@ function startBeat(/** @type {Beat} */ b, /** @type {number} */ now) {
   const s = /** @type {NonNullable<typeof show>} */ (show);
   // overwatch fires after its step's moves, so a step's effects use where everyone ended up
   const at = stateAfter(s.before, s.beats, b.kind === 'step' ? s.k : s.k - 1);
+  // a bomb's hits land as it goes off (the blast starts 200 ms in); a shot's when its beam arrives
+  const hitAt = now + (b.kind === 'blast' ? 260 : HIT_MS);
   /** @param {import('./sim.js').Shot} shot @param {number} i */
   const shotFx = (shot, i) => {
-    const from = shot.kind === 'blast' ? -1 : at.cell[shot.from];
     const to = at.cell[shot.to];
-    const col = COLORS.sides[game.troopers[shot.from].side];
-    if (from >= 0) fx.tracer(from, to, shot.kind === 'overwatch' ? COLORS.watch : col, now);
+    if (shot.kind === 'blast') { if (!shot.miss) fx.hit(to, hitAt); }
+    else fx.shot(at.cell[shot.from], to, game.troopers[shot.from].side, !!shot.miss, now);
     const txt = shot.stun ? 'stunned' : shot.miss ? 'miss' : shot.shock ? `−${shot.shock}` : '0';
-    fx.text(to, txt, shot.shock ? '#ff8a8a' : COLORS.neutral, now + (shot.kind === 'blast' ? 250 : 120), i % 3);
+    fx.text(to, txt, shot.shock ? '#ff8a8a' : COLORS.neutral, hitAt, i % 3);
   };
+  // whoever this beat downs falls from the moment they're hit
+  const was = stateAfter(s.before, s.beats, s.k - 1), will = stateAfter(s.before, s.beats, s.k);
+  falling.clear();
+  for (let id = 0; id < will.down.length; id++) if (will.down[id] && !was.down[id]) falling.set(id, hitAt);
   if (b.kind === 'fire') {
     caption.textContent = b.wave === 'command' ? 'Fire: troopers under command' : b.wave === 'rest' ? 'Fire: everyone else' : 'Fire';
     b.shots.forEach(shotFx);
@@ -811,12 +827,13 @@ function piecesNow(/** @type {number} */ now) {
   const u = unitByLead(selected);
   for (const t of game.troopers) {
     if (state.down[t.id]) continue;
+    const fell = falling.get(t.id), dying = fell !== undefined && now >= fell ? now - fell : undefined;
     const m = moving.get(t.id);
     const ease = k * k * (3 - 2 * k);
     const [ax, ay] = centres[m ? m.from : state.cell[t.id]];
     const [bx, by] = m ? centres[m.to] : [ax, ay];
     const x = ax + (bx - ax) * ease, y = ay + (by - ay) * ease;
-    const key = `${t.side}:${x.toFixed(3)}:${y.toFixed(3)}`;
+    const key = dying !== undefined ? `fall:${t.id}` : `${t.side}:${x.toFixed(3)}:${y.toFixed(3)}`;
     const lf = lifting.get(t.id);
     const air = lf ? lf[0] + (lf[1] - lf[0]) * lift : state.air[t.id] ? 1 : 0;
     const shock = state.shock[t.id];
@@ -829,7 +846,7 @@ function piecesNow(/** @type {number} */ now) {
     }
     const unit = phase === 'plot' && t.side === me ? units.find((x2) => x2.ids.includes(t.id)) : null;
     byPos.set(key, {
-      id: t.id, x, y, side: t.side, faction: t.faction, shock, pool: t.pool, leader: t.leader, count: 1, air,
+      id: t.id, x, y, cell: m ? m.to : state.cell[t.id], side: t.side, faction: t.faction, shock, pool: t.pool, leader: t.leader, count: 1, air, dying,
       selected: !!u && u.ids.includes(t.id),
       dim: !!u && t.side === them && !selVisible.has(t.id),
       done: !!unit && drafts.has(unit.lead),
@@ -861,6 +878,7 @@ function scene(/** @type {number} */ now) {
     // the selected trooper's plotted move, labelled at its end while no popover covers it
     dest: plotting && u && !aiming && !pop && draftOf(u).path.length
       ? { cell: draftOf(u).path[draftOf(u).path.length - 1], label: moveLabel(u, draftOf(u)) } : null,
+    bodies: show && phase === 'playback' ? bodiesAfter(show.bodies0, show.before, show.beats, show.k - 1) : bodies,
     still: phase === 'playback',
   };
 }

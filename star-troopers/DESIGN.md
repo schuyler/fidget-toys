@@ -690,11 +690,48 @@ homage, but they said "board game", and this isn't one.
   plasma rifles, after the Rame. A hurt trooper has a bar under its feet,
   green to yellow to red; no bar means unhurt. A bar reads in a glance
   and, shown only when hurt, keeps the opening board clean.
+- **Figures have a little life** while you plot: jetpack flames flicker
+  between two frames and each Vell's dome leans a pixel either way, out
+  of step with its neighbours. Like the beacons, they hold still during
+  playback, so the only motion then is what the stage is doing. A walking
+  bob was tried and dropped: figures only walk during playback.
+- **Swarms** of two or three Vell in one hex are drawn as that many
+  half-size Vell on one base, rather than one figure and a "×3". Three
+  overlapping full-size ones merged into a blob.
 - **Victory hexes** are landing pads with a beacon whose lights climb and
-  flare, and whose ring of dashes turns, about every 1.3 s: the only thing
-  on the board that moves, so they stand out. It holds still during
-  playback, and browsers stop it when the page is hidden.
+  flare, and whose ring of dashes turns, about every 1.3 s, so they stand
+  out. The lights are white while no one holds the hex and the holder's
+  colour once someone does (an outline round the hex did this first, and
+  was too thin to see; cyan for unowned was too close to the blue side).
+  It holds still during playback, and browsers stop it when the page is
+  hidden.
+- **Playback effects** are pixel art too. A shot is a muzzle flash and a
+  one-pixel beam that pulses with white, cyan for the blue side and orange
+  for the red (near each side's hue but not the figure's own colour;
+  overwatch looks the same). The shooter turns to face its target first,
+  since figures otherwise always face the enemy's half. A hit flashes the
+  target white twice; a miss is the beam at half strength, passing beside
+  the target and on past it. A bomb is a blinking shell with a spark
+  trail, then a four-frame boom where it lands, smaller ones in the hexes
+  round it a beat later (so the whole blast shows), and smoke that drifts
+  up and dithers away.
+- **The fallen** kneel and lie down, and stay where they fell until a
+  trooper on the ground walks into or through that hex or lands in it
+  (flying over leaves them). `bodiesAfter` in `playback.js` works this
+  out from each stage's events, so a replay shows them too. If several
+  fell in one hex, the last is drawn.
+- **Plotted orders** are heavy: a move is a two-pixel line with a dark
+  outline and a shadow, ending in a dashed ring of the same weight; a
+  move that takes off or lands gets a pixel arrow; a fire order is a
+  dashed line drawn the same way. The thin lines vanished over crags.
+- **Beyond the board** is a sky in the world's colours: sparse stars and
+  faint dithered dust, a 512-pixel tile made once per game and repeated
+  on the board's pixel grid, so it pans with the board.
 - Text (order numbers, playback callouts) is drawn over the board at
-  screen resolution, where it can be read, not in pixels.
+  screen resolution, where it can be read, not in pixels. A pixel font
+  matched the art when zoomed in but was 3 CSS px tall zoomed out.
+  Labels for plotting sit in dark boxes, which keep small symbols
+  readable on busy ground; playback callouts have no box, just an outline
+  and a drop shadow, and rise from above the figure's head as they fade.
 - Everything was drawn for this game, as character grids in
   `sprites.js`; no asset packs.

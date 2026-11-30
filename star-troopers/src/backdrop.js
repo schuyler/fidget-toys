@@ -10,7 +10,8 @@
 // exception: it's the terrain itself.
 //
 // The victory sites aren't here: their beacons are animated, so the
-// renderer draws them every frame (siteKeys below).
+// renderer draws them every frame (siteKeys below). Nor is the sky beyond
+// the board, which is a tile the renderer repeats (skyKeys below).
 
 import { CLEAR, BROKEN, FOREST, MOUNTAIN, URBAN, LAKE } from './sim.js';
 import { SPRITES, DARKER, FEATURES } from './sprites.js';
@@ -196,13 +197,20 @@ export function backdropKeys(game, L, world) {
   return buf;
 }
 
+/** A site's lights for no one, side 0 and side 1: what the beacon's cyan and pale-blue keys become. */
+const SITE_LIGHTS = [{ cy: 'x4', w4: 't3' }, { cy: 'A3', w4: 'A4' }, { cy: 'E3', w4: 'E4' }];
+
 /**
  * A victory site for one frame of its animation: a round landing pad with a
  * dashed glowing ring, two modules and the beacon. Keys for a box `w` × `h`
- * whose centre pixel sits on the cell's centre at (ax, ay).
+ * whose centre pixel sits on the cell's centre at (ax, ay). Its lights (the
+ * ring, the beacon's bands and tip) are white while no one holds it, else in
+ * the holder's colour.
  * @param {number} frame 0–3
+ * @param {number} [owner] -1 for no one, else the side holding it
  */
-export function siteKeys(frame) {
+export function siteKeys(frame, owner = -1) {
+  const lights = SITE_LIGHTS[owner + 1];
   const w = 25, h = 30, ax = 12, ay = 19;
   const { buf, set, blit } = keyBuffer(w, h);
   for (let dy = -8; dy <= 8; dy++) for (let dx = -11; dx <= 11; dx++) {
@@ -210,12 +218,52 @@ export function siteKeys(frame) {
     if (e > 1) continue;
     const ring = e > 0.62 && e <= 0.82, rim = e > 0.88;
     const seg = Math.floor((Math.atan2(dy, dx) + Math.PI) * 12 / Math.PI);
-    set(ax + dx, ay + 2 + dy, rim ? 'out' : ring ? (((seg + frame) & 3) < 2 ? 'cy' : 't1') : dy < -5 ? 't2' : 't1');
+    set(ax + dx, ay + 2 + dy, rim ? 'out' : ring ? (((seg + frame) & 3) < 2 ? lights.cy : 't1') : dy < -5 ? 't2' : 't1');
   }
   blit('module', ax - 11, ay - 1);
   blit('module', ax + 5, ay - 1, true);
   const b = SPRITES['beacon' + (frame & 3)];
-  blit('beacon' + (frame & 3), ax - (b.w >> 1), ay + 5 - b.h);
+  blit('beacon' + (frame & 3), ax - (b.w >> 1), ay + 5 - b.h, false, lights);
   return { buf, w, h, ax, ay };
 }
 
+
+/** A 4×4 ordered dither: thresholds 0–15. */
+export const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+/**
+ * The sky beyond the board, as palette keys for a square tile `T` pixels
+ * across that repeats without a seam: sparse stars in three brightnesses (a
+ * few of the brightest with a cross) over faint, dithered clouds of dust.
+ * Drawn once per game; `salt` varies it between games.
+ * @param {number} [T] @param {number} [salt]
+ * @returns {string[]}
+ */
+export function skyKeys(T = 512, salt = 0) {
+  const buf = /** @type {string[]} */ (new Array(T * T).fill('bg'));
+  /** Smooth noise on a G×G grid that wraps at the tile's edges. */
+  const noise = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ G, /** @type {number} */ k) => {
+    const cell = T / G, gx = x / cell, gy = y / cell, i = Math.floor(gx), j = Math.floor(gy), fx = gx - i, fy = gy - j;
+    const v = (/** @type {number} */ a, /** @type {number} */ b) => hash(((a + G) % G) + ((b + G) % G) * G, k + salt);
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    return (v(i, j) * (1 - sx) + v(i + 1, j) * sx) * (1 - sy) + (v(i, j + 1) * (1 - sx) + v(i + 1, j + 1) * sx) * sy;
+  };
+  // the clouds: two octaves, only the top of their range, dithered in one dark step
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+    const a = (noise(x, y, 4, 300) * 0.65 + noise(x, y, 16, 310) * 0.35 - 0.58) * 4;
+    if (a > 0 && BAYER[(y & 3) * 4 + (x & 3)] < a * 16) buf[y * T + x] = 'nb';
+  }
+  for (let p = 0; p < T * T; p++) {
+    const h = hash(p, 200 + salt);
+    if (h < 0.0045) buf[p] = 'st1';
+    else if (h < 0.0062) buf[p] = 'st2';
+    else if (h < 0.0067) buf[p] = 'st3';
+  }
+  for (let p = 0; p < T * T; p++) { // a few bright stars get a cross
+    if (hash(p, 250 + salt) >= 0.00012) continue;
+    const x = p % T, y = Math.floor(p / T);
+    buf[p] = 'st3';
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) buf[((y + dy + T) % T) * T + ((x + dx + T) % T)] = 'st2';
+  }
+  return buf;
+}

@@ -3,7 +3,8 @@
 // characters. Presentation only. Each sprite has its own legend from
 // characters to palette keys; '.' is transparent. The figures are drawn in
 // team colours A1–A4, swapped to E1–E4 for side 1, so one drawing serves
-// both sides (and every world: only the palette changes).
+// both sides (and every world: only the palette changes). Some frames are
+// derived from others below (the beacon's lights, a kneel, the Vell's wobble).
 
 /** @typedef {{ legend: Record<string, string>, rows: string[], ax?: number, w: number, h: number }} Sprite */
 
@@ -56,6 +57,22 @@ export const WORLDS = /** @type {Record<string, Record<string, string>>} */ ({
     hdD: '#8a1f2a',
     HA: '#9cc8ff',
     HE: '#ffa08a',
+
+    // effects, the same everywhere: beam light, fire, the fire order
+    bc: '#d4fbff',
+    x1: '#8a2414',
+    x2: '#ff7a24',
+    x3: '#ffd84a',
+    x4: '#fffbe6',
+    fo: '#ff8a4d',
+    // smoke, and the sky beyond the board
+    sm1: '#2c2642',
+    sm2: '#4c4668',
+    sm3: '#7c769a',
+    st1: '#262248',
+    st2: '#625c9c',
+    st3: '#e8e4ff',
+    nb: '#0e0b1e',
   },
   mars: {
     out: '#1a0c0a',
@@ -104,6 +121,22 @@ export const WORLDS = /** @type {Record<string, Record<string, string>>} */ ({
     hdD: '#8a1f2a',
     HA: '#9cc8ff',
     HE: '#ffa08a',
+
+    // effects, the same everywhere: beam light, fire, the fire order
+    bc: '#d4fbff',
+    x1: '#8a2414',
+    x2: '#ff7a24',
+    x3: '#ffd84a',
+    x4: '#fffbe6',
+    fo: '#ff8a4d',
+    // smoke, and the sky beyond the board
+    sm1: '#4a2c22',
+    sm2: '#76503e',
+    sm3: '#a8826a',
+    st1: '#33201c',
+    st2: '#9a7462',
+    st3: '#fff0e0',
+    nb: '#1a0e0b',
   },
   ice: {
     out: '#0c1020',
@@ -152,6 +185,22 @@ export const WORLDS = /** @type {Record<string, Record<string, string>>} */ ({
     hdD: '#8a1f2a',
     HA: '#0a1650',
     HE: '#4a0812',
+
+    // effects, the same everywhere: beam light, fire, the fire order
+    bc: '#d4fbff',
+    x1: '#8a2414',
+    x2: '#ff7a24',
+    x3: '#ffd84a',
+    x4: '#fffbe6',
+    fo: '#ff8a4d',
+    // smoke, and the sky beyond the board
+    sm1: '#3e4c62',
+    sm2: '#6e8298',
+    sm3: '#a8bccf',
+    st1: '#1a2640',
+    st2: '#6688bc',
+    st3: '#eaf6ff',
+    nb: '#0a111e',
   },
   moon: {
     out: '#0c0c10',
@@ -200,6 +249,22 @@ export const WORLDS = /** @type {Record<string, Record<string, string>>} */ ({
     hdD: '#8a1f2a',
     HA: '#9cc8ff',
     HE: '#ffa08a',
+
+    // effects, the same everywhere: beam light, fire, the fire order
+    bc: '#d4fbff',
+    x1: '#8a2414',
+    x2: '#ff7a24',
+    x3: '#ffd84a',
+    x4: '#fffbe6',
+    fo: '#ff8a4d',
+    // smoke, and the sky beyond the board
+    sm1: '#34343c',
+    sm2: '#5c5c66',
+    sm3: '#94949e',
+    st1: '#26262c',
+    st2: '#74747e',
+    st3: '#ffffff',
+    nb: '#0f0f13',
   },
 });
 /** The worlds a game can be set on, picked from its seed. */
@@ -232,6 +297,9 @@ export const DARKER = /** @type {Record<string, string>} */ ({
   w2: 'w1', w3: 'w2', w4: 'w3', w1: 'out',
   t2: 't1', t3: 't2', t1: 'out', out: 'out',
 });
+
+/** Fire and smoke: x1–x4 dark red to white, sm1–sm3 smoke dark to light. */
+const FX = { "1": 'x1', "2": 'x2', "3": 'x3', "4": 'x4', "5": 'sm1', "6": 'sm2', "7": 'sm3' };
 
 /** @type {Record<string, { legend: Record<string, string>, rows: string[], ax?: number }>} */
 const ART = {
@@ -593,6 +661,236 @@ const ART = {
     '02220',
     '00000',
   ] },
+  // ---- Playback effects ----
+  // A muzzle flash, two frames; its left-middle pixel sits just past the muzzle.
+  mflash0: { legend: FX, rows: [
+    '.2.3...',
+    '..343.2',
+    '2344443',
+    '..343.2',
+    '.2.3...',
+  ] },
+  mflash1: { legend: FX, rows: [
+    '.3..',
+    '2443',
+    '.3..',
+  ] },
+  // A bomb in flight, its light blinking.
+  shell0: { legend: { "0": 'out', k: 't1', m: 't2', l: 't3', p: 'mg' }, rows: [
+    '..000..',
+    '.0llm0.',
+    '0llmmk0',
+    '0lmpmk0',
+    '0mmmkk0',
+    '.0kkk0.',
+    '..000..',
+  ] },
+  shell1: { legend: { "0": 'out', k: 't1', m: 't2', l: 't3', p: 'mg' }, rows: [
+    '..000..',
+    '.0llm0.',
+    '0llmmk0',
+    '0lmkmk0',
+    '0mmmkk0',
+    '.0kkk0.',
+    '..000..',
+  ] },
+  // A bomb going off: boom0–3 in the hex it lands in (flash, fireball,
+  // breaking into smoke, a ring of smoke), boomS0–2 in the hexes round it,
+  // then a puff of smoke that drifts up and thins away.
+  boom0: { legend: FX, rows: [
+    '.....333.....',
+    '....334333...',
+    '...334433333.',
+    '..3444444333.',
+    '.333444444...',
+    '..34344443.3.',
+    '..33443333.3.',
+    '...3333333...',
+    '....3333.....',
+  ] },
+  boom1: { legend: FX, rows: [
+    '.........11..........',
+    '......1111....1......',
+    '......12.111.22.1....',
+    '...1.2.213222211.1...',
+    '..1.222232233221111..',
+    '...122233333322222...',
+    '.1113233334333233121.',
+    '.122333344443433211..',
+    '..133344444444323221.',
+    '..223344444443322211.',
+    '.1232244444444332222.',
+    '.122324434444333222..',
+    '.1212333334443321111.',
+    '.1.1233233422231211..',
+    '...122233322322121...',
+    '....2.123221221..1...',
+    '.......2222...11.....',
+    '.......12...1........',
+    '........1............',
+  ] },
+  boom2: { legend: FX, rows: [
+    '............5............',
+    '........5.......55.......',
+    '.....5...77757....5......',
+    '....55.57755775757.......',
+    '...5.77777777776775.7....',
+    '...7.5717777277717757....',
+    '...577666277762777777.55.',
+    '..5.57121162661267777.5..',
+    '.757776222223336227677575',
+    '...76671233332321176777..',
+    '55.777162223332322277775.',
+    '.66666262323333222166666.',
+    '5.566662322333322261665..',
+    '55.66666233333322111665..',
+    '5.66616122332226221166.5.',
+    '..6666666621121616665.65.',
+    '..5.66666122216616666.6..',
+    '....5666666216666156.65..',
+    '..55..666666661656665....',
+    '......6.5656666665.......',
+    '.....55..6666665655......',
+    '.............5..5........',
+  ] },
+  boom3: { legend: FX, rows: [
+    '..............5..........',
+    '............5..55........',
+    '.......7..7775575..5.....',
+    '.......577777777557......',
+    '....7.777777775677755....',
+    '..5..777767767777755.55..',
+    '...5577766..7766677757...',
+    '.5.777777...66.7.77777...',
+    '.7757666.......6..677775.',
+    '..757676.........7777755.',
+    '5.776667..........776557.',
+    '56566655.........5.6566..',
+    '..556565........25.666665',
+    '.555655.........52565665.',
+    '5.566665.......555666666.',
+    '..6656665..5.5.5556666...',
+    '...55665566..66555666..5.',
+    '....5566655565556666665..',
+    '....6.66566655666666.....',
+    '.......656665665555......',
+    '........5.565...6........',
+    '.........66.....5........',
+    '..............5..........',
+  ] },
+  boomS0: { legend: FX, rows: [
+    '.....3.....',
+    '..33333....',
+    '..3344443..',
+    '..344444...',
+    '..3344443..',
+    '...33333...',
+  ] },
+  boomS1: { legend: FX, rows: [
+    '....11.1.11....',
+    '...11222211.1..',
+    '..122232232....',
+    '..12243444321..',
+    '..123444442212.',
+    '1.123444443211.',
+    '.1222344443222.',
+    '..12333443331..',
+    '...222333222...',
+    '....213222.2...',
+    '.....221.......',
+  ] },
+  boomS2: { legend: FX, rows: [
+    '.....755..5......',
+    '...5.7777557.5...',
+    '....777776677.7..',
+    '..77777..66777...',
+    '.5.7666...6.775..',
+    '..766....2.26755.',
+    '55665........565.',
+    '.5665......55665.',
+    '..6655.52.256665.',
+    '...66665.5.666...',
+    '...656665556665..',
+    '.....666656......',
+    '.....55...665....',
+  ] },
+  puff: { legend: FX, rows: [
+    '...5.55555.55..',
+    '.557777557655..',
+    '.57777777766655',
+    '.77777777766555',
+    '.66666666666655',
+    '.6566666666666.',
+    '5.6666666666555',
+    '.5.6656665655..',
+    '....55655......',
+  ] },
+  puffS: { legend: FX, rows: [
+    '..5555555.',
+    '577777665.',
+    '6666666665',
+    '.566666665',
+    '556666665.',
+    '..56556...',
+  ] },
+  // A jetpack's flames flicker between this and `flame`.
+  flame1: { legend: { f: 'am', w: 'E4', r: 'E3' }, rows: [
+    'ww..ww',
+    '.f..f.',
+    '.r..r.',
+  ] },
+  // The fallen: on their backs, head away from the gun, rifle dropped in
+  // front; the Vell sink into a puddle.
+  terransD: { legend: { "0": 'out', a: 'A1', b: 'A2', c: 'A3', d: 'A4', v: 'cy', k: 't1', m: 't2', l: 't3', y: 'am' }, ax: 11, rows: [
+    '..0000..000000.........',
+    '.0cddc00bccccb0000000..',
+    '0bcddcb0bccccbybbbbkk0.',
+    '0vvvvvb0bcccbby000000..',
+    '0avvvab0abbbbayabbbkk0.',
+    '.0abba00aabbaa0000000..',
+    '..0000kmmmmmmmmlll0....',
+    '......000000000000.....',
+  ] },
+  orrinD: { legend: { "0": 'out', a: 'A1', b: 'A2', c: 'A3', d: 'A4', v: 'cy', k: 't1', m: 't2', l: 't3', y: 'am' }, ax: 11, rows: [
+    '...0000..0000000........',
+    '.00cddc00bcccccb00000000',
+    '0dcddddb0bcccccbyybbbkk0',
+    '.0vcc0vb0bccccbbyy00000.',
+    '0dvcc0vb0abbbbbayybbbkk0',
+    '.0bbbb00aabbbbaa00000000',
+    '..00000kmmmmmmmmllll0...',
+    '.......0000000000000....',
+  ] },
+  vellD: { legend: { "0": 'out', a: 'A1', b: 'A2', c: 'A3', d: 'A4', v: 'cy', k: 't1', m: 't2', l: 't3', y: 'am', p: 'mg', w: 'E4' }, ax: 9, rows: [
+    '.....00000000...........',
+    '...00ccdddddc000........',
+    '..0bbcccccccbbbc0000000.',
+    '.0aabbbbbbbbbbbbkkmmmllw',
+    '.0aaaabbbbbbbaaaaa00000.',
+    '..000000000000000.......',
+  ] },
+  // A Vell in a swarm: half size, two or three to a hex.
+  vellS: { legend: { "0": 'out', a: 'A1', b: 'A2', c: 'A3', d: 'A4', v: 'cy', k: 't1', m: 't2', l: 't3', w: 'E4' }, ax: 5, rows: [
+    '..00000.....',
+    '.0ccddd0....',
+    '0bc000dc0...',
+    '0b0vlv0dc0..',
+    '0bc000ccc0..',
+    '0abbbb0kmllw',
+    '0aabbbbb00..',
+    '.0aaaaaa0...',
+    '..000000....',
+  ] },
+  // The arrow on a plotted move that takes off (turned over for one that lands).
+  arrow: { legend: { "0": 'out', l: 'A4', v: 'A3' }, rows: [
+    '.....0.....',
+    '....0l0....',
+    '...0llv0...',
+    '..0llvvv0..',
+    '.0llvvvvv0.',
+    '0lvvvvvvvv0',
+    '00000000000',
+  ] },
 };
 
 /** Every sprite, rows padded to one width, with its size. */
@@ -612,3 +910,26 @@ for (let f = 0; f < 4; f++) {
   if (f === 2) { rows[1] = rows[1].replace('w', 'v'); rows[3] = rows[3].replace('w', 'v'); }
   SPRITES['beacon' + f] = { legend: b.legend, rows, w: b.w, h: b.h };
 }
+
+/** Add a sprite derived from another's rows. */
+function derive(/** @type {string} */ name, /** @type {Sprite} */ from, /** @type {string[]} */ rows) {
+  SPRITES[name] = { legend: from.legend, rows, ax: from.ax, w: from.w, h: rows.length };
+}
+// A kneel, as a trooper falls: two leg rows gone, so it sinks two pixels.
+for (const f of ['terrans', 'orrin']) {
+  const s = SPRITES[f], blank = '.'.repeat(s.w);
+  derive(f + 'K', s, [blank, blank, ...s.rows.filter((_, y) => y !== 15 && y !== 16)]);
+}
+// The Vell sinking: three rows of the dome gone.
+{
+  const s = SPRITES.vell, blank = '.'.repeat(s.w);
+  derive('vellK', s, [blank, blank, blank, ...s.rows.filter((_, y) => y !== 1 && y !== 4 && y !== 7)]);
+}
+// The Vell's wobble, four frames: still, the top of the dome a pixel right, still, a pixel left.
+{
+  const s = SPRITES.vell;
+  derive('vellW1', s, s.rows.map((r, y) => (y <= 2 ? '.' + r.slice(0, -1) : r)));
+  derive('vellW3', s, s.rows.map((r, y) => (y <= 2 ? r.slice(1) + '.' : r)));
+}
+// The arrow turned over, for landing.
+derive('arrowDown', SPRITES.arrow, [...SPRITES.arrow.rows].reverse());

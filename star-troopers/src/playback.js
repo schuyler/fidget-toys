@@ -86,3 +86,35 @@ export function stateAfter(before, beats, k) {
   }
   return { cell, air, shock, down, owner };
 }
+
+/**
+ * A body left where a trooper fell, until someone walks in or lands there.
+ * @typedef {{ id: number, cell: number }} Body
+ */
+
+/**
+ * The bodies on the board after beat k (k = -1: before the stage), from the
+ * ones there when it started. A trooper downed in a beat leaves a body in the
+ * hex it was in; a trooper on the ground entering a hex (walking in or
+ * through it, or landing in it) clears the bodies there; flying over leaves
+ * them. Several in one hex are kept in the order they fell.
+ * @param {Body[]} bodies @param {Before} before @param {Beat[]} beats @param {number} k
+ * @returns {Body[]}
+ */
+export function bodiesAfter(bodies, before, beats, k) {
+  let out = bodies.slice();
+  let prev = stateAfter(before, beats, -1);
+  for (let i = 0; i <= k && i < beats.length; i++) {
+    const b = beats[i], now = stateAfter(before, beats, i);
+    if (b.kind === 'step') {
+      const entered = new Set(b.moves.filter((m) => !prev.air[m.id]).map((m) => m.to));
+      out = out.filter((d) => !entered.has(d.cell));
+    } else if (b.kind === 'settle') {
+      const landed = new Set(b.heights.filter((h) => !h.air).map((h) => now.cell[h.id]));
+      out = out.filter((d) => !landed.has(d.cell));
+    }
+    for (let id = 0; id < now.down.length; id++) if (now.down[id] && !prev.down[id]) out.push({ id, cell: now.cell[id] });
+    prev = now;
+  }
+  return out;
+}

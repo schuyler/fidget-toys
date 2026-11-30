@@ -874,10 +874,10 @@ export function createRenderer(canvas, assets) {
         // taller, and tight under rocks. Shadow offsets ignore the rotation,
         // so every shadow falls the same way.
         const tall = set === PLANTS;
-        c.shadowColor = tall ? 'rgba(20, 60, 30, 0.45)' : 'rgba(90, 70, 30, 0.4)';
+        c.shadowColor = tall ? 'rgba(20, 60, 30, 0.55)' : 'rgba(90, 70, 30, 0.5)';
         c.shadowBlur = t * (tall ? 0.08 : 0.05);
-        c.shadowOffsetX = sw.x * t * (tall ? 0.11 : 0.06);
-        c.shadowOffsetY = sw.y * t * (tall ? 0.11 : 0.06);
+        c.shadowOffsetX = sw.x * t * (tall ? 0.14 : 0.09);
+        c.shadowOffsetY = sw.y * t * (tall ? 0.14 : 0.09);
         c.drawImage(assets.tiles, (id % 16) * 64 + 1, Math.floor(id / 16) * 64 + 1, 62, 62, -size / 2 * 62 / 64, -size / 2 * 62 / 64, size * 62 / 64, size * 62 / 64); // a pixel in, so smoothing doesn't pick up the next tile on the sheet
         c.restore();
       }
@@ -918,10 +918,10 @@ export function createRenderer(canvas, assets) {
         c.save();
         c.translate(x, y);
         c.rotate(r(13) * Math.PI * 2);
-        c.shadowColor = 'rgba(10, 50, 70, 0.4)';
+        c.shadowColor = 'rgba(10, 50, 70, 0.5)';
         c.shadowBlur = 1.5 * ts;
-        c.shadowOffsetX = sw.x * 1.5 * ts;
-        c.shadowOffsetY = sw.y * 1.5 * ts;
+        c.shadowOffsetX = sw.x * 2 * ts;
+        c.shadowOffsetY = sw.y * 2 * ts;
         c.drawImage(assets.tiles, (id % 16) * 64 + 1, Math.floor(id / 16) * 64 + 1, 62, 62, -size / 2 * 62 / 64, -size / 2 * 62 / 64, size * 62 / 64, size * 62 / 64); // a pixel in, so smoothing doesn't pick up the next tile on the sheet
         c.restore();
       }

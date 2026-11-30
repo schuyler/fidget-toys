@@ -16,6 +16,7 @@ import { createRng } from './rng.js';
 import {
   TURN, deg, isin, icos, angleOf, angleDiff, aimGun, forwardSpeed, terrainAt,
   hullDistance2, wrapDelta, rockNear, LAND, SHALLOW, STARBOARD, PORT,
+  chargeTicks, rangeFor, peakFor, ballHeight, flightTicks,
 } from './sim.js';
 
 /** Rough share of top speed at each angle off the true wind (measured headless at 14 kts). */
@@ -33,6 +34,13 @@ const CHASE_MARGIN = 60;
  * looking as far as for land.
  */
 const EASY_ROCK_LOOK = 70;
+/** Ticks between the charges it tries when a tap won't reach. */
+const CHARGE_STEP = 3;
+/**
+ * Ticks either way it may be off in how long it holds a fire button (an
+ * even spread): at the default 1 s charge a tick is about 3 m of range.
+ */
+const HOLD_ERROR = { hard: 2, easy: 5 };
 /** Close-hauled: degrees off the wind it beats at. */
 const BEAT = 65;
 const BEAT_U = deg(BEAT);
@@ -60,7 +68,9 @@ function madeGood(offDeg) {
 /**
  * @param {number} shipId
  * @param {number} seed
- * @param {{ level?: 'easy'|'hard', rockLook?: number }} [opts] rockLook: metres ahead it looks for rocks (default: as far as for land when hard, EASY_ROCK_LOOK when easy)
+ * @param {{ level?: 'easy'|'hard', rockLook?: number, holdError?: number }} [opts]
+ *   rockLook: metres ahead it looks for rocks (default: as far as for land when hard, EASY_ROCK_LOOK when easy).
+ *   holdError: ticks either way it may be off in how long it holds a fire button (default HOLD_ERROR).
  */
 export function createAI(shipId, seed, opts = {}) {
   const rng = createRng(seed);
@@ -69,8 +79,17 @@ export function createAI(shipId, seed, opts = {}) {
   const period = hard ? 5 : 10;
   /** Easy reacts a second late: its inputs wait in this queue. */
   const delay = hard ? 0 : 30;
+  const holdError = opts.holdError ?? HOLD_ERROR[hard ? 'hard' : 'easy'];
   /** @type {{at: number, input: import('./sim.js').Input}[]} */
   const queue = [];
+  /** Ticks until each battery's queued shot is let go: no new plan for it till then. */
+  const busyUntil = [-1, -1];
+  /** Queue an input, keeping the queue in tick order. @param {number} at @param {import('./sim.js').Input} input */
+  const later = (at, input) => {
+    let i = queue.length;
+    while (i > 0 && queue[i - 1].at > at) i--;
+    queue.splice(i, 0, { at, input });
+  };
   let rudder = 0;
   /** Which tack it's on: +1 = heading clockwise of the wind, −1 anticlockwise. */
   let tack = 1;
@@ -92,12 +111,19 @@ export function createAI(shipId, seed, opts = {}) {
 
     if (game.tick % period === 0) {
       const r = steer(game, me, foe);
-      if (r !== rudder) { rudder = r; queue.push({ at: game.tick + delay, input: { type: 'rudder', value: r } }); }
+      if (r !== rudder) { rudder = r; later(game.tick + delay, { type: 'rudder', value: r }); }
       for (const b of [PORT, STARBOARD]) {
         const bat = me.batteries[b];
-        if (bat.reloadLeft > 0 || bat.firing > 0) continue;
-        const hits = predictHits(game, me, foe, b);
-        if (hits >= (hard ? 2 : 1)) queue.push({ at: game.tick + delay, input: { type: 'fire', battery: b } });
+        if (bat.reloadLeft > 0 || bat.firing > 0 || game.tick <= busyUntil[b]) continue;
+        const hold = chooseCharge(game, me, foe, b);
+        if (hold < 0) continue;
+        const at = game.tick + delay;
+        if (hold === 0) { later(at, { type: 'fire', battery: b }); busyUntil[b] = at; continue; }
+        const err = holdError ? Math.floor(rng.next() * (2 * holdError + 1)) - holdError : 0;
+        const release = at + Math.max(1, hold + err);
+        later(at, { type: 'aim', battery: b });
+        later(release, { type: 'fire', battery: b });
+        busyUntil[b] = release;
       }
     }
     while (queue.length && queue[0].at <= game.tick) out.push(/** @type {any} */ (queue.shift()).input);
@@ -230,31 +256,63 @@ export function createAI(shipId, seed, opts = {}) {
   }
 
   /**
-   * How many balls of a ripple from this side would hit, if fired now:
-   * guns aim as the sim aims them, and the enemy holds her course.
+   * How long to hold this side's button for the shot that lands enough
+   * balls: 0 for a tap, the ticks of a charge, or −1 for no shot worth
+   * firing yet. It tries the tap first, then charges every CHARGE_STEP
+   * ticks, and takes the shortest that's good enough, so it fires as soon
+   * as it can.
    * @param {import('./sim.js').Game} game @param {import('./sim.js').Ship} me
    * @param {import('./sim.js').Ship} foe @param {number} b
    */
-  function predictHits(game, me, foe, b) {
+  function chooseCharge(game, me, foe, b) {
+    const need = hard ? 2 : 1;
+    const full = chargeTicks(game.params);
+    // Easy misjudges where she is, the same way for every charge it weighs.
+    const slop = hard ? 0 : 25;
+    const ox = slop ? (rng.next() - 0.5) * 2 * slop : 0, oy = slop ? (rng.next() - 0.5) * 2 * slop : 0;
+    if (game.params.tapRange >= game.params.gunRange) return predictHits(game, me, foe, b, 0, ox, oy) >= need ? 0 : -1;
+    for (let c = 0; c <= full; c = c === 0 ? CHARGE_STEP : Math.min(full, c + CHARGE_STEP)) {
+      if (predictHits(game, me, foe, b, c, ox, oy) >= need) return c;
+      if (c === full) break;
+    }
+    return -1;
+  }
+
+  /**
+   * How many balls of a ripple from this side would hit if it were let go
+   * after `hold` ticks of charging: both ships hold their course meanwhile,
+   * then the guns aim as the sim aims them, at the range that charge gives,
+   * and a ball can hit only while it's low enough.
+   * @param {import('./sim.js').Game} game @param {import('./sim.js').Ship} me
+   * @param {import('./sim.js').Ship} foe @param {number} b @param {number} hold
+   * @param {number} ox @param {number} oy where easy thinks she is, off where she is
+   */
+  function predictHits(game, me, foe, b, hold, ox, oy) {
     const p = game.params;
     const dt = p.timeScale / p.tickRate;
     const perTick = p.muzzleSpeed / p.tickRate;
-    const life = Math.round((p.gunRange / p.muzzleSpeed) * p.tickRate);
+    const range = rangeFor(p, hold);
+    const life = flightTicks(p, range);
+    const peak = peakFor(p, range);
     const gap = Math.max(1, Math.round(p.ripple * p.tickRate));
     const r = foe.type.beam / 2;
-    const slop = hard ? 0 : 25;
-    const ox = slop ? (rng.next() - 0.5) * 2 * slop : 0, oy = slop ? (rng.next() - 0.5) * 2 * slop : 0;
-    // The enemy the shortest way round from us (the sea wraps).
-    const fx0 = me.x + wrapDelta(foe.x - me.x, game.seaW), fy0 = me.y + wrapDelta(foe.y - me.y, game.seaH);
+    // Both ships where they'll be when it lets go; the enemy the shortest way round from us (the sea wraps).
+    const mx = me.x + me.vx * dt * hold, my = me.y + me.vy * dt * hold;
+    const fx0 = mx + wrapDelta(foe.x - me.x, game.seaW) + foe.vx * dt * hold;
+    const fy0 = my + wrapDelta(foe.y - me.y, game.seaH) + foe.vy * dt * hold;
+    const meThen = { ...me, x: mx, y: my };
+    const foeThen = { ...foe, x: fx0, y: fy0 };
+    const then = hold ? { ...game, ships: game.ships.map((s) => (s === me ? meThen : s === foe ? foeThen : s)) } : game;
     let hits = 0;
     for (let g = 0; g < me.type.gunsPerSide; g++) {
-      const aim = aimGun(game, me, b, g);
+      const aim = aimGun(then, meThen, b, g);
       const k0 = g * gap;
       const bx0 = aim.x + me.vx * dt * k0, by0 = aim.y + me.vy * dt * k0;
       const vx = aim.dx * perTick + me.vx * dt, vy = aim.dy * perTick + me.vy * dt;
       for (let k = 1; k <= life; k++) {
         const t = k0 + k;
         const bx = bx0 + vx * k, by = by0 + vy * k;
+        if (peak > 1 && ballHeight(peak, k / life) > 1) continue; // overhead: sails on
         const fx = fx0 + foe.vx * dt * t + ox, fy = fy0 + foe.vy * dt * t + oy;
         if (hullDistance2({ ...foe, x: fx, y: fy }, bx, by) <= r * r) { hits++; break; }
         if (terrainAt(game, bx, by) === LAND) break;

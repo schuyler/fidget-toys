@@ -570,10 +570,7 @@ $('btn-commit').addEventListener('click', () => {
   const missing = units.filter((u) => !drafts.has(u.lead));
   if (missing.length) {
     const repeatable = missing.filter((u) => plot.lastFor(last, u)).length;
-    $('confirm-title').textContent = `${missing.length} with no orders`;
-    $('confirm-text').textContent = repeatable
-      ? `Repeat their last orders (${repeatable} have some), or leave them standing idle?`
-      : 'They have no last orders to repeat. Leave them standing idle?';
+    $('confirm-title').textContent = `${missing.length} trooper${missing.length > 1 ? 's' : ''} without orders`;
     /** @type {HTMLButtonElement} */ (confirmDialog.querySelector('button[value="repeat"]')).disabled = !repeatable;
     confirmDialog.returnValue = '';
     confirmDialog.showModal();

@@ -64,7 +64,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     // presses AZ-5. Putting the rods back in brings it down.
     await p.locator('#rods').fill(String(r0 - 10));
     await p.waitForSelector('#l-period.on:not(.amber)', { timeout: 5000 });
-    check((await p.getAttribute('#p-ghost', 'class')).includes('bad'), 'a short period lights the warning and turns the diamond red');
+    check((await p.getAttribute('#p-ghost', 'class')).includes('bad'), 'a power surge lights the warning and turns the diamond red');
     s = await dbg(p);
     check(s.reactor.status === 'running', 'nothing presses AZ-5 for you');
     await p.locator('#rods').fill(String(r0 + 5));
@@ -96,7 +96,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.click('#cover');
     check(await p.isDisabled('#az5'), 'a double tap on the cover can\'t reach AZ-5');
     await p.waitForTimeout(500);
-    check(!(await p.isDisabled('#az5')), 'lifting the cover arms AZ-5');
+    check(!(await p.isDisabled('#az5')), 'opening the cover arms AZ-5');
     await p.click('#cover');
     check(await p.isDisabled('#az5'), 'closing the cover disarms AZ-5');
     await p.click('#cover');

@@ -66,7 +66,7 @@ the test: each thing on the panel has to say what to do about it.
 - **Rods and pressure**: the slider thumb is the target, a mark under it
   where they really are. The rods slider is red below 15 rods (the rule),
   the pressure slider above 78 bar (relief valves).
-- **Lamps**: short period (flashing), pump trip (with the flow while it
+- **Lamps**: power surge (the short-period alarm; flashing), pump trip (with the flow while it
   lasts), dryout, relief valves, fuel damage, slow motion, AZ-5.
 
 Dropped from the panel: thermal power (always MWe ÷ 0.31), pump flow as a
@@ -653,7 +653,7 @@ built for it yet, but steps 2 and 4 should keep it cheap.
    became a fixed annunciator grid (amber for getting close, red for act
    now; the pump-trip lamp's changing text was resizing the panel), the
    band status moved into that grid as its eighth tile, AZ-5 got a
-   hinged cover instead of a checkbox, the rating got a trend arrow, and
+   cover (lying flat beside it when open) instead of a checkbox, the rating got a trend arrow, and
    the end screen says where the rating went (`shift.ledger`).
 5. The control-panel look: gauges, core map, teletype, printer.
 6. The cutaway mimic board.

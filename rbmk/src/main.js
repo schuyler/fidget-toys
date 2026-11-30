@@ -119,7 +119,7 @@ function lamp(id, level) {
   el.classList.toggle('amber', level === 1);
 }
 /** Lamps the phone ticker repeats when lit, with short names. */
-const STRIP_LAMPS = [['l-period', 'PERIOD'], ['l-pump', 'PUMP'], ['l-dry', 'DRY'], ['l-relief', 'RELIEF'], ['l-damage', 'FUEL'], ['l-slow', 'SLOW'], ['l-az5', 'SCRAM']];
+const STRIP_LAMPS = [['l-period', 'SURGE'], ['l-pump', 'PUMP'], ['l-dry', 'DRY'], ['l-relief', 'RELIEF'], ['l-damage', 'FUEL'], ['l-slow', 'SLOW'], ['l-az5', 'SCRAM']];
 let shownLamps = '';
 
 /** Amber thresholds: a step short of each red one (presentation only). */
@@ -254,7 +254,7 @@ function showControls() {
 }
 
 /**
- * The AZ-5 cover. Lifted, it arms the button, but only after ARM_DELAY ms, so
+ * The AZ-5 cover. Opened, it arms the button, but only after ARM_DELAY ms, so
  * a fast double tap on the cover can't press AZ-5 by accident.
  */
 const ARM_DELAY = 400;
@@ -266,7 +266,7 @@ function setCover(open) {
   const cover = $('cover'), az5 = /** @type {HTMLButtonElement} */ ($('az5'));
   cover.classList.toggle('open', open);
   cover.setAttribute('aria-pressed', String(open));
-  cover.title = open ? 'Close the cover' : 'Lift the cover to arm AZ-5';
+  cover.title = open ? 'Close the cover' : 'Open the cover to arm AZ-5';
   az5.disabled = true;
   if (open) armTimer = setTimeout(() => { az5.disabled = game.reactor.status !== 'running'; }, ARM_DELAY);
 }

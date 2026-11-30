@@ -36,25 +36,27 @@ what it borrows and what it changes.
   The terrain value is a trooper's cover in that cell (its defence, see
   Shooting), what walking into the cell costs (rule 8.11), and what a
   blast's strength is divided by. Nothing is impassable: a soldier on foot
-  pays dearly for a mountain or a town, and a flyer pays the same half
+  pays dearly for a mountain or a building, and a flyer pays the same half
   point for any cell (see Flight).
 
-- Terrain comes in big clumps, as on the original map, in about the
-  original's mix (measured from a photo of it: 68% clear, 15% forest, 10%
-  urban, 6% mountain, 2–3% lake), with a little broken ground on the edges
-  of towns:
-  - a **town** round each victory hex;
-  - two or three large **forests**, some up against the towns;
-  - **mountains** beside towns or forests, not alone in the open;
+- Terrain is laid out as on the original map, in about its mix
+  (measured from the map by the terrain chart's colours: 76% clear, 11%
+  forest, 9% broken, 4.5% mountain, 2% lake, and buildings on about 1.5%):
+  - two or three large **forests**;
+  - three or four medium patches of **broken ground**, with **mountains**
+    in them or against them;
   - zero to two **lakes**, in open ground;
+  - **buildings** (urban) standing alone, one hex each, never next to
+    another;
   - the three rows along each edge are left clear for deploying.
 
   The Terrain setting scales the mix: Open has about half as much of
   everything, Dense about half as much again.
 - Some cells are **victory hexes** (see Scenarios). Every victory hex is
-  urban, inside a town: a depot, a relay station, something worth holding.
-  Walking into one from the next street costs a whole stage, so the way in
-  is to fly and land.
+  a base, a building standing alone (urban), wherever it falls: a depot, a
+  relay station, something worth holding. Holding one means holding the
+  best cover around, and walking into one costs 6, so flying in and
+  landing is often cheaper.
 - Maps are mirror images top to bottom, reflected across the centre
   row. (Not rotated 180°: on this grid a rotated map has no cell at its
   centre.) Assault maps use the same mirrored terrain, but have a
@@ -210,7 +212,7 @@ fresh Terran (pool 9) down. If the target had put 2 points into dodging
 ### Line of sight
 
 - Trace a straight line between the centres of the two cells. Mountains
-  and towns block it, unless they're the cell at either end. A line
+  and buildings block it, unless they're the cell at either end. A line
   running exactly along an edge between two cells is blocked only if both
   cells block.
 - Forest blocks it too, unless **both** ends are flying. The original
@@ -305,7 +307,7 @@ from direct fire, and lob bombs, which need no line of sight.
 - **The blast:** strength 30 in the cell where it goes off, 15 one cell
   away, 5 two cells away. It only spreads into cells within 2 points of
   walking (rule 10.3), so it reaches into clear ground, broken ground and
-  lakes next door but not into forest, mountains or towns, and only clear
+  lakes next door but not into forest, mountains or buildings, and only clear
   ground two cells away. It reaches flyers as well as troopers on the
   ground (rule 10.34).
 - **Damage:** divide the strength by the terrain value of the trooper's
@@ -317,7 +319,7 @@ from direct fire, and lob bombs, which need no line of sight.
     **stun**: no shock, but no recovery that stage (rule 10.37). Each
     trooper in the blast rolls separately (rule 10.32).
   - A direct hit in the open (30 to 1) loses about 8 points on average,
-    and 9 or more on a roll of 7 or less. In a town it's 5 to 1,
+    and 9 or more on a roll of 7 or less. In a building it's 5 to 1,
     the weakest column: under 1 point on average.
 - Blasts hit everyone, friends included, and count as being hit, so no
   recovery that stage.
@@ -749,14 +751,8 @@ None of this is in the first version, but it's the plan.
       Terrans against Orrin didn't move beyond the noise. So, as with
       bomb awareness, a better CPU helps the Terrans and the Orrin more
       than the Vell. **(open: the forces table needs re-measuring)**
-  - **Terrain and flight** (measured in `DESIGN.md`; everything above
-    was on the old 13×19 map without flight). Mirrors stay fair, and a
-    CPU that flies beats one that walks 1033–158 (Hard). The Vell got
-    weaker: the Terrans beat them 90% on Lighter, the Orrin 99%. A hex is
-    held on the ground, where Vell dodge now counts half. And nearly
-    every fight is in a town: 89% of shots are at 0–3 cells, and only 8%
-    of enemy pairs can see each other at any moment (about a quarter
-    before). **(open: opening the terrain up, then the forces table)**
+  - **Terrain and flight** are measured in `DESIGN.md`; everything above
+    was on the old 13×19 map without flight.
   - Most games still run to the turn limit and are settled by hexes
     held.
   - History, briefly: one-stage turns with a 6-point shot cap left the

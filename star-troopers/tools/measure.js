@@ -146,14 +146,14 @@ if (!isMainThread) {
       'in the air': `${Math.round((100 * t.air) / Math.max(1, t.stages))}%`,
       'take-offs': t.takeoffs, landings: t.landings,
       'on a hex': `${Math.round((100 * t.landHex) / Math.max(1, t.landings))}%`,
-      'in town': `${Math.round((100 * t.landTown) / Math.max(1, t.landings))}%`,
+      'on a building': `${Math.round((100 * t.landTown) / Math.max(1, t.landings))}%`,
       captures: t.captures,
       'shock/stage air': +(t.shockAir / Math.max(1, t.stagesAir)).toFixed(2),
       'shock/stage ground': +(t.shockGround / Math.max(1, t.stagesGround)).toFixed(2),
       'in sight': `${Math.round((100 * t.seen) / Math.max(1, t.stages))}%`,
     };
   }
-  console.log('\nHow each faction flies (per trooper-stage; landings: where they put down)');
+  console.log('\nHow each faction flies (per trooper-stage; landings: where they put down; a hex is a building too, counted once)');
   console.table(fl);
   // 3. Range.
   const tot = BUCKETS.map(() => ({ shots: 0, attack: 0, defence: 0, miss: 0, shock: 0 }));

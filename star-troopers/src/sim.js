@@ -279,14 +279,15 @@ export function squadSizes(/** @type {Params} */ p) {
 
 /**
  * How much of the map each terrain covers, in thousandths, by the Terrain
- * setting. "Some" is the original map's mix, measured from a photo of it:
- * about 68% clear, 15% forest, 10% urban, 6% mountain and 2-3% lake, with
- * a little broken ground on the edges of towns.
+ * setting. "Some" is the original map's mix, measured from the map by the
+ * terrain chart's colours: about 76% clear, 11% forest, 9% broken, 4.5%
+ * mountain and 2% lake, with buildings (urban) on about 1.5%. Urban
+ * includes the victory hexes, which are always buildings.
  */
 export const TERRAIN_MIX = {
-  open: { urban: 60, forest: 70, mountain: 25, broken: 25, lake: 15 },
-  some: { urban: 100, forest: 150, mountain: 60, broken: 35, lake: 25 },
-  dense: { urban: 130, forest: 230, mountain: 90, broken: 45, lake: 30 },
+  open: { forest: 55, broken: 45, mountain: 20, lake: 10, urban: 10 },
+  some: { forest: 110, broken: 90, mountain: 45, lake: 20, urban: 15 },
+  dense: { forest: 170, broken: 135, mountain: 70, lake: 25, urban: 20 },
 };
 
 /** @param {Game} game */
@@ -367,12 +368,12 @@ function placeVictory(game) {
 }
 
 /**
- * Terrain in big clumps, as on the original map: a town round each victory
- * hex, a few large forests (some against the towns), mountains beside towns
- * or forests rather than alone in the open, a little broken ground on the
- * edges of towns, and zero to two lakes. Everything is grown in the top half
- * (centre row included, deployment rows left clear) and then mirrored, so
- * the map is symmetric top to bottom.
+ * Terrain as on the original map: a few large forests, medium patches of
+ * broken ground with mountains in them or against them, zero to two lakes,
+ * and buildings standing alone, one hex each, never next to another. Each
+ * victory hex is a building (a base), wherever it falls. Everything is
+ * grown in the top half (centre row included, deployment rows left clear)
+ * and then mirrored, so the map is symmetric top to bottom.
  * @param {Game} game @param {number[]} vcells
  */
 function growTerrain(game, vcells) {
@@ -388,18 +389,18 @@ function growTerrain(game, vcells) {
     return out;
   };
   const touches = (/** @type {number} */ c, /** @type {number[]} */ types) => nbrs(c).some((n) => types.includes(terrain[n]));
-  /** A random clear cell in the top half meeting a test, or -1. */
-  const pick = (/** @type {(c: number) => boolean} */ ok) => {
+  /** A random cell in the top half of one of the `from` types meeting a test, or -1. */
+  const pick = (/** @type {(c: number) => boolean} */ ok, from = [CLEAR]) => {
     const cands = [];
-    for (let c = 0; c < grid.N; c++) if (inHalf(c) && terrain[c] === CLEAR && ok(c)) cands.push(c);
+    for (let c = 0; c < grid.N; c++) if (inHalf(c) && from.includes(terrain[c]) && ok(c)) cands.push(c);
     return cands.length ? cands[rng.int(cands.length)] : -1;
   };
   /**
-   * Grow a clump of `type` from `seed` over clear cells, `size` cells big,
-   * preferring cells with more of the clump round them, so it comes out
-   * round rather than stringy. Returns how many cells it took.
+   * Grow a clump of `type` from `seed` over cells of the `over` types,
+   * `size` cells big, preferring cells with more of the clump round them,
+   * so it comes out round rather than stringy. Returns how many cells it took.
    */
-  const grow = (/** @type {number} */ seed, /** @type {number} */ type, /** @type {number} */ size) => {
+  const grow = (/** @type {number} */ seed, /** @type {number} */ type, /** @type {number} */ size, over = [CLEAR]) => {
     if (seed < 0) return 0;
     const mine = new Uint8Array(grid.N);
     terrain[seed] = type;
@@ -411,7 +412,7 @@ function growTerrain(game, vcells) {
       const weights = [];
       let total = 0;
       for (let c = 0; c < grid.N; c++) {
-        if (!inHalf(c) || terrain[c] !== CLEAR) continue;
+        if (!inHalf(c) || !over.includes(terrain[c]) || mine[c]) continue;
         let k = 0;
         for (const x of nbrs(c)) k += mine[x];
         if (!k) continue;
@@ -439,47 +440,40 @@ function growTerrain(game, vcells) {
   };
 
   terrain.fill(CLEAR);
-  // Towns, round the victory hexes in the top half (a centre-row hex's town
-  // is half grown here and half mirrored, so it gets a smaller share).
-  const seeds = [...new Set(vcells.map((c) => (rowOf(grid, c) > mid ? reflect(grid, c) : c)))];
-  const weight = seeds.map((c) => (rowOf(grid, c) === mid ? 0.6 : 1));
-  const wsum = weight.reduce((x, y) => x + y, 0);
-  seeds.forEach((c, i) => {
-    terrain[c] = CLEAR;
-    grow(c, URBAN, Math.max(2, Math.round((want(mix.urban) * weight[i]) / wsum)));
-  });
-  // Broken ground on the edges of towns.
-  let broken = want(mix.broken);
-  while (broken > 0) {
-    const c = pick((x) => touches(x, [URBAN]));
-    if (c < 0) break;
-    broken -= grow(c, BROKEN, Math.min(broken, 1 + rng.int(3)));
-  }
-  // A few large forests, about half of them up against a town.
-  for (const size of split(want(mix.forest), 2 + rng.int(2), 3)) {
-    const c = rng.int(2) ? pick((x) => touches(x, [URBAN, BROKEN])) : pick((x) => !touches(x, [URBAN, BROKEN]));
-    grow(c, FOREST, size);
-  }
-  // Mountains, beside towns or forests.
+  // The bases first, so nothing grows over them.
+  const ht = { clear: CLEAR, broken: BROKEN, forest: FOREST, urban: URBAN }[/** @type {'clear'|'broken'|'forest'|'urban'} */ (params.hexTerrain)] ?? URBAN;
+  const bases = [...new Set(vcells.map((c) => (rowOf(grid, c) > mid ? reflect(grid, c) : c)))];
+  for (const c of bases) terrain[c] = ht;
+  // A few large forests.
+  for (const size of split(want(mix.forest), 2 + rng.int(2), 4)) grow(pick(() => true), FOREST, size);
+  // Medium patches of broken ground (with extra for the mountains that grow over some of it)...
+  for (const size of split(want(mix.broken + mix.mountain / 2), 3 + rng.int(2), 3)) grow(pick(() => true), BROKEN, size);
+  // ...with mountains in them or against them, over broken ground or clear.
   for (const size of split(want(mix.mountain), 1 + rng.int(2))) {
-    grow(pick((x) => touches(x, [URBAN, FOREST])), MOUNTAIN, size);
+    grow(pick((x) => terrain[x] === BROKEN || touches(x, [BROKEN]), [CLEAR, BROKEN]), MOUNTAIN, size, [CLEAR, BROKEN]);
   }
   // Zero to two lakes, in open ground: one on the centre row (its own
-  // mirror image) or a mirrored pair.
+  // mirror image) or a mirrored pair. A quarter of maps have none, so the
+  // others' lakes are bigger to make up the mix, and a centre lake bigger again.
   const lakes = rng.int(4);
   if (lakes > 0) {
     const centre = lakes === 1;
     const open = (/** @type {number} */ x) => !touches(x, [URBAN, BROKEN, MOUNTAIN, FOREST]) && (!centre || rowOf(grid, x) === mid);
-    const c = pick(open);
-    // A quarter of maps have no lake, so the others' lakes are bigger to
-    // make up the mix; a centre lake is its own mirror image, so it's grown
-    // a little bigger again.
-    grow(c, LAKE, Math.max(2, Math.round(want(mix.lake) * (centre ? 2 : 1.4))));
+    grow(pick(open), LAKE, Math.max(2, Math.round(want(mix.lake) * (centre ? 2 : 1.4))));
+  }
+  // Buildings, one hex each, never next to another (the bases count), on
+  // clear or broken ground. A building on the centre row is its own mirror
+  // image and counts once.
+  let urban = want(mix.urban) - bases.length;
+  for (let tries = 0; urban > 0 && tries < 200; tries++) {
+    const c = pick((x) => !touches(x, [URBAN]), [CLEAR, BROKEN]);
+    if (c < 0) break;
+    terrain[c] = URBAN;
+    urban--;
   }
   for (let i = 0; i < grid.N; i++) {
     if (rowOf(grid, i) > mid) terrain[i] = terrain[reflect(grid, i)];
   }
-  const ht = { clear: CLEAR, broken: BROKEN, forest: FOREST, urban: URBAN }[/** @type {'clear'|'broken'|'forest'|'urban'} */ (params.hexTerrain)] ?? URBAN;
   for (const v of vcells) terrain[v] = ht;
 }
 

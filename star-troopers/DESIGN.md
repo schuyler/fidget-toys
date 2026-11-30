@@ -31,8 +31,11 @@ the reasoning and the measurements. Rule numbers are the 1977 rulebook's.
 - **Sight works both ways.** The original states line of fire from the
   firer's height only (rules 9.11–9.13). Here a cell blocks a line if it
   blocks for the lower of the two ends, so if A can see B, B can see A.
-- **Victory hexes are urban, inside towns.** Walking into one costs a
-  whole stage; the way in is to fly and land.
+- **Victory hexes are bases, and a base is a building** (urban, terrain
+  value 6), wherever it falls. On the original map buildings are sparse
+  and nothing ties an objective to one; bases are scenario counters
+  there. (The plan was urban hexes inside towns; see "The terrain, take
+  two" below for why that changed.)
 - **Lakes** follow rules 12.5 and 12.42 for defence (2 on the ground, 1
   flying). Their line-of-fire quirks, and craters (rule 10.36), are left
   for later.
@@ -79,16 +82,15 @@ Things the plan didn't settle, and what was chosen:
   Aim 2 or 4 is always exact.
 - **Swarms share a cell only at one height,** so a flying Vell can't drop
   into a walking one's cell, and the two stay separate units.
-- **Broken ground** isn't in the measured mix of the original map; it's
-  grown on the edges of towns, at 2.5–4.5% depending on the Terrain
-  setting.
 - **Lakes:** one map in four has none, one in four a single lake on the
   centre row (its own mirror image), and half a mirrored pair. Lakes are
   grown bigger to make up the mix.
 - **The generator** grows each clump from a seed cell, choosing among the
-  clear cells next to it weighted by the square of how many clump cells
-  each touches, so clumps come out round. Towns are grown from the victory
-  hexes, so a hex is often near its town's middle.
+  cells next to it weighted by the square of how many clump cells each
+  touches, so clumps come out round. Mountains grow over broken ground or
+  clear, from a cell in or next to a broken patch; buildings go on clear
+  or broken ground, never next to another building (the bases count).
+  The proportions are allowed some slop (the test allows 30% either way).
 - **Interface.** The trooper popover has a two-way switch for the height
   to end at (Stay down / Take off on the ground, Land / Stay up in the
   air). Changing it keeps the destination if the new way can reach it,
@@ -97,7 +99,7 @@ Things the plan didn't settle, and what was chosen:
   other height's range. Dropping a walker somewhere only flying reaches
   makes it take off. Plotted moves that change height are marked ▲ or ▼.
   Flyers are drawn raised, with a shadow; playback has its own take-off
-  and landing beats. Towns and lakes are drawn with canvas marks for now:
+  and landing beats. Buildings and lakes are drawn with canvas marks for now:
   there's no art for them yet.
 - **Online,** the height always goes on the wire (protocol 2), so an
   order means the same on both devices whatever either assumes.
@@ -126,10 +128,37 @@ by cell number, which isn't mirror-symmetric, so on the bigger map
 identical CPUs stopped playing mirror-image games. Ties now go by cell
 number counted from the CPU's own edge.
 
+## The terrain, take two
+
+The plan's mix (68% clear, 15% forest, **10% urban**, 6% mountain, 2–3%
+lake, "towns of 10–40 hexes") came from counting colours in a photo of the
+original map. Going by the map's own terrain chart (12.6: clear light
+beige, broken yellow, organic green, mountainous brown, urban
+"buildings", lake blue), the yellow patches it counted as towns are
+**broken ground**. Urban hexes are the building symbols: one compound of
+about a dozen round a hub, and 20–25 standing alone, none next to
+another. Measured again from the map by colour (smoothed over hex lines
+and labels, so ±1–2 points), with buildings counted by eye:
+
+| Terrain | Share | Shape on the map |
+|---|---|---|
+| Clear | about 76% | everywhere between |
+| Forest | about 11% | a few big solid clumps |
+| Broken | about 8–10% | medium patches |
+| Mountain | about 4–5% | in or against broken patches |
+| Lake | about 2% | two |
+| Urban | about 1.5–2% | single buildings |
+
+The first version built solid towns round every victory hex, as planned,
+and fights collapsed into them (see 4). The generator now follows the
+table: forests, broken patches with mountains, lakes, lone buildings, and
+a base (a building) on each victory hex wherever it falls.
+
 ## Measurements
 
 All on the browser settings (`paramsFor`: Meeting, command on, Lighter
-forces unless it says otherwise), 2 stages a turn, the 1977 dice.
+forces unless it says otherwise), 2 stages a turn, the 1977 dice, on the
+current terrain unless marked "towns" (the first version's).
 
 ### 1. Flying CPU against walking CPU
 
@@ -139,14 +168,16 @@ side, half with each faction, fresh seeds (`tools/versus.js 200 b=fly:0`):
 
 | Setting | Flying wins | Walking wins | Draws |
 |---|---|---|---|
-| Hard, swarms off | 1033 | 158 | 9 |
-| Hard, swarms on | 911 | 260 | 29 |
-| Easy, swarms off | 1175 | 14 | 11 |
-| Easy, swarms on | 1068 | 89 | 43 |
+| Hard, swarms off | 987 | 210 | 3 |
+| Hard, swarms off (towns) | 1033 | 158 | 9 |
+| Hard, swarms on (towns) | 911 | 260 | 29 |
+| Easy, swarms off (towns) | 1175 | 14 | 11 |
+| Easy, swarms on (towns) | 1068 | 89 | 43 |
 
-Flying helps, a lot. The walker's best showing is as Vell swarms.
+Flying helps, a lot. The walker's best showing is as the Vell.
 
-Then against a flying CPU with one part switched off (Hard, swarms off):
+Then against a flying CPU with one part switched off (Hard, swarms off,
+towns):
 
 | Switched off | Full CPU | Without it | Draws |
 |---|---|---|---|
@@ -154,91 +185,81 @@ Then against a flying CPU with one part switched off (Hard, swarms off):
 | Halved dodge in its danger estimates (`airDanger`) | 574 | 562 | 64 |
 | Sight depending on height (`heightSight`) | 564 | 564 | 72 |
 
-None of them earns anything measurable (one standard error on the margin
-is about 34). They're kept because they're what the rules say and cost
-nothing, but this says the CPU's flying wins come from moving at half a
-point a cell, not from any finesse. A guess about why: with almost every
-fight inside a town (see 4), heights and sight rarely decide anything.
+None of them earned anything measurable on the town maps (one standard
+error on the margin is about 34). They're kept because they're what the
+rules say and cost nothing. Worth repeating on the current terrain, where
+heights and sight should matter more.
 
 ### 2. How the CPU flies
 
 Per trooper-stage, Hard, Lighter, swarms off, 300 games a pairing
 (`tools/measure.js 300`):
 
-| | In the air | Landings on a hex | Landings in town | Shock per stage, air | Shock per stage, ground | In sight of an enemy |
-|---|---|---|---|---|---|---|
-| Terrans | 54% | 33% | 63% | 0.44 | 0.40 | 35% |
-| Orrin | 47% | 37% | 62% | 0.48 | 0.38 | 27% |
-| Vell | 50% | 14% | 57% | 0.35 | 0.36 | 20% |
+| | In the air | Landings on a hex | Shock per stage, air | Shock per stage, ground | In sight of an enemy |
+|---|---|---|---|---|---|
+| Terrans | 46% | 34% | 0.76 | 0.45 | 46% |
+| Orrin | 40% | 50% | 1.07 | 0.43 | 43% |
+| Vell | 49% | 16% | 0.67 | 0.56 | 39% |
 
-Every faction spends about half its time in the air, and puts down mostly
-in towns. Easy flies a little more (53–61%). With swarms on, the Vell fly
-less (44%) and take twice the shock on the ground as in the air (0.68
-against 0.26).
+Every faction spends 40–50% of its time in the air. In the open, the air
+is where the danger is: Terrans and Orrin take nearly twice the shock
+flying as on the ground (their dodge is halved, and the cover under them
+is mostly 1). For the Vell, whose dodge is full in the air, the two are
+close. Easy flies a little more (48–51%).
 
 ### 3. Faction balance and game length
 
 300 games a pairing, half from each side. The first-named faction's share
 of decisive games:
 
-| | Hard, Lighter | Hard, Lighter, swarms | Easy, Lighter | Hard, Standard | Before (Hard, Lighter / Standard) |
-|---|---|---|---|---|---|
-| Orrin v Terrans | 42% | 42% | 41% | 51% | about 43% / 67% |
-| Terrans v Vell | 90% | 99% | 52% | 96% | 81% / 78% |
-| Orrin v Vell | 99% | 97% | 88% | 100% | 87% / 98% |
-| Mirrors (side 0) | 47–54% | 47–54% | 51–58% | 48–52% | fair |
+| | Hard | Hard, swarms | Easy | Hard (towns) | Hard, Standard (towns) | Before flight (Hard) |
+|---|---|---|---|---|---|---|
+| Orrin v Terrans | 46% | 46% | 44% | 42% | 51% | about 43% |
+| Terrans v Vell | 85% | 99% | 71% | 90% | 96% | 81% |
+| Orrin v Vell | 94% | 99% | 85% | 99% | 100% | 87% |
+| Mirrors (side 0) | 48–50% | 48–50% | 46–54% | 47–54% | 48–52% | fair |
 
-("Before" is from `RULES.md`'s notes, with the CPU of #68 on the old map.)
+("Before flight" is from `RULES.md`'s notes: the CPU of #68 on the old map.)
 
 - **Mirror matches are still fair.**
-- **The Vell got weaker, not stronger.** The plan expected flight to be
-  their missing strength. But a hex is held on the ground, where their
-  dodge now counts half, and the Vell take hexes much less than the
-  others (14% of their landings, against a third). Before this change
-  they always dodged at full strength. The forces table needs
-  re-measuring, as planned, and the Vell may need more than headcount.
-- **Games run long.** Most end at the turn limit (59–85% on Hard
-  Lighter, except against the Vell), settled by hexes held. Average
-  length 8.7–11.7 turns.
+- **The Vell are still weak,** a little weaker than before flight on
+  Hard. The plan expected flight to be their missing strength. But a hex
+  is held on the ground, where their dodge now counts half, and the Vell
+  take hexes much less than the others (16% of their landings, against a
+  third to a half). Before this change they always dodged at full
+  strength. Swarms make it worse. The forces table needs re-measuring, as
+  planned, and the Vell may need more than headcount.
+- **Games are decided by play.** About half end with one side holding all
+  three hexes, 7–28% by wiping a side out, and 15–42% at the turn limit
+  (it was 59–85% on the town maps). Average length 6–9 turns.
 
 ### 4. Range and sight
 
-Direct fire, Hard, Lighter, 300 games a pairing:
+Direct fire, Hard, Lighter, 300 games a pairing, with the old map's
+baseline (200 games) and the town maps for comparison:
 
-| Shot distance | Share of shots | Attack vs defence | Missed | Average shock |
-|---|---|---|---|---|
-| 0–3 cells | 89% | 11.9 vs 9.4 | 20% | 3.4 |
-| 4–6 | 7% | 11.6 vs 9.1 | 24% | 3.3 |
-| 7–10 | 3% | 10.4 vs 7.7 | 18% | 3.7 |
-| 11–20 | 2% | 9.8 vs 7.2 | 21% | 3.2 |
+| Shot distance | Share of shots | Attack vs defence | Missed | Average shock | Old map | Towns |
+|---|---|---|---|---|---|---|
+| 0–3 cells | 40% | 10.3 vs 7.3 | 18% | 3.8 | 34% | 89% |
+| 4–6 | 29% | 11.0 vs 8.1 | 19% | 3.9 | 33% | 7% |
+| 7–10 | 19% | 10.4 vs 7.3 | 16% | 4.1 | 20% | 3% |
+| 11–20 | 12% | 10.7 vs 7.6 | 17% | 3.9 | 13% | 2% |
 
-Against the baseline from the old map (Hard, Lighter, 200 games): 34%,
-33%, 20% and 13% in those bands. **Enemy pairs in sight of each other at
-the start of a stage: 8%, at a median of 1 cell, against about a quarter
-at a median of 6.**
-
-This is the biggest change, and it's the terrain, not flight: the walking
-CPU measures the same (6% in sight, 84% of shots at 0–3 cells). Towns
-block sight completely, every hex is inside one, and everyone goes to
-the hexes, so nearly every fight is between troopers in neighbouring
-town cells. Things that might open it up, none tried yet:
-
-- victory hexes on a town's edge rather than grown from its middle;
-- smaller towns (the original's 10–40 hexes were on a map four times the
-  size, but the 10% urban share is the same here);
-- High Altitude, which sees over everything;
-- Meeting's contest rule: an enemy next to a hex contests it, which in
-  town means an enemy you can't see from anywhere else.
+**Enemy pairs in sight of each other at the start of a stage: 18%, at a
+median of 8 cells.** On the old map it was about a quarter at a median of
+6. On the town maps it was 8% at a median of 1: towns blocked sight
+completely, every hex was inside one, and nearly every fight was between
+neighbouring town cells. The walking CPU measured the same there, so that
+was the terrain, not flight. Damage stays flat with distance, as intended.
 
 ### 5. Map fairness on unmirrored maps
 
 Not measured yet. The guess was that flight makes walking routes matter
-less, so an uneven map would lean less; with fights this concentrated in
-towns, the layout of the towns is probably what would matter.
+less, so an uneven map would lean less.
 
 ## After this
 
 The forces table re-measured, then shared cells (rebased, with the
 standoff it found on shared victory hexes fixed), then High Altitude and
-craters. The open-terrain question (4) probably comes before the forces
-table, since the forces depend on it.
+craters. The review against the 1977 Rules of Play turned up more:
+#76, #78–#82.

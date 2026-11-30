@@ -76,13 +76,14 @@ test('cover is the original\'s terrain value, and range adds 1 per ten cells or 
   assert.equal(preview(game, game.troopers[0], game.troopers[1], 1).defence, 1 + 2);
 });
 
-test('victory hexes are urban by default, each in a town', () => {
+test('victory hexes are buildings (urban) by default, and buildings stand alone', () => {
   for (let seed = 1; seed <= 30; seed++) {
     const game = createGame({ seed });
-    for (const v of game.victory) {
-      assert.equal(game.terrain[v.cell], URBAN);
-      const nbrs = [0, 1, 2, 3, 4, 5].map((d) => game.grid.nbr[v.cell * 6 + d]).filter((n) => n >= 0);
-      assert.ok(nbrs.some((n) => game.terrain[n] === URBAN), `seed ${seed}: hex ${v.cell} has a town round it`);
+    for (const v of game.victory) assert.equal(game.terrain[v.cell], URBAN);
+    for (let c = 0; c < game.grid.N; c++) {
+      if (game.terrain[c] !== URBAN) continue;
+      const nbrs = [0, 1, 2, 3, 4, 5].map((d) => game.grid.nbr[c * 6 + d]).filter((n) => n >= 0);
+      assert.ok(nbrs.every((n) => game.terrain[n] !== URBAN), `seed ${seed}: building ${c} has another next to it`);
     }
   }
 });
@@ -98,7 +99,7 @@ test('generated terrain comes in the original map\'s mix, in clumps', () => {
         const t = game.terrain[c];
         n[t]++;
         total++;
-        if (t === CLEAR) continue;
+        if (t === CLEAR || t === URBAN) continue;   // buildings stand alone
         typed++;
         // in a clump: at least two neighbours of the same type
         let same = 0;
@@ -111,7 +112,7 @@ test('generated terrain comes in the original map\'s mix, in clumps', () => {
       const got = (1000 * n[TERRAIN_NAMES.indexOf(name)]) / total;
       assert.ok(Math.abs(got - want) <= Math.max(10, want * 0.3), `${density} ${name}: ${got.toFixed(0)} per 1000, wanted ${want}`);
     }
-    assert.ok(clumpy / typed > 0.7, `${density}: ${(100 * clumpy / typed).toFixed(0)}% of terrain in clumps`);
+    assert.ok(clumpy / typed > 0.7, `${density}: ${(100 * clumpy / typed).toFixed(0)}% of forest, broken ground, mountains and lakes in clumps`);
   }
 });
 
@@ -743,7 +744,7 @@ test('R14: recording rolls changes nothing: a seeded CPU game ends in the same s
     for (const ai of ais) ai.plan(g).forEach((x, i) => { if (x) o[i] = x; });
     resolveTurn(g, o);
   }
-  assert.equal(stateHash(g), 335965952); // recorded before the change (re-recorded when maps got random victory hexes, when the CPU began judging by the rules, and for terrain and flight)
+  assert.equal(stateHash(g), 2120457220); // recorded before the change (re-recorded when maps got random victory hexes, when the CPU began judging by the rules, and for terrain and flight)
 });
 
 test('the preview\'s cancelling dodge: under the tables a shot needs +1 to hurt', () => {

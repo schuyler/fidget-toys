@@ -62,3 +62,8 @@ Simulations Publications, Inc., New York.
 The transcription work: retyping, reading order, the notes on what was
 fixed and what was left as printed. That work does not create any rights in
 the underlying text.
+
+[`star-troopers/STARFORCE-SETTING.md`](star-troopers/STARFORCE-SETTING.md)
+is my summary of the setting those games describe, with every claim cited to
+a section of the sources. The writing is mine. The setting it describes is
+not: it belongs to the authors and SPI, like everything else on this page.

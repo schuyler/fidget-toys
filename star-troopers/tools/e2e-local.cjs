@@ -305,9 +305,11 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.waitForTimeout(150);
     check(await p.$eval('#rules', (d) => d.scrollTop === 0), 'How to play opens at the top');
     const pagesShown = () => p.$$eval('#rules .page', (els) => els.map((e) => !e.hidden));
-    check(JSON.stringify(await pagesShown()) === '[true,false]' && await p.$eval('#page-prev', (b) => b.disabled), 'How to play opens on page 1 of 2');
+    check(JSON.stringify(await pagesShown()) === '[true,false,false,false]' && await p.$eval('#page-prev', (b) => b.disabled), 'How to play opens on page 1 of 4');
     await p.click('#page-next');
-    check(JSON.stringify(await pagesShown()) === '[false,true]' && (await p.textContent('#page-num')) === '2 / 2' && await p.$eval('#page-next', (b) => b.disabled), 'the arrow turns to page 2');
+    check(JSON.stringify(await pagesShown()) === '[false,true,false,false]' && (await p.textContent('#page-num')) === '2 / 4', 'the arrow turns to page 2');
+    await p.click('#page-next'); await p.click('#page-next');
+    check((await p.textContent('#page-num')) === '4 / 4' && await p.$eval('#page-next', (b) => b.disabled), 'the last page disables the forward arrow');
     await p.keyboard.press('Escape');
     await p.click('#start-new');
     await p.waitForTimeout(200);

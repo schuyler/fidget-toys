@@ -305,7 +305,10 @@ ul.rules b { color: var(--text); }
 .pages { display: grid; }
 .pages > .page { grid-area: 1 / 1; }
 .pages > .page[hidden] { display: block; visibility: hidden; }
-.pager { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 4px 0; font-size: 14px; color: var(--muted); }
+.pager { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); }
+/* Arrows and Back share a row, to keep the card short enough for an iPhone SE. */
+.rules-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.rules-foot menu { margin: 0; }
 .pager button { width: 40px; height: 32px; border-radius: 8px; border: 1px solid var(--edge); background: var(--bg); color: var(--text); font: inherit; }
 .pager button:disabled { opacity: 0.4; cursor: default; }
 

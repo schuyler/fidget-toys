@@ -203,7 +203,10 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.mouse.click(spots[btn].x, spots[btn].y);
     await p.waitForTimeout(250);
     const tap = await dbg(p);
-    check(tap.ships[0].reload[other] > 0 && tap.ships[0].aim[other].range === 200, `a click is a 200 m tap (${tap.ships[0].aim[other].range} m)`);
+    // A game tick can land between the click's mouse-down and mouse-up, and
+    // each one adds a tick of charge (100 m over 30 ticks, 3.33 m): allow two.
+    const tapRange = tap.ships[0].aim[other].range;
+    check(tap.ships[0].reload[other] > 0 && tapRange >= 200 && tapRange < 200 + 2 * (100 / 30) + 0.01, `a click is a 200 m tap, give or take a tick or two of charge (${tapRange.toFixed(1)} m)`);
     // Keys: hold for a full charge once loaded.
     await p.waitForFunction(() => woodenShipsDebug().ships[0].reload.every((r) => r === 0), null, { timeout: 8000 });
     await p.keyboard.down('z');

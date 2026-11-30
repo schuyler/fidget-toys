@@ -45,7 +45,11 @@ const MOVER_DEFENCE = 8;
  * its hex. The Vell used `keep: 2, stayUp: 6` until they started the game
  * in the air; with both, they were far too strong (Measurements 11, 12),
  * so every faction now plays the default way.
- * @type {Partial<Record<import('./sim.js').FactionKey, {keep?: number, keepFrom?: number, keepNear?: number, stayUp?: number, margin?: number, swarmBombs?: number, hoverHeld?: number}>>}
+ * An entry's `vs` holds changes for playing against one faction: a player
+ * knows whom they face. `reserveWeight` is what points kept for the
+ * second stage are worth against dodge spent now.
+ * @typedef {{keep?: number, keepFrom?: number, keepNear?: number, stayUp?: number, margin?: number, swarmBombs?: number, hoverHeld?: number, reserveWeight?: number}} Style
+ * @type {Partial<Record<import('./sim.js').FactionKey, Style & {vs?: Partial<Record<import('./sim.js').FactionKey, Style>>}>>}
  */
 export const STYLES = {
   vell: {},
@@ -58,9 +62,9 @@ export const STYLES = {
  * (DESIGN.md, Measurements 10). `swarmBombs` counts a bomb's damage for
  * every member of a swarm, not one (0 = off).
  */
-const DEFAULT_STYLE = { keep: 0, keepFrom: 1, keepNear: 0, stayUp: 0, margin: 1, swarmBombs: 0, hoverHeld: 0 };
+const DEFAULT_STYLE = { keep: 0, keepFrom: 1, keepNear: 0, stayUp: 0, margin: 1, swarmBombs: 0, hoverHeld: 0, reserveWeight: 0.4 };
 /** The CPU before styles (style: false). */
-const PLAIN_STYLE = { keep: 0, keepFrom: 1, keepNear: 0, stayUp: 0, margin: Infinity, swarmBombs: 0, hoverHeld: 0 };
+const PLAIN_STYLE = { keep: 0, keepFrom: 1, keepNear: 0, stayUp: 0, margin: Infinity, swarmBombs: 0, hoverHeld: 0, reserveWeight: 0.4 };
 
 /** How far from its hex a supporting trooper wants to be, at most. */
 const SUPPORT_RANGE = 4;
@@ -98,9 +102,7 @@ export function createAI(side, seed, opts = {}) {
   const rng = createRng(seed);
   const level = opts.level ?? 'hard';
   const fly = opts.fly ?? true;
-  // What points held back for the second stage are worth, against dodge
-  // spent now; and (experimental) how many Meeting hexes to go for (0 = all).
-  const reserveWeight = Number(opts.reserveWeight ?? 0.4);
+  // (Experimental) how many Meeting hexes to go for (0 = all).
   const bombReserve = opts.bombReserve ?? true;
   const focusHexes = Number(opts.focusHexes ?? 0);
   // Swarms (#100, experimental): swarmPlan has the Vell value the dodge
@@ -127,13 +129,16 @@ export function createAI(side, seed, opts = {}) {
   // cover", 44.2); 0 = no anchor.
   const anchorKeep = Number(opts.anchorKeep ?? 4);
   /**
-   * How it plays a faction: its STYLES entry (unless style: false), with
-   * any keep, stayUp or margin given in opts on top.
-   * @param {import('./sim.js').FactionKey} faction
+   * How it plays a faction against another: its STYLES entry and the
+   * entry's changes against that foe (unless style: false), with anything
+   * given in opts on top.
+   * @param {import('./sim.js').FactionKey} faction @param {import('./sim.js').FactionKey} [foe]
    */
-  const styleOf = (faction) => {
-    const base = opts.style === false ? PLAIN_STYLE : { ...DEFAULT_STYLE, ...STYLES[faction] };
+  const styleOf = (faction, foe) => {
+    const entry = STYLES[faction];
+    const base = opts.style === false ? PLAIN_STYLE : { ...DEFAULT_STYLE, ...entry, ...((foe && entry?.vs?.[foe]) ?? {}) };
     return {
+      reserveWeight: Number(opts.reserveWeight ?? base.reserveWeight),
       keep: Number(opts.keep ?? base.keep),
       keepFrom: Number(opts.keepFrom ?? base.keepFrom),
       keepNear: Number(opts.keepNear ?? base.keepNear),
@@ -283,7 +288,7 @@ export function createAI(side, seed, opts = {}) {
      * @param {Trooper} t
      */
     const planOne = (t) => {
-      const { keep, keepFrom, keepNear, stayUp, margin, hoverHeld } = styleOf(t.faction);
+      const { keep, keepFrom, keepNear, stayUp, margin, hoverHeld, reserveWeight } = styleOf(t.faction, foes[0].faction);
       const inShot = forced && forced.ids.includes(t.id) ? forced : null;
       let budget = spendable(game, t);
       // Keep points back for the second stage, from turn keepFrom on, and

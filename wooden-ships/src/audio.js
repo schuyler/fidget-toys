@@ -122,14 +122,6 @@ export function createSynth(ctx, out) {
     for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; curve[i] = Math.tanh(3 * x) / Math.tanh(3); }
     shaper.curve = curve;
   }
-  const bedShaper = ctx.createWaveShaper();
-  {
-    // driven harder than the guns': the sail's thump is quieter and needs more overtones to be heard
-    const n = 1024, curve = new Float32Array(n);
-    for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; curve[i] = Math.tanh(7 * x) / Math.tanh(7); }
-    bedShaper.curve = curve;
-  }
-  bedShaper.connect(bedBus);
   const bodyBus = gain(0.9);
   shaper.connect(bodyBus).connect(sfx);
   bodyBus.connect(echoIn);
@@ -226,35 +218,35 @@ export function createSynth(ctx, out) {
    * @param {number} vol @param {number} [at] @param {AudioNode} [dest]
    */
   function flap(vol, at = 0, dest = sfx) {
-    // Measured against recordings of real sails: each flap builds over
-    // 8–14 ms (an instant start is what sounds clicky), ~55–75% of its
-    // energy is below 150 Hz, ~25–35% at 150 Hz–1 kHz, and its low end rings
-    // on into the next flap: that ringing is the body of a big sail.
-    noise({ buf: brown, f0: rand(180, 320), f1: 60, attack: 0.012, dur: rand(0.6, 0.9), vol: vol * 1.4, at, dest });
-    noise({ type: 'bandpass', f0: rand(200, 450), f1: 150, q: 0.6, attack: 0.008, dur: rand(0.3, 0.45), vol: vol * 4.5, at, dest });
-    noise({ f0: 1200, f1: 400, attack: 0.006, dur: 0.06, vol: vol * 1.2, at, dest });
-    tone('sine', rand(45, 65), 35, 0.25, vol * 0.15, at, dest === bedBus ? bedShaper : shaper);
+    // Measured against recordings of real sails: each slap builds over
+    // 6–17 ms (an instant start sounds clicky) and rings on, with much of its
+    // body at 150–400 Hz. Everything below ~90 Hz is cut (see canvasOut), so
+    // the deep sub-bass stays the guns' and the two never blur together.
+    const out = canvasOut(dest);
+    noise({ buf: brown, f0: rand(250, 400), f1: 120, attack: 0.012, dur: rand(0.6, 0.8), vol: vol * 2.2, at, dest: out });
+    noise({ type: 'bandpass', f0: rand(150, 300), f1: 120, q: 0.7, attack: 0.008, dur: rand(0.35, 0.5), vol: vol * 4.5, at, dest: out });
+    noise({ f0: 1200, f1: 400, attack: 0.006, dur: 0.06, vol: vol * 1.0, at, dest: out });
   }
-  /** The sail filling: a soft whump. @param {number} vol @param {number} [at] */
+  /**
+   * Canvas sounds go out through a steep high-pass at ~90 Hz, a few octaves
+   * clear of the guns' body (~50–60 Hz). @param {AudioNode} dest
+   */
+  function canvasOut(dest) {
+    const a = filter('highpass', 90, 0.7), b = filter('highpass', 90, 0.7);
+    a.connect(b).connect(dest);
+    return a;
+  }
+  /**
+   * The sail filling: one deep swell of a big spread of canvas taking the
+   * wind, building over ~70 ms and rolling on for most of a second; its
+   * weight at 100–250 Hz, above the guns.
+   * @param {number} vol @param {number} [at]
+   */
   function fill(vol, at = 0) {
-    // a big spread of canvas taking the wind: a deep swell that builds over
-    // ~70 ms and rolls on for most of a second, with a little cloth in it
-    noise({ buf: brown, f0: 350, f1: 70, attack: 0.07, dur: 1.0, vol: vol * 1.3, at });
-    noise({ buf: brown, type: 'bandpass', f0: 180, f1: 100, q: 0.7, attack: 0.06, dur: 0.7, vol: vol * 1.5, at });
-    noise({ type: 'bandpass', f0: 500, f1: 250, q: 1, attack: 0.05, dur: 0.25, vol: vol * 0.1, at });
-    {
-      const t = ctx.currentTime + at;
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.frequency.setValueAtTime(60, t);
-      osc.frequency.exponentialRampToValueAtTime(40, t + 0.5);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(vol * 0.35, t + 0.06);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
-      osc.connect(g).connect(shaper);
-      osc.start(t);
-      osc.stop(t + 0.6);
-    }
+    const out = canvasOut(sfx);
+    noise({ buf: brown, type: 'bandpass', f0: 150, f1: 105, q: 0.6, attack: 0.07, dur: 0.9, vol: vol * 3, at, dest: out });
+    noise({ buf: brown, f0: 320, f1: 120, attack: 0.07, dur: 1.0, vol: vol * 1.3, at, dest: out });
+    noise({ type: 'bandpass', f0: 500, f1: 250, q: 1, attack: 0.05, dur: 0.25, vol: vol * 0.12, at, dest: out });
   }
 
   // --- Gulls -------------------------------------------------------------
@@ -423,7 +415,7 @@ export function createSynth(ctx, out) {
       if (nextFlap < now) nextFlap = now + rand(0, 0.1);
       while (nextFlap < now + 0.1) {
         flap((0.2 + 0.4 * s.luff) * (0.5 + 0.5 * w) * rand(0.6, 1), nextFlap - now, bedBus);
-        nextFlap += rand(0.2, 0.55) / (0.5 + s.luff * (0.5 + w)); // real sails flap ~3–4.7 a second
+        nextFlap += rand(0.4, 0.65) / (0.6 + 0.4 * s.luff); // a luff: 3–5 slaps in ~2 s
       }
     }
   }
@@ -450,20 +442,16 @@ export function createSynth(ctx, out) {
     bump() {
       tone('triangle', 120, 70, 0.15, 0.08);
     },
-    /** Sail set at the start: canvas shaken out, a few snaps, then it fills. */
-    setSail() {
-      noise({ type: 'bandpass', f0: 2500, f1: 1200, q: 0.6, attack: 0.15, dur: 0.5, vol: 0.06 });
-      for (let i = 0; i < 5; i++) flap(rand(0.15, 0.3) * (1 - i * 0.12), 0.1 + i * rand(0.15, 0.25));
-      fill(0.5, 1.05);
-    },
-    /** A wind shift: the canvas flogs, dying away, and fills again on the new wind. */
+    /** Sail set at the start: one fill. */
+    setSail() { fill(0.6); },
+    /** A wind shift: the sail spills its wind (three slaps, dying away) and fills on the new one. */
     shift() {
       let at = 0;
-      while (at < 1.1) {
-        flap(0.35 * (1 - at / 1.3) * rand(0.6, 1), at);
-        at += rand(0.14, 0.22);
+      for (let i = 0; i < 3; i++) {
+        flap(0.35 * (1 - i * 0.2) * rand(0.8, 1), at);
+        at += rand(0.4, 0.55);
       }
-      fill(0.4, 1.15);
+      fill(0.45, at);
     },
     /** @param {boolean} won */
     end(won) {

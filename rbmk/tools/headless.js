@@ -15,7 +15,7 @@
 // guaranteed pit and a trigger from a pool) and reports outcomes by trigger and
 // the candidate scores instead of the open-ended checks. refuse=1 lets operators
 // refuse urgent rises and tests (refuseCost=N points), and adds the refusing bots.
-import { createGame, tick, isOver, scramVerdict, TICK } from '../src/shift.js';
+import { createGame, tick, isOver, scramVerdict, tryResponse, TICK } from '../src/shift.js';
 import { readouts, margin } from '../src/sim.js';
 
 const HOUR = 3600;
@@ -47,7 +47,7 @@ const args = process.argv.slice(2);
 const count = Number(args[0] ?? 40);
 /** @type {Record<string, any>} */
 const overrides = {};
-let ops = ['cautious', 'greedy', 'gentle', 'idle'], opsGiven = false, horizon = 0, hours = 96, firstSeed = 1, trace = -1, glance = 'physics';
+let ops = ['cautious', 'greedy', 'gentle', 'idle'], opsGiven = false, horizon = 0, probe = 0, delay = 1.5, hours = 96, firstSeed = 1, trace = -1, glance = 'physics';
 for (const kv of args.slice(1)) {
   const [k, v] = kv.split('=');
   if (k === 'op') { opsGiven = v !== 'all'; if (opsGiven) ops = v.split(','); }
@@ -56,6 +56,8 @@ for (const kv of args.slice(1)) {
   else if (k === 'seed') firstSeed = Number(v);
   else if (k === 'trace') trace = Number(v);
   else if (k === 'glance') glance = v;
+  else if (k === 'probe') probe = Number(v);   // 1: at every upset, try the responses (below)
+  else if (k === 'delay') delay = Number(v);   // physics s of reaction before a response, for probe
   else if (k.includes('.')) { const [op, key] = k.split('.'); OPS[op][key] = Number(v); }
   else overrides[k] = v.includes(',') ? v.split(',').map(Number) : Number(v);
 }
@@ -180,6 +182,43 @@ const OPERATORS = {
   'greedy+a': () => refuser(() => true, greedy()),
 };
 
+// ---- Probing upsets (probe=1) ----------------------------------------------------
+// At the start of every upset, on copies of the game: does it melt hands off,
+// with steady insertion straight away, with steady insertion after `delay`
+// physics seconds, or with AZ-5 after the same delay? "Necessary" means
+// insertion after the delay melts and AZ-5 after it doesn't.
+
+const PROBE_HORIZON = 60;
+/** @type {any[]} */
+const probes = [];
+/** @param {import('../src/shift.js').Game} g @param {string} kind @param {string} op */
+function probeUpset(g, kind, op) {
+  const s = g.reactor;
+  return {
+    op, kind, n: s.n, rods: margin(s), X: s.X,
+    none: tryResponse(g, 'none', 0, PROBE_HORIZON),
+    now: tryResponse(g, 'insert', 0, PROBE_HORIZON),
+    insert: tryResponse(g, 'insert', delay, PROBE_HORIZON),
+    scram: tryResponse(g, 'scram', delay, PROBE_HORIZON),
+  };
+}
+
+function probeReport() {
+  console.log(`\nUpsets probed (${probes.length}), responses after ${delay} physics s; melts: hands off / insert now / insert late / AZ-5 late / necessary`);
+  const bands = [['power < 20%', (/** @type {any} */ p) => p.n < 0.2], ['20–40%', (/** @type {any} */ p) => p.n >= 0.2 && p.n < 0.4], ['≥ 40%', (/** @type {any} */ p) => p.n >= 0.4]];
+  const kinds = [...new Set(probes.map((p) => p.kind))].sort();
+  for (const k of kinds) {
+    for (const [band, f] of bands) {
+      for (const [mg, fm] of [['≥ 15 rods', (/** @type {any} */ p) => p.rods >= 15], ['< 15 rods', (/** @type {any} */ p) => p.rods < 15]]) {
+        const rows = probes.filter((p) => p.kind === k && f(p) && fm(p));
+        if (!rows.length) continue;
+        const c = (/** @type {(p: any) => boolean} */ q) => rows.filter(q).length;
+        console.log(`  ${k.padEnd(5)} ${band.padEnd(12)} ${mg.padEnd(10)} ${String(rows.length).padStart(5)}:  ${c((p) => p.none)} / ${c((p) => p.now)} / ${c((p) => p.insert)} / ${c((p) => p.scram)} / ${c((p) => p.insert && !p.scram)}`);
+      }
+    }
+  }
+}
+
 // ---- One shift ---------------------------------------------------------------
 
 /** @param {string} name @param {number} seed */
@@ -219,7 +258,10 @@ function runShift(name, seed) {
     const ev = tick(g, input);
     teletype.push(...ev.sim, ...ev.shift);
     for (const e of ev.sim) {
-      if (e.type === 'upset') rec.upsets++;
+      if (e.type === 'upset') {
+        rec.upsets++;
+        if (probe && s.status === 'running') probes.push(probeUpset(g, e.kind, name));
+      }
     }
     for (const e of ev.shift) {
       if (e.type === 'inspection' && e.report.reprimand) rec.reprimands++;
@@ -387,5 +429,6 @@ function scriptReport() {
 }
 
 if (script) scriptReport();
+if (probe) probeReport();
 console.log('');
 for (const [what, ok] of checks) console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`);

@@ -105,9 +105,11 @@ export const DEFAULTS = {
   // stays down for the upset's hold, and comes back over upsetRise (physics s).
   upsetFall: 1,
   upsetRise: 5,
+  coastFall: 0,          // EXPERIMENT: physics s a coastdown's flow takes to fall (0: upsetFall)
   minFlow: 0.3,          // natural circulation: flow never falls below this
   // Rods
   strokeTime: 8,         // s for a rod's full travel (normal drive and scram alike)
+  driveSpeed: 0,         // EXPERIMENT: rods per s the normal drive moves the bank (0: rodCount / strokeTime)
   // Steam and temperature
   alphaMax: 0.55,
   alphaN0: 0.1,          // steam rises steeply below about this power
@@ -338,8 +340,9 @@ export function startUpset(s, u) {
  * @param {Params} p @param {ActiveUpset} u
  */
 export function upsetDepth(p, u) {
-  if (u.t < p.upsetFall) return u.t / p.upsetFall;
-  const up = u.t - p.upsetFall - u.hold;
+  const fall = u.kind === 'coast' && p.coastFall ? p.coastFall : p.upsetFall;
+  if (u.t < fall) return u.t / fall;
+  const up = u.t - fall - u.hold;
   if (up < 0) return 1;
   return Math.max(0, 1 - up / p.upsetRise);
 }
@@ -398,7 +401,8 @@ function substep(s, h, events) {
   // Rods
   if (s.status === 'running') {
     const d = s.rodsTarget - s.rods;
-    s.rods += clamp(d, -travel, travel);
+    const drive = p.driveSpeed ? h * p.driveSpeed / p.rodCount : travel;
+    s.rods += clamp(d, -drive, drive);
   } else {
     s.scramX = Math.min(1, s.scramX + travel);
   }
@@ -408,9 +412,9 @@ function substep(s, h, events) {
     let lost = 0;
     for (const u of s.upsets) { u.t += h; lost += u.loss * upsetDepth(p, u); }
     for (const u of s.upsets) {
-      if (u.t >= p.upsetFall + u.hold + p.upsetRise) events.push({ type: 'upsetEnd', kind: u.kind });
+      if (u.t >= (u.kind === 'coast' && p.coastFall ? p.coastFall : p.upsetFall) + u.hold + p.upsetRise) events.push({ type: 'upsetEnd', kind: u.kind });
     }
-    s.upsets = s.upsets.filter((u) => u.t < p.upsetFall + u.hold + p.upsetRise);
+    s.upsets = s.upsets.filter((u) => u.t < (u.kind === 'coast' && p.coastFall ? p.coastFall : p.upsetFall) + u.hold + p.upsetRise);
     s.flow = Math.max(p.minFlow, 1 - lost);
   }
 

@@ -165,3 +165,30 @@ export function scramVerdict(g, horizon = SAVE_HORIZON) {
   if (melting && byTheBook(g)) return 'heroic';
   return melting || warning(g) ? 'sacked' : 'sabotage';
 }
+
+/**
+ * What a response would do, tried on a copy of the game: hands off for
+ * `delay` physics seconds (the rods stopped where they are, pressure held),
+ * then 'none' (still nothing), 'insert' (drive every rod in, one after
+ * another, at the normal speed) or 'scram' (AZ-5). Plays on for `horizon`
+ * physics seconds from now (upsets still arriving) and says whether the
+ * reactor melted down.
+ * @param {Game} g @param {'none'|'insert'|'scram'} how @param {number} delay @param {number} horizon
+ */
+export function tryResponse(g, how, delay, horizon) {
+  const c = snapshotGame(g), s = c.reactor, xs = s.params.xenonScale;
+  if (s.status === 'running') { s.rodsTarget = s.rods; s.pTarget = s.P; }
+  const act = s.clock + delay * xs, until = s.clock + horizon * xs;
+  let acted = false;
+  while (s.clock < until && !isOver(c)) {
+    /** @type {Input} */
+    let input = {};
+    if (!acted && s.clock >= act) {
+      acted = true;
+      if (how === 'insert') input = { rodsTarget: s.params.rodCount };
+      else if (how === 'scram') input = { scram: true };
+    }
+    tick(c, input);
+  }
+  return s.status === 'meltdown';
+}

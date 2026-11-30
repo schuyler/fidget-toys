@@ -7,7 +7,7 @@
 
 import { createRng } from './rng.js';
 import {
-  preview, stackAt, enemyAt, besieged, bandGuess, buildOptions, researchCost, safeRange, level, isCore, working,
+  preview, stackAt, enemyAt, besieged, bandGuess, neutralAt, territoryOf, buildOptions, researchCost, safeRange, level, isCore, working,
   techType, PERIPHERY, ARM, REACH, FOCUS, INDUSTRY, FORCE,
 } from './sim.js';
 import { hexDist, ring, within } from './hex.js';
@@ -66,6 +66,20 @@ export function createAI(civ, seed, opts = {}) {
     return wins / trials;
   }
 
+  /** A revealed neutral's garrison as the CPU guesses it from its band (an empty one is known to be empty). @param {import('./sim.js').Neutral} n */
+  const garrisonGuess = (n) => (n.fleets > 0 ? bandGuess(n.fleets) : 0);
+
+  /**
+   * What a stack of n fleets is expected to lose to a revealed neutral's raid:
+   * priced like the foe term in landValue, nothing if it is too small to raid.
+   * @param {Game} game @param {import('./sim.js').Neutral} nb @param {number} n
+   */
+  function raidLoss(game, nb, n) {
+    const raiders = garrisonGuess(nb) - 1;
+    if (garrisonGuess(nb) < game.params.raidMin) return 0;
+    return (1 - winChance(n, level(game, civ, FORCE), raiders, 0)) * 8 * n;
+  }
+
   /** Fleets to leave behind in a hex. @param {Game} game @param {number} cell */
   function keep(game, cell) {
     if (game.owner[cell] !== civ) return 0;
@@ -120,6 +134,9 @@ export function createAI(civ, seed, opts = {}) {
     let v = 0;
     const foe = enemyAt(game, civ, cell);
     const enemyTown = game.owner[cell] >= 0 && game.owner[cell] !== civ;
+    // neutrals the CPU may use: revealed ones only
+    const nb = neutralAt(game, cell)?.revealed ? neutralAt(game, cell) : null;
+    const terr = territoryOf(game, cell)?.revealed ? territoryOf(game, cell) : null;
     if (isCore(game, cell)) v -= n; // the glare: about n/6 fleets lost, at roughly 6 a fleet
     if (relics > 0) {
       if (working(game, civ, cell) && !foe) return 200 * relics + (game.civs[civ].relics + relics >= game.params.relicsToWin ? 1000 : 0);
@@ -136,17 +153,28 @@ export function createAI(civ, seed, opts = {}) {
       v += ev;
       if (p < 0.9) return v; // a fight first; the rest is a bonus we may not get
     }
+    if (nb && nb.fleets > 0) {
+      const est = garrisonGuess(nb);
+      const p = winChance(n, fa, est, 1);
+      const ev = p * 6 * est - (1 - p) * 8 * n;
+      if (ev <= 0 || p < (hard ? 0.35 : 0.5)) return -40;
+      v += ev;
+      if (p < 0.9) return v;
+    }
     if (relics === 0 && game.relicAt[cell] && game.owner[cell] !== civ) {
       // a relic: only worth grabbing with a way home from the core
       // and it has to be held through the rival's turn before it can be picked up
       if (!isCore(game, cell) || wayHome(game, cell)) v += Math.max(10, (hard ? 90 : 45) + 40 * game.civs[civ].relics - 8 * threat(game, cell) + 6 * n);
     }
-    if (enemyTown) {
-      const need = game.value[cell] + 4 - n - fa;
+    if (enemyTown || nb) {
+      const value = nb ? nb.value : game.value[cell];
+      const need = value + 4 - n - fa;
       const p = Math.min(6, Math.max(0, 7 - need)) / 6;
-      const last = game.owner.filter((o) => o === game.owner[cell]).length === 1;
-      v += (20 + 8 * game.value[cell]) * (0.4 + 0.6 * p) + (last ? 200 : 0);
-      if (cell === game.civs[1 - civ].home) v += 15;
+      v += (20 + 8 * value) * (0.4 + 0.6 * p);
+      if (!nb) {
+        if (game.owner.filter((o) => o === game.owner[cell]).length === 1) v += 200;
+        if (cell === game.civs[1 - civ].home) v += 15;
+      }
     } else if (game.owner[cell] === civ) {
       // reinforce a threatened settlement
       const t = threat(game, cell);
@@ -160,10 +188,11 @@ export function createAI(civ, seed, opts = {}) {
       const w = worth(game, cell);
       const crowd = ownNear(game, cell, 1);
       const nearer = Math.max(0, frontier(game) - ring(g, cell));
-      if (n >= game.params.foundCost) v += (3 * w + 4 * nearer) * (crowd ? 0.4 : 1);
+      if (n >= game.params.foundCost && !terr) v += (3 * w + 4 * nearer) * (crowd ? 0.4 : 1);
       if (!known) v += exploreValue(game, cell);
       if (ownNear(game, cell, safeRange(game, civ)) === 0) v -= 4; // out on a limb
     }
+    if (terr && !nb) v -= raidLoss(game, terr, n); // raided when the turn ends
     return v;
   }
 
@@ -235,8 +264,10 @@ export function createAI(civ, seed, opts = {}) {
     if (a.kind !== 'jump') return 0;
     const here = a.from;
     let v = 2;
-    if (game.owner[here] >= 0 && game.owner[here] !== civ) v += 25; // keep up the siege
+    if (game.owner[here] >= 0 && game.owner[here] !== civ || neutralAt(game, here)) v += 25; // keep up the siege
     const st = stackAt(game, civ, here);
+    const terr = territoryOf(game, here);
+    if (st && terr?.revealed && terr.cell !== here) v -= raidLoss(game, terr, st.fleets);
     if (st && isCore(game, here)) v -= st.fleets; // the glare, as in landValue
     if (game.relicAt[here] && !st?.relics) v += 150; // dig in for the relic
     const opts = buildOptions(game, here);

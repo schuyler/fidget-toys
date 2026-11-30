@@ -8,7 +8,7 @@
 //
 //   node coreward-bound/tools/headless.js 40 galaxy=small,medium,large
 //   node coreward-bound/tools/headless.js 40 level0=hard level1=easy
-import { createGame, act, DRAW, score } from '../src/sim.js';
+import { createGame, act, DRAW, score, NEUTRAL } from '../src/sim.js';
 import { createAI } from '../src/ai.js';
 
 const args = process.argv.slice(2);
@@ -35,7 +35,7 @@ for (const combo of combos(axes)) {
   const { level = 'hard', level0, level1, ...params } = combo;
   const label = Object.entries(combo).map(([k, v]) => `${k}=${v}`).join(' ') || 'defaults';
   const t = { wins: [0, 0], draws: 0, relic: 0, elim: 0, score: 0, rounds: 0, firstRelic: 0, firstRelicN: 0,
-    jumps: 0, scatters: 0, lost: 0, combats: 0, flips: 0, settlements: 0, techs: 0, ms: 0 };
+    jumps: 0, scatters: 0, lost: 0, combats: 0, flips: 0, raids: 0, attacks: 0, taken: 0, settlements: 0, techs: 0, ms: 0 };
   const perGame = [];
   for (let n = 0; n < games; n++) {
     const seed = 1000 + n;
@@ -52,6 +52,9 @@ for (const combo of combos(axes)) {
         if (e.type === 'jump') { t.jumps++; if (e.scatter) t.scatters++; if (e.lost) t.lost++; }
         if (e.type === 'combat') t.combats++;
         if (e.type === 'flip' && e.ok) t.flips++;
+        if (e.type === 'raid') t.raids++;
+        if (e.type === 'combat' && e.defender === NEUTRAL) t.attacks++;
+        if (e.type === 'flip' && e.ok && e.from === NEUTRAL) t.taken++;
         if (e.type === 'deliver' && !firstRelic) firstRelic = game.turn >> 1;
       }
     }
@@ -83,8 +86,9 @@ for (const combo of combos(axes)) {
     fights: +(t.combats / games).toFixed(1), flips: +(t.flips / games).toFixed(1),
     towns: +(t.settlements / games).toFixed(1), techs: +(t.techs / games).toFixed(1),
     ms: Math.round(t.ms / games),
+    ...(params.neutrals > 0 ? { raids: +(t.raids / games).toFixed(1), attacks: +(t.attacks / games).toFixed(1), taken: +(t.taken / games).toFixed(1) } : {}),
   });
 }
 console.table(rows);
 console.log(`${games} games per row. win/relic/elim/score are % of games (how they ended); rounds = game length;`);
-console.log('relic1 = round of the first relic delivered; scatter/lost = % of jumps; fights, flips, towns (at the end), techs per game.');
+console.log('relic1 = round of the first relic delivered; scatter/lost = % of jumps; fights, flips, towns (at the end), techs per game;\nwith neutrals on: raids, attacks (garrison fights) and neutrals taken per game.');

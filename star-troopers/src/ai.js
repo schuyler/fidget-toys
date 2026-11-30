@@ -79,7 +79,7 @@ const key = (/** @type {number} */ cell, /** @type {boolean} */ air) => cell * 2
  * @param {number} seed
  * @param {{level?: 'easy'|'hard', bombAware?: boolean, fly?: boolean, landOnHex?: boolean, airDanger?: boolean, heightSight?: boolean,
  *   reserveWeight?: number, bombReserve?: boolean, keep?: number, keepFrom?: number, keepNear?: number, stayUp?: number, focusHexes?: number, margin?: number, swarmBombs?: number, hoverHeld?: number, style?: boolean,
- *   swarmPlan?: number, swarmAssume?: number, swarmPass?: number, swarmAnchors?: number, bombShield?: number, stackRisk?: number, anchorKeep?: number,
+ *   swarmPlan?: number, swarmAssume?: number, swarmPass?: number, swarmAnchors?: number, bombShield?: number, stackRisk?: number, anchorKeep?: number, swarmJoin?: number, swarmGive?: number, swarmForm?: number, swarmRecv?: number, swarmPair?: number,
  *   onDecide?: (info: {trooper: Trooper, goal: number, chosen: any, cands: any[], threatAt: Map<number, number>}) => void,
  *   onSwarm?: (info: {plain: number, plainScores: Map<number, number>, totals: {anchor: number, total: number, scores: Map<number, number>}[]}) => void}} [opts]
  *   fly: false keeps it on the ground (a walker, as the CPU was before
@@ -119,6 +119,12 @@ export function createAI(side, seed, opts = {}) {
   const bombShield = Number(opts.bombShield ?? 1);
   const stackRisk = Number(opts.stackRisk ?? 1);
   const anchorKeep = Number(opts.anchorKeep ?? 4);
+  // Switches for measuring the swarm planner's parts (each 1 = on): joining
+  // friends' cells, what it gives mates, formation for next stage, and the
+  // mates' dodge it gets this stage.
+  const swarmJoin = Number(opts.swarmJoin ?? 1), swarmGive = Number(opts.swarmGive ?? 1);
+  const swarmForm = Number(opts.swarmForm ?? 1), swarmRecv = Number(opts.swarmRecv ?? 1);
+  const swarmPair = Number(opts.swarmPair ?? 0);
   /**
    * How it plays a faction: its STYLES entry (unless style: false), with
    * any keep, stayUp or margin given in opts on top.
@@ -339,6 +345,21 @@ export function createAI(side, seed, opts = {}) {
       // An anchor keeps at least anchorKeep points for the second stage, in
       // the air (where a Vell's dodge counts in full); in the second it
       // stays where it is, to dodge for its mates.
+      // swarmPair (an experiment): the Vell go in pairs, by number; the
+      // second of a pair ends sharing with the first when it can.
+      if (swarming && swarmPair && isVell(t)) {
+        const vell = mine.filter(isVell);
+        const k = vell.indexOf(t);
+        const lead = k % 2 === 1 ? vell[k - 1] : null;
+        const pl = lead ? plans.get(lead.id) : undefined;
+        if (pl) {
+          const close = [...reachable].filter((s) => sharesWith(game, t, s.cell, s.air, /** @type {Trooper} */ (lead), pl.end, pl.endAir));
+          if (close.length) {
+            ends.clear();
+            close.sort((a, b) => threatOf(a) - threatOf(b) || progress(a) - progress(b)).slice(0, 6).forEach((s) => ends.add(s));
+          }
+        }
+      }
       const covering = swarming && p.stages === 2 && game.stage === 2 && turnAnchor.turn === game.turn && turnAnchor.id === t.id;
       if (anchor || covering) {
         const keepTo = [...ends].filter((s) => (covering ? s.cell === t.cell && s.air === t.air
@@ -352,7 +373,7 @@ export function createAI(side, seed, opts = {}) {
       const endMates = (/** @type {Spot} */ s) => (swarming && isVell(t)
         ? [...plans.entries()].filter(([id, pl]) => sharesWith(game, t, s.cell, s.air, game.troopers[id], pl.end, pl.endAir)).map(([id]) => game.troopers[id])
         : []);
-      if (swarming && isVell(t)) {
+      if (swarming && swarmJoin && isVell(t)) {
         // Joining friends: ends next to (or in the cell of) friends already planned.
         for (const [id, pl] of plans) {
           if (!isVell(game.troopers[id])) continue;
@@ -363,9 +384,9 @@ export function createAI(side, seed, opts = {}) {
       // Fire comes in this stage at where everyone starts: planned mates'
       // dodge counts for it, and the dodge of friends ending in the blast
       // radius of a bomb aimed at it makes the bomb likelier to scatter (rule 10.14).
-      const extraDef = mates.reduce((a, m) => a + plannedDodge(m), 0);
+      const extraDef = swarmRecv ? mates.reduce((a, m) => a + plannedDodge(m), 0) : 0;
       let extraCM = 0;
-      if (swarming && isVell(t)) {
+      if (swarming && swarmRecv && isVell(t)) {
         const reach = new Set(blastCells(game, t.cell).map((b) => b.cell));
         for (const [id, pl] of plans) if (reach.has(pl.end)) extraCM += plannedDodge(game.troopers[id]);
       }
@@ -467,7 +488,7 @@ export function createAI(side, seed, opts = {}) {
           friendsDodge += dv;
           if (reach.has(pl.end)) friendsCM += dv;
         }
-        const formation = friendsDodge > 0
+        const formation = swarmForm && friendsDodge > 0
           ? Math.min(threat, fireSavingAt(game, t, end.cell, end.air, foes, see, friendsDodge) + bombSavingAt(game, end.cell, end.air, foes, friendsCM))
             * reserveWeight * (1 + (2 * t.shock) / t.pool)
           : 0;
@@ -515,9 +536,9 @@ export function createAI(side, seed, opts = {}) {
             // Its dodge shared with its mates now, and friends' dodge shared
             // with it next stage; and points it keeps back shared with them then.
             const dv = dodgeValue(game, t, order.dodge, halfDodge(t, order));
-            given += savesMates(dv) + shields(end.cell, dv);
+            if (swarmGive) given += savesMates(dv) + shields(end.cell, dv);
             score += formation;
-            if (sp.reserve && nextMates.length) {
+            if (swarmGive && sp.reserve && nextMates.length) {
               const dv = dodgeValue(game, t, sp.reserve, halfAt(game, t, end.air, know));
               for (const f of nextMates) {
                 const pl = /** @type {NonNullable<ReturnType<typeof plans.get>>} */ (plans.get(f.id));

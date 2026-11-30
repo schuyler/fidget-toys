@@ -277,7 +277,7 @@ function dropUnit(/** @type {number} */ lead, /** @type {number} */ cell) {
   const u = unitByLead(lead);
   if (!u || cell < 0) return;
   if (cell !== u.cell && (!selReach || selReach[cell] < 0)) { toast('Out of reach'); return; }
-  if (!setDraft(u, plot.setDestination(game, u, draftOf(u), cell))) toast('Not enough points');
+  if (!setDraft(u, plot.setDestination(game, u, draftOf(u), cell))) toast('Not enough TP');
 }
 
 function tap(/** @type {number} */ cell) {
@@ -294,7 +294,7 @@ function tap(/** @type {number} */ cell) {
     }
     aiming = false;
     if (setDraft(u, plot.bombAt(game, u, draftOf(u), cell))) openPopover({ kind: 'bomb' });
-    else toast('Not enough points for a bomb');
+    else toast('Not enough TP for a bomb');
     return;
   }
   if (cell < 0) { select(-1); updateUI(); return; } // off the board: let go of the selection
@@ -306,7 +306,7 @@ function tap(/** @type {number} */ cell) {
   }
   const foe = living(game, them).find((t) => t.cell === cell);
   if (foe && u) {
-    if (!selVisible.has(foe.id)) { closePopover(); toast(`${nameOf(u.lead)} can't see it from here`); return; }
+    if (!selVisible.has(foe.id)) { closePopover(); toast('No Line of Sight'); return; }
     const d = draftOf(u);
     const points = d.target === foe.id && d.fire > 0 ? d.fire : plot.free(game, u, { ...d, fire: 0 });
     if (setDraft(u, plot.setFire(game, u, d, foe.id, Math.max(1, points)))) openPopover({ kind: 'fire', target: foe.id });
@@ -336,6 +336,22 @@ function stepper(label, key, value, cls = '') {
     <button class="step" data-adj="${key}" data-d="1" aria-label="more ${label}">+</button></div>`;
 }
 
+/**
+ * The lead trooper's whole pool as pills: allocated this stage (player colour),
+ * unspent (lighter), spent earlier this turn (light grey), lost to hits (dark grey).
+ * @param {Unit} u @param {Order} d @param {number} free
+ */
+function tpPills(u, d, free) {
+  const t = game.troopers[u.lead];
+  const shock = Math.min(t.shock, t.pool);
+  const spent = Math.min(t.spent, t.pool - shock);
+  const allocated = Math.min(plot.used(game, u, d), t.pool - shock - spent);
+  const unspent = t.pool - shock - spent - allocated;
+  const kinds = [[allocated, 'alloc'], [unspent, 'free'], [spent, 'spent'], [shock, 'shock']];
+  const pills = kinds.flatMap(([n, k]) => Array(n).fill(`<span class="tp-pill ${k}"></span>`)).join('');
+  return `<span class="tp-pills" role="img" aria-label="${free} of ${plot.budget(game, u)} TP free">${pills}</span>`;
+}
+
 function renderPopover() {
   const u = unitByLead(selected);
   if (!pop || !u || phase !== 'plot') { closePopover(); return; }
@@ -343,24 +359,14 @@ function renderPopover() {
   const free = plot.free(game, u, d);
   let html = '';
   if (pop.kind === 'unit') {
-    const lastD = plot.lastFor(last, u);
-    const presets = [
-      ['last', '⟳ Last', lastD ? plot.repeatLast(game, u, lastD) : null],
-      ['hold', 'Hold + watch', plot.holdWatch(game, u)],
-      ['cover', 'To cover', plot.toCover(game, u)],
-      ['back', 'Fall back', plot.fallBack(game, u)],
-    ];
-    presetCache = new Map(presets.map(([k, , v]) => [/** @type {string} */ (k), /** @type {Order|null} */ (v)]));
-    html = `<h3>${unitName(u)} · ${free} of ${plot.budget(game, u)} free</h3>
+    html = `<h3>${unitName(u)} ${tpPills(u, d, free)}</h3>
       ${stepper('Dodge', 'dodge', d.dodge)}
-      ${stepper('Watch', 'overwatch', d.overwatch)}
+      ${stepper('Overwatch', 'overwatch', d.overwatch)}
       ${(d.launch ?? 0) > 0 ? stepper('Bomb', 'launch', d.launch ?? 0) : ''}
       <div class="presets">
         <button data-act="bomb" ${plot.bombAt(game, u, d, u.cell) ? '' : 'disabled'}>${(d.launch ?? 0) > 0 ? 'Re-aim bomb' : 'Bomb…'}</button>
-        ${presets.map(([k, label, v]) => `<button data-preset="${k}" ${v ? '' : 'disabled'}>${label}</button>`).join('')}
         <button data-act="clear">Clear</button>
-      </div>
-      <p class="note">Dodge makes every shot at it harder this stage. Watch shoots the nearest enemy that moves within 6 cells in sight.</p>`;
+      </div>`;
   } else if (pop.kind === 'fire') {
     const target = pop.target;
     const pv = plot.shotPreview(game, u, target, d.fire);
@@ -369,9 +375,9 @@ function renderPopover() {
     const victims = pv.victims.length > 1 ? ` (hits all ${pv.victims.length} in the cell)` : '';
     html = `<h3>Fire at ${nameOf(target)}${victims}</h3>
       ${stepper('Fire', 'fire', d.fire)}
-      <p class="note">If it stands still and doesn't dodge: <b>≈${fmt(pv.shock)} lost</b>${how ? `, ${how}` : ''}.
-      ${d.fire === 0 && free === 0 ? '<b>No points free:</b> lower its dodge, watch or move first.' : pv.cancel > 0 ? `Dodging <b>${pv.cancel}</b> would cancel it.` : '<b>Can\'t beat its defence.</b>'}</p>
-      <p class="note">Attack ${pv.attack} against defence ${pv.defence}, then two dice. Moving adds to its defence.</p>
+      <p class="note">${d.fire === 0 && free === 0
+        ? '<b>~0 damage</b> (no TP left)'
+        : `<b>~${fmt(pv.shock)} damage</b>${how ? `, ${how}` : ''}`}</p>
       <div class="presets"><button data-act="nofire">Cancel shot</button><button data-act="done">Done</button></div>`;
   } else if (pop.kind === 'bomb') {
     const at = d.launchAt ?? -1;
@@ -385,12 +391,12 @@ function renderPopover() {
       ${bp.friendly ? '<p class="note warn">⚠ One of yours ends up in the blast.</p>' : ''}
       <div class="presets"><button data-act="bomb">Re-aim</button><button data-act="nobomb">Cancel bomb</button><button data-act="done">Done</button></div>`;
   }
+  popEl.style.setProperty('--you', COLORS.sides[me]);
   popEl.innerHTML = html;
   popEl.hidden = false;
   placePopover();
 }
 
-/** @type {Map<string, Order|null>} */ let presetCache = new Map();
 
 const fmt = (/** @type {number} */ x) => (Math.round(x * 10) / 10).toString();
 
@@ -433,12 +439,9 @@ popEl.addEventListener('click', (e) => {
   if (b.dataset.adj) {
     setDraft(u, plot.adjust(game, u, d, /** @type {'fire'|'dodge'|'overwatch'|'launch'} */ (b.dataset.adj), Number(b.dataset.d)));
     if (pop?.kind === 'bomb' && !(draftOf(u).launch ?? 0)) pop = { kind: 'unit' };
-  } else if (b.dataset.preset) {
-    const p = presetCache.get(b.dataset.preset);
-    if (p) { setDraft(u, p); closePopover(); return; }
   } else {
     const act = b.dataset.act;
-    if (act === 'bomb') { aiming = true; hoverCell = -1; closePopover(); toast('Tap a cell to bomb'); updateUI(); return; }
+    if (act === 'bomb') { aiming = true; hoverCell = -1; closePopover(); toast('Tap a cell to target the bomb'); updateUI(); return; }
     if (act === 'clear') { drafts.delete(u.lead); refreshReach(); updateUI(); }
     if (act === 'nofire') setDraft(u, { ...d, target: -1, fire: 0 });
     if (act === 'nobomb') { setDraft(u, { ...d, launch: 0, launchAt: -1 }); pop = { kind: 'unit' }; }
@@ -474,10 +477,10 @@ function updateUI() {
   } else if (phase !== 'plot') {
     sel.textContent = phase === 'playback' ? 'Watching… tap the board to skip.' : '';
   } else if (aiming) {
-    sel.innerHTML = '<b>Tap a cell to bomb.</b> No line of sight needed. <button id="aim-cancel" class="chip-btn">Cancel</button>';
+    sel.innerHTML = '<b>Tap a cell to target the bomb.</b> <button id="aim-cancel" class="chip-btn">Cancel</button>';
   } else if (!u) {
     const done = units.filter((x) => drafts.has(x.lead)).length;
-    sel.innerHTML = `Tap a trooper to give it orders. <b>${done} of ${units.length}</b> plotted.`;
+    sel.innerHTML = `Tap a trooper to give them orders. <b>${done} of ${units.length}</b> ready.`;
   } else {
     sel.innerHTML = `<b>${unitName(u)}</b>${game.troopers[u.lead].leader ? ' ★' : ''}${game.params.command && !inCommand(game, game.troopers[u.lead]) ? ' (out of command)' : ''} ${pips(u)}`;
   }
@@ -506,10 +509,12 @@ function pips(/** @type {Unit} */ u) {
     return Math.max(0, Math.min(m.pool - Math.max(0, m.shock - m.recovery) - m.spent - spend, game.params.stageCap));
   }));
   const after = game.params.stages === 2 && game.stage === 1
-    ? `stage 2: ${next} if not hit`
-    : (free > 0 ? `${free} unspent (wasted)` : '');
+    ? `stage 2: ${next}`
+    : (free > 0 ? `${free} unspent` : '');
+  // Task Points left after hits, as the ring on the board shows them.
+  const tp = t.shock ? `${Math.max(0, t.pool - t.shock)} of ${t.pool} TP` : '';
   return `<span class="pips">${cells.map((c) => `<span class="pip ${c}"></span>`).join('')}</span>
-    <span>${t.shock ? `shock ${t.shock}/${t.pool}` : ''} ${after}</span>`;
+    <span>${[tp, after].filter(Boolean).join(' · ')}</span>`;
 }
 
 $('sel').addEventListener('click', (e) => {
@@ -541,7 +546,7 @@ $('btn-repeat-all').addEventListener('click', () => {
     if (d) { drafts.set(u.lead, d); n++; }
   }
   refreshReach();
-  toast(n ? `Repeated last orders for ${n}` : 'No last orders to repeat');
+  toast(n ? `Repeated last orders for ${n} trooper${n > 1 ? 's' : ''}` : 'No last orders to repeat');
   updateUI();
 });
 
@@ -565,10 +570,7 @@ $('btn-commit').addEventListener('click', () => {
   const missing = units.filter((u) => !drafts.has(u.lead));
   if (missing.length) {
     const repeatable = missing.filter((u) => plot.lastFor(last, u)).length;
-    $('confirm-title').textContent = `${missing.length} with no orders`;
-    $('confirm-text').textContent = repeatable
-      ? `Repeat their last orders (${repeatable} have some), or leave them standing idle?`
-      : 'They have no last orders to repeat. Leave them standing idle?';
+    $('confirm-title').textContent = `${missing.length} trooper${missing.length > 1 ? 's' : ''} without orders`;
     /** @type {HTMLButtonElement} */ (confirmDialog.querySelector('button[value="repeat"]')).disabled = !repeatable;
     confirmDialog.returnValue = '';
     confirmDialog.showModal();
@@ -725,7 +727,7 @@ function startBeat(/** @type {Beat} */ b, /** @type {number} */ now) {
     fx.text(to, txt, shot.shock ? '#ff8a8a' : COLORS.neutral, now + (shot.kind === 'blast' ? 250 : 120), i % 3);
   };
   if (b.kind === 'fire') {
-    caption.textContent = b.wave === 'command' ? 'Fire: troopers in command first' : b.wave === 'rest' ? 'Fire: everyone else' : 'Fire';
+    caption.textContent = b.wave === 'command' ? 'Fire: troopers under command' : b.wave === 'rest' ? 'Fire: everyone else' : 'Fire';
     b.shots.forEach(shotFx);
   } else if (b.kind === 'launch') {
     caption.textContent = `Bombs away (${b.launches.length})`;
@@ -744,7 +746,7 @@ function startBeat(/** @type {Beat} */ b, /** @type {number} */ now) {
     }
     b.shots.forEach(shotFx);
   } else if (b.kind === 'end') {
-    caption.textContent = b.captures.length ? 'Hexes change hands' : 'Recovery';
+    caption.textContent = b.captures.length > 1 ? 'Bases change hands' : b.captures.length ? 'A base changes hands' : 'Recovery';
     for (const r of b.recovered) fx.text(at.cell[r.id], `+${r.amount}`, '#7dffb0', now);
     for (const c of b.captures) fx.text(c.cell, c.to === me ? 'yours' : 'theirs', COLORS.sides[c.to], now, 1);
   }
@@ -851,10 +853,10 @@ const cellName = (/** @type {number} */ c) => `(${c % game.grid.W + 1}, ${Math.f
 function shotLine(/** @type {import('./sim.js').Shot} */ s) {
   const roll = s.roll ? `, rolled ${s.roll}` : '';
   if (s.kind === 'blast') {
-    return `<p>Blast ${s.attack} on ${who(s.to)} (terrain ${s.defence})${roll}: ${s.stun ? 'stunned' : s.shock ? `−${s.shock}` : 'no effect'}</p>`;
+    return `<p>Blast ${s.attack} on ${who(s.to)} (terrain ${s.defence})${roll}: ${s.stun ? 'stunned' : s.shock ? `−${s.shock} TP` : 'no effect'}</p>`;
   }
-  const what = s.kind === 'overwatch' ? 'overwatch' : 'fires at';
-  return `<p>${who(s.from)} ${what} ${who(s.to)}: attack ${s.attack} vs defence ${s.defence}${roll}: ${s.miss ? 'miss' : s.shock ? `−${s.shock}` : 'no loss'}</p>`;
+  const what = s.kind === 'overwatch' ? 'fires on overwatch at' : 'fires at';
+  return `<p>${who(s.from)} ${what} ${who(s.to)}: attack ${s.attack} vs defence ${s.defence}${roll}: ${s.miss ? 'miss' : s.shock ? `−${s.shock} TP` : 'no loss'}</p>`;
 }
 
 function renderLog() {
@@ -863,7 +865,7 @@ function renderLog() {
   const { beats, ev, cpuOrders } = show;
   let html = `<h4>Turn ${ev.turn}, stage ${ev.stage}</h4>`;
   for (const b of beats) {
-    if (b.kind === 'fire') { html += `<h4>Fire${b.wave === 'command' ? ' (in command)' : b.wave === 'rest' ? ' (everyone else)' : ''}</h4>`; html += b.shots.map(shotLine).join(''); }
+    if (b.kind === 'fire') { html += `<h4>Fire${b.wave === 'command' ? ' (under command)' : b.wave === 'rest' ? ' (everyone else)' : ''}</h4>`; html += b.shots.map(shotLine).join(''); }
     if (b.kind === 'launch') { html += '<h4>Launches</h4>'; html += b.launches.map((l) => `<p>${who(l.from)} bombs ${cellName(l.aimed)}</p>`).join(''); }
     if (b.kind === 'step' && (b.shots.length || b.blocked.length)) {
       html += `<h4>Step ${b.index + 1}</h4>${b.shots.map(shotLine).join('')}`;
@@ -879,8 +881,8 @@ function renderLog() {
       html += b.shots.map(shotLine).join('');
     }
     if (b.kind === 'end') {
-      html += b.recovered.length ? `<h4>Recovery</h4>${b.recovered.map((r) => `<p>${who(r.id)} +${r.amount}</p>`).join('')}` : '';
-      html += b.captures.map((c) => `<p>${c.to === me ? 'You take' : net ? 'They take' : 'The CPU takes'} the hex at ${cellName(c.cell)}</p>`).join('');
+      html += b.recovered.length ? `<h4>Recovery</h4>${b.recovered.map((r) => `<p>${who(r.id)} +${r.amount} TP</p>`).join('')}` : '';
+      html += b.captures.map((c) => `<p>${c.to === me ? 'You take' : net ? 'They take' : 'The CPU takes'} the base at ${cellName(c.cell)}</p>`).join('');
     }
   }
   html += `<h4>${net ? 'Their' : 'The CPU\'s'} orders</h4>`;
@@ -892,7 +894,7 @@ function renderLog() {
     if (o.path.length) parts.push(`move ${o.path.length}`);
     if (o.fire) parts.push(`fire ${o.fire} at ${nameOf(o.target)}`);
     if (o.dodge) parts.push(`dodge ${o.dodge}`);
-    if (o.overwatch) parts.push(`watch ${o.overwatch}`);
+    if (o.overwatch) parts.push(`overwatch ${o.overwatch}`);
     if (o.launch) parts.push(`bomb ${o.launch} at ${cellName(o.launchAt ?? -1)}`);
     html += `<p>${who(t.id)}: ${parts.join(', ') || 'nothing'}</p>`;
   }
@@ -917,15 +919,32 @@ function showOver() {
   const w = game.winner;
   $('over-title').textContent = w === DRAW ? 'Draw' : w === me ? 'You win' : net ? 'They win' : 'CPU wins';
   $('over-title').style.color = w === DRAW ? '' : COLORS.sides[w];
-  $('over-sub').textContent = `Turn ${game.last?.turn ?? game.turn} · hexes held ${held(game, me)}–${held(game, them)} · troopers left ${living(game, me).length}–${living(game, them).length}`;
+  const summary = `Turn ${game.last?.turn ?? game.turn} · bases held ${held(game, me)}–${held(game, them)} · troopers left ${living(game, me).length}–${living(game, them).length}`;
+  $('over-sub').replaceChildren(winReason(), document.createElement('br'), summary);
+  // Playtest numbers: how long and how fiddly plotting is. Only with ?debug.
   const n = Math.max(1, stats.plots);
-  $('over-stats').innerHTML = [
+  $('over-stats').innerHTML = debug ? [
     ['Plots', stats.plots],
     ['Seconds per plot', (stats.ms / n / 1000).toFixed(0)],
     ['Taps per plot', (stats.taps / n).toFixed(1)],
-  ].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+  ].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('') : '';
   setOverButtons();
   if (!overDialog.open) overDialog.showModal();
+}
+/** Why the game ended, from the end screen's point of view: the same three ways `winCheck` in sim.js decides it. */
+function winReason() {
+  const w = game.winner;
+  const they = net ? 'They' : 'The CPU';
+  const mine = living(game, me).length, theirs = living(game, them).length;
+  if (mine === 0 && theirs === 0) return 'Both squads are wiped out.';
+  if (theirs === 0) return 'The enemy squad is wiped out.';
+  if (mine === 0) return 'Your squad is wiped out.';
+  const all = game.victory.length;
+  if (w === me && held(game, me) === all) return `You took all ${all} bases.`;
+  if (w === them && held(game, them) === all) return `${they} took all ${all} bases.`;
+  if (w === DRAW) return 'Time\'s up: bases are even.';
+  if (w === me) return 'Time\'s up: you hold more bases.';
+  return net ? 'Time\'s up: they hold more bases.' : 'Time\'s up: the CPU holds more bases.';
 }
 function hideOver() { if (overDialog.open) overDialog.close(); }
 /** The end screen's main button: New game, or online Rematch (host), Leave (guest) or Menu (session over). */
@@ -954,6 +973,20 @@ const rulesDialog = /** @type {HTMLDialogElement} */ ($('rules'));
 const settingsDialog = /** @type {HTMLDialogElement} */ ($('settings'));
 const form = /** @type {HTMLFormElement} */ ($('settings-form'));
 /** @type {HTMLDialogElement|null} */ let returnTo = null;
+
+// How to play is two pages; it always opens on the first.
+const pages = [...document.querySelectorAll('#rules .page')];
+let page = 0;
+function showPage(/** @type {number} */ n) {
+  page = Math.max(0, Math.min(pages.length - 1, n));
+  pages.forEach((el, i) => { /** @type {HTMLElement} */ (el).hidden = i !== page; });
+  $('page-num').textContent = `${page + 1} / ${pages.length}`;
+  /** @type {HTMLButtonElement} */ ($('page-prev')).disabled = page === 0;
+  /** @type {HTMLButtonElement} */ ($('page-next')).disabled = page === pages.length - 1;
+}
+$('page-prev').addEventListener('click', () => showPage(page - 1));
+$('page-next').addEventListener('click', () => showPage(page + 1));
+function openRules() { showPage(0); rulesDialog.showModal(); }
 
 function detour(/** @type {HTMLDialogElement} */ from, /** @type {() => void} */ open) {
   returnTo = from;
@@ -991,7 +1024,7 @@ $('start-new').addEventListener('click', () => { startDialog.close(); newGame();
 $('start-online').addEventListener('click', () => { startDialog.close(); online.host(); });
 $('start-join').addEventListener('click', () => { startDialog.close(); online.join(); });
 $('start-settings').addEventListener('click', () => detour(startDialog, openSettings));
-$('start-rules').addEventListener('click', () => detour(startDialog, () => rulesDialog.showModal()));
+$('start-rules').addEventListener('click', () => detour(startDialog, openRules));
 startDialog.addEventListener('cancel', (e) => { e.preventDefault(); $('start-new').click(); });
 
 $('btn-menu').addEventListener('click', () => {
@@ -1007,7 +1040,7 @@ $('pause-leave').addEventListener('click', () => { pauseDialog.close(); online.l
 $('pause-resume').addEventListener('click', () => pauseDialog.close());
 $('pause-new').addEventListener('click', () => { pauseDialog.close(); newGame(); });
 $('pause-settings').addEventListener('click', () => detour(pauseDialog, openSettings));
-$('pause-rules').addEventListener('click', () => detour(pauseDialog, () => rulesDialog.showModal()));
+$('pause-rules').addEventListener('click', () => detour(pauseDialog, openRules));
 
 // ---------------------------------------------------------------------------
 // Network play. The host (side 0, blue, at the bottom) deals: a seed and

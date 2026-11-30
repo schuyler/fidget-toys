@@ -186,7 +186,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
       }
       check(tapped, 'found a trooper on screen to tap');
     }
-    let stages = 0, moved = 0, fired = 0, popovers = 0, presets = 0, selectedOk = 0;
+    let stages = 0, moved = 0, fired = 0, popovers = 0, dodged = 0, selectedOk = 0;
     while (stages < 40) {
       let s = await dbg(p);
       if (s.phase === 'over') break;
@@ -198,7 +198,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
         s = await dbg(p);
         if (s.selected === u.lead && s.reach.length > 0) selectedOk++;
         const here = await at(p, u.cell);
-        // even units: drag to the reachable cell nearest the centre row; odd units: a quick order
+        // even units: drag to the reachable cell nearest the centre row; odd units: dodge from the popover
         if (u.lead % 2 === 0) {
           let best = null, bestScore = Infinity;
           for (const c of s.reach) {
@@ -221,8 +221,14 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
           await p.waitForTimeout(30);
           if ((await dbg(p)).pop === 'unit') {
             popovers++;
-            const preset = await p.$('#popover button[data-preset="hold"]:not([disabled])');
-            if (preset) { await preset.click(); presets++; }
+            const more = '#popover button[data-adj="dodge"][data-d="1"]';
+            if (await p.$(more)) {
+              await p.click(more); await p.click(more); // the popover redraws after each
+              await p.waitForTimeout(30);
+              if ((await dbg(p)).units.find((x) => x.lead === u.lead).done) dodged++;
+            }
+            await p.mouse.click(here[0], here[1]); // a third tap closes it
+            await p.waitForTimeout(30);
           }
         }
         // shoot at the first enemy it can see
@@ -269,12 +275,14 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const s = await dbg(p);
     check(selectedOk > 0, `tapping a chip selects its unit and shows its move range (${selectedOk})`);
     check(moved > 0, `dragging a trooper plots a move (${moved})`);
-    check(popovers > 0 && presets > 0, `tapping the selected trooper opens its popover; quick orders work (${popovers}, ${presets})`);
+    check(popovers > 0 && dodged > 0, `tapping the selected trooper opens its popover; its Dodge stepper plots orders (${popovers}, ${dodged})`);
     check(fired > 0, `tapping a visible enemy opens the fire popover (${fired})`);
     check(s.phase === 'over' && s.winner >= 0, `the game reaches a result (phase ${s.phase}, winner ${s.winner}, ${stages} stages)`);
     const over = await p.$('#over[open]');
     const statsText = over ? await p.$eval('#over-stats', (e) => e.textContent) : '';
     check(!!over && /Seconds per plot/.test(statsText) && /Taps per plot/.test(statsText), 'the end screen shows plotting stats');
+    const subText = over ? await p.$eval('#over-sub', (e) => e.textContent) : '';
+    check(/wiped out|took all|Time's up/.test(subText), `the end screen says how the game ended (${subText})`);
     if (shots) await p.screenshot({ path: `${shots}/over.png` });
     // the log has the last stage, with rolls
     await p.click('#over-log');
@@ -295,7 +303,13 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.goto(`${BASE}?debug&seed=5`);
     await p.click('#start-rules');
     await p.waitForTimeout(150);
-    check(await p.$eval('#rules', (d) => d.scrollTop === 0 && d.scrollHeight > d.clientHeight), 'How to play opens at the top');
+    check(await p.$eval('#rules', (d) => d.scrollTop === 0), 'How to play opens at the top');
+    const pagesShown = () => p.$$eval('#rules .page', (els) => els.map((e) => !e.hidden));
+    check(JSON.stringify(await pagesShown()) === '[true,false,false,false]' && await p.$eval('#page-prev', (b) => b.disabled), 'How to play opens on page 1 of 4');
+    await p.click('#page-next');
+    check(JSON.stringify(await pagesShown()) === '[false,true,false,false]' && (await p.textContent('#page-num')) === '2 / 4', 'the arrow turns to page 2');
+    await p.click('#page-next'); await p.click('#page-next');
+    check((await p.textContent('#page-num')) === '4 / 4' && await p.$eval('#page-next', (b) => b.disabled), 'the last page disables the forward arrow');
     await p.keyboard.press('Escape');
     await p.click('#start-new');
     await p.waitForTimeout(200);

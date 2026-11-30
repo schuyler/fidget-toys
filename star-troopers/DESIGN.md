@@ -977,6 +977,19 @@ no squad size can fix) shrinks from 15 to 20 points (the CPU before) to 0 to 10.
 - **The Vell now do worse on Easy than on Hard** (the other way round
   from Measurements 13): the adopted keep-weights help Hard more.
 
+**Swarms on,** with the adopted styles (seed 110000; Standard with 8
+Vell). The plain CPU never forms a triangle on purpose, so it plays as
+with swarms off; the swarm planner (`formWeight` 0.4) adds 2 to 7 points
+against the Orrin everywhere and costs nothing against the Terrans except
+on Easy, Lighter:
+
+| | Plain CPU | Swarm planner |
+|---|---|---|
+| Hard, Lighter | 63 / 53 | 64 / 57 |
+| Easy, Lighter | 60 / 44 | 53 / 46 |
+| Hard, Standard 7 / 10 / 8 | 47 / 48 | 48 / 55 |
+| Easy, Standard 7 / 10 / 8 | 41 / 45 | 41 / 48 |
+
 ## After this
 
 **A terrain layout that's fair without mirroring** (8 shows that growing

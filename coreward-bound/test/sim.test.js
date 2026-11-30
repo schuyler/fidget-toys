@@ -1033,6 +1033,45 @@ test('with three held, the CPU delivers the fourth where it can be held, not whe
   assert.equal(a.to, safe);
 });
 
+test('the CPU keeps a garrison in a relic settlement that a rival stack could reach', () => {
+  const town = at(board(), 0, 6), home = at(board(), 0, 10), lure = at(board(), -4, 7), rival = at(board(), 3, 4), theirs = at(board(), 0, -9);
+  const game = board({ towns: [[town, 0, 1], [home, 0, 3], [theirs, 1, 3]], stacks: [[town, 0, 6], [rival, 1, 5]] });
+  relic(game, town, { held: true, seen: 1 });
+  relic(game, lure, { seen: 1 }); // a found relic lying loose elsewhere, to tempt the garrison away
+  const ai = createAI(0, 5);
+  for (let a = ai.next(game); a.kind !== 'end'; a = ai.next(game)) assert.ok(Array.isArray(act(game, a)));
+  assert.ok(stackAt(game, 0, town).fleets >= 6, 'a 4–6 band two jumps away: at least 6 stay');
+});
+
+test('the CPU gathers a force over several turns to take a relic settlement out of reach of any one jump', () => {
+  const ours = [at(board(), 0, 8), at(board(), 1, 9), at(board(), -1, 9), at(board(), 2, 8)];
+  const target = at(board(), 6, -2), theirs = at(board(), 0, -9);
+  const game = board({ towns: [...ours.map((c) => [c, 0, 2]), [target, 1, 1], [theirs, 1, 3]], stacks: [[ours[0], 0, 8], [target, 1, 2]] });
+  relic(game, target, { held: true, seen: 2 });
+  assert.ok(ours.every((c) => hexDist(game.grid, c, target) > 6), 'no settlement of ours is a long jump away');
+  playAlone(game, createAI(0, 5), 16);
+  assert.equal(game.owner[target], 0, 'taken, relic and all');
+});
+
+test('when the rival is about to win, the CPU attacks a relic settlement even at poor odds', () => {
+  // 5 fleets against a 4–6 band defending at home: about a 28% chance, below what the CPU otherwise takes
+  const ours = at(board(), 0, 6), target = at(board(), 2, 5), theirs = at(board(), 0, -9);
+  const decide = (desperate) => {
+    const game = board({ towns: [[ours, 0, 3], [target, 1, 1], [theirs, 1, 3]], stacks: [[ours, 0, 5], [target, 1, 5]] });
+    relic(game, target, { held: true, seen: 2 });
+    for (let k = 0; k < (desperate ? 3 : 2); k++) relic(game, theirs, { held: true, seen: 2 }); // four held: civ 1 wins as its turn starts
+    const ai = createAI(0, 5);
+    let a;
+    for (let k = 0; k < 6 && (a = ai.next(game)).kind !== 'jump' && a.kind !== 'end'; k++) act(game, a);
+    return a;
+  };
+  const calm = decide(false);
+  assert.ok(calm.kind !== 'jump' || calm.to !== target, 'with the rival at three, it does not take that fight');
+  const a = decide(true);
+  assert.equal(a.kind, 'jump');
+  assert.equal(a.to, target);
+});
+
 test('the CPU only uses neutrals it has found', () => {
   // An unfound neutral just beyond the CPU's first jumps must not change what it does, up to its first jump.
   const decide = (near) => {

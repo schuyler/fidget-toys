@@ -150,8 +150,6 @@ header .home { color: var(--dim); text-decoration: none; font-size: 20px; }
 .track .mark { position: absolute; top: 0; width: 0; height: 0; margin-left: -5px; border: 5px solid transparent; border-top: 0; border-bottom: 8px solid var(--ink); }
 .ctl b { color: var(--digits); font-family: ui-monospace, Menlo, Consolas, monospace; }
 .switches { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; }
-/* The key hint sits at the far left, clear of where the open cover lies. */
-.switches .keys { margin-right: auto; }
 /* AZ-5 under a plastic cover. Closed, the cover sits over the button and
    takes the tap; opened, it lies flat on the board to the button's left, in
    the empty space there (never over another control). Flat, like the rest

@@ -28,6 +28,13 @@ const OFF_HER_BOW = deg(35);
 /** ...and within this many metres beyond gun range. */
 const CHASE_MARGIN = 60;
 /**
+ * Forward speed (m/s) below which it doesn't count as going astern. Near
+ * zero the rudder barely bites, and flipping it with every change of sign
+ * left a ship pinned against an island putting the helm hard over each way
+ * in turn instead of turning off.
+ */
+const ASTERN = 0.3;
+/**
  * Metres ahead easy looks for rocks (land it sees as far as hard does), so
  * it spots them late and clips some. It samples every 20 m from 30 m, so
  * this only matters in steps: 50 is nearly blind, 90 hardly differs from
@@ -109,6 +116,8 @@ export function createAI(shipId, seed, opts = {}) {
     queue.splice(i, 0, { at, input });
   };
   let rudder = 0;
+  /** In the middle of the chase turn (see steer). */
+  let chasing = false;
   /** Which tack it's on: +1 = heading clockwise of the wind, −1 anticlockwise. */
   let tack = 1;
   let tackSince = 0;
@@ -203,22 +212,26 @@ export function createAI(shipId, seed, opts = {}) {
 
     // Chased: she's astern of us and we're off her bow, where her guns can't
     // bear and ours can, if we turn. Cross her bow: lie across her line.
+    // Once turning, it stops asking whether she's astern: the turn itself
+    // takes her off our stern, and asking again ended the turn halfway, so
+    // the helm went hard over one way and back every few ticks. It carries
+    // on while she's in reach and we're off her bow.
     const rx = fx0 - me.x, ry = fy0 - me.y; // her, from us
     const reach = game.params.gunRange + CHASE_MARGIN;
-    if (rx * rx + ry * ry < reach * reach
-      && Math.abs(angleDiff((me.heading + TURN / 2) & (TURN - 1), angleOf(rx, ry))) < CHASED_ASTERN
-      && Math.abs(angleDiff(foe.heading, angleOf(-rx, -ry))) < OFF_HER_BOW) {
-      want = across(foe.heading, me.heading);
-    }
+    chasing = rx * rx + ry * ry < reach * reach
+      && Math.abs(angleDiff(foe.heading, angleOf(-rx, -ry))) < OFF_HER_BOW
+      && (chasing || Math.abs(angleDiff((me.heading + TURN / 2) & (TURN - 1), angleOf(rx, ry))) < CHASED_ASTERN);
+    if (chasing) want = across(foe.heading, me.heading);
 
     const vf = forwardSpeed(me);
+    const astern = vf < -ASTERN; // a ship going astern steers the other way
     const myOff = angleDiff(wf, me.heading);
     // Beating: the goal is inside the no-go zone, so sail close-hauled on a tack.
     const wantOff = angleDiff(wf, want);
     if (wearing > 0) {
       wearing -= period;
       if (Math.abs(angleDiff(wf, me.heading)) < BEAT_U && Math.sign(myOff) === tack) wearing = 0;
-      else return wearDir * 100 * (vf < 0 ? -1 : 1);
+      else return wearDir * 100 * (astern ? -1 : 1);
     }
     if (Math.abs(wantOff) < BEAT_U) {
       const here = Math.sign(myOff) || 1;
@@ -231,7 +244,7 @@ export function createAI(shipId, seed, opts = {}) {
         else if (game.tick - tackSince > 300) {
           // Too slow to tack: wear round instead (turn away through downwind).
           tack = -tack; tackSince = game.tick; wearing = 400; wearDir = -tack;
-          return wearDir * 100 * (vf < 0 ? -1 : 1);
+          return wearDir * 100 * (astern ? -1 : 1);
         }
       }
       want = (wf + tack * BEAT_U) & (TURN - 1);
@@ -239,11 +252,10 @@ export function createAI(shipId, seed, opts = {}) {
 
     want = clearHeading(game, me, want);
     let diff = angleDiff(me.heading, want);
-    // In irons (stopped, bow near the wind): steer for the tack's side, and
-    // remember a ship going backwards steers the other way.
+    // In irons (stopped, bow near the wind): steer for the tack's side.
     if (Math.abs(vf) < 0.3 && Math.abs(myOff) < deg(50)) diff = (Math.sign(myOff) || tack) * deg(90);
     let r = Math.max(-100, Math.min(100, Math.round((diff / deg(25)) * 100)));
-    if (vf < 0) r = -r;
+    if (astern) r = -r;
     if (!hard) r = Math.round(r / 20) * 20; // easy is a little heavy-handed on the helm
     return r;
   }

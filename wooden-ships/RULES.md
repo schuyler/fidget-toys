@@ -443,11 +443,19 @@ You're blue, and you have the whole screen.
   you're within gun range plus 60 m, it turns square across your line.
   Without this, two equal ships could follow each other round the sea
   for ever: each steers for a point beside the other, and that point
-  moves as fast as she does, so neither ever arrives.
+  moves as fast as she does, so neither ever arrives. Once it's turning,
+  it carries on while you're in reach and it's off your bow, without
+  asking again whether you're astern: the turn itself takes you off its
+  stern, and asking again ended the turn halfway, so its helm went hard
+  over one way and back every few ticks.
 - When that point is upwind, it beats close-hauled (65° off the wind),
   tacking only when it has the speed to get through (1.2 m/s). If it's
   too slow to tack for long, it wears instead (turns away, round through
   downwind).
+- Steering, it only counts itself as going astern (and puts the helm the
+  other way) below −0.3 m/s. Near a standstill the rudder barely bites,
+  and flipping it with every change of sign left a ship pinned against
+  an island putting the helm over each way in turn.
 - It looks a few lengths ahead and turns away from land and rocks (hard
   also from shallows when it can), and gets itself out of irons. It
   still strikes a rock now and then, mostly turning hard in a fight:
@@ -479,6 +487,7 @@ You're blue, and you have the whole screen.
   a person is judgement, not input: it predicts where you'll be by
   assuming you hold your course. Like the rings, it doesn't allow for
   its own turn while it fires, so a ripple fired in a hard turn spreads.
+  Allowing for it made it worse, twice (see Notes).
 - **Easy** reacts 1 s late, judges your position ±25 m, steers in coarse
   steps, only rakes when it's being chased, and looks for rocks only 70 m
   ahead (land as far as hard does), so it spots them late. With a rock
@@ -749,6 +758,46 @@ Each is a sketch, not a rule yet.
   half of them that way. Hard's rake (see The CPU) is sensitive to the
   gap it starts from: a pursuer 120–190 m astern often isn't hit within
   20 s, before this change as well as after.
+- **With the chase turn held and no flapping at a standstill** (#136; 40
+  games a row against the same seeds before the change): the CPU's helm
+  had been going hard over one way and then the other about 30 times a
+  minute, mostly (about 60%) because the chase turn (see The CPU) ended
+  itself halfway, then because the point it steered for swapped sides,
+  arriving at it, and, with many islands and on easy, a nearly stopped
+  ship flipping the helm with every change of sign. Holding the chase
+  turn and the −0.3 m/s threshold for going astern took hard-over
+  reversals per ship from 29.8 to 16.6 a minute at the defaults, 45.6
+  to 22.3 with many islands and 20.7 to 18.0 easy vs hard. Defaults 62 s
+  against 77 s, accuracy 74% against 70%, blue / red / draws 48% / 43% /
+  10% against 45% / 50% / 5%; many islands 70 s against 88 s, 67%
+  against 64%; easy vs hard 68 s against 67 s, 61% against 62%, hard
+  winning 95% against 98%. Every row finishes 100%. Over 100 games:
+  defaults 67 s against 79 s, 71% against 68%, draws 8% against 5%;
+  many islands 69 s against 85 s, 68% against 65%, draws 9% against 0%;
+  easy vs hard finishes 100% against 99%. More draws come with shorter,
+  closer fights: both ships striking in the same exchange. Rocks don't
+  cost more: crew lost to them per game went from 0.07 / 0.20 to 0.09 /
+  0.15 hard vs hard, and 0.26 / 0.19 to 0.28 / 0.25 easy vs hard (100
+  games each).
+  - What didn't help: holding the rudder 0.5 s before reversing it only
+    put off each reversal, since the decision underneath kept
+    alternating (26.4 to 19.5 a minute). Margins on which point it
+    steers for and on arriving there took off another tenth at most.
+  - The rake moved: hard now rakes a pursuer 120–180 m and 240–300 m
+    astern within 20 s (13 of 19 gaps 10 m apart, against 9: 210–300 m
+    before). From 190–230 m it turns square across too far ahead of
+    her, she's aft of its beam where its guns can't bear, and it ends
+    the turn once it's more than 35° off her bow. The test now starts
+    the chase 160 m apart.
+  - Ripples still see the helm reverse about as often as before (14% of
+    them against 11%), and the heading swings a little more across a
+    ripple (4.7° against 3.6°): close to the enemy the point it steers
+    for moves fast, and a steady turn swings further than one that keeps
+    reversing. Steadying the helm while a ripple fires brought the swing
+    to 1° but barely moved accuracy (71% against 70%). Allowing for its
+    own turn in the shot prediction made it worse again (accuracy 64%
+    against 74% at the defaults, 55% against 67% with many islands), so
+    it still assumes it holds its course.
 
   | Settings | Finished in 6 min | Mean length | Blue / red wins |
   |---|---|---|---|

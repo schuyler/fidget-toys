@@ -44,8 +44,6 @@ export const TUNING = {
   lossCost: 25,    // per fleet, weighed by the chance of losing the jump
   keepRest: 2,     // most other settlements without relics keep back (a third of the threat)
   press: 1.5,      // weight on raids on relic settlements when the rival is one relic short
-  shadow: 0,       // 1: when the rival is one relic short, gather near its relic settlements even before the
-                   // force is enough to strike, so a fourth can be taken back (experimental, off by default)
 };
 // Not in TUNING because a sweep found they rarely bind (DESIGN.md, "Tuning the CPU"): Hard's least
 // chance of winning a fight it starts (fights are nearly always ruled in or out by what they're
@@ -587,16 +585,12 @@ export function createAI(civ, seed, opts = {}) {
       if (left <= 0) free.delete(cell); else free.set(cell, left);
     };
 
-    // shadowing: the rival is one relic short, so a campaign gathers near its relic settlements even before it can strike
-    const shadowing = T.shadow > 0 && !v.desperate && v.theirHeld === v.toWin - 1;
-    const shadowed = (/** @type {Task} */ t) => shadowing && t.kind === 'raid' && v.heldAt[t.target] > 0;
-
     // goals that need force, best first
     const gs = goals(game, v).filter((x) => !vetoed.has(x.task.key)).map((x) => {
       let soonest = INF;
       for (const [cell] of free) soonest = Math.min(soonest, turnsGuess(game, cell, x.task.target));
       return { ...x, soonest };
-    }).filter((x) => (x.need < 99 || shadowed(x.task)) && x.soonest < INF)
+    }).filter((x) => x.need < 99 && x.soonest < INF)
       .sort((a, b) => b.task.value / (1 + b.soonest) - a.task.value / (1 + a.soonest));
     /** goals there wasn't enough force for this turn */
     const waiting = [];
@@ -639,20 +633,11 @@ export function createAI(civ, seed, opts = {}) {
     const pressed = v.desperate || v.theirHeld >= v.toWin - 1; // the rival is one relic short, or about to win
     if (hard && (v.own.length >= 4 || pressed || room === 0)) {
       const army = game.stacks.reduce((t, st) => t + (st.owner === civ ? st.fleets : 0), 0);
-      // shadowing goes after the relic settlement nearest a settlement of ours (any one taken back will do)
-      /** @param {Task} t */
-      const reachCost = (t) => {
-        const toT = field(game, v, t.target, true);
-        let c = INF;
-        for (const cell of v.own) if (v.works[cell] && v.landCost[cell] < 2) c = Math.min(c, /** @type {number} */ (toT[cell]));
-        return c;
-      };
-      const first = (/** @type {{task: Task}} */ x) => (shadowed(x.task) ? INF + 1 - reachCost(x.task) : 0);
-      for (const x of waiting.sort((a, b) => first(b) - first(a) || b.task.value / b.need - a.task.value / a.need)) {
+      for (const x of waiting.sort((a, b) => b.task.value / b.need - a.task.value / a.need)) {
         const { task, need } = x;
         if (task.kind === 'neutral' && army < need + 3) continue;
         if (task.kind !== 'neutral' && v.own.length < 4 && !pressed) continue;
-        if (need > army && !shadowed(task)) continue;
+        if (need > army) continue;
         const toT = field(game, v, task.target, true);
         let rally = -1, rc = INF;
         for (const cell of v.own) {

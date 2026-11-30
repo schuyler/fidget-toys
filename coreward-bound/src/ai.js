@@ -861,7 +861,7 @@ export function createAI(civ, seed, opts = {}) {
         const a = best.a;
         if (v.mine[a.to]) { chained.add(a.to); chained.add(a.from); }
         left.add(a.from);
-    cameFrom.set(a.to, a.from);
+        cameFrom.set(a.to, a.from);
         doing.set(a.to, best.task.key);
         return a;
       }

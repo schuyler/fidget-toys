@@ -560,6 +560,40 @@ keeping at most 1 fleet instead of 2 raised fights outside the inner
 third from 1.84 to 2.12 a game, with only one side using it. It's a
 lever for contact if playtests want more.
 
+### Carriers and goal switching (measured)
+
+Two things looked like CPU weaknesses after step 4; measuring them (300
+games, a scratch script) showed one is the galaxy and the other costs
+little.
+
+**Carriers are rarely within reach.** A rival carrier is on the board at
+about 10 of a civ's turn starts a game. At 89% of them nothing of the
+civ's could reach it in one jump, and at 72% nothing was within 6 hexes:
+most relics are picked up on the picker's own side (about 4 of 6.6
+pickups a game), far from the rival's fleets. A strike with 70%+ odds
+(counting every fleet in reach, garrisons too, and true sizes rather
+than the bands the CPU sees) came up 0.6 times a game; the CPU made 0.16
+of them, and most of the rest were stacks that headed for the carrier
+without landing on it. Rival stacks sitting on a loose relic, waiting to
+pick it up, look the same (6.4 a game, 0.5 in reach). Better
+interception could add at most about 0.4 fights a game. More carriers
+caught would need relics between the civs (placement) or slower
+carrying (rules), not a different CPU.
+
+**Goal switching is common and mostly useful.** 62% of jumps by stacks
+outside our settlements serve a different goal from the one the stack
+had last turn, and a stack that switches goes straight back where it
+came from 7.4% of the time, against 2.4% for one that keeps its goal.
+Most switches are scouts retargeting as ground is covered, gathering
+stacks sent to search when the campaign changes target, and pickups
+handed between stacks. A trial switch that preferred last turn's
+assignments (stacks keep their goal, the campaign keeps its target
+unless another is clearly better, scouts pull harder toward their old
+target) brought switches down to 56% and going back to 4.6%, but won
+49.3 / 48.0 / 48.9% at three strengths against a control of 49.7%
+(2,000 games each, ±1.1), with slightly fewer fights away from the
+centre. It was taken out again.
+
 ## Implementation steps
 
 Each step is a separate review. Rough order:

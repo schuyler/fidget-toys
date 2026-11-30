@@ -165,13 +165,13 @@ export function createRenderer(canvas, opts = {}) {
     for (const k of ev.kills) {
       const [x, y] = cellCenter(g, k.cell, size);
       const color = COLORS.players[k.victim];
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < (fancy ? 0 : 7); i++) {
         const a = Math.random() * Math.PI * 2;
         const v = (0.6 + Math.random() * 1.6) * size * 6;
         particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: 0.35 + Math.random() * 0.3, color, size: size * (0.25 + Math.random() * 0.25), kind: 0 });
       }
       if (fancy) {
-        particles.push({ x, y, vx: 0, vy: 0, life: 0, max: 0.45, color: COLORS.playersDim[k.victim], size, kind: 2 });
+        particles.push({ x, y, vx: 0, vy: 0, life: 0, max: 0.5, color: COLORS.playersDim[k.victim], size, kind: 2 });
         const killer = game.occ[k.killerCell];
         if (killer) dotFlash.set(killer.id, 1);
       } else {
@@ -442,23 +442,22 @@ export function createRenderer(canvas, opts = {}) {
       p.vx *= 1 - dt * 4; p.vy *= 1 - dt * 4;
       ctx.globalAlpha = k;
       if (p.kind === 2) {
-        // Puff: a filled disc in the victim's colour with a crisp rim, shooting out
-        // fast and slowing (ease-out), fading over the last half.
-        const u = 1 - k, e = 1 - (1 - u) * (1 - u);
-        const rad = size * (0.4 + e * 1.2);
-        const fade = Math.min(1, k * 2);
+        // Puff: a ring that expands from where the dot died. Bright leading edge,
+        // gradient trailing inward to nothing, fainter as it grows.
+        const u = 1 - k, e = 1 - (1 - u) * (1 - u); // ease-out: fast start, slows
+        const rad = size * (0.3 + e * 1.6);
+        const fade = k * k;
         const gr = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad);
-        gr.addColorStop(0, `${p.color}${0.35 * fade})`);
-        gr.addColorStop(0.65, `${p.color}${0.6 * fade})`);
-        gr.addColorStop(1, `${p.color}${0.15 * fade})`);
+        gr.addColorStop(0, `${p.color}0)`);
+        gr.addColorStop(0.4, `${p.color}${0.05 * fade})`);
+        gr.addColorStop(0.85, `${p.color}${0.5 * fade})`);
+        gr.addColorStop(0.95, `${p.color}${0.95 * fade})`);
+        gr.addColorStop(1, `${p.color}0)`);
         ctx.globalAlpha = 1;
         ctx.fillStyle = gr;
         ctx.beginPath();
         ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = `${p.color}${0.95 * fade})`;
-        ctx.lineWidth = Math.max(1.5, size * 0.12);
-        ctx.stroke();
       } else if (p.kind === 1) {
         ctx.strokeStyle = p.color;
         ctx.lineWidth = 1.5;

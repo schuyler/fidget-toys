@@ -277,7 +277,7 @@ function dropUnit(/** @type {number} */ lead, /** @type {number} */ cell) {
   const u = unitByLead(lead);
   if (!u || cell < 0) return;
   if (cell !== u.cell && (!selReach || selReach[cell] < 0)) { toast('Out of reach'); return; }
-  if (!setDraft(u, plot.setDestination(game, u, draftOf(u), cell))) toast('Not enough points');
+  if (!setDraft(u, plot.setDestination(game, u, draftOf(u), cell))) toast('Not enough TP');
 }
 
 function tap(/** @type {number} */ cell) {
@@ -294,7 +294,7 @@ function tap(/** @type {number} */ cell) {
     }
     aiming = false;
     if (setDraft(u, plot.bombAt(game, u, draftOf(u), cell))) openPopover({ kind: 'bomb' });
-    else toast('Not enough points for a bomb');
+    else toast('Not enough TP for a bomb');
     return;
   }
   if (cell < 0) { select(-1); updateUI(); return; } // off the board: let go of the selection
@@ -306,7 +306,7 @@ function tap(/** @type {number} */ cell) {
   }
   const foe = living(game, them).find((t) => t.cell === cell);
   if (foe && u) {
-    if (!selVisible.has(foe.id)) { closePopover(); toast(`${nameOf(u.lead)} can't see it from here`); return; }
+    if (!selVisible.has(foe.id)) { closePopover(); toast('No Line of Sight'); return; }
     const d = draftOf(u);
     const points = d.target === foe.id && d.fire > 0 ? d.fire : plot.free(game, u, { ...d, fire: 0 });
     if (setDraft(u, plot.setFire(game, u, d, foe.id, Math.max(1, points)))) openPopover({ kind: 'fire', target: foe.id });
@@ -546,7 +546,7 @@ $('btn-repeat-all').addEventListener('click', () => {
     if (d) { drafts.set(u.lead, d); n++; }
   }
   refreshReach();
-  toast(n ? `Repeated last orders for ${n}` : 'No last orders to repeat');
+  toast(n ? `Repeated last orders for ${n} trooper${n > 1 ? 's' : ''}` : 'No last orders to repeat');
   updateUI();
 });
 
@@ -727,7 +727,7 @@ function startBeat(/** @type {Beat} */ b, /** @type {number} */ now) {
     fx.text(to, txt, shot.shock ? '#ff8a8a' : COLORS.neutral, now + (shot.kind === 'blast' ? 250 : 120), i % 3);
   };
   if (b.kind === 'fire') {
-    caption.textContent = b.wave === 'command' ? 'Fire: troopers in command first' : b.wave === 'rest' ? 'Fire: everyone else' : 'Fire';
+    caption.textContent = b.wave === 'command' ? 'Fire: troopers under command' : b.wave === 'rest' ? 'Fire: everyone else' : 'Fire';
     b.shots.forEach(shotFx);
   } else if (b.kind === 'launch') {
     caption.textContent = `Bombs away (${b.launches.length})`;

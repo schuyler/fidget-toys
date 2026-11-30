@@ -65,14 +65,10 @@ export const WORLDS = /** @type {Record<string, Record<string, string>>} */ ({
     x3: '#ffd84a',
     x4: '#fffbe6',
     fo: '#ff8a4d',
-    // smoke, and the sky beyond the board
+    // smoke
     sm1: '#2c2642',
     sm2: '#4c4668',
     sm3: '#7c769a',
-    st1: '#262248',
-    st2: '#625c9c',
-    st3: '#e8e4ff',
-    nb: '#0e0b1e',
   },
   mars: {
     out: '#1a0c0a',
@@ -129,14 +125,10 @@ export const WORLDS = /** @type {Record<string, Record<string, string>>} */ ({
     x3: '#ffd84a',
     x4: '#fffbe6',
     fo: '#ff8a4d',
-    // smoke, and the sky beyond the board
+    // smoke
     sm1: '#4a2c22',
     sm2: '#76503e',
     sm3: '#a8826a',
-    st1: '#33201c',
-    st2: '#9a7462',
-    st3: '#fff0e0',
-    nb: '#1a0e0b',
   },
   ice: {
     out: '#0c1020',
@@ -193,14 +185,10 @@ export const WORLDS = /** @type {Record<string, Record<string, string>>} */ ({
     x3: '#ffd84a',
     x4: '#fffbe6',
     fo: '#ff8a4d',
-    // smoke, and the sky beyond the board
+    // smoke
     sm1: '#3e4c62',
     sm2: '#6e8298',
     sm3: '#a8bccf',
-    st1: '#1a2640',
-    st2: '#6688bc',
-    st3: '#eaf6ff',
-    nb: '#0a111e',
   },
   moon: {
     out: '#0c0c10',
@@ -257,14 +245,10 @@ export const WORLDS = /** @type {Record<string, Record<string, string>>} */ ({
     x3: '#ffd84a',
     x4: '#fffbe6',
     fo: '#ff8a4d',
-    // smoke, and the sky beyond the board
+    // smoke
     sm1: '#34343c',
     sm2: '#5c5c66',
     sm3: '#94949e',
-    st1: '#26262c',
-    st2: '#74747e',
-    st3: '#ffffff',
-    nb: '#0f0f13',
   },
 });
 /** The worlds a game can be set on, picked from its seed. */

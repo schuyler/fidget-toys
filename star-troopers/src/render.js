@@ -7,11 +7,10 @@
 // number of device pixels with smoothing off, so every art pixel stays a
 // crisp square. Zoom moves between those whole-number steps. Text (the
 // numbers on plotted orders, playback callouts) is drawn on top at screen
-// resolution, where it can be read. Round the board is a sky of stars, a
-// tile drawn once per game and repeated on the same pixel grid.
+// resolution, where it can be read.
 
 import { pixLayout, cellAtPixel, HW, HH, HALF } from './pixgeom.js';
-import { backdropKeys, siteKeys, skyKeys, BAYER } from './backdrop.js';
+import { backdropKeys, siteKeys, BAYER } from './backdrop.js';
 import { WORLDS, SPRITES, worldFor } from './sprites.js';
 
 /** @typedef {import('./sim.js').Game} Game */
@@ -43,8 +42,8 @@ export const HIT_MS = 145;
 const BEAM_MS = 700;
 /** A falling trooper: white for FALL_WHITE ms, kneeling until FALL_KNEEL, then lying. */
 const FALL_WHITE = 180, FALL_KNEEL = 330;
-/** The sky tile's size, in board pixels. */
-const SKY = 512;
+/** How far in from the board canvas's edge, in board pixels, its ground is solid (PAD, plus half a hex for the notched edges). */
+const INSET = 25;
 /** Each side's beam: [dim, bright], pulsing with white. */
 const BEAM = [['cy', 'bc'], ['x2', 'x3']];
 /** Where a swarm's small figures stand, from the hex centre, for two and for three. */
@@ -125,7 +124,6 @@ export function createRenderer(canvas) {
   /** The context the pixel helpers draw on: the board, or a layer being cached. */
   let b = boardCtx;
   /** @type {HTMLCanvasElement|null} */ let back = null;
-  /** @type {HTMLCanvasElement|null} */ let sky = null;
   /** Site canvases by owner and frame. @type {Map<string, HTMLCanvasElement>} */ const sites = new Map();
   /** Pieces in this frame by hex, for effects to find shooters and targets. @type {Map<number, Piece>} */ let byCell = new Map();
   /** A white flash on whoever's in a hex, from a time. @type {Map<number, number>} */ let hits = new Map();
@@ -135,6 +133,7 @@ export function createRenderer(canvas) {
   /** @type {Map<string, HTMLCanvasElement>} */ const sprites = new Map();
   /** @type {{ key: unknown, canvas: HTMLCanvasElement } | null} */ let sightLayer = null;
   /** @type {{ key: unknown, canvas: HTMLCanvasElement } | null} */ let reachLayer = null;
+  /** @type {{ key: unknown, canvas: HTMLCanvasElement } | null} */ let planLayer = null;
 
   /**
    * @param {Game} g
@@ -149,11 +148,10 @@ export function createRenderer(canvas) {
     pal = WORLDS[world];
     board.width = L.W; board.height = L.H;
     back = paint(backdropKeys(g, L, world), L.W, L.H, pal);
-    sky = paint(skyKeys(SKY, g.params.seed & 3), SKY, SKY, pal);
     sites.clear();
     siteAt = siteKeys(0);
     sprites.clear();
-    sightLayer = reachLayer = null;
+    sightLayer = reachLayer = planLayer = null;
     fx = []; hits = new Map(); turns = new Map();
   }
 
@@ -460,6 +458,28 @@ export function createRenderer(canvas) {
     return out;
   }
 
+  /**
+   * The plotted orders' pixel art, cached: drawn again only when the orders,
+   * the selection or the targets' hexes change, since the heavy lines take
+   * real work. Their labels are queued every frame (planLabels).
+   */
+  function planCanvas(/** @type {Scene} */ scene) {
+    const key = JSON.stringify(scene.plans.map((x) => [x.from, x.side, x.selected, x.air, x.d,
+      game && x.d.target >= 0 ? game.troopers[x.d.target].cell : -1]));
+    planLayer = layer(planLayer, key, () => drawPlans(scene));
+    return planLayer.canvas;
+  }
+
+  /** The plotted orders' labels: shots and bombs. */
+  function planLabels(/** @type {Scene} */ scene) {
+    if (!game) return;
+    for (const { d, selected } of scene.plans) {
+      const a = selected ? 1 : 0.6;
+      if (d.fire > 0 && d.target >= 0) { const [bx, by] = centres[game.troopers[d.target].cell]; say(bx + 9, by - 9, String(d.fire), COLORS.fire, a); }
+      if ((d.launch ?? 0) > 0 && (d.launchAt ?? -1) >= 0) { const [bx, by] = centres[/** @type {number} */ (d.launchAt)]; say(bx + 9, by + 9, String(d.launch), COLORS.bomb, a); }
+    }
+  }
+
   function drawPlans(/** @type {Scene} */ scene) {
     if (!game) return;
     for (const { from, d, side, selected, air = false } of scene.plans) {
@@ -492,7 +512,6 @@ export function createRenderer(canvas) {
       if (d.fire > 0 && d.target >= 0) {
         const [ax, ay] = centres[from], [bx, by] = centres[game.troopers[d.target].cell];
         heavy(thick(ax, ay - 4, bx, by - 4, 'fo', 'x1', 4, 3));
-        say(bx + 9, by - 9, String(d.fire), COLORS.fire, b.globalAlpha);
       }
       if ((d.launch ?? 0) > 0 && (d.launchAt ?? -1) >= 0) {
         const [ax, ay] = centres[from], [bx, by] = centres[/** @type {number} */ (d.launchAt)];
@@ -504,7 +523,6 @@ export function createRenderer(canvas) {
           [px, py] = [qx, qy];
         }
         crosshair(bx, by, COLORS.bomb);
-        say(bx + 9, by + 9, String(d.launch), COLORS.bomb, b.globalAlpha);
       }
       b.globalAlpha = 1;
     }
@@ -632,22 +650,31 @@ export function createRenderer(canvas) {
     ctx.fillText(s, x, y + 1);
   }
 
-  /** The sky round the board: its tile repeated on the board's pixel grid. */
-  function drawSky() {
+  /**
+   * The background round the board, filled only outside the board's solid
+   * ground (an inner box INSET board pixels in from its edge, past the rim
+   * and the hexes' notched edges), since the board covers the rest.
+   */
+  function drawBackground() {
+    if (!L) return;
+    const W = canvas.width, H = canvas.height;
+    const ix0 = devX() + INSET * k, iy0 = devY() + INSET * k, ix1 = devX() + (L.W - INSET) * k, iy1 = devY() + (L.H - INSET) * k;
+    if (ix0 <= 0 && iy0 <= 0 && ix1 >= W && iy1 >= H) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, W, H);
+    if (ix1 > ix0 && iy1 > iy0) ctx.rect(ix0, iy0, ix1 - ix0, iy1 - iy0);
+    ctx.clip('evenodd');
     ctx.fillStyle = COLORS.bg;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (!sky) return;
-    const t = SKY * k;
-    ctx.imageSmoothingEnabled = k < 1;
-    const x0 = (((devX() % t) + t) % t) - t, y0 = (((devY() % t) + t) % t) - t;
-    for (let y = y0; y < canvas.height; y += t) for (let x = x0; x < canvas.width; x += t) ctx.drawImage(sky, x, y, t, t);
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
   }
 
   /** @param {Scene} scene @param {number} now */
   function draw(scene, now) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (!game || !L || !back) { ctx.fillStyle = COLORS.bg; ctx.fillRect(0, 0, canvas.width, canvas.height); return; }
-    drawSky();
+    drawBackground();
     texts = [];
     b.globalAlpha = 1;
     b.clearRect(0, 0, L.W, L.H);
@@ -657,7 +684,7 @@ export function createRenderer(canvas) {
     if (scene.reach) b.drawImage(reachCanvas(scene.reach, scene.reachAlt), 0, 0);
     drawBodies(scene);
     drawAim(scene);
-    drawPlans(scene);
+    if (scene.plans.length) { b.drawImage(planCanvas(scene), 0, 0); planLabels(scene); }
     byCell = new Map(scene.pieces.map((p) => [p.cell, p]));
     drawPieces(scene.pieces, scene, now);
     fx = fx.filter((f) => now - f.t0 < f.life);

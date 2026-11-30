@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WORLDS, SPRITES } from '../src/sprites.js';
-import { skyKeys, siteKeys } from '../src/backdrop.js';
+import { siteKeys } from '../src/backdrop.js';
 
 const worlds = Object.entries(WORLDS);
 
@@ -22,13 +22,10 @@ test('every sprite pixel maps to a key every world has, and rows are one width',
   }
 });
 
-test('the sites and the sky use only palette keys', () => {
+test('the sites use only palette keys', () => {
   for (const owner of [-1, 0, 1]) for (let f = 0; f < 4; f++) {
     for (const k of siteKeys(f, owner).buf) if (k) assert.ok(WORLDS.dusk[k], `site key ${k}`);
   }
-  const sky = skyKeys(64, 1);
-  assert.equal(sky.length, 64 * 64);
-  for (const k of new Set(sky)) assert.ok(WORLDS.dusk[k], `sky key ${k}`);
 });
 
 test("an owned site's lights are the owner's colour; an unowned one's white", () => {

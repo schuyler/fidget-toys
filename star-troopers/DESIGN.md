@@ -724,9 +724,11 @@ homage, but they said "board game", and this isn't one.
   outline and a shadow, ending in a dashed ring of the same weight; a
   move that takes off or lands gets a pixel arrow; a fire order is a
   dashed line drawn the same way. The thin lines vanished over crags.
-- **Beyond the board** is a sky in the world's colours: sparse stars and
-  faint dithered dust, a 512-pixel tile made once per game and repeated
-  on the board's pixel grid, so it pans with the board.
+- **Beyond the board** stays flat near-black. A starfield in each world's
+  colours was built and dropped: copying it to the screen every frame cost
+  a slow device more than it was worth (measured with Chromium's CPU
+  throttled 4×, it put the zoomed-out view about 7 ms a frame over the
+  old renderer).
 - Text (order numbers, playback callouts) is drawn over the board at
   screen resolution, where it can be read, not in pixels. A pixel font
   matched the art when zoomed in but was 3 CSS px tall zoomed out.

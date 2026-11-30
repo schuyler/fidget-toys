@@ -192,28 +192,37 @@ Getting upwind of your rival lets you steal their wind. **(open)**
     carries it (`charged`), so both devices play the same rules. The
     sim's `DEFAULTS` still have them on, so the tests and the headless
     tool cover them; `tapRange=300` there gives the game players get.
-  - A tap flies `tapRange` (200 m). Holding raises the guns evenly, out
-    to `gunRange` (300 m) after `chargeTime` (1 s); holding longer adds
-    nothing. Every shot you can make lands on screen, where you can see
-    it: 200 m is a little under half the view's short side, so a tap
-    covers the middle of the screen and charging the edges. A 200 m tap
-    flies for 1.3 s, and a ship at full speed moves 27 m in that time,
-    less than her length, so a tap at a ship broadside-on to you mostly
+  - A tap fires level and flies `tapRange` (150 m). Anything held for
+    less than `levelHold` (0.25 s) is a tap: a person's tap takes about a
+    tenth of a second (a keypress averages 116 ms, a touchscreen tap
+    91 ms; see [GUNNERY.md](GUNNERY.md)), so a quick or a sloppy tap
+    never raises the guns. Held past that, the guns rise evenly, out to
+    `gunRange` (300 m) after another `chargeTime` (1.25 s), 1.5 s in all;
+    holding longer adds nothing. Full charge goes twice as far as a tap,
+    about what 1½–2° of elevation gave a real gun over point blank (see
+    GUNNERY.md: the game keeps that ratio and shrinks the distances).
+    Every shot you can make lands on screen, where you can see it: a tap
+    covers the middle of the screen and charging the edges. A 150 m tap
+    flies for 1 s, and a ship at full speed moves about 20 m in that
+    time, half her length, so a tap at a ship broadside-on to you mostly
     still hits.
   - The guns rise only once the side is loaded. A press during reload
     is remembered, and the guns start rising as soon as she's loaded, so
     you can press early but holding always costs time: at 40°/s a ship
     turns 40° in a full charge, twice the traverse, and a ship you're
     about to rake may get out of your arc. Letting go before she's
-    loaded fires nothing.
+    loaded fires nothing. The level window counts from when she's loaded
+    too, so a button held through the reload and let go just after still
+    fires level.
   - Traverse still aims for you, at where the enemy is when you let go,
     with no lead. So the player decides *when* and *how far*, and the
     ball still takes up to 2 seconds to arrive.
   - **Height.** There's no physics. A ball's height, in hull heights, is
     peak × 4f(1−f), where f is the share of its flight it has flown, and
     it can hit a hull only while that's at most 1. A tap's peak is 1, so
-    it can hit anywhere along its path. The peak rises evenly with range
-    to the height that leaves only the last `landWindow` (40 m) of a
+    it can hit anywhere along its path. Past the level window the peak
+    rises evenly with range to the height that leaves only the last
+    `landWindow` (40 m) of a
     full-range shot low enough to hit, about 2.2 hulls. So a long shot
     can hit only near where it lands, and within about 40 m of the gun
     before it has risen; it sails clean over a ship in between. Against
@@ -221,9 +230,9 @@ Getting upwind of your rival lets you steal their wind. **(open)**
     of range to land in, roughly ±9%: fair with the marker on screen
     (see Controls). Much narrower, and spread and her own way make hits a
     coin flip; much wider, and charging stops mattering. (Fixed windows
-    of one length don't work: a 200 m tap would need 100 m windows to
-    cover its whole flight, and on a 300 m shot that would be a third of
-    it.) **(open: the window at full range, and the tap range)**
+    of one length don't work: a 150 m tap would need 75 m windows to
+    cover its whole flight, and on a 300 m shot that would be a quarter
+    of it.) **(open: the window at full range)**
   - Land stops a ball by the same test: only where it's low enough to
     hit a hull. A tap stops on any island in its way. A lofted ball
     passes over an island in the middle of its flight, but not land near
@@ -232,7 +241,8 @@ Getting upwind of your rival lets you steal their wind. **(open)**
     shot reaching rigging)**
   - Pressing and letting go are separate inputs (`aim` and `fire`), and
     the sim counts the ticks between them, so it stays deterministic
-    online. A `fire` with no `aim` before it is a tap.
+    online. A `fire` with no `aim` before it is a tap. The CPU always
+    sends both, the way a person does (see The CPU).
   - `tapRange` = `gunRange` gives the game without charged shots: every
     shot flat to full range.
 - **Hits:** a ball that crosses another ship's hull (a 40 × 12 m
@@ -376,8 +386,8 @@ You're blue, and you have the whole screen.
   fires whichever broadside is facing your left right now. Each button
   shows a small arrow pointing the way its guns point.
   - With `?charge=1` (see Charged shots; without it, pressing fires at
-    once, and none of this sub-list applies): **hold to fire farther**; a quick tap is a
-    200 m shot. Letting go fires the side you pressed, even if the
+    once, and none of this sub-list applies): **hold to fire farther**; a tap (anything
+    under a quarter of a second) is a level 150 m shot. Letting go fires the side you pressed, even if the
     buttons have swapped sides meanwhile, and even if your finger has
     slid off the button.
   - While you hold one, a faint ring per gun sits on the water where
@@ -391,6 +401,8 @@ You're blue, and you have the whole screen.
     read a ball's height against its shadow. `?arc=0` turns it off for a
     playtest without it; it isn't a setting. **(open: whether it stays
     once the shadows read well on their own)**
+  - Through the level window the rings sit still at tap range, so they
+    never promise a raised shot the guns won't fire.
   - The rings take the guesswork out of range, but not the skill. They
     show where the broadside lands on the enemy as she is now, and she
     keeps sailing for the up to 2 seconds the balls take to arrive. So a
@@ -449,9 +461,24 @@ You're blue, and you have the whole screen.
   assuming you hold your course: hard wants two predicted hits, easy
   one. It tries a tap first, then charges every 3 ticks out to a full
   one (both ships sailing on while it holds, the balls' height counted),
-  and takes the shortest that's good enough. It knows the exact range,
-  so it holds for that long give or take a few ticks: ±2 on hard, ±5 on
-  easy (at a 1 s charge, a tick is about 3 m of range).
+  and takes the shortest that's good enough.
+- **It fires the way a person does,** so it gets no shot you can't make.
+  Every shot is a press and a release. A tap is held 2–5 ticks (67–167
+  ms), like a person's, inside the level window. When it raises the
+  guns, it doesn't commit to how long: like a person watching the rings,
+  it checks every tick where the shot would land if it let go, from
+  where both ships are now, and lets go when it would hit, give or take
+  a hold error picked for each shot: ±2 ticks on hard, ±5 on easy (a
+  tick is about 4 m of range). It never lets go quicker than a tap. It
+  can't press during reload, as a person can; that's a small edge to
+  the player. Easy, a second late, has to judge a second ahead. At full
+  with no shot it holds on for you to sail into it, and lets go only if
+  you've come in under the arc, closer than a full charge comes down. If
+  you're closing so fast you'll be in tap range before it could let go,
+  it waits for you rather than raise the guns. What it does better than
+  a person is judgement, not input: it predicts where you'll be by
+  assuming you hold your course. Like the rings, it doesn't allow for
+  its own turn while it fires, so a ripple fired in a hard turn spreads.
 - **Easy** reacts 1 s late, judges your position ±25 m, steers in coarse
   steps, only rakes when it's being chased, and looks for rocks only 70 m
   ahead (land as far as hard does), so it spots them late. With a rock
@@ -490,8 +517,9 @@ You're blue, and you have the whole screen.
 | `steerSpeed` | 3 kts | Forward speed at which the rudder is fully effective |
 | `muzzleSpeed` | 150 m/s | Ball speed relative to the ship, on screen |
 | `gunRange` | 300 m | Distance a full charge flies before it splashes |
-| `tapRange` | 200 m | Distance a tap flies; `gunRange` turns charging off |
-| `chargeTime` | 1 s | Real seconds of holding for a full charge |
+| `tapRange` | 150 m | Distance a tap (a level shot) flies; `gunRange` turns charging off |
+| `levelHold` | 0.25 s | Real seconds a loaded side can be held and still fire level |
+| `chargeTime` | 1.25 s | Real seconds of holding, after `levelHold`, for a full charge |
 | `landWindow` | 40 m | Where a full-range ball is low enough to hit: its last (and first) this many metres |
 | `spread` | ±3° | Random error per ball |
 | `reload` | 5 s | Per side, in real seconds |
@@ -707,6 +735,20 @@ Each is a sketch, not a rule yet.
   charging is worth shows against a person who stands off. Letting
   lofted balls pass over islands changed little either: defaults 76 s,
   many islands 81 s (58% / 41% over 100 games), easy vs hard 63 s.
+- **With a 150 m level shot, the level window and a CPU that presses
+  like a person** (40 games a row, against the same seeds before the
+  change): defaults 77 s against 76 s, accuracy 70% against 69%, blue /
+  red / draws 45% / 50% / 5% against 43% / 55% / 3%; many islands 88 s
+  against 81 s; no islands 65 s against 63 s; easy vs hard 67 s against
+  63 s, hard winning 98% against 90%. Every row finishes 100%. Easy got
+  weaker: its raised shots now have to judge a second ahead. Of the CPUs'
+  balls, 88% are level shots (76% hit), 7% part charges (48% hit) and 5%
+  full charges (about 1% hit: most are let go because the enemy came in
+  under the arc). Before it waited for a ship closing into tap range,
+  the CPU raised its guns for twice as many shots and wasted more than
+  half of them that way. Hard's rake (see The CPU) is sensitive to the
+  gap it starts from: a pursuer 120–190 m astern often isn't hit within
+  20 s, before this change as well as after.
 
   | Settings | Finished in 6 min | Mean length | Blue / red wins |
   |---|---|---|---|

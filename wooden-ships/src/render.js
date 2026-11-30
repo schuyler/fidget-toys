@@ -8,7 +8,7 @@
 
 import {
   icos, isin, toRad, angleDiff, batteryDir, windAt, terrainAt, wrapDelta, drawIn, LAND, SHALLOW, DEEP,
-  aimGun, chargeTicks, rangeFor, peakFor, ballHeight, flightTicks,
+  aimGun, fullHold, rangeFor, peakFor, ballHeight, flightTicks,
 } from './sim.js';
 
 /** @typedef {import('./sim.js').Game} Game @typedef {import('./sim.js').Events} Events */
@@ -1454,7 +1454,7 @@ export function createRenderer(canvas, assets) {
       const b = ship.batteries[bi];
       if (!b.aiming) continue;
       const loaded = b.reloadLeft <= 0 && b.firing <= 0;
-      const range = rangeFor(p, Math.min(chargeTicks(p), b.charge + (loaded ? alpha : 0)));
+      const range = rangeFor(p, Math.min(fullHold(p), b.charge + (loaded ? alpha : 0)));
       const life = flightTicks(p, range);
       const peak = peakFor(p, range);
       const spreadR = range * Math.sin((p.spread * Math.PI) / 180);

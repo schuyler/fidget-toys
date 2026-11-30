@@ -7,14 +7,14 @@
 // Usage: node star-troopers/tools/diag.js games f0 f1 lvl0 lvl1 [key=value ...]
 //   forces=lighter|standard, swarms=off|on, terrain=open|some|dense: browser settings
 //   seed=N        first seed (default 120000)
-//   p=k:v,...     sim parameters over the browser settings (e.g. p=swarmShare:adjacent)
+//   p=k:v,...     sim parameters over the browser settings (e.g. p=swarmPool:0)
 //   aiA=k:v,...   CPU options for f0's side; aiB=... for f1's
 //   log=1         print every order and shot of every game instead (one thread)
 // e.g. node star-troopers/tools/diag.js 200 vell terrans hard hard swarms=on aiA=swarmPlan:1
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { availableParallelism } from 'node:os';
-import { createGame, resolveTurn, living, DRAW, orderMoveCost, spendable, halfDodge, endAir, swarmMates, dodgeValue } from '../src/sim.js';
+import { createGame, resolveTurn, living, DRAW, orderMoveCost, spendable, halfDodge, endAir, swarmsOf, swarmDodge, dodgeValue } from '../src/sim.js';
 import { createAI } from '../src/ai.js';
 import { paramsFor, DEFAULT_SETTINGS } from '../src/settings.js';
 
@@ -49,9 +49,11 @@ function play(/** @type {any} */ job) {
     const startAir = game.troopers.map((t) => t.air);
     const onHexStart = game.troopers.map((t) => hexes.has(t.cell) && !t.air);
     const halfs = game.troopers.map((t) => halfDodge(t, orders[t.id]));
-    // Swarm mates where everyone starts the stage (fire uses those places).
-    const mates = game.troopers.map((t) => (t.down ? [] : swarmMates(game, t)));
-    const mateDodge = game.troopers.map((t) => mates[t.id].reduce((a, m) => a + dodgeValue(game, m, orders[m.id]?.dodge ?? 0, halfs[m.id]), 0));
+    // Swarm mates where everyone starts the stage (fire uses those places),
+    // and the dodge they add to each trooper's defence.
+    const mates = game.troopers.map((t) => [...new Set(swarmsOf(game, t).flat())].filter((m) => m !== t));
+    const own = (/** @type {any} */ m) => dodgeValue(game, m, orders[m.id]?.dodge ?? 0, halfs[m.id]);
+    const mateDodge = game.troopers.map((t) => (t.down ? 0 : swarmDodge(game, t, own) - own(t)));
     if (log) lines.push(`-- turn ${game.turn} stage ${stage}`);
     for (const t of living(game)) {
       const o = orders[t.id];
@@ -86,7 +88,7 @@ function play(/** @type {any} */ job) {
         T.took.fire += s.shock; T.took.fireN++; F.dealt.fire += s.shock; F.shots.n++; F.shots.attack += s.attack; F.shots.defence += s.defence; if (s.miss) F.shots.miss++;
         T.shotsIn.n++; T.shotsIn.attack += s.attack; T.shotsIn.defence += s.defence; if (s.miss) T.shotsIn.miss++;
         const o = orders[s.from];
-        if (o && s.attack === 3 * o.fire * from.aim && !pooled.has(s.from)) { pooled.add(s.from); F.swarm.pooled++; }
+        if (o && (o.swarmLead ?? -1) === s.from && s.attack > o.fire * from.aim && !pooled.has(s.from)) { pooled.add(s.from); F.swarm.pooled++; }
       } else if (s.kind === 'overwatch') { T.took.overwatch += s.shock; T.took.owN++; F.dealt.overwatch += s.shock; }
       else {
         T.took.blast += s.shock; T.took.blastN++; if (from.side === to.side) F.dealt.blastFriendly += s.shock; else F.dealt.blast += s.shock;

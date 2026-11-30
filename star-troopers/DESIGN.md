@@ -956,6 +956,28 @@ homage, but they said "board game", and this isn't one.
   (flying over leaves them). `bodiesAfter` in `playback.js` works this
   out from each stage's events, so a replay shows them too. If several
   fell in one hex, the last is drawn.
+- **Following the action** (#113). Two things made a stage hard to follow:
+  every shot in a beat started at once, so four or five beams and their
+  callouts landed together, and the view never moved, so at the opening
+  zoom many hits landed off screen. Shots now go off 120 ms apart in the
+  order the sim lists them (closer with many, spreading over 720 ms at
+  most), and a trooper downed falls only after its own shots in the beat
+  have landed, since the fire is simultaneous. For the view, scrolling to
+  each beat, arrows at the screen edge, and both were mocked from real
+  playbacks; scrolling to fit a whole beat still lost hits when the fire
+  was spread across the board, and the arrows added little once every hit
+  was on screen. What was kept: each beat's shots (bombs, captures) are put
+  in groups that each fit on one screen, taken greedily in sim order
+  (`clusterItems` and `beatPlan` in `playback.js`), and the camera glides
+  (300 ms) to each group that isn't in view and plays it before moving on.
+  Most beats are one group and nothing moves; zoomed out, nothing ever
+  does. The whole stage is planned when playback starts, so its length is
+  known (the online turn clock waits for it). Afterwards the view glides
+  back to where the player had it. Dragging or zooming during playback
+  stops the following for the rest of the stage. A shot too long for one
+  screen is centred on its target, and its beam comes in from the edge.
+  The cost is time: a fight on four fronts made one test stage about 4 s
+  longer.
 - **Plotted orders** are heavy: a move is a two-pixel line with a dark
   outline and a shadow, ending in a dashed ring of the same weight; a
   move that takes off or lands gets a pixel arrow; a fire order is a
@@ -971,9 +993,11 @@ homage, but they said "board game", and this isn't one.
   Labels for plotting sit in dark boxes, which keep small symbols
   readable on busy ground; playback callouts have no box, just an outline
   and a drop shadow, and rise from above the figure's head as they fade.
+  Several on one hex stack: each newer one pushes the older ones up a
+  line, since with staggered shots fixed lines drifted into each other.
 - Everything was drawn for this game, as character grids in
   `sprites.js`; no asset packs.
 - To look at an art change, `tools/render-shots.cjs` draws fixed scenes
-  (shots, a miss, a kill, bombs, beacons, plotting, figures) with the real
+  (shots, a miss, a kill, a busy fire beat, bombs, beacons, plotting, figures) with the real
   renderer at set moments in any world, flipped too, and `perf` times
   `draw()` with the CPU throttled.

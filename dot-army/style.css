@@ -68,6 +68,14 @@ canvas {
   }
 }
 
+/* Settings on the end screen, under the stats; main.js sets its top. */
+#over-settings {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 140px;
+}
+
 dialog {
   background: var(--panel);
   color: var(--text);

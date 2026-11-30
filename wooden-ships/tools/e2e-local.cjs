@@ -1,8 +1,9 @@
 // Checks Wooden Ships in a browser: menus, a CPU game in portrait and
 // landscape, steering (drag, keys and the wheel), the screen-relative fire
-// buttons, the camera and its off-screen arrow (across the seam of the
-// wrapped sea too), the draw clock, the end screen, and Reduce Motion (no
-// screen shake when a rock strike would shake it).
+// buttons (firing on press, and with ?charge=1 holding them for charged shots), the camera and its off-screen arrow (across the seam of the
+// wrapped sea too), the draw clock, the end screen and its Settings button,
+// Back in the ☰ menu, and Reduce Motion (no screen shake when a rock strike
+// would shake it).
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1)
 // and Playwright (preinstalled in Claude Code cloud sessions).
@@ -145,6 +146,75 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/wheel-${vp.width}x${vp.height}.png` });
   }
 
+  // 2b'. Without ?charge=1 there are no charged shots: pressing a cannon fires
+  // there and then, flat to full range, and nothing is held.
+  {
+    const p = await page({ width: 390, height: 780 }, '&seed=42', { mode: 'cpu-easy', islands: 'none', wind: 'shifty', shadow: 'on', crew: '3' });
+    await p.click('#start-new');
+    await p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 6000 });
+    const d0 = await dbg(p);
+    const left = d0.leftIsStarboard ? 1 : 0;
+    await p.mouse.move(d0.buttons[0].x, d0.buttons[0].y);
+    await p.mouse.down();
+    await p.waitForTimeout(250);
+    const held = await dbg(p);
+    check(held.ships[0].reload[left] > 0 && !held.ships[0].aim[left].aiming, 'no ?charge=1: pressing a cannon fires at once, nothing is held');
+    check(held.ships[0].aim[left].range === 300, `no ?charge=1: every shot flies full range (${held.ships[0].aim[left].range} m)`);
+    await p.mouse.up();
+    await p.keyboard.down('z');
+    await p.waitForTimeout(100);
+    check((await dbg(p)).ships[0].aim.every((t) => !t.aiming), 'no ?charge=1: holding Z raises no guns');
+    await p.keyboard.up('z');
+  }
+
+  // 2c. Charged shots (?charge=1): hold a cannon to raise the guns, let go to fire farther.
+  // A click is a tap; holding a fire key works the same way. The buttons swap
+  // sides as she turns, so letting go fires the side that was pressed.
+  {
+    const vp = { width: 390, height: 780 };
+    const p = await page(vp, '&seed=42&charge=1', { mode: 'cpu-easy', islands: 'none', wind: 'shifty', shadow: 'on', crew: '3' });
+    await p.click('#start-new');
+    await p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 6000 });
+    const d0 = await dbg(p);
+    const b = d0.buttons;
+    const left = d0.leftIsStarboard ? 1 : 0;
+    await p.mouse.move(b[0].x, b[0].y);
+    await p.mouse.down();
+    await p.waitForTimeout(500);
+    const mid = await dbg(p);
+    check(mid.ships[0].aim[left].aiming && mid.ships[0].aim[left].charge > 5, `holding the left cannon raises the ${left ? 'starboard' : 'port'} guns (charge ${mid.ships[0].aim[left].charge})`);
+    check(mid.ships[0].reload[left] === 0 && mid.fired[0] === d0.fired[0], 'nothing fires while it is held');
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/charging.png` });
+    // Turn her round while it's held: the cannons swap sides, the held one doesn't.
+    await p.evaluate((h) => woodenShipsDebugSet(0, { heading: h }), (d0.ships[0].heading + 32768) & 65535);
+    await p.waitForTimeout(150);
+    await p.mouse.move(b[0].x + 200, b[0].y - 300); // let go off the button: it still fires
+    await p.mouse.up();
+    await p.waitForTimeout(250);
+    const shot = await dbg(p);
+    check(shot.ships[0].reload[left] > 0 && shot.ships[0].reload[1 - left] === 0, 'letting go fires the side that was pressed, after she turned');
+    check(shot.ships[0].aim[left].range > 200 && !shot.ships[0].aim[left].aiming, `a held shot flies past tap range (${Math.round(shot.ships[0].aim[left].range)} m)`);
+    if (process.env.SHOTS) { await p.waitForTimeout(500); await p.screenshot({ path: `${process.env.SHOTS}/lofted.png` }); }
+    // A click is a tap.
+    const other = 1 - left;
+    const spots = (await dbg(p)).buttons;
+    const lefty = (await dbg(p)).leftIsStarboard ? 1 : 0;
+    const btn = lefty === other ? 0 : 1;
+    await p.mouse.click(spots[btn].x, spots[btn].y);
+    await p.waitForTimeout(250);
+    const tap = await dbg(p);
+    check(tap.ships[0].reload[other] > 0 && tap.ships[0].aim[other].range === 200, `a click is a 200 m tap (${tap.ships[0].aim[other].range} m)`);
+    // Keys: hold for a full charge once loaded.
+    await p.waitForFunction(() => woodenShipsDebug().ships[0].reload.every((r) => r === 0), null, { timeout: 8000 });
+    await p.keyboard.down('z');
+    await p.waitForTimeout(1400);
+    await p.keyboard.up('z');
+    await p.waitForTimeout(250);
+    const key = await dbg(p);
+    const kb = key.ships[0].reload.findIndex((r) => r > 0);
+    check(kb >= 0 && key.ships[0].aim[kb].range === 300, `holding Z for over a second fires at full range (${kb >= 0 ? key.ships[0].aim[kb].range : '-'} m)`);
+  }
+
   // 3. The camera follows your ship; an arrow points at the CPU when it's off
   // screen. The sea wraps round, so "in view" and distances go the short way.
   {
@@ -272,6 +342,66 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const followed = await p.waitForFunction((want) => woodenShipsDebug().motion.reduced === want, !reduce, { timeout: 2000 }).then(() => true, () => false);
     d = await dbg(p);
     check(followed, `${reducedMotion}: changing the setting mid-game is followed (now ${d.motion.reduced})`);
+  }
+
+  // 8. The end screen's Settings button (after a draw, the quickest ending),
+  // in portrait and on a short landscape screen, and ☰ → Back there.
+  for (const vp of [{ width: 390, height: 780 }, { width: 844, height: 390 }]) {
+    const tag = `${vp.width}x${vp.height}`;
+    const p = await page(vp, '&seed=4');
+    await p.click('#start-new');
+    await p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 6000 });
+    check(await p.isHidden('#over-settings'), `${tag}: no Settings button during play`);
+    await p.evaluate(() => woodenShipsDebugGame({ lastHit: woodenShipsDebug().tick - 30 * 120 }));
+    await p.waitForFunction(() => woodenShipsDebug().phase === 'over', null, { timeout: 8000 });
+    check(await p.isHidden('#over-settings'), `${tag}: Settings button waits before showing`);
+    await p.waitForSelector('#over-settings', { state: 'visible', timeout: 3000 });
+    const box = await p.locator('#over-settings').boundingBox();
+    const d = await dbg(p);
+    const st = d.overlayBox;
+    check(box.y >= st.bottom || box.x >= st.right, `${tag}: Settings button is clear of the stats (button at ${Math.round(box.x)},${Math.round(box.y)}; stats end at x ${Math.round(st.right)}, y ${Math.round(st.bottom)})`);
+    // Nearest point of the button to each control's centre, against the control's reach (the wheel's handles stick out past its rim).
+    const clear = (c, reach) => Math.hypot(Math.max(box.x - c.x, 0, c.x - box.x - box.width), Math.max(box.y - c.y, 0, c.y - box.y - box.height)) >= reach;
+    check(clear(d.wheel, d.wheel.r * 1.2) && d.buttons.every((b) => clear(b, b.r)), `${tag}: Settings button is clear of the wheel and fire buttons`);
+    check(box.x >= 0 && box.x + box.width <= vp.width, `${tag}: Settings button is on screen`);
+    await p.screenshot({ path: `/tmp/wooden-ships-end-${tag}.png` });
+
+    await p.click('#over-settings');
+    check(await p.isVisible('#settings[open]'), `${tag}: Settings button opens Settings`);
+    check((await dbg(p)).phase === 'over', `${tag}: opening Settings didn't start a game`);
+    await p.click('#settings-form button[value=cancel]');
+    check(!(await p.isVisible('#settings[open]')) && (await dbg(p)).phase === 'over', `${tag}: Cancel goes back to the end screen`);
+
+    await p.click('#btn-menu');
+    check(await p.isHidden('#pause-resume') && await p.isVisible('#pause-back'), `${tag}: ☰ on the end screen offers Back, not Resume`);
+    await p.click('#pause-back');
+    check(!(await p.isVisible('#pause[open]')) && (await dbg(p)).phase === 'over', `${tag}: Back closes the menu and leaves the end screen`);
+
+    await p.click('#over-settings');
+    await p.click('#settings-form button[value=apply]');
+    await p.waitForFunction(() => woodenShipsDebug().phase === 'countdown' || woodenShipsDebug().phase === 'play', null, { timeout: 3000 });
+    check(await p.isHidden('#over-settings'), `${tag}: New game from Settings starts a game and hides the button`);
+  }
+
+  // 9. During play ☰ offers Resume and no Back; in the online lobby, Back.
+  {
+    const p = await page({ width: 390, height: 780 }, '&seed=3');
+    await p.click('#start-new');
+    await p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 6000 });
+    await p.click('#btn-menu');
+    check(await p.isVisible('#pause-resume') && await p.isHidden('#pause-back'), 'during play ☰ offers Resume, not Back');
+    await p.click('#pause-resume');
+
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 780 } });
+    const q = await ctx.newPage();
+    q.on('pageerror', (e) => errors.push(e.message));
+    await q.goto(`${BASE}?debug&room=BACK&host&relay=bc`);
+    await q.waitForFunction(() => typeof woodenShipsDebug === 'function' && woodenShipsDebug().status === 'lobby');
+    await q.click('#btn-menu');
+    check(await q.isVisible('#pause-back'), 'in the online lobby ☰ offers Back');
+    await q.click('#pause-back');
+    check(!(await q.isVisible('#pause[open]')) && (await q.evaluate(() => woodenShipsDebug().status)) === 'lobby', 'Back closes the menu and stays in the lobby');
+    check(await q.isHidden('#over-settings'), 'no Settings button online');
   }
 
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);

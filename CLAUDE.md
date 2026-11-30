@@ -20,6 +20,7 @@ npm run typecheck                 # tsc --checkJs on files marked // @ts-check
 node dot-army/tools/headless.js 20 [key=value ...]   # CPU-vs-CPU balance runs
 node wooden-ships/tools/headless.js 40 [key=value ...]
 node coreward-bound/tools/headless.js 40 [key=value ...]
+node coreward-bound/tools/hunt-sim.js 300 [key=value ...]  # relic hunt placement (DESIGN.md), no games
 ```
 
 `npm test` needs `ws` installed: without `npm install` first,
@@ -40,7 +41,7 @@ last two also need a relay: `node multiplayer/server.js`. Wooden Ships has
 `coreward-bound/tools/e2e.cjs` plays Coreward Bound turns and a whole game.
 `star-troopers/tools/e2e-local.cjs` plays a whole Star Troopers game through
 taps and drags (same server, no relay). `star-troopers/tools/render-shots.cjs <dir>`
-draws Star Troopers scenes (shots, bombs, the fallen, beacons, plotting,
+draws Star Troopers scenes (shots, a busy fire beat, bombs, the fallen, beacons, plotting,
 figures) with the real renderer at set moments, as PNGs and a contact sheet,
 for looking at art changes; `render-shots.cjs perf` times `draw()` with the
 CPU throttled (same server). `coreward-bound/tools/e2e-two-tab.cjs`
@@ -75,6 +76,10 @@ the headless tool. Settings the player sees are the five presets in
   `lockstep.js`, `broadcast.js`, `session.js`, `turns.js`; in Wooden Ships, `sim.js`, `ai.js`, `rng.js` and `net.js`; in `coreward-bound/`,
   `sim.js`, `hex.js`, `rng.js`, `ai.js` and `net.js` (Star Troopers has its own list
   below). Keep them type-clean.
+- Coreward Bound is being redesigned as a relic hunt (relics hidden
+  around the galaxy, #49's neutrals, no respawns): the plan and its steps
+  are in `coreward-bound/DESIGN.md`. Until it lands, `RULES.md` is the
+  game as it is.
 - Coreward Bound: a rule change updates `src/sim.js`, `test/sim.test.js`,
   `RULES.md` and the How to play card in its `index.html`, then a headless
   run. Its player settings are `CHOICES` in `main.js` (CPU, Galaxy, Turn
@@ -142,12 +147,15 @@ the headless tool. Settings the player sees are the five presets in
   their own RNG streams, and reach the reactor only through `shift.js`
   calling `startUpset`.
 - `// @ts-check` files: `sim.js`, `orders.js`, `upsets.js`, `rng.js`,
-  `shift.js`, `script.js` (the night plan, an experiment off by default:
-  `node rbmk/tools/headless.js 200 script=1`). Tuning numbers are `DEFAULTS` in `sim.js`, `ORDER_DEFAULTS`
+  `shift.js`, `script.js` (the night plan: the browser's default Night
+  shift, `script: 1` in `createGame`). Tuning numbers are `DEFAULTS` in `sim.js`, `ORDER_DEFAULTS`
   in `orders.js` and `UPSET_DEFAULTS` in `upsets.js`. Tests:
   `rbmk/test/sim.test.js`, `orders.test.js`, `upsets.test.js`,
   `shift.test.js`, `script.test.js`. Balance: `node rbmk/tools/headless.js 40` (and
-  `100 seed=101`) must pass its checks.
+  `100 seed=101`, `200 script=1` for the night, and `200 levels=1` for
+  the three Difficulty levels) must pass its checks.
+  `headless.js probe=1` tries responses at every upset, and
+  `node rbmk/tools/danger.js` maps what each upset does from each state.
 - The browser panel (`index.html`, `src/main.js`) is presentation. It
   sends input only through `tick()`. Its player settings are `CHOICES` in
   `main.js` (Shift: the night or open-ended; Difficulty: the pace, as

@@ -1,6 +1,6 @@
 // Wires the simulation, renderer, input, CPU and sound together.
 
-import { createGame, nextRound, applyInput, step, stateHash, isin, deg, PORT, STARBOARD, BLUE, RED, DRAW } from './sim.js';
+import { createGame, nextRound, applyInput, step, stateHash, isin, deg, PORT, STARBOARD, BLUE, RED, DRAW, DEFAULTS } from './sim.js';
 import { createAI } from './ai.js';
 import { createRenderer, loadAssets, COLORS } from './render.js';
 import { createAudio } from './audio.js';
@@ -48,6 +48,15 @@ const query = new URLSearchParams(location.search);
 const debug = query.has('debug');
 /** Steering is the wheel, on every device. ?steer=drag brings back the old drag-anywhere steering (kept for comparison; not offered in Settings). @type {'drag'|'wheel'} */
 const steerMode = query.get('steer') === 'drag' ? 'drag' : 'wheel';
+/**
+ * ?charge=1: charged shots (hold a fire button to fire farther). Off, every
+ * shot is a flat full-range one fired the moment the button is pressed.
+ * Hidden while the controls are reworked. Online the host's page decides,
+ * and the guest plays what the host sends.
+ */
+const chargeFlag = query.get('charge') === '1';
+/** ?arc=0: no dashed arc from your guns to the splashdown marker while you charge (for a playtest without it). */
+const showArc = query.get('arc') !== '0';
 /** ?debug: state hash after each of the last 300 ticks, so browser tests can compare two devices at the same tick. */
 const hashAt = new Map();
 /** Pixels of sideways drag for full rudder: about a thumb's width. */
@@ -97,7 +106,8 @@ const you = () => (net ? net.local : BLUE);
 /**
  * The game's settings, as createGame takes them. A network guest gets
  * exactly the host's, from the start message.
- * @typedef {{ seed: number, islands: string, wind: string, shadow: boolean, crewPerGun: number }} Deal
+ * charged: charged shots on (?charge=1 on the host's page).
+ * @typedef {{ seed: number, islands: string, wind: string, shadow: boolean, crewPerGun: number, charged: boolean }} Deal
  */
 
 /** @returns {Deal} */
@@ -108,6 +118,7 @@ function deal() {
     wind: settings.wind,
     shadow: CHOICES.shadow[/** @type {'on'|'off'} */ (settings.shadow)],
     crewPerGun: CHOICES.crew[/** @type {'2'|'3'|'5'} */ (settings.crew)],
+    charged: chargeFlag,
   };
 }
 
@@ -116,8 +127,9 @@ function deal() {
  * @param {Deal} [fixed] a network guest plays exactly the host's game
  */
 function newGame(start = true, fixed) {
-  const d = fixed ?? deal();
-  game = createGame({ ...d });
+  const { charged, ...d } = fixed ?? deal();
+  // tapRange = gunRange is the sim's game without charged shots.
+  game = createGame(charged ? { ...d } : { ...d, tapRange: DEFAULTS.gunRange });
   ai = net ? null : createAI(RED, (d.seed * 7 + 3) >>> 0, { level: settings.mode === 'cpu' ? 'hard' : 'easy' });
   resetPlay(start);
 }
@@ -172,6 +184,13 @@ const steering = new Map();
 /** @type {Map<number, number>} pointers holding a fire button → button index */
 const pressed = new Map();
 /**
+ * The battery each held fire button (a pointer id, or a key) raised the guns
+ * of. The buttons swap sides as the ship turns, so letting go fires the side
+ * that was pressed, not whichever side the button stands for by then.
+ * @type {Map<number|string, number>}
+ */
+const aimed = new Map();
+/**
  * Wheel mode: the pointer turning the wheel, the angle it was last seen at
  * round the wheel's hub, and how far it has turned the wheel (radians,
  * clockwise on screen positive, clamped to ±WHEEL_LOCK).
@@ -206,10 +225,33 @@ function issue(input) {
   else applyInput(game, you(), input);
 }
 
-/** @param {number} button */
-function fire(button) {
+/** Whether this game has charged shots (see ?charge=1): read from the game, so an online guest follows the host. */
+const charging = () => game.params.tapRange < game.params.gunRange;
+
+/**
+ * A fire button pressed: that side's guns start to rise (once she's loaded).
+ * Without charged shots it fires there and then.
+ * @param {number|string} holder pointer id or key @param {number} button
+ */
+function aim(holder, button) {
   if (!actionsOn()) return;
-  issue({ type: 'fire', battery: batteryFor(button) });
+  const battery = batteryFor(button);
+  if (!charging()) { issue({ type: 'fire', battery }); return; }
+  aimed.set(holder, battery);
+  issue({ type: 'aim', battery });
+}
+
+/**
+ * Let go: the side fires at the range its guns have reached. Sent even while
+ * paused (the shot goes when the game resumes), or the guns would stay
+ * raised with nobody holding them.
+ * @param {number|string} holder
+ */
+function fire(holder) {
+  const battery = aimed.get(holder);
+  aimed.delete(holder);
+  if (battery === undefined || phase !== 'play' || (net && !net.ls)) return;
+  issue({ type: 'fire', battery });
 }
 
 /**
@@ -270,8 +312,9 @@ canvas.addEventListener('pointerdown', (e) => {
   if (phase === 'menu') return;
   const b = buttonAt(e);
   if (b >= 0) {
+    canvas.setPointerCapture?.(e.pointerId); // so letting go off the button still fires
     pressed.set(e.pointerId, b);
-    fire(b);
+    aim(e.pointerId, b);
     return;
   }
   if (steerMode === 'wheel') {
@@ -305,6 +348,7 @@ canvas.addEventListener('pointermove', (e) => {
 const lift = (/** @type {PointerEvent} */ e) => {
   steering.delete(e.pointerId);
   pressed.delete(e.pointerId);
+  fire(e.pointerId);
   if (wheelGrip && wheelGrip.id === e.pointerId) wheelGrip = null; // let go and the wheel spins back to centre
 };
 canvas.addEventListener('pointerup', lift);
@@ -313,21 +357,28 @@ canvas.addEventListener('pointercancel', lift);
 const KEYMAP = /** @type {Record<string, string>} */ ({
   ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right',
 });
+/** Fire keys → screen button: Z or Q fires the left one, X or E the right. With charged shots, hold to fire farther. */
+const FIRE_KEYS = /** @type {Record<string, number>} */ ({ z: 0, Z: 0, q: 0, Q: 0, x: 1, X: 1, e: 1, E: 1 });
 window.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]')) return;
   const k = KEYMAP[e.key];
   if (k) {
     keys.add(k);
     e.preventDefault();
-  } else if (!e.repeat && (e.key === 'z' || e.key === 'Z' || e.key === 'q' || e.key === 'Q')) fire(0);
-  else if (!e.repeat && (e.key === 'x' || e.key === 'X' || e.key === 'e' || e.key === 'E')) fire(1);
+  } else if (FIRE_KEYS[e.key] !== undefined) {
+    if (!e.repeat) aim(e.key.toLowerCase(), FIRE_KEYS[e.key]);
+  }
   else if (e.key === ' ' && phase === 'over') {
     // Space would also press whatever button has focus (☰ keeps it after the pause menu closes).
     e.preventDefault();
     if (performance.now() - overAt > 900) again();
   }
 });
-window.addEventListener('keyup', (e) => { const k = KEYMAP[e.key]; if (k) keys.delete(k); });
+window.addEventListener('keyup', (e) => {
+  const k = KEYMAP[e.key];
+  if (k) keys.delete(k);
+  if (FIRE_KEYS[e.key] !== undefined) fire(e.key.toLowerCase());
+});
 
 // ---------------------------------------------------------------------------
 // Main loop
@@ -377,7 +428,9 @@ function frame(/** @type {number} */ now) {
     wheel: phase === 'menu' ? null : { turn: live ? r * WHEEL_LOCK : 0, held: !!wheelGrip },
     overlay: overlay(),
     timeScale: game.params.timeScale,
+    arc: showArc,
   });
+  placeOverSettings(now);
   requestAnimationFrame(frame);
 }
 
@@ -456,7 +509,7 @@ function issueUrl() {
   const title = `Wooden Ships: out of sync at tick ${tick}`;
   const body = [
     `The two devices disagreed at tick ${tick}.`, '',
-    ...['seed', 'islands', 'wind', 'shadow', 'crewPerGun'].map((k) => `- ${k}: ${p[k]}`), '',
+    ...['seed', 'islands', 'wind', 'shadow', 'crewPerGun', 'tapRange'].map((k) => `- ${k}: ${p[k]}`), '',
     'What happened just before:', '',
   ].join('\n');
   return `https://github.com/schuyler/fidget-toys/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
@@ -518,6 +571,26 @@ function statRows() {
       ['Accuracy', acc(BLUE), acc(RED)],
     ]),
   };
+}
+
+/**
+ * The end screen's Settings button: against the CPU only (online, the host's
+ * settings rule), and not until a tap would count, so a last shot can't land
+ * on it. It goes under the stats, or beside them if that would put it on the
+ * wheel and fire buttons (a phone on its side).
+ * @param {number} now
+ */
+function placeOverSettings(now) {
+  const btn = $('over-settings');
+  const box = renderer.overlayBox();
+  const show = !net && phase === 'over' && !paused && now - overAt > 900 && box !== null;
+  if (btn.hidden !== !show) btn.hidden = !show;
+  if (!box || !show) return;
+  const h = btn.offsetHeight;
+  const under = box.bottom + 16 + h <= renderer.controlsTop() - 8;
+  btn.classList.toggle('beside', !under);
+  btn.style.top = `${Math.round(under ? box.bottom + 16 : (box.top + box.bottom - h) / 2)}px`;
+  btn.style.left = under ? '' : `${Math.round(box.right + 32)}px`;
 }
 
 // ---------------------------------------------------------------------------
@@ -588,6 +661,7 @@ for (const d of [dialog, rulesDialog]) {
 }
 
 $('start-new').addEventListener('click', () => { audio.unlock(); startDialog.close(); newGame(); });
+$('over-settings').addEventListener('click', () => { audio.unlock(); openSettings(); });
 $('start-settings').addEventListener('click', () => detour(startDialog, openSettings));
 $('start-rules').addEventListener('click', () => detour(startDialog, openRules));
 startDialog.addEventListener('cancel', (e) => { e.preventDefault(); $('start-new').click(); });
@@ -600,6 +674,8 @@ $('btn-menu').addEventListener('click', () => {
   audio.unlock();
   if (phase === 'countdown' || phase === 'play') paused = true;
   $('pause-resume').hidden = phase === 'over' || phase === 'menu';
+  // No game to resume (the end screen, or waiting in the lobby): Back just closes the menu.
+  $('pause-back').hidden = !$('pause-resume').hidden;
   // In a network game the host's settings rule and rematches go through the host.
   $('pause-new').hidden = !!net;
   $('pause-settings').hidden = !!net;
@@ -613,6 +689,7 @@ function resume() {
   last = performance.now();
 }
 $('pause-resume').addEventListener('click', resume);
+$('pause-back').addEventListener('click', () => pauseDialog.close());
 pauseDialog.addEventListener('cancel', (e) => { e.preventDefault(); resume(); });
 $('pause-new').addEventListener('click', () => { pauseDialog.close(); newGame(); });
 $('pause-leave').addEventListener('click', () => leaveToMenu());
@@ -725,7 +802,8 @@ $('start-join').addEventListener('click', () => {
 function dealFrom(m) {
   const ok = Number.isInteger(m.seed) && typeof m.islands === 'string' && typeof m.wind === 'string'
     && typeof m.shadow === 'boolean' && Number.isInteger(m.crewPerGun) && m.crewPerGun > 0;
-  return ok ? { seed: m.seed, islands: m.islands, wind: m.wind, shadow: m.shadow, crewPerGun: m.crewPerGun } : null;
+  // charged is optional: a host without it plays without charged shots.
+  return ok ? { seed: m.seed, islands: m.islands, wind: m.wind, shadow: m.shadow, crewPerGun: m.crewPerGun, charged: m.charged === true } : null;
 }
 
 /** Input delays a start message may ask for, in ticks (1 is 33 ms, 30 is a second). @param {any} n */
@@ -792,9 +870,9 @@ if (debug) {
     hash: stateHash(game), delay: net?.ls?.delay ?? null, hashes: Object.fromEntries(hashAt), status: net?.status, desync: net?.ls?.desyncAt ?? -1, net: net?.transport.stats() ?? null,
     overlay: (() => { const o = overlay(); return o ? { lines: o.lines, sub: o.sub, score: o.score ?? null } : null; })(),
     score: net ? [...net.score] : null, ready: net ? [...net.ready] : null, gameNo: net?.gameNo ?? 0,
-    buttons: renderer.buttonSpots(), wheel: renderer.wheelSpot(),
+    buttons: renderer.buttonSpots(), wheel: renderer.wheelSpot(), overlayBox: renderer.overlayBox(),
     wind: { ...game.wind },
-    ships: game.ships.map((s) => ({ x: s.x, y: s.y, heading: s.heading, rudder: s.rudder, crew: s.crew, struck: s.struck, reload: s.batteries.map((b) => b.reloadLeft) })),
+    ships: game.ships.map((s) => ({ x: s.x, y: s.y, heading: s.heading, rudder: s.rudder, crew: s.crew, struck: s.struck, reload: s.batteries.map((b) => b.reloadLeft), aim: s.batteries.map((b) => ({ aiming: b.aiming, charge: b.charge, range: b.range })) })),
     fired: [...game.stats.fired], rockCrew: [...game.stats.rockCrew], rocks: game.rocks, sea: [game.seaW, game.seaH], view: renderer.view(),
     screen: game.ships.map((s) => renderer.toScreen(s.x, s.y)), size: [innerWidth, innerHeight], motion: renderer.motion(),
   });

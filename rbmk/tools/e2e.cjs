@@ -197,14 +197,14 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 
   // 2c. The night: the start line from the day shift, the plan's teletype
   // notes, and the handover end screen, scored by the rating. ?handover=1 ends
-  // the night at 01:00 instead of 08:00. Seed 11 announces its test at 00:48.
+  // the night at 01:00 instead of 08:00. Seed 41 announces a test at 00:48.
   {
-    const { p, ctx } = await open({ width: 1200, height: 860 }, 'seed=11&speed=40&handover=1', { shift: 'night', level: 'hard' });
+    const { p, ctx } = await open({ width: 1200, height: 860 }, 'seed=41&speed=40&handover=1', { shift: 'night', level: 'hard' });
     let s = await dbg(p);
     check(Number.isInteger(s.reactor.rodsTarget * 4), `the night starts with the rods on a quarter (${s.reactor.rodsTarget})`);
     await p.click('#start-go');
     const first = await p.textContent('#teletype li');
-    check(/^00:00 SHIFT 11 BEGINS\. UNIT AT HALF POWER SINCE 15:00, [\d.]+ RODS IN\.$/.test(first), `start line: ${first}`);
+    check(/^00:00 SHIFT 41 BEGINS\. UNIT AT HALF POWER SINCE \d\d:00, [\d.]+ RODS IN\.$/.test(first), `start line: ${first}`);
     s = await until(p, (x) => x.over, 'the night reaches handover', 40000);
     await p.waitForSelector('#end[open]');
     const lines = await p.$$eval('#teletype li', (els) => els.map((e) => e.textContent));
@@ -218,6 +218,22 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(!stats.includes('Rating'), 'no separate rating row on the night');
     if (shots) await p.screenshot({ path: `${shots}/handover.png` });
     await ctx.close();
+  }
+  // A night that starts in the pit (seed 2 on Hard: the evening shift cut to 260 MWe at 23:09);
+  // on Easy the same seed starts at half power.
+  {
+    const { p, ctx } = await open({ width: 1200, height: 860 }, 'seed=2', { shift: 'night', level: 'hard' });
+    await p.click('#start-go');
+    const first = await p.textContent('#teletype li');
+    check(/^00:00 SHIFT 2 BEGINS\. UNIT AT 260 MWe SINCE 23:09, [\d.]+ RODS IN\.$/.test(first), `pit start line: ${first}`);
+    const s = await dbg(p);
+    check(s.shift.order.kind === 'low' && s.shift.order.target === 260, 'the first order holds the pit');
+    await ctx.close();
+    const easy = await open({ width: 1200, height: 860 }, 'seed=2', { shift: 'night', level: 'easy' });
+    await easy.p.click('#start-go');
+    const line = await easy.p.textContent('#teletype li');
+    check(line.includes('UNIT AT HALF POWER SINCE'), `on Easy the night starts at half power: ${line}`);
+    await easy.ctx.close();
   }
   // A night that ends early scores 0: AZ-5 from a healthy reactor.
   {

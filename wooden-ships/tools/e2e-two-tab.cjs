@@ -1,5 +1,5 @@
 // Plays an online Wooden Ships game between two tabs and checks that both
-// devices compute the same game: each steers and fires only its own ship,
+// devices compute the same game: each steers and fires only its own ship (a held, charged shot too, with ?charge=1 on the host only),
 // a pause on one makes the other wait, and the state hashes match.
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1)
@@ -33,7 +33,8 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   }
   const room = 'W' + Math.floor(Math.random() * 1000);
   const q = `&debug&relay=${encodeURIComponent(RELAY)}`;
-  await host.goto(`${BASE}?room=${room}&host${q}&delay=5`);
+  // Charged shots are on only in the host's URL: the guest plays what the host deals.
+  await host.goto(`${BASE}?room=${room}&host${q}&delay=5&charge=1`);
   await host.waitForFunction(() => typeof woodenShipsDebug === 'function');
   await guest.goto(`${BASE}?room=${room}${q}&steer=drag`);
   const dbg = (p) => p.evaluate(() => woodenShipsDebug());
@@ -125,14 +126,22 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   check(a.fired[0] > f0[0] && b.fired[0] > f0[0] && a.fired[1] === f0[1] && b.fired[1] === f0[1], `host's Z fires blue's guns only, on both tabs (fired ${f0} → ${a.fired}/${b.fired})`);
   // The guest's buttons fired both sides above: wait out the reload.
   await guest.waitForFunction(() => woodenShipsDebug().ships[1].reload.every((r) => r === 0), null, { timeout: 8000 });
+  // Held, for a charged shot: both tabs see the guns rise, and the same range.
   const f1 = (await dbg(guest)).fired;
-  await guest.keyboard.press('z');
+  await guest.keyboard.down('z');
+  await guest.waitForTimeout(600);
+  [a, b] = await Promise.all([dbg(host), dbg(guest)]);
+  const rising = (d) => d.ships[1].aim.some((t) => t.aiming && t.charge > 0);
+  check(rising(a) && rising(b) && a.fired[1] === f1[1], "holding the guest's Z raises red's guns on both tabs, and nothing fires yet");
+  await guest.keyboard.up('z');
   for (let i = 0; i < 40; i++) {
     await host.waitForTimeout(100);
     [a, b] = await Promise.all([dbg(host), dbg(guest)]);
     if (a.fired[1] > f1[1] && b.fired[1] > f1[1]) break;
   }
   check(a.fired[1] > f1[1] && b.fired[1] > f1[1], `guest's Z fires red's guns, on both tabs (fired ${f1} → ${a.fired}/${b.fired})`);
+  const ranges = (d) => d.ships[1].aim.map((t) => Math.round(t.range)).join('/');
+  check(ranges(a) === ranges(b) && a.ships[1].aim.some((t) => t.range > 200 && t.range < 300), `the held shot flies the same charged range on both tabs (${ranges(a)} | ${ranges(b)})`);
 
   // A pause on the host stops the guest too, with WAITING; resuming carries on.
   await host.click('#btn-menu');

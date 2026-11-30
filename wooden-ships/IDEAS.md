@@ -3,7 +3,7 @@
 Designs that have been talked about but not built. Some come from
 playtests, some from working on the code. None of them is a rule until it
 moves into [RULES.md](RULES.md). Bigger plans for the game (a campaign,
-boarding, running aground, charged shots) are in RULES.md's last
+boarding, running aground) are in RULES.md's last
 sections; this file is for the smaller interface and gameplay ideas.
 
 ## The look: expressive, not technical
@@ -45,10 +45,9 @@ pulled in from the corners on wide screens.
   they reload, and the ring is still there. If the cannon reads well
   enough on its own, the ring can go; a glowing slow match was the
   other idea.
-- **Phone layout (open).** Not yet playtested on a phone. With the wheel,
-  steering and both cannons sit together at bottom-centre, under one
-  thumb, which may be cramped. Drag steering keeps its buttons in the
-  corners on a phone. Decide after a phone playtest.
+- **Phone layout (done).** Played on a phone, the wheel with both cannons
+  together at bottom-centre works well, so it stays. (Drag steering keeps
+  its buttons in the corners.)
 - **Set a course instead of a rudder** (set aside). Click where you want
   to go and a helmsman steers there. It's friendlier for a mouse, but it
   turns sailing into giving orders, and the wheel keeps more of the feel.

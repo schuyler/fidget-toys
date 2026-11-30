@@ -12,7 +12,7 @@
 
 import { createReactor, advance, setControls, scram, startUpset, snapshot, readouts, margin, DEFAULTS } from './sim.js';
 import { createShift, updateShift, snapshotShift, applyPlan, refuseOrder, dueScripted, ORDER_DEFAULTS } from './orders.js';
-import { planShift, dayHistory, SCRIPT_DEFAULTS } from './script.js';
+import { planShift, dayHistory, nightStart, SCRIPT_DEFAULTS } from './script.js';
 import { createUpsets, dueUpsets, snapshotUpsets, UPSET_DEFAULTS } from './upsets.js';
 
 /** Physics seconds per tick (30 a second, as Wooden Ships). */
@@ -24,9 +24,13 @@ export const TICK = 1 / 30;
  * @typedef {import('./orders.js').Shift} Shift
  * @typedef {import('./orders.js').ShiftEvent} ShiftEvent
  * @typedef {import('./upsets.js').Upsets} Upsets
- * @typedef {{ minRods: number, maxP: number }} Book  the lowest rod margin and highest pressure while running
- * @typedef {{ reactor: Reactor, shift: Shift, upsets: Upsets, ticks: number, dayHours: number, book: Book }} Game
- *   dayHours: on the night plan, how long the unit has held half power before the shift (0 otherwise)
+ * @typedef {{ minRods: number, maxP: number }} Book  the lowest rod margin and highest pressure set while running
+ *   (the pressure the operator asked for: a turbine trip pushing it higher isn't their doing)
+ * @typedef {{ reactor: Reactor, shift: Shift, upsets: Upsets, ticks: number, dayHours: number, startPit: { mwe: number, since: number } | null,
+ *   plan: import('./script.js').PlanEvent[], book: Book }} Game
+ *   startPit: on a night that starts in the pit, the power the evening shift cut to and when (game s, the evening before)
+ *   dayHours: on the night plan, how long the unit has held half power before the shift (0 otherwise);
+ *   plan: what the night plan put where (empty otherwise), for the headless tool
  * @typedef {{ rodsTarget?: number, pTarget?: number, scram?: boolean, refuse?: boolean }} Input  refuse: turn down the order in force (night plan only)
  */
 
@@ -53,21 +57,48 @@ export function createGame(seed, params = {}) {
     else throw new Error(`unknown parameter ${k}`);
   }
   const sp = { ...SCRIPT_DEFAULTS, ...script };
-  // The night plan starts from the day shift's half power.
-  if (sp.script && !('startMWe' in orders)) orders.startMWe = 10 * Math.round(sp.startPower * 99);
+  const rp = { ...DEFAULTS, ...sim };
+  // The night plan starts from the day shift's half power, or from the pit
+  // the evening shift cut to.
+  const ns = sp.script ? nightStart(seed, sp) : { pit: false, mwe: 0, ago: 0 };
+  if (sp.script && !('startMWe' in orders)) orders.startMWe = ns.pit ? ns.mwe : 10 * Math.round(sp.startPower * 99);
+  // ...and keeps its own rating (unless a parameter says otherwise).
+  if (sp.script) {
+    if (!('startRating' in orders)) orders.startRating = sp.nightStartRating;
+    if (!('holdRate' in orders)) orders.holdRate = sp.nightHoldRate;
+    if (!('holdFade' in orders)) orders.holdFade = 0;
+    if (!('missRate' in orders)) orders.missRate = sp.nightMissRate;
+  }
   const shift = createShift(seed, orders);
   let start = {};
   let dayHours = 0;
+  /** @type {{ mwe: number, since: number } | null} */
+  let startPit = null;
+  /** @type {import('./script.js').PlanEvent[]} */
+  let planEvents = [];
   if (sp.script) {
-    const plan = planShift(seed, shift.params, sp, shift.orderRng);
+    const plan = planShift(seed, shift.params, sp, shift.orderRng, ns);
     applyPlan(shift, plan, sp);
-    start = { power: sp.startPower, rodStep: 0.25, ...dayHistory({ ...DEFAULTS, ...sim }, plan.dayHours, sp.startPower) };
+    const cut = ns.pit ? ns.mwe / (rp.nominalMW * rp.efficiency) : 0;
+    const startFor = (/** @type {number} */ ago) => ({
+      power: ns.pit ? cut : sp.startPower, rodStep: 0.25, balance: ns.pit ? /** @type {const} */ ('pressure') : /** @type {const} */ ('power'),
+      ...dayHistory(rp, plan.dayHours, sp.startPower, cut, ago / 60),
+    });
+    start = startFor(ns.pit ? ns.ago : 0);
+    // A night never starts below the rule: if the pit has already pulled the
+    // rods under it, the cut came later (less xenon), 15 minutes at a time.
+    while (ns.pit && ns.ago > 0 && margin(createReactor(sim, start)) < sp.startMinRods) {
+      ns.ago = Math.max(0, ns.ago - 15 * 60);
+      start = startFor(ns.ago);
+    }
+    if (ns.pit) startPit = { mwe: ns.mwe, since: 24 * 3600 - ns.ago };
     dayHours = plan.dayHours;
+    planEvents = plan.events;
   }
   const reactor = createReactor(sim, start);
   return {
-    reactor, shift, upsets: createUpsets(seed, upsets), ticks: 0, dayHours,
-    book: { minRods: margin(reactor), maxP: reactor.P },
+    reactor, shift, upsets: createUpsets(seed, upsets), ticks: 0, dayHours, startPit, plan: planEvents,
+    book: { minRods: margin(reactor), maxP: reactor.pTarget },
   };
 }
 
@@ -93,7 +124,7 @@ export function tick(g, input = {}) {
   sim.push(...advance(s, TICK));
   if (s.status === 'running') {
     g.book.minRods = Math.min(g.book.minRods, margin(s));
-    g.book.maxP = Math.max(g.book.maxP, s.P);
+    g.book.maxP = Math.max(g.book.maxP, s.pTarget);
   }
   const shift = [...refused, ...updateShift(g.shift, s)];
   g.ticks++;
@@ -102,7 +133,7 @@ export function tick(g, input = {}) {
 
 /** A copy of the game, for replay and what-ifs. @param {Game} g @returns {Game} */
 export function snapshotGame(g) {
-  return { reactor: snapshot(g.reactor), shift: snapshotShift(g.shift), upsets: snapshotUpsets(g.upsets), ticks: g.ticks, dayHours: g.dayHours, book: { ...g.book } };
+  return { reactor: snapshot(g.reactor), shift: snapshotShift(g.shift), upsets: snapshotUpsets(g.upsets), ticks: g.ticks, dayHours: g.dayHours, startPit: g.startPit, plan: g.plan, book: { ...g.book } };
 }
 
 /**
@@ -164,4 +195,34 @@ export function scramVerdict(g, horizon = SAVE_HORIZON) {
   const melting = wouldMelt(g, horizon);
   if (melting && byTheBook(g)) return 'heroic';
   return melting || warning(g) ? 'sacked' : 'sabotage';
+}
+
+/**
+ * What a response would do, tried on a copy of the game: hands off for
+ * `delay` physics seconds (the rods stopped where they are, pressure held),
+ * then 'none' (still nothing), 'insert' (drive every rod in, one after
+ * another, at the normal speed) or 'scram' (AZ-5). Plays on for `horizon`
+ * physics seconds from now (upsets still arriving) and says whether the
+ * reactor melted down. `out`, if given, gets how many physics seconds after
+ * now it melted (`at`) and why (`cause`).
+ * @param {Game} g @param {'none'|'insert'|'scram'} how @param {number} delay @param {number} horizon
+ * @param {{ at?: number, cause?: string | null }} [out]
+ */
+export function tryResponse(g, how, delay, horizon, out) {
+  const c = snapshotGame(g), s = c.reactor, xs = s.params.xenonScale;
+  if (s.status === 'running') { s.rodsTarget = s.rods; s.pTarget = s.P; }
+  const act = s.clock + delay * xs, until = s.clock + horizon * xs;
+  let acted = false;
+  while (s.clock < until && !isOver(c)) {
+    /** @type {Input} */
+    let input = {};
+    if (!acted && s.clock >= act) {
+      acted = true;
+      if (how === 'insert') input = { rodsTarget: s.params.rodCount };
+      else if (how === 'scram') input = { scram: true };
+    }
+    tick(c, input);
+  }
+  if (out && s.status === 'meltdown') { out.at = (s.clock - g.reactor.clock) / xs; out.cause = s.cause; }
+  return s.status === 'meltdown';
 }

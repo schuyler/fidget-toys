@@ -320,12 +320,22 @@ export function createAI(side, seed, opts = {}) {
       const threatAt = new Map();
       const friendEnds = new Set(friendPlans.map((f) => (f.path.length ? f.path[f.path.length - 1] : f.start)));
       for (const s of reachable) threatAt.set(key(s.cell, s.air), threatNextTurn(game, t, s.cell, s.air, foes, see, shareOf, friendEnds));
-      // Swarming: the enemy aims its bombs where they'll hit most, so a cell
-      // shared with k friends draws a bomb: k times stackRisk of the blast there.
-      if (swarming && stackRisk > 0 && p.launched && p.swarmShare === 'cell' && isVell(t)) {
+      // Swarming: the enemy aims its bombs where they'll hit most, so ending
+      // where a bomb at a friend would reach (its cell, or next to it in the
+      // open) draws a share of that blast: stackRisk of it, for each such friend.
+      if (swarming && stackRisk > 0 && p.launched && isVell(t)) {
+        /** @type {Map<number, number>} cell -> risk from friends' blasts reaching it, per point of blast strength */
+        const risk = new Map();
+        for (const pl of plans.values()) {
+          for (const { cell, dist } of blastCells(game, pl.end)) risk.set(cell * 4 + dist, (risk.get(cell * 4 + dist) ?? 0) + 1);
+        }
         for (const s of reachable) {
-          const k = (enders.get(s.cell) ?? []).length;
-          if (k) threatAt.set(key(s.cell, s.air), /** @type {number} */ (threatAt.get(key(s.cell, s.air))) + k * stackRisk * meanBlastShock(game, BLAST[0], s.cell, s.air));
+          let add = 0;
+          for (let d = 0; d <= 2; d++) {
+            const k = risk.get(s.cell * 4 + d) ?? 0;
+            if (k) add += k * stackRisk * meanBlastShock(game, BLAST[d], s.cell, s.air);
+          }
+          if (add) threatAt.set(key(s.cell, s.air), /** @type {number} */ (threatAt.get(key(s.cell, s.air))) + add);
         }
       }
       const threatOf = (/** @type {Spot} */ s) => /** @type {number} */ (threatAt.get(key(s.cell, s.air)));

@@ -392,7 +392,7 @@ function overlay() {
     }
   }
   if (rotated() && phase !== 'menu' && phase !== 'over') {
-    return { lines: ['ROTATE BACK'], sub: `this game is laid out for ${gamePortrait ? 'portrait' : 'landscape'} · ↻ starts a new one` };
+    return { lines: ['ROTATE BACK'], sub: `this game is laid out for ${gamePortrait ? 'portrait' : 'landscape'} · ☰ starts a new one` };
   }
   if (phase === 'countdown' && !paused) {
     const c = Math.ceil(countdown);

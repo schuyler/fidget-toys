@@ -434,14 +434,16 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
   the other height (for a trooper on the ground, by taking off). Cells it
   can't see are darkened, and enemies it can't shoot from where it stands
   are dimmed. Flyers are drawn raised, with a shadow under them.
-- **Moving:** drag the trooper to where it should end up, or tap a shaded
-  cell. While you drag, a label says what the cell costs and how many
-  enemies could see it there. The route is the cheapest one, and among the
-  cheapest, the one that spends the least time in enemy view. Dropping a
-  trooper on the ground somewhere only flying reaches makes it take off. Drop the
-  trooper back on itself to cancel the move; if it had no move, that
-  counts as a tap. A finger can wander about 14 px before a press becomes
-  a drag (8 px for a mouse). If the move needs points
+- **Moving:** with the trooper selected, tap a shaded cell. A label over
+  the destination says what the move costs and how many enemies could see
+  the trooper there. The route is the cheapest one, and among the
+  cheapest, the one that spends the least time in enemy view. Sending a
+  trooper on the ground somewhere only flying reaches makes it take off.
+  Tap the destination again, or Cancel move in the trooper's popover, to
+  cancel the move (the height it ends at stays as it was). Troopers aren't
+  dragged: a press that moves scrolls the map wherever it starts. A finger
+  can wander about 14 px before a press becomes a scroll (8 px for a
+  mouse). If the move needs points
   you've put into dodge or overwatch, it takes them, dodge first. It never
   takes points from a shot or a bomb.
 - **Shooting:** tap an enemy the trooper can see. A popover sets the
@@ -454,7 +456,7 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
   tap one of your troopers to change your mind; it puts in the
   fewest points that land the bomb if nobody dodges near it and the rest
   into dodge, and shows the blast, the chance it lands, and a warning if
-  one of yours will be in it), and Clear.
+  one of yours will be in it), and Cancel move.
 - **Swarms** (with the setting on) are one counter with one plot, which
   every member carries out.
 - **Committing:** the bar shows the selected trooper's points for this

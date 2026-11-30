@@ -40,7 +40,7 @@ const SQRT3 = Math.sqrt(3);
 // v2: only the six simple choices are stored, so values from the old
 // advanced fields can't linger invisibly.
 const SETTINGS_KEY = 'dot-army-settings-v2';
-const defaultSettings = { mode: 'cpu-easy', size: 'medium', speed: 'average', spawns: 'some', targets: '3', obstacles: 'none' };
+const defaultSettings = { mode: 'cpu-easy', size: 'medium', speed: 'average', spawns: 'some', targets: '1', obstacles: 'none' };
 /** @param {any} raw */
 function sanitize(raw) {
   const out = { ...defaultSettings };
@@ -364,6 +364,7 @@ function tick() {
   }
   if (net && net.ls && net.ls.desyncAt >= 0) {
     phase = 'over';
+    overAt = performance.now();
     net.status = 'desync';
     return;
   }
@@ -374,10 +375,27 @@ function tick() {
   }
 }
 
+/** A new GitHub issue for OUT OF SYNC, filled in with what it takes to replay the game. */
+function issueUrl() {
+  const p = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (game.params));
+  const tick = net?.ls?.desyncAt ?? -1;
+  const title = `Dot Army: out of sync at tick ${tick}`;
+  const body = [
+    `The two devices disagreed at tick ${tick}.`, '',
+    ...['seed', 'width', 'height', 'tickRate', 'neutralSpawns', 'extraSpawnRate', 'maxTargets', 'terrain'].map((k) => `- ${k}: ${p[k]}`), '',
+    'What happened just before:', '',
+  ].join('\n');
+  return `https://github.com/schuyler/fidget-toys/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+}
+// Opened on click, not pointerdown: iOS Safari only lets a tap open a tab from a click.
+canvas.addEventListener('click', () => {
+  if (net?.status === 'desync' && performance.now() - overAt > 900) window.open(issueUrl(), '_blank', 'noopener');
+});
+
 function overlay() {
   if (net) {
     if (net.status === 'version') return { lines: ['UPDATE NEEDED'], sub: 'the two devices are running different versions · reload both' };
-    if (net.status === 'desync') return { lines: ['OUT OF SYNC'], sub: `the two devices disagree at tick ${net.ls?.desyncAt} · please report this` };
+    if (net.status === 'desync') return { lines: ['OUT OF SYNC'], sub: `the two devices disagree at tick ${net.ls?.desyncAt} · tap to report it on GitHub · ☰ to leave` };
     const err = NET_ERRORS[net.status];
     if (err) return { lines: err, sub: 'tap for the menu' };
     if (net.status === 'lobby') {
@@ -392,7 +410,7 @@ function overlay() {
     }
   }
   if (rotated() && phase !== 'menu' && phase !== 'over') {
-    return { lines: ['ROTATE BACK'], sub: `this game is laid out for ${gamePortrait ? 'portrait' : 'landscape'} · ↻ starts a new one` };
+    return { lines: ['ROTATE BACK'], sub: `this game is laid out for ${gamePortrait ? 'portrait' : 'landscape'} · ☰ starts a new one` };
   }
   if (phase === 'countdown' && !paused) {
     const c = Math.ceil(countdown);
@@ -403,7 +421,7 @@ function overlay() {
   if (phase === 'over') {
     const again = !net ? 'tap to play again' : net.role === 'host' ? 'tap for a rematch' : 'waiting for the host to start a rematch';
     return {
-      lines: [game.winner === me() ? 'YOU WIN' : net ? 'YOU LOSE' : 'CPU WINS'],
+      lines: [game.winner === me() ? 'VICTORY!' : 'DEFEAT!'],
       color: COLORS.players[game.winner],
       sub: `${Math.round(game.tick / game.params.tickRate)}s · ${again}`,
       stats: statRows(),
@@ -423,7 +441,7 @@ function statRows() {
       ['Kills', st.kills[0], st.kills[1]],
       ['Thrown at spawns', st.spent[0], st.spent[1]],
       ['Spawns captured', st.captures[0], st.captures[1]],
-      ['Biggest army', st.peak[0], st.peak[1]],
+      ['Biggest swarm', st.peak[0], st.peak[1]],
     ]),
   };
 }
@@ -687,6 +705,7 @@ if (room) {
 if (debug) {
   createNetPanel(() => net?.transport.stats() ?? null);
   /** @type {any} */ (window).dotArmyDebug = () => ({
+    issueUrl: net?.status === 'desync' ? issueUrl() : null,
     tick: game.tick, hash: stateHash(game), status: net?.status, desync: net?.ls?.desyncAt ?? -1,
     winner: game.winner, targets: game.targets.map((t) => [...t]), net: net?.transport.stats() ?? null,
     overlay: (() => { const o = overlay(); return o ? { lines: o.lines, sub: o.sub } : null; })(),

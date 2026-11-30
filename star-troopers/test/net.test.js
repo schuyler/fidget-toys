@@ -47,20 +47,23 @@ test('two devices play a whole game from packed orders and agree every stage', (
   assert.equal(stateHash(games[1]), stateHash(games[0]));
 });
 
-test('swarm shots travel: two devices play a Vell mirror with swarms on, swarm shots and all, and agree (#100)', () => {
-  const deal = { seed: 3, settings: { ...DEFAULT_SETTINGS, you: 'vell', enemy: 'vell', forces: 'standard', swarms: 'on' } };
-  const games = [0, 1].map(() => createGame(paramsFor(deal.settings, deal.seed)));
-  const ais = [0, 1].map((side) => createAI(side, 7 + side, { swarmPlan: 1 }));
+test('swarm shots travel: two devices play Vell mirrors with swarms on, swarm shots and all, and agree (#100)', () => {
   let shots = 0;
-  for (let k = 1; games[0].winner < 0 && k < 200; k++) {
-    const packed = [0, 1].map((s) => wire(packOrders(games[s], s, ais[s].plan(games[s]))));
-    shots += packed.flatMap((x) => Object.values(x)).filter((o) => o.swarmLead !== undefined).length;
-    for (const s of [0, 1]) {
-      const sides = [0, 1].map((side) => unpackOrders(games[s], side, packed[side]));
-      assert.ok(sides[0] && sides[1], `stage ${k}: orders failed their checks`);
-      resolveTurn(games[s], games[s].troopers.map((t) => sides[t.side][t.id]));
+  // Games until one has swarm shots in it (they're rare), every one checked.
+  for (let seed = 1; seed <= 40 && !shots; seed++) {
+    const deal = { seed, settings: { ...DEFAULT_SETTINGS, you: 'vell', enemy: 'vell', forces: 'standard', swarms: 'on' } };
+    const games = [0, 1].map(() => createGame(paramsFor(deal.settings, deal.seed)));
+    const ais = [0, 1].map((side) => createAI(side, 7 + side, { swarmPlan: 1 }));
+    for (let k = 1; games[0].winner < 0 && k < 200; k++) {
+      const packed = [0, 1].map((s) => wire(packOrders(games[s], s, ais[s].plan(games[s]))));
+      shots += packed.flatMap((x) => Object.values(x)).filter((o) => o.swarmLead !== undefined).length;
+      for (const s of [0, 1]) {
+        const sides = [0, 1].map((side) => unpackOrders(games[s], side, packed[side]));
+        assert.ok(sides[0] && sides[1], `seed ${seed}, stage ${k}: orders failed their checks`);
+        resolveTurn(games[s], games[s].troopers.map((t) => sides[t.side][t.id]));
+      }
+      assert.equal(stateHash(games[1]), stateHash(games[0]), `seed ${seed}, stage ${k}`);
     }
-    assert.equal(stateHash(games[1]), stateHash(games[0]), `stage ${k}`);
   }
   assert.ok(shots > 0, 'some swarm shots were sent');
 });

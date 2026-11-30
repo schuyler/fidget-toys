@@ -764,7 +764,7 @@ if (debug) {
     wind: { ...game.wind },
     ships: game.ships.map((s) => ({ x: s.x, y: s.y, heading: s.heading, rudder: s.rudder, crew: s.crew, struck: s.struck, reload: s.batteries.map((b) => b.reloadLeft) })),
     fired: [...game.stats.fired], rockCrew: [...game.stats.rockCrew], rocks: game.rocks, sea: [game.seaW, game.seaH], view: renderer.view(),
-    screen: game.ships.map((s) => renderer.toScreen(s.x, s.y)), size: [innerWidth, innerHeight],
+    screen: game.ships.map((s) => renderer.toScreen(s.x, s.y)), size: [innerWidth, innerHeight], motion: renderer.motion(),
   });
   /** For browser tests: set game fields, e.g. { lastHit } to run the draw clock down. */
   /** @type {any} */ (window).woodenShipsDebugGame = (/** @type {Record<string, number>} */ fields) => { Object.assign(game, fields); };
@@ -783,6 +783,11 @@ if (debug) {
 
 loadAssets(new URL('../assets/', import.meta.url).href).then((assets) => {
   renderer = createRenderer(canvas, assets);
+  // The system's Reduce Motion setting: no screen shake, and a cat's paw that
+  // fades in place instead of sweeping across the screen (see render.js).
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  renderer.setReducedMotion(reduceMotion.matches);
+  reduceMotion.addEventListener('change', (e) => renderer.setReducedMotion(e.matches));
   if (debug) createNetPanel(() => net?.transport.stats() ?? null);
   // ?room=ABCD joins a game as guest straight away (that's what shared links
   // are); &host makes this device the host instead.

@@ -263,6 +263,14 @@ export function createRenderer(canvas, assets) {
   /** @type {Fx[]} */ let fx = [];
   /** @type {{x: number, y: number, len: number, life: number}[]} */ let streaks = [];
   let shake = 0;
+  /** frames drawn shaken (for tests) */
+  let shook = 0;
+  /**
+   * Reduce Motion, the system's accessibility setting: no screen shake, and
+   * the cat's paw fades in place rather than sweeping across the screen.
+   * What carries the game (crests, wakes, sails) moves as before.
+   */
+  let still = false;
   let time = 0;
   /** how slack each ship's sail is drawn, 0–1, easing toward whether she's in a wind shadow */
   /** @type {WeakMap<object, number>} */ let slackShown = new WeakMap();
@@ -698,8 +706,11 @@ export function createRenderer(canvas, assets) {
 
     ctx.save();
     if (shake > 0) {
-      const k = shake * 4;
-      ctx.translate((Math.random() - 0.5) * k, (Math.random() - 0.5) * k);
+      if (!still) {
+        const k = shake * 4;
+        ctx.translate((Math.random() - 0.5) * k, (Math.random() - 0.5) * k);
+        shook++;
+      }
       shake = Math.max(0, shake - dt * 2.5);
     }
     // Turned round about the screen's centre, which is where the camera
@@ -804,8 +815,10 @@ export function createRenderer(canvas, assets) {
     const vw = cw / scale, vh = ch / scale;
     const span = Math.hypot(vw, vh) + 2 * PAW_WIDTH;
     const { ux, uy } = paw, px = -uy, py = ux;
-    const along = (k - 0.5) * span; // band centre, from the view's centre, downwind
-    const a = Math.min(1, k * 5, (1 - k) * 4) * 0.85;
+    // band centre, from the view's centre, downwind; with Reduce Motion it
+    // stays across the middle of the view and only fades in and out
+    const along = still ? 0 : (k - 0.5) * span;
+    const a = (still ? Math.min(1, k * 3, (1 - k) * 3) : Math.min(1, k * 5, (1 - k) * 4)) * 0.85;
     ctx.save();
     ctx.strokeStyle = '#ffffff';
     ctx.lineCap = 'round';
@@ -915,7 +928,7 @@ export function createRenderer(canvas, assets) {
     if (k <= 0) return;
     const L = ship.type.length, B = ship.type.beam;
     const stem = (L / 2 - 1) * scale;
-    const wob = 1 + 0.05 * Math.sin(time * 7); // a little life in it
+    const wob = still ? 1 : 1 + 0.05 * Math.sin(time * 7); // a little life in it
     const len = L * (0.2 + 0.5 * k) * scale * wob; // how far aft it reaches
     // it spreads at about the Kelvin angle, 20° off her track
     const out = (B / 4 + 0.36 * L * (0.2 + 0.5 * k)) * scale;
@@ -1449,6 +1462,10 @@ export function createRenderer(canvas, assets) {
 
   return {
     setGame, setSteering, setView, layout, onTick, draw, buttonSpots, wheelSpot, toScreen,
+    /** Reduce Motion on or off. @param {boolean} on */
+    setReducedMotion(on) { still = on; },
+    /** Whether Reduce Motion is on, and how many frames have been drawn shaken (for tests). */
+    motion() { return { reduced: still, shook }; },
     /** The sea on screen, in metres, and the enemy arrow if one is showing (for tests). */
     view() {
       return { x: -ox / scale, y: -oy / scale, w: cw / scale, h: ch / scale, flip: view.flip, arrow, clock };

@@ -385,7 +385,7 @@ export function createRenderer(canvas, assets) {
   }
   /** Beach rim and grass colours (see buildChunk). */
   /** The darker sand rim round the beach: its width in metres (0 for none) and colour. */
-  const BEACH_RIM_WIDTH = 1.6, BEACH_RIM = 'rgb(214, 184, 134)';
+  const BEACH_RIM_WIDTH = 0.8, BEACH_RIM = 'rgb(230, 208, 166)';
   const GRASS_RIM = 'rgb(96, 168, 104)', GRASS_SHADE = 'rgb(150, 110, 50)';
   /**
    * What's drawn round one tile piece, made once per piece, size and scale

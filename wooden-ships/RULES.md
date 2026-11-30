@@ -829,10 +829,11 @@ Each is a sketch, not a rule yet.
     shadow. That scenery is only ever on land.
   - The islands are given depth when their layer is drawn: water paler
     toward the shore across the shallows; a broken white line of surf
-    1.8–3.8 m off the beach; a darker sand rim round the beach, 1.6 m
-    wide; a faint grain on the sand; and the grass raised off the sand
+    1.8–3.8 m off the beach; a thin rim of slightly darker sand round
+    the beach, 0.8 m wide (a heavier 1.6 m one read as an outline); a
+    faint grain on the sand; and the grass raised off the sand
     by a darker green rim and a soft shadow cast onto the sand. The rim
-    makes the beach look about a metre wider than where the sim's land
+    makes the beach look a little wider than where the sim's land
     begins, which doesn't matter: the sim takes the terrain at a point
     from the nearest tile corner anyway.
   - All of that is drawn once, when a chunk of 16 × 16 tiles first comes

@@ -710,6 +710,186 @@ even on Hard (Vell 59% and 45%) but runs away on Easy (71%, 59%); 4 / 6
   that's how the CPU plays the Vell (or some other gap with the
   original): #103.
 
+### 13. Dodge halved per game-turn, and how Hard plays the Vell
+
+Issue #103, steps 1 and 2. Browser settings, swarms off, the current
+forces (4 / 6 / 5 and 7 / 10 / 9); Vell's share of decisive games.
+
+**Per game-turn halving** (`airHalfTurn: 1`). Rule 8.23 halves a Human or
+L'Chal Dah soldier's countermeasures for the whole game-turn if it's
+plotted to spend any of it airborne; only the Rame exception (23.2) is
+worded per stage. We halve per stage. 8.23 is a Basic Game rule, written
+when a game-turn had one plot, but the Standard Game keeps Basic rules
+"except where specifically contradicted", so the literal reading is per
+game-turn. Since a second-stage plot can't change the first stage after
+it's played, the parameter only looks forward: a Terran or Orrin that
+flew in stage 1 dodges at half in stage 2, wherever it is. The CPU's
+estimate of held-back dodge (`halfAt` in `ai.js`) knows. 400 games a
+pairing, the same seeds (110000 on) with and without:
+
+| | Vell v Terrans | Vell v Orrin | Orrin v Terrans | Mirrors |
+|---|---|---|---|---|
+| Hard, Lighter | 40 → 40 | 34 → 35 | 48 → 46 | 48–52 → 48–52 |
+| Hard, Standard | 48 → 51 | 42 → 43 | 53 → 53 | 48–54 → 48–55 |
+| Easy, Lighter | 53 → 52 | 41 → 39 | 43 → 45 | 48–53 → 48–55 |
+| Easy, Standard | 61 → 62 | 46 → 46 | 53 → 53 | 44–52 → 51–53 |
+
+Nothing moves beyond the noise (about ±2.5). It can't, with this CPU:
+the rule only matters when a Vell shoots or bombs a Terran or Orrin in
+stage 2 that flew in stage 1 and is on the ground for stage 2, and the
+Vell have almost nothing left in stage 2 (below). Counted over 100 games
+a pairing, Hard, Lighter: 6–7% of the opponents' stage-2 trooper-stages
+were newly halved; the Vell fired at one of them 3 times against the
+Terrans and 6 against the Orrin, and bombed near one twice and never
+(Easy: 3 and 2 shots, 2 and 5 bombs). Whether it matters once the CPU
+keeps points for stage 2 is unmeasured.
+
+**Hard against Easy, by faction.** Mirrors (`versus.js 400 b=level:easy`,
+Hard's share of decisive games):
+
+| | Terrans | Orrin | Vell |
+|---|---|---|---|
+| Lighter | 89% | 90% | 87% |
+| Standard | 92% | 93% | 78% |
+
+Hard is far the better player for every faction, a little less so as the
+Vell on Lighter, much less on Standard. With each side's level set
+separately (a scratch harness on the browser settings, 400 games a cell,
+seeds 150000 on), the Vell's share:
+
+| Vell's level, opponent's | Hard, Hard | Hard, Easy | Easy, Hard | Easy, Easy |
+|---|---|---|---|---|
+| Lighter, v Terrans | 36 | 82 | 16 | 48 |
+| Lighter, v Orrin | 33 | 65 | 12 | 32 |
+| Standard, v Terrans | 45 | 85 | 23 | 56 |
+| Standard, v Orrin | 38 | 72 | 21 | 49 |
+
+Averaged over the other side's level, Hard gains the Vell 27, 27, 25 and
+20 points, and their opponent 39, 26, 37 and 31. The gap between Hard v
+Hard and Easy v Easy is the difference: 11–12 points, except Lighter v
+Orrin, where these seeds show none (33 against 32; Measurements 12 had
+31 and 36). (Percentage points near the ends of the scale are worth more
+than near the middle, so these are rough.)
+
+**Where the points go** (per trooper and stage, Hard v Hard, then Easy v
+Easy):
+
+- **The Vell spend their turn in stage 1, at both levels:** 5.2–5.3 of
+  5.6–5.8 points (Easy 5.0–5.1), leaving 0.5–0.6 for stage 2 (Easy 0.8).
+  The Terrans have 3.2–3.4 in stage 2, the Orrin 5.2. In stage 1 the
+  scorer almost never ranks first a candidate that keeps 2 or more points
+  back (0–1% of Vell decisions with 4 or more points, 40 games a
+  pairing); Hard picks one 15–17% of the time, Easy 23%.
+- **The Vell take their damage in stage 2, standing still.** Shock the
+  Vell took per game (raw table losses, overkill included; 200 games a
+  pairing):
+
+  | | Fire, stage 1 / 2 | Blasts, stage 1 / 2 | Stage-2 blasts in the air |
+  |---|---|---|---|
+  | Lighter v Terrans | 2.3 / 9.8; 1.7 / 7.8 | 6.8 / 16.1; 6.5 / 13.0 | 7.7; 3.4 |
+  | Lighter v Orrin | 2.1 / 19.4; 1.8 / 17.4 | 4.3 / 10.4; 5.2 / 11.2 | 5.9; 3.4 |
+  | Standard v Terrans | 2.6 / 15.8; 3.7 / 13.1 | 11.8 / 55.3; 12.3 / 27.1 | 37.0; 8.0 |
+  | Standard v Orrin | 1.6 / 28.1; 2.1 / 24.8 | 6.1 / 38.9; 7.4 / 28.6 | 28.9; 10.3 |
+
+  (Hard v Hard; Easy v Easy.) Nearly all the stage-2 blast damage lands
+  on Vell that didn't move. Their opponents are the other way round: hurt
+  in stage 1, when the Vell attack, and barely in stage 2.
+- **The extra stage-2 bombing comes with the opponent's level, not the
+  Vell's.** Standard, stage-2 blast shock on the Vell: Hard Vell against
+  Easy Terrans 22.3, Easy Vell against Hard Terrans 62.3 (Orrin: 23.2 and
+  41.9). Hard Terrans launched 38.4 bombs a game against Easy Vell, Easy
+  Terrans 17.1 against Hard Vell (Orrin 26.1 and 14.6). Hard's bombs
+  land 98% of the time, Easy's 95–96%: a Vell with no points left has no
+  dodge to scatter them.
+- **The Orrin hurt the Vell with fire in stage 2** (17–33 a game), with
+  the 5 points they have left; the Terrans more with bombs.
+
+So: Hard's better play pays most against a Vell that has spent its turn,
+and both CPU levels leave the Vell that way. That's why Easy-to-Hard helps
+their opponents more than it helps them. Guess, not measured: the scorer
+values points kept back only by the fire they'd dodge in stage 2
+(`dodgeSaving`), not the bombs they'd make scatter, and bombs are most of
+what the Vell take in stage 2.
+
+### 14. Kept points, bombs, and holding from the air
+
+Issue #103, step 3, trying two CPU changes against the current CPU (both
+CPU options, off by default), and one rule.
+
+- **A, `bombReserve`:** the value of points kept back from stage 1 also
+  counts the bombs they'd make scatter in stage 2, not only the fire
+  they'd dodge (Measurements 13's guess). A foe's stage-2 bomb is taken
+  as what it has left after a full first stage; the likeliest launcher is
+  the one aiming best, weighted by how many could launch, as
+  `threatNextTurn` weighs bombs. For every faction.
+- **B, `keep`** for the Vell only: always hold 1 or 2 points back from
+  stage 1 (never measured alone with the Vell starting in the air).
+- **`airHold`** (a rule): 1 lets any flyer take and hold a hex, 2 only
+  the Vell.
+
+**Against the current CPU** (`versus.js 400 seed=180000`, B's margin in
+games; one standard error is about 20 on a pairing, 49 on the total).
+`versus.js` now takes options for one faction (`b.vell=keep:2`).
+
+| | T mirror | O mirror | V mirror | T v O | T v V | O v V | All |
+|---|---|---|---|---|---|---|---|
+| A, Hard, Lighter | +37 | +1 | −29 | −14 | +88 | +5 | +88 |
+| A, Hard, Standard | −6 | −18 | −53 | +20 | +86 | +38 | +67 |
+| A, Easy, Lighter | +22 | −12 | +30 | +2 | +45 | −3 | +84 |
+| A, Easy, Standard | +24 | −13 | +25 | +1 | +72 | −2 | +107 |
+| `keep:1`, Hard, Lighter | | | −138 | | +39 | +36 | |
+| `keep:1`, Hard, Standard | | | −86 | | +74 | +76 | |
+| `keep:1`, Easy, Lighter | | | −82 | | −12 | +45 | |
+| `keep:1`, Easy, Standard | | | −145 | | +47 | +30 | |
+| `keep:2`, Hard, Lighter | | | −107 | | +49 | +72 | |
+| `keep:2`, Hard, Standard | | | −12 | | +82 | +112 | |
+| `keep:2`, Easy, Lighter | | | −127 | | −96 | +15 | |
+| `keep:2`, Easy, Standard | | | −172 | | −50 | +16 | |
+
+(`keep` changes only the Vell, so the pairings without them are the same
+CPU on both sides and are left out.)
+
+- **A is better play** at all four settings: +346 over 9,568 decisive
+  games, about 3.5 standard errors. Its gains are against the Vell; in
+  the other pairings it moves a few games either way.
+- **A fixed `keep` isn't.** It helps the Vell against the Orrin, and
+  against the Terrans on Hard, but loses their mirror heavily: kept
+  points are wasted against an enemy that has nothing in stage 2 either.
+
+**Balance** (`measure.js 400 seed=110000`, the same seeds as
+Measurements 13's baseline). Vell's share v Terrans / v Orrin:
+
+| | Hard, Lighter | Hard, Standard | Easy, Lighter | Easy, Standard |
+|---|---|---|---|---|
+| Current CPU | 40 / 34 | 48 / 42 | 53 / 41 | 61 / 46 |
+| A | 56 / 36 | 68 / 53 | 54 / 40 | 72 / 48 |
+| `keep:2` | 49 / 51 | 66 / 69 | 27 / 38 | 53 / 48 |
+| `airHold:1` | 39 / 35 | 49 / 44 | 60 / 42 | 68 / 54 |
+| `airHold:2` | 41 / 34 | 49 / 44 | 62 / 45 | 73 / 59 |
+
+Orrin v Terrans and the mirrors stay within 43–55 throughout.
+
+- **A closes the gap between Hard and Easy:** Hard and Easy are within
+  2–5 points of each other in every Vell pairing (it was 8–13). All of
+  it is the Vell's own play: with A for the Terrans or the Orrin only,
+  the Vell pairings come out exactly as before, since against the Vell
+  nobody expects a stage-2 bomb (a Vell has nothing left after a full
+  stage). It leaves the Vell too strong against the Terrans on Standard
+  (68–72%) and still short against the Orrin on Lighter (36–40%).
+- **How A does it isn't settled.** On Standard against the Terrans (Hard,
+  200 games) the Vell keep 0.9 points for stage 2 instead of 0.5, and
+  their stage-2 blast damage falls from 55 to 38 a game, 36 of it
+  standing still (was 54), though the Terrans' bombs still land 97% of
+  the time. Guess, not measured: they end stage 1 in places bombs reach
+  less, and move out of a few.
+- **`keep:2` swings the other way:** much better on Hard than on Easy.
+- **`airHold` does nothing on Hard** and helps the Vell 7–13 points on
+  Easy, widening the gap. Holding from the air isn't the lever, at least
+  with this CPU.
+- **Adopted:** A is the CPU's default (`bombReserve: 0` for the CPU before
+  it). The forces table isn't re-measured yet: swarms the original's way
+  (#100) change how the Vell play, so the forces wait for that.
+
 ## After this
 
 **A terrain layout that's fair without mirroring** (8 shows that growing

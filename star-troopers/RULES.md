@@ -561,6 +561,7 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `mirrorHexes` | 1 | Tuning: 1 = Meeting victory hexes are a mirror image; 0 = three anywhere in the centre band |
 | `startAir` | 1 | The Vell deploy flying (1), or everyone on the ground (0); Assault defenders always start on the ground (DESIGN.md, Measurements 12) |
 | `airHold` | 0 | Tuning: who takes and holds a victory hex flying over it: 0 nobody, 1 any flyer, 2 the Vell only (no help to the Vell: DESIGN.md, Measurements 9) |
+| `airHalfTurn` | 0 | Tuning: 1 = a Terran or Orrin that spent any of a game-turn's first stage in the air dodges at half strength in the second too (rule 8.23 read per game-turn; the Vell keep the per-stage rule, 23.2). No effect on balance with the current CPU (DESIGN.md, Measurements 13) |
 | `seed` | random | Same seed and same orders = same game |
 
 ## Later
@@ -741,8 +742,15 @@ None of this is in the first version, but it's the plan.
     - Mirrors are fair (46–52%). The Vell do better on Easy than on
       Hard in 219 of the 224 Vell pairings measured (median 12 points),
       and the Orrin beat them on Hard whatever the sizes: what's left is
-      how the CPU plays the Vell, not squad sizes. **(open: the Vell
-      CPU, #103)**
+      how the CPU plays the Vell, not squad sizes.
+    - **What it was** (DESIGN.md, Measurements 13 and 14): both CPU
+      levels spent a Vell's whole turn in stage 1 and left it standing
+      with nothing in stage 2, where Hard opponents bombed it. The CPU now
+      values points kept back by the bombs they'd make scatter, not only
+      the fire they'd dodge. Hard and Easy are within 2–5 points of each
+      other in every Vell pairing, but the Vell over Terrans on Standard
+      is 68 / 72% and the Vell over Orrin on Lighter 36 / 40%.
+      **(open: the forces table, after swarms the original's way, #100)**
     - The original's unit chart (STARSOLDIER-CHARTS.md) prices squads of
       10 Humans, 7 L'Chal Dah and 6 Rame the same. Lighter's 6 Terrans
       to 5 Vell is more Vell than that; Standard's 7 Orrin to 10
@@ -767,6 +775,11 @@ None of this is in the first version, but it's the plan.
       off the top column whatever the defence, and dodge looked
       worthless. Valued against the biggest shot, the new CPU lost the
       Vell mirror to the old one 112–176.
+    - Points kept back for the second stage are also valued by the bombs
+      they'd make scatter there, against the bomb a foe could launch with
+      what it has left after a full first stage. Against the CPU before
+      it: ahead by 346 of 9,568 decisive games over the four browser
+      settings, all of it in how it plays the Vell (Measurements 14).
     - Overwatch is valued at the chance it fires (about a quarter of
       the times it's plotted, in CPU games) times its table damage
       against a mover's typical defence (about 8, measured 7.6–10.7).

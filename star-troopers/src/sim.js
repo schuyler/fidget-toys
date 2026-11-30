@@ -97,6 +97,7 @@ export const DEFAULTS = {
   airHold: 0,               // tuning: who takes and holds a victory hex from the air: 0 = nobody (the ground only), 1 = any flyer, 2 = Vell flyers only
   startAir: 1,              // 1 = the Vell (whose dodge is full only in the air) deploy flying; 0 = everyone on the ground
   swarmStack: 3,            // tuning: with swarms on, Vell deploy in stacks of this many (1-3)
+  airHalfTurn: 0,           // tuning: 1 = a Terran or Orrin that flew in the first stage dodges at half strength all game-turn (rule 8.23, read per game-turn); 0 = per stage
   seed: 1,
 };
 
@@ -117,6 +118,7 @@ export const DEFAULTS = {
  * @property {boolean} dugIn    Assault defenders until they leave their zone
  * @property {boolean} leader   a leader: always in command, and keeps nearby troopers in command
  * @property {number} spent    points already spent this game-turn (in its first stage)
+ * @property {boolean} [flew]  spent some of this game-turn's first stage in the air (set only with airHalfTurn)
  */
 
 /**
@@ -252,7 +254,7 @@ function addTrooper(game, side, faction, cell) {
   const t = {
     id: game.troopers.length, side, faction,
     pool: f.pool, aim: f.aim, recovery: f.recovery,
-    cell, air: false, shock: 0, down: false, dugIn: false, spent: 0, leader: false,
+    cell, air: false, shock: 0, down: false, dugIn: false, spent: 0, leader: false, flew: false,
   };
   game.troopers.push(t);
   return t;
@@ -611,11 +613,14 @@ export function orderMoveCost(/** @type {Game} */ game, /** @type {Trooper} */ t
  * Does a trooper's dodge count half this stage? Terrans and Orrin dodge at
  * half strength if they spend any of the stage in the air (rule 8.23); the
  * Vell, the reverse, if they spend any of it on the ground (rule 23.2).
+ * With the airHalfTurn tuning parameter, Terrans and Orrin that flew in the
+ * first stage stay halved in the second (`t.flew`), as 8.23 reads per
+ * game-turn; the Vell keep the per-stage rule.
  * @param {Trooper} t @param {Order|null|undefined} order
  */
 export function halfDodge(t, order) {
   const end = endAir(t, order);
-  return FACTIONS[t.faction].airDodge ? !t.air || !end : t.air || end;
+  return FACTIONS[t.faction].airDodge ? !t.air || !end : t.air || end || !!t.flew;
 }
 
 function isNeighbour(/** @type {Game} */ game, /** @type {number} */ a, /** @type {number} */ b) {
@@ -953,6 +958,9 @@ export function resolveTurn(game, orders) {
     o.moveCost = orderMoveCost(game, t, o);
     o.halfDodge = halfDodge(t, o);
     t.spent += o.moveCost + o.fire + o.dodge + o.overwatch + o.launch;
+    // Rule 8.23 per game-turn: an airborne move in the first stage keeps the
+    // second stage's dodge halved too.
+    if (p.airHalfTurn && p.stages === 2 && game.stage === 1) t.flew = t.air || o.air;
   }
   const shockBefore = game.troopers.map((t) => t.shock);
   const hit = new Uint8Array(game.troopers.length);
@@ -1198,7 +1206,7 @@ export function resolveTurn(game, orders) {
     } else {
       game.stage = 1;
       game.turn++;
-      for (const t of game.troopers) t.spent = 0;
+      for (const t of game.troopers) { t.spent = 0; t.flew = false; }
     }
   }
   return ev;
@@ -1247,7 +1255,7 @@ export function stateHash(/** @type {Game} */ game) {
   /** @param {number} x */
   const mix = (x) => { h = Math.imul(h ^ (x & 0xffff), 16777619) >>> 0; h = Math.imul(h ^ (x >>> 16), 16777619) >>> 0; };
   mix(game.turn); mix(game.stage); mix(game.winner + 1); mix(game.rng.state());
-  for (const t of game.troopers) { mix(t.cell); mix(t.air ? 1 : 0); mix(t.shock); mix(t.down ? 1 : 0); mix(t.dugIn ? 1 : 0); mix(t.spent); }
+  for (const t of game.troopers) { mix(t.cell); mix(t.air ? 1 : 0); mix(t.shock); mix(t.down ? 1 : 0); mix(t.dugIn ? 1 : 0); mix(t.spent); if (game.params.airHalfTurn) mix(t.flew ? 1 : 0); }
   for (const v of game.victory) { mix(v.cell); mix(v.owner + 1); }
   for (let i = 0; i < game.terrain.length; i++) mix(game.terrain[i]);
   return h;

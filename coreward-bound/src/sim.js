@@ -36,11 +36,14 @@ export const TECH_NAMES = [
 ];
 export const techType = (/** @type {number} */ id) => (id / 6) | 0;
 
-/** Galaxy sizes: map radius and the spiral arm's segment lengths (see makeGalaxy). */
+/**
+ * Galaxy sizes: map radius, the spiral arm's segment lengths (see
+ * makeGalaxy), and how near a stack has to land to find a relic.
+ */
 export const GALAXIES = {
-  small: { radius: 10, arm: [1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4] },
-  medium: { radius: 12, arm: [1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5] },
-  large: { radius: 14, arm: [1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6] },
+  small: { radius: 10, arm: [1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4], reveal: 1 },
+  medium: { radius: 12, arm: [1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5], reveal: 2 },
+  large: { radius: 14, arm: [1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6], reveal: 2 },
 };
 
 export const DEFAULTS = {
@@ -61,10 +64,14 @@ export const DEFAULTS = {
   foundValue: 1,       // a new settlement's value (or its potential, if lower)
   freeStack: 3,        // fleets in one hex that cost no upkeep
   researchBase: 2,
-  relicsToWin: 3,
-  relicRespawn: 3,     // rounds after a pickup before a new relic appears on a free spawn hex
+  relicCount: 7,       // relics placed at the start; there are never any more
+  relicsToWin: 4,      // held in your settlements at the start of your turn
+  relicGap: 3,         // min distance between relics (2 if no placement fits after relicDraws tries)
+  relicHomeGap: 4,     // min distance from either home
+  relicTail: 3,        // no civ may have relicsToWin relics this many hexes nearer to it
+  relicDraws: 4000,    // placement draws before relaxing the gap
   turnLimit: 60,       // rounds; then the higher score wins
-  neutrals: 0,         // mirrored pairs of neutral systems; 0 = off. The setting sets 2.
+  neutrals: 2,         // mirrored pairs of neutral systems
   neutralRange: 2,     // territory radius (neutralGap and neutralHomeGap must stay above 2× and 1× this plus 1, or territories overlap / reach homes)
   neutralHomeGap: 4,   // min distance from either home
   neutralGap: 5,       // min distance between neutrals
@@ -82,7 +89,7 @@ export const DEFAULTS = {
  * @property {number} fleets
  * @property {number} ready   fleets that may still jump this turn
  * @property {number} idle    fleets that began this turn here and haven't left: only these can be spent on growing, building and research
- * @property {number} relics  relics carried
+ * @property {number} relic   the relic carried (its index in game.relics), -1 for none
  */
 
 /** The neutral side in combat and flip events. */
@@ -94,14 +101,21 @@ export const NEUTRAL = -1;
  * @property {number} value     fixed (= the hex's potential)
  * @property {number} fleets    garrison
  * @property {number} rp        bank, starts at 0
- * @property {boolean} revealed revealed to both civs
+ * @property {number} seen     bit c set once civ c has found it
+ */
+
+/**
+ * @typedef {Object} Relic
+ * @property {number} start   the hex it was placed on; lost in space, it comes back here
+ * @property {number} cell    the hex it lies in, or is held in; -1 while carried
+ * @property {boolean} held   delivered: it stays in the settlement at cell for good
+ * @property {number} seen    bit c set once civ c has found it
  */
 
 /**
  * @typedef {Object} Civ
  * @property {number} rp
  * @property {number[]} techs     tech ids, in the order learned
- * @property {number} relics      delivered
  * @property {number[]} offer     the two techs on offer to research
  * @property {boolean} alive
  * @property {Uint8Array} known   1 where this civ has seen the hex's potential
@@ -122,9 +136,7 @@ export const NEUTRAL = -1;
  * @property {Int32Array} founded   turn a settlement was founded (or taken), -1: it isn't working until its owner's next turn
  * @property {Int32Array} grown     turn a settlement last grew, -1
  * @property {Uint8Array} built     fleets built at each settlement this turn
- * @property {Uint8Array} relicAt   relics lying in each hex
- * @property {number[]} spawns      the hexes a relic can appear on: the centre and its six neighbours
- * @property {number[]} respawn     pending new relics, each the rounds left (0 = waiting for a free spawn hex)
+ * @property {Relic[]} relics      the relics, in placement order; a relic's id is its index
  * @property {Stack[]} stacks
  * @property {Neutral[]} neutrals   neutral systems, [] when off; a taken one is removed
  * @property {Civ[]} civs
@@ -139,11 +151,12 @@ export const NEUTRAL = -1;
 
 /**
  * @typedef {{type: 'jump', civ: number, from: number, to: number, n: number, roll: number, need: number,
- *   landed: number, scatter: number, losses: number, lost: boolean, relics: number, chain: boolean}
+ *   landed: number, scatter: number, losses: number, lost: boolean, relic: number, chain: boolean}
  * | {type: 'pickup', civ: number, cell: number, relics: number}
- * | {type: 'drop', cell: number, relics: number}
+ * | {type: 'drop', cell: number}
+ * | {type: 'find', civ: number, cell: number}
+ * | {type: 'capture', civ: number, cell: number}
  * | {type: 'return', cell: number}
- * | {type: 'respawn', cell: number}
  * | {type: 'hazard', civ: number, cell: number, lost: number, left: number}
  * | {type: 'deliver', civ: number, cell: number, relics: number, total: number}
  * | {type: 'combat', cell: number, attacker: number, defender: number, before: [number, number], after: [number, number], rounds: number}
@@ -210,12 +223,6 @@ function makeGalaxy(game) {
     game.terrain[i] = game.terrain[j] = t;
     game.potential[i] = game.potential[j] = pot;
   }
-  const c = g.centre;
-  game.spawns = [c, ...[0, 1, 2, 3, 4, 5].map((d) => g.nbr[c * 6 + d])];
-  // relics start on the centre and an opposite pair of its neighbours, so neither civ is nearer
-  const d0 = rng.int(3);
-  for (const k of [c, g.nbr[c * 6 + d0], g.nbr[c * 6 + d0 + 3]]) game.relicAt[k] = 1;
-
   const home = spine[spine.length - 1];
   game.civs[0].home = home;
   game.civs[1].home = rotate(g, home);
@@ -282,15 +289,14 @@ export function createGame(opts = {}) {
   const N = grid.N;
   const rng = createRng(params.seed);
   /** @returns {Civ} */
-  const civ = () => ({ rp: params.startRp, techs: [], relics: 0, offer: [], alive: true, known: new Uint8Array(N), home: -1 });
+  const civ = () => ({ rp: params.startRp, techs: [], offer: [], alive: true, known: new Uint8Array(N), home: -1 });
   /** @type {Game} */
   const game = {
     params, grid, rng,
     terrain: new Uint8Array(N), potential: new Uint8Array(N), beacon: new Uint8Array(N), dust: new Uint8Array(N),
     owner: new Int8Array(N).fill(-1), value: new Uint8Array(N),
     founded: new Int32Array(N).fill(-1), grown: new Int32Array(N).fill(-1), built: new Uint8Array(N),
-    relicAt: new Uint8Array(N), spawns: [], respawn: [],
-    stacks: [], neutrals: [], civs: [civ(), civ()],
+    relics: [], stacks: [], neutrals: [], civs: [civ(), civ()],
     turn: 0, current: 0, first: 0, winner: -1, winBy: '',
     epoch: 0, sightCache: [{ key: -1, map: new Uint8Array(N) }, { key: -1, map: new Uint8Array(N) }],
   };
@@ -301,11 +307,12 @@ export function createGame(opts = {}) {
     game.terrain[home] = ARM;
     game.owner[home] = c;
     game.value[home] = params.homeValue;
-    game.stacks.push({ owner: c, cell: home, fleets: params.startFleets, ready: params.startFleets, idle: params.startFleets, relics: 0 });
+    game.stacks.push({ owner: c, cell: home, fleets: params.startFleets, ready: params.startFleets, idle: params.startFleets, relic: -1 });
     for (const i of within(grid, home, 1)) game.civs[c].known[i] = 1;
     drawOffer(game, c);
   }
-  if (params.neutrals > 0) placeNeutrals(game);
+  placeNeutrals(game);
+  placeRelics(game);
   game.civs[1].rp += params.secondRp;
   return game;
 }
@@ -332,9 +339,60 @@ function placeNeutrals(game) {
     if (pick === undefined) break;
     for (const cell of [pick, rotate(g, pick)]) {
       const value = game.potential[cell];
-      game.neutrals.push({ cell, value, fleets: value + p.neutralGarrison, rp: 0, revealed: false });
+      game.neutrals.push({ cell, value, fleets: value + p.neutralGarrison, rp: 0, seen: 0 });
     }
   }
+}
+
+/**
+ * Hide the relics. Candidates are hexes away from both homes, outside every
+ * neutral's territory, and either in the core or within 2 of an arm or
+ * periphery hex. A draw picks relicCount of them, spaced apart, every
+ * candidate equally likely; it's kept only if the relics' total and median
+ * distances to the two homes are equal and neither civ has relicsToWin of
+ * them relicTail or more hexes nearer to it. After relicDraws draws the
+ * spacing drops to 2, and after as many again the first full draw at that
+ * spacing is used anyway, so this always ends.
+ * @param {Game} game
+ */
+function placeRelics(game) {
+  const { grid: g, params: p, rng } = game;
+  const homes = game.civs.map((c) => c.home);
+  const settleable = (/** @type {number} */ i) => game.terrain[i] === ARM || game.terrain[i] === PERIPHERY;
+  /** @type {number[]} */ const cand = [];
+  for (let i = 0; i < g.N; i++) {
+    if (homes.some((h) => hexDist(g, i, h) < p.relicHomeGap) || territoryOf(game, i)) continue;
+    if (game.terrain[i] === CORE || within(g, i, 2).some(settleable)) cand.push(i);
+  }
+  const median = (/** @type {number[]} */ a) => /** @type {number} */ ([...a].sort((x, y) => x - y)[a.length >> 1]);
+  const total = (/** @type {number[]} */ a) => a.reduce((x, y) => x + y, 0);
+  /** @param {number} gap */
+  const draw = (gap) => {
+    /** @type {number[]} */ const pick = [];
+    for (let k = 0; k < 80 && pick.length < p.relicCount; k++) {
+      const i = /** @type {number} */ (cand[rng.int(cand.length)]);
+      if (pick.every((j) => hexDist(g, i, j) >= gap)) pick.push(i);
+    }
+    return pick;
+  };
+  /** @param {number[]} pick */
+  const balanced = (pick) => {
+    const d0 = pick.map((i) => hexDist(g, i, homes[0])), d1 = pick.map((i) => hexDist(g, i, homes[1]));
+    if (total(d0) !== total(d1) || median(d0) !== median(d1)) return false;
+    const adv = d0.map((x, k) => x - /** @type {number} */ (d1[k]));
+    return adv.filter((x) => x <= -p.relicTail).length < p.relicsToWin && adv.filter((x) => x >= p.relicTail).length < p.relicsToWin;
+  };
+  /** @type {number[] | null} */ let spare = null;
+  /** @type {number[]} */ let pick = [];
+  let placed = false;
+  for (let t = 0; t < 2 * p.relicDraws && !placed; t++) {
+    pick = draw(t < p.relicDraws ? p.relicGap : 2);
+    if (pick.length < p.relicCount) continue;
+    if (t >= p.relicDraws && !spare) spare = pick;
+    placed = balanced(pick);
+  }
+  if (!placed) pick = spare ?? pick;
+  for (const cell of pick) game.relics.push({ start: cell, cell, held: false, seen: 0 });
 }
 
 // ---------------------------------------------------------------- queries
@@ -359,6 +417,23 @@ export function stackAt(game, owner, cell) {
 /** The enemy stack in a hex, if any. */
 export function enemyAt(/** @type {Game} */ game, /** @type {number} */ c, /** @type {number} */ cell) {
   return game.stacks.find((s) => s.owner !== c && s.cell === cell) ?? null;
+}
+
+/** Has civ c found this relic or neutral? */
+export const seenBy = (/** @type {{seen: number}} */ x, /** @type {number} */ c) => ((x.seen >> c) & 1) === 1;
+
+/** The ids of the relics lying loose in a hex. */
+export function relicsAt(/** @type {Game} */ game, /** @type {number} */ cell) {
+  /** @type {number[]} */ const out = [];
+  game.relics.forEach((r, id) => { if (!r.held && r.cell === cell) out.push(id); });
+  return out;
+}
+
+/** Relics held in a civ's settlements (besieged ones included). */
+export function relicsHeld(/** @type {Game} */ game, /** @type {number} */ c) {
+  let n = 0;
+  for (const r of game.relics) if (r.held && game.owner[r.cell] === c) n++;
+  return n;
 }
 
 /** The neutral system on a hex, if any. */
@@ -498,7 +573,7 @@ export function preview(game, from, to, n) {
     return { error: 'Dust in the way. Only a one-hex hop, or a jump between your own settlements, can cross it.' };
   }
   const bonus = level(game, c, FOCUS) + (toOwn ? 1 : 0) + (game.beacon[to] ? 1 : 0) - (over ? 2 : 0);
-  if (stack.relics && !working(game, c, to) && stackAt(game, c, to)?.relics) return { error: 'A stack can carry only one relic.' };
+  if (stack.relic >= 0 && !working(game, c, to) && (stackAt(game, c, to)?.relic ?? -1) >= 0) return { error: 'A stack can carry only one relic.' };
   const need = 2 + Math.floor(dist / 3);
   let hits = 0;
   /** @type {Outcome[]} */ const outcomes = [];
@@ -513,7 +588,7 @@ export function preview(game, from, to, n) {
     }
   }
   // relic carriers never chain: delivering (or carrying) a relic is the end of the move
-  return { from, to, n: count, dist, over, need, bonus, hits, chain: working(game, c, to) && !over && stack.relics === 0, outcomes, loseChance };
+  return { from, to, n: count, dist, over, need, bonus, hits, chain: working(game, c, to) && !over && stack.relic < 0, outcomes, loseChance };
 }
 
 /**
@@ -560,17 +635,17 @@ export function jump(game, from, to, n) {
   const c = game.current;
   /** @type {GameEvent[]} */ const ev = [];
   const stack = /** @type {Stack} */ (stackAt(game, c, from));
-  const relics = stack.relics;
+  const relic = stack.relic;
   stack.fleets -= pv.n;
   stack.ready -= pv.n;
   stack.idle = Math.min(stack.idle, stack.fleets);
-  stack.relics = 0;
+  stack.relic = -1;
   if (stack.fleets <= 0) removeStack(game, stack);
 
   const roll = pv.dist === 1 ? 0 : rollD6(game, c); // a one-hex hop needs no roll
   const onTarget = pv.dist === 1 || roll + pv.bonus >= pv.need;
   /** @type {GameEvent & {type: 'jump'}} */
-  const je = { type: 'jump', civ: c, from, to, n: pv.n, roll, need: pv.need, landed: to, scatter: 0, losses: 0, lost: false, relics, chain: false };
+  const je = { type: 'jump', civ: c, from, to, n: pv.n, roll, need: pv.need, landed: to, scatter: 0, losses: 0, lost: false, relic, chain: false };
   ev.push(je);
   let fleets = pv.n;
   let cell = to;
@@ -583,37 +658,55 @@ export function jump(game, from, to, n) {
     je.losses = o.losses;
     je.lost = o.lost;
     if (o.lost) {
-      if (relics) returnRelic(game, ev);
+      if (relic >= 0) returnRelic(game, relic, ev);
       return ev;
     }
     fleets -= o.losses;
     cell = o.cell;
   }
   je.chain = onTarget && pv.chain;
-  arrive(game, c, cell, fleets, relics, je.chain, ev);
+  arrive(game, c, cell, fleets, relic, je.chain, ev);
   checkWin(game, ev);
   return ev;
 }
 
 /**
- * A group of fleets arrives in a hex: pick up relics, fight, merge, deliver, take.
+ * A group of fleets arrives in a hex: find what's near, fight, merge,
+ * deliver, take.
  * @param {Game} game @param {number} c @param {number} cell @param {number} fleets
- * @param {number} relics @param {boolean} chain @param {GameEvent[]} ev
+ * @param {number} relic  the relic it carries, -1 for none
+ * @param {boolean} chain @param {GameEvent[]} ev
  */
-function arrive(game, c, cell, fleets, relics, chain, ev) {
+function arrive(game, c, cell, fleets, relic, chain, ev) {
   game.civs[c].known[cell] = 1;
   const territory = territoryOf(game, cell);
-  if (territory && !territory.revealed) {
-    territory.revealed = true;
-    for (const civ of game.civs) civ.known[territory.cell] = 1;
+  if (territory && !seenBy(territory, c)) {
+    territory.seen |= 1 << c;
+    game.civs[c].known[territory.cell] = 1;
     ev.push({ type: 'reveal', civ: c, cell: territory.cell });
+  }
+  const reach = GALAXIES[game.params.galaxy].reveal;
+  for (const r of game.relics) {
+    if (r.held || r.cell < 0 || seenBy(r, c) || hexDist(game.grid, r.cell, cell) > reach) continue;
+    r.seen |= 1 << c;
+    ev.push({ type: 'find', civ: c, cell: r.cell });
   }
   const foe = enemyAt(game, c, cell);
   if (foe) {
-    const r = fight(game, c, fleets, foe, ev, cell);
-    fleets = r;
+    fleets = fight(game, c, fleets, foe, ev, cell);
+    const theirs = foe.relic;
+    if (foe.fleets <= 0) {
+      removeStack(game, foe);
+      if (theirs >= 0) {
+        if (fleets > 0 && relic < 0) { relic = theirs; capture(game, c, relic, cell, ev); }
+        else dropRelic(game, theirs, cell, ev, fleets > 0 ? c : -1);
+      }
+    }
     if (fleets <= 0) {
-      if (relics) dropRelics(game, cell, relics, ev);
+      if (relic >= 0) {
+        if (foe.fleets > 0 && foe.relic < 0) { foe.relic = relic; capture(game, foe.owner, relic, cell, ev); }
+        else dropRelic(game, relic, cell, ev, foe.fleets > 0 ? foe.owner : -1);
+      }
       return;
     }
   }
@@ -625,20 +718,22 @@ function arrive(game, c, cell, fleets, relics, chain, ev) {
     garrison.fleets = d;
     ev.push({ type: 'combat', cell, attacker: c, defender: NEUTRAL, before, after: [a, d], rounds });
     if (fleets <= 0) {
-      if (relics) dropRelics(game, cell, relics, ev);
+      if (relic >= 0) dropRelic(game, relic, cell, ev, -1);
       return;
     }
   }
   let mine = stackAt(game, c, cell);
   if (!mine) {
-    mine = { owner: c, cell, fleets: 0, ready: 0, idle: 0, relics: 0 };
+    mine = { owner: c, cell, fleets: 0, ready: 0, idle: 0, relic: -1 };
     game.stacks.push(mine);
   }
   mine.fleets += fleets;
   if (chain) mine.ready += fleets;
-  mine.relics += relics;
+  if (relic >= 0) {
+    if (mine.relic < 0) mine.relic = relic;
+    else dropRelic(game, relic, cell, ev, -1); // only by scatter: the stack already here keeps its own
+  }
   deliver(game, mine, ev);
-  if (mine.relics > 1) { dropRelics(game, cell, mine.relics - 1, ev); mine.relics = 1; } // only by scatter
   tryFlip(game, mine, ev);
 }
 
@@ -661,7 +756,8 @@ function battle(game, a, fa, d, fd) {
 }
 
 /**
- * Fight a rival stack to the finish. Returns the attacker's surviving fleets.
+ * Fight a rival stack to the finish. Returns the attacker's surviving fleets;
+ * the caller removes a destroyed foe and settles any relics.
  * @param {Game} game @param {number} c @param {number} fleets @param {Stack} foe
  * @param {GameEvent[]} ev @param {number} cell
  */
@@ -674,20 +770,23 @@ function fight(game, c, fleets, foe, ev, cell) {
   foe.ready = Math.min(foe.ready, foe.fleets);
   foe.idle = Math.min(foe.idle, foe.fleets);
   ev.push({ type: 'combat', cell, attacker: c, defender: foe.owner, before, after: [fleets, foe.fleets], rounds });
-  if (foe.fleets <= 0) {
-    if (foe.relics) dropRelics(game, cell, foe.relics, ev);
-    removeStack(game, foe);
-  }
   return fleets;
 }
 
 /** @param {Game} game @param {Stack} s @param {GameEvent[]} ev */
 function deliver(game, s, ev) {
-  if (!s.relics || !working(game, s.owner, s.cell) || besieged(game, s.cell)) return;
-  const civ = game.civs[s.owner];
-  civ.relics += s.relics;
-  ev.push({ type: 'deliver', civ: s.owner, cell: s.cell, relics: s.relics, total: civ.relics });
-  s.relics = 0;
+  if (s.relic < 0 || !working(game, s.owner, s.cell) || besieged(game, s.cell)) return;
+  const r = /** @type {Relic} */ (game.relics[s.relic]);
+  r.cell = s.cell;
+  r.held = true;
+  s.relic = -1;
+  ev.push({ type: 'deliver', civ: s.owner, cell: s.cell, relics: 1, total: relicsHeld(game, s.owner) });
+}
+
+/** A civ's stack takes the relic of a carrier it destroyed. @param {Game} game @param {number} c @param {number} id @param {number} cell @param {GameEvent[]} ev */
+function capture(game, c, id, cell, ev) {
+  /** @type {Relic} */ (game.relics[id]).seen |= 1 << c;
+  ev.push({ type: 'capture', civ: c, cell });
 }
 
 /**
@@ -728,7 +827,7 @@ function tryFlip(game, s, ev) {
 function eliminate(game, c, ev) {
   game.civs[c].alive = false;
   for (const s of game.stacks.filter((x) => x.owner === c)) {
-    if (s.relics) dropRelics(game, s.cell, s.relics, ev);
+    if (s.relic >= 0) dropRelic(game, s.relic, s.cell, ev, -1);
     removeStack(game, s);
   }
   ev.push({ type: 'eliminated', civ: c });
@@ -740,31 +839,24 @@ function removeStack(game, s) {
   if (k >= 0) game.stacks.splice(k, 1);
 }
 
-/** Spawn hexes with no relic and no stack of either civ. @param {Game} game */
-function freeSpawns(game) {
-  return game.spawns.filter((c) => !game.relicAt[c] && !game.stacks.some((s) => s.cell === c));
+/**
+ * A relic left lying where its carrier fell. finder, if not -1, is a civ
+ * that finds it there (the winner of the fight, standing on it).
+ * @param {Game} game @param {number} id @param {number} cell @param {GameEvent[]} ev @param {number} finder
+ */
+function dropRelic(game, id, cell, ev, finder) {
+  const r = /** @type {Relic} */ (game.relics[id]);
+  r.cell = cell;
+  r.held = false;
+  if (finder >= 0) r.seen |= 1 << finder;
+  ev.push({ type: 'drop', cell });
 }
 
-/** A relic back on the board cancels the pending respawn with the most rounds left. @param {Game} game */
-function cancelRespawn(game) {
-  if (game.respawn.length) game.respawn.splice(game.respawn.indexOf(Math.max(...game.respawn)), 1);
-}
-
-/** Relics dropped where a carrier fell. @param {Game} game @param {number} cell @param {number} n @param {GameEvent[]} ev */
-function dropRelics(game, cell, n, ev) {
-  game.relicAt[cell] += n;
-  for (let k = 0; k < n; k++) cancelRespawn(game);
-  ev.push({ type: 'drop', cell, relics: n });
-}
-
-/** A relic lost in space goes to a random free spawn hex, or waits for one. @param {Game} game @param {GameEvent[]} ev */
-function returnRelic(game, ev) {
-  cancelRespawn(game);
-  const free = freeSpawns(game);
-  if (!free.length) { game.respawn.push(0); return; }
-  const cell = free[game.rng.int(free.length)];
-  game.relicAt[cell]++;
-  ev.push({ type: 'return', cell });
+/** A relic lost in space goes back to the hex it was placed on. @param {Game} game @param {number} id @param {GameEvent[]} ev */
+function returnRelic(game, id, ev) {
+  const r = /** @type {Relic} */ (game.relics[id]);
+  r.cell = r.start;
+  ev.push({ type: 'return', cell: r.start });
 }
 
 /** @param {Game} game @param {number} c @param {number} tech */
@@ -801,7 +893,7 @@ function spend(game, s, n) {
   s.idle -= n;
   s.ready = Math.min(s.ready, s.fleets);
   if (s.fleets <= 0) {
-    if (s.relics) dropRelics(game, s.cell, s.relics, []); // can't happen at a settlement, where relics are delivered
+    if (s.relic >= 0) dropRelic(game, s.relic, s.cell, [], -1); // can't happen: RELIC_STAYS keeps a fleet with a carrier
     removeStack(game, s);
   }
 }
@@ -827,7 +919,7 @@ export function buildOptions(game, cell) {
   else if (!game.civs[c].known[cell]) out.found = 'Land here first, to see what it is worth.';
   else if (territoryOf(game, cell)) out.found = "Inside a neutral's territory: take it first.";
   else if (!s || s.fleets < p.foundCost) out.found = `Needs ${p.foundCost} fleets here.`;
-  else if (s.relics && s.fleets <= p.foundCost) out.found = RELIC_STAYS;
+  else if (s.relic >= 0 && s.fleets <= p.foundCost) out.found = RELIC_STAYS;
   if (!mine) out.grow = out.build = 'Not your settlement.';
   else if (sieged) out.grow = out.build = 'Besieged: drive the enemy out first.';
   else {
@@ -844,7 +936,7 @@ export function buildOptions(game, cell) {
   for (const t of game.civs[c].offer) {
     const cost = researchCost(game, c, t);
     out.research.push(!mine ? 'Research at one of your settlements.' : sieged ? 'Besieged.' : fleets < cost ? `Needs ${cost} fleets here${arrived}.`
-      : s && s.relics && s.fleets <= cost ? RELIC_STAYS : null);
+      : s && s.relic >= 0 && s.fleets <= cost ? RELIC_STAYS : null);
   }
   return out;
 }
@@ -893,7 +985,7 @@ export function build(game, cell) {
   game.civs[c].rp -= game.params.fleetCost;
   game.built[cell]++;
   let s = stackAt(game, c, cell);
-  if (!s) { s = { owner: c, cell, fleets: 0, ready: 0, idle: 0, relics: 0 }; game.stacks.push(s); }
+  if (!s) { s = { owner: c, cell, fleets: 0, ready: 0, idle: 0, relic: -1 }; game.stacks.push(s); }
   s.fleets++;
   return [{ type: 'build', civ: c, cell }];
 }
@@ -920,7 +1012,7 @@ function reason(r) { return r ? { error: r } : null; }
 
 /**
  * End the current civ's turn and start the other's: income, upkeep,
- * the core's glare, relics reappearing, sieges pressing on.
+ * the core's glare, neutrals' raids and growth, the relic win, sieges pressing on.
  * @param {Game} game @returns {GameEvent[]}
  */
 export function endTurn(game) {
@@ -937,7 +1029,7 @@ export function endTurn(game) {
     s.idle = Math.min(s.idle, s.fleets);
     ev.push({ type: 'hazard', civ: s.owner, cell: s.cell, lost, left: s.fleets });
     if (s.fleets <= 0) {
-      if (s.relics) dropRelics(game, s.cell, s.relics, ev);
+      if (s.relic >= 0) dropRelic(game, s.relic, s.cell, ev, -1);
       removeStack(game, s);
     }
   }
@@ -945,20 +1037,12 @@ export function endTurn(game) {
   game.turn++;
   game.current = 1 - game.current;
   const c = game.current, p = game.params;
-  if (game.current === game.first) {
-    /** @type {number[]} */ const waiting = [];
-    for (const t of game.respawn) {
-      const left = Math.max(0, t - 1);
-      const free = left === 0 ? freeSpawns(game) : [];
-      if (free.length) {
-        const cell = free[game.rng.int(free.length)];
-        game.relicAt[cell]++;
-        ev.push({ type: 'respawn', cell });
-      } else waiting.push(left);
-    }
-    game.respawn = waiting;
-    growNeutrals(game);
+  // the relic win, before anything else: held through the rival's turn
+  if (relicsHeld(game, c) >= p.relicsToWin) {
+    win(game, c, 'relics', ev);
+    return ev;
   }
+  if (game.current === game.first) growNeutrals(game);
   // a carrier that waited at a settlement founded or taken last turn delivers now
   for (const s of game.stacks) if (s.owner === c) deliver(game, s, ev);
   checkWin(game, ev);
@@ -986,12 +1070,15 @@ export function endTurn(game) {
     civ.rp++;
   }
   ev.push({ type: 'income', civ: c, rp: income, upkeep, starved });
-  // relics: a stack with no relic that held a relic's hex through the rival's turn picks one up, and a new one is due
+  // relics: a stack with no relic that held a relic's hex through the rival's turn picks one up
   for (const s of game.stacks) {
-    if (s.owner !== c || s.relics || !game.relicAt[s.cell]) continue;
-    s.relics = 1;
-    game.relicAt[s.cell]--;
-    game.respawn.push(p.relicRespawn);
+    if (s.owner !== c || s.relic >= 0) continue;
+    const id = relicsAt(game, s.cell)[0];
+    if (id === undefined) continue;
+    const r = /** @type {Relic} */ (game.relics[id]);
+    r.cell = -1;
+    r.seen |= 1 << c;
+    s.relic = id;
     ev.push({ type: 'pickup', civ: c, cell: s.cell, relics: 1 });
     deliver(game, s, ev);
   }
@@ -1029,7 +1116,7 @@ function raid(game, ev) {
     n.fleets += a;
     ev.push({ type: 'combat', cell: target.cell, attacker: NEUTRAL, defender: c, before, after: [a, d], rounds });
     if (d <= 0) {
-      if (target.relics) dropRelics(game, target.cell, target.relics, ev);
+      if (target.relic >= 0) dropRelic(game, target.relic, target.cell, ev, -1);
       removeStack(game, target);
     }
   }
@@ -1057,18 +1144,15 @@ function growNeutrals(game) {
 /** @param {Game} game @param {GameEvent[]} ev */
 function checkWin(game, ev) {
   if (game.winner >= 0) return;
-  for (let c = 0; c < 2; c++) {
-    if (game.civs[c].relics >= game.params.relicsToWin) { win(game, c, 'relics', ev); return; }
-  }
   const alive = [0, 1].filter((c) => game.civs[c].alive);
   if (alive.length === 1) win(game, alive[0], 'elimination', ev);
 }
 
-/** Score at the turn limit: relics first, then settlement value. */
+/** Score at the turn limit: relics held first, then settlement value. */
 export function score(/** @type {Game} */ game, /** @type {number} */ c) {
   let v = 0;
   for (let i = 0; i < game.grid.N; i++) if (game.owner[i] === c) v += game.value[i];
-  return game.civs[c].relics * 100 + v;
+  return relicsHeld(game, c) * 100 + v;
 }
 
 /** @param {Game} game @param {GameEvent[]} ev */
@@ -1090,12 +1174,12 @@ export function stateHash(/** @type {Game} */ game) {
   let h = 2166136261 >>> 0;
   const mix = (/** @type {number} */ x) => { h = Math.imul(h ^ (x & 0xffff), 16777619) >>> 0; h = Math.imul(h ^ (x >>> 16), 16777619) >>> 0; };
   mix(game.turn); mix(game.current); mix(game.winner); mix(game.rng.state());
-  for (let i = 0; i < game.grid.N; i++) { mix(game.owner[i] + 1); mix(game.value[i]); mix(game.relicAt[i]); }
-  for (const s of game.stacks) { mix(s.owner); mix(s.cell); mix(s.fleets); mix(s.ready); mix(s.idle); mix(s.relics); }
-  for (const civ of game.civs) { mix(civ.rp); mix(civ.relics); for (const t of civ.techs) mix(t); }
+  for (let i = 0; i < game.grid.N; i++) { mix(game.owner[i] + 1); mix(game.value[i]); }
+  for (const s of game.stacks) { mix(s.owner); mix(s.cell); mix(s.fleets); mix(s.ready); mix(s.idle); mix(s.relic + 1); }
+  for (const r of game.relics) { mix(r.start); mix(r.cell + 1); mix(r.held ? 1 : 0); mix(r.seen); }
+  for (const civ of game.civs) { mix(civ.rp); for (const t of civ.techs) mix(t); }
   for (let i = 0; i < game.grid.N; i++) mix(game.founded[i] + 1);
-  for (const t of game.respawn) mix(t);
-  for (const n of game.neutrals) { mix(n.cell); mix(n.value); mix(n.fleets); mix(n.rp); mix(n.revealed ? 1 : 0); }
+  for (const n of game.neutrals) { mix(n.cell); mix(n.value); mix(n.fleets); mix(n.rp); mix(n.seen); }
   return h;
 }
 

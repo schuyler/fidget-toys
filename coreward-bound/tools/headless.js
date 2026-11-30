@@ -8,7 +8,7 @@
 //
 //   node coreward-bound/tools/headless.js 40 galaxy=small,medium,large
 //   node coreward-bound/tools/headless.js 40 level0=hard level1=easy
-import { createGame, act, DRAW, score, NEUTRAL } from '../src/sim.js';
+import { createGame, act, DRAW, score, NEUTRAL, relicsHeld } from '../src/sim.js';
 import { createAI } from '../src/ai.js';
 
 const args = process.argv.slice(2);
@@ -71,7 +71,7 @@ for (const combo of combos(axes)) {
     t.settlements += towns[0] + towns[1];
     t.techs += game.civs[0].techs.length + game.civs[1].techs.length;
     if (verbose) perGame.push({ seed, winner: game.winner === DRAW ? 'draw' : game.winner, by: game.winBy, rounds,
-      towns: towns.join('/'), relics: game.civs.map((c) => c.relics).join('/'), techs: game.civs.map((c) => c.techs.length).join('/'),
+      towns: towns.join('/'), relics: [0, 1].map((c) => relicsHeld(game, c)).join('/'), techs: game.civs.map((c) => c.techs.length).join('/'),
       score: [score(game, 0), score(game, 1)].join('/'), fleets: [0, 1].map((c) => game.stacks.filter((s) => s.owner === c).reduce((a, s) => a + s.fleets, 0)).join('/') });
   }
   if (verbose) { console.log(label); console.table(perGame); }
@@ -86,9 +86,9 @@ for (const combo of combos(axes)) {
     fights: +(t.combats / games).toFixed(1), flips: +(t.flips / games).toFixed(1),
     towns: +(t.settlements / games).toFixed(1), techs: +(t.techs / games).toFixed(1),
     ms: Math.round(t.ms / games),
-    ...(params.neutrals > 0 ? { raids: +(t.raids / games).toFixed(1), attacks: +(t.attacks / games).toFixed(1), taken: +(t.taken / games).toFixed(1) } : {}),
+    raids: +(t.raids / games).toFixed(1), attacks: +(t.attacks / games).toFixed(1), taken: +(t.taken / games).toFixed(1),
   });
 }
 console.table(rows);
 console.log(`${games} games per row. win/relic/elim/score are % of games (how they ended); rounds = game length;`);
-console.log('relic1 = round of the first relic delivered; scatter/lost = % of jumps; fights, flips, towns (at the end), techs per game;\nwith neutrals on: raids, attacks (garrison fights) and neutrals taken per game.');
+console.log('relic1 = round of the first relic delivered; scatter/lost = % of jumps; fights, flips, towns (at the end), techs per game;\nraids, attacks (garrison fights) and neutrals taken per game.');

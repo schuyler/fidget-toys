@@ -257,6 +257,8 @@ function safeInsets() {
 export function createRenderer(canvas, assets) {
   const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
   let dpr = 1, cw = 0, ch = 0;
+  /** The text of the overlay drawn last frame, on screen (see overlayBox). @type {{top: number, bottom: number, right: number}|null} */
+  let overlayEnd = null;
   /** camera: screen = o + world × scale, centred on (camX, camY) */
   let scale = 1, ox = 0, oy = 0;
   let camX = 0, camY = 0, camReady = false;
@@ -1135,6 +1137,7 @@ export function createRenderer(canvas, assets) {
     if (steer === 'wheel' && ui.wheel) drawWheel(ui.wheel, dt);
     for (const b of ui.buttons) drawButton(b, me);
     if (ui.rudder !== null && steer === 'drag') drawRudder(ui.rudder);
+    overlayEnd = null;
     if (ui.overlay) drawOverlay(ui.overlay);
   }
 
@@ -1769,11 +1772,19 @@ export function createRenderer(canvas, assets) {
       ctx.fillText(o.sub, 0, below + big * 0.3);
       ctx.globalAlpha = 1;
     }
-    if (o.stats) drawStats(o.stats, below + big * 0.85);
+    const y0 = ch * (0.5 - k * 1.5);
+    overlayEnd = { top: y0 + below, bottom: y0 + below + big * 0.45, right: cw / 2 };
+    if (o.stats) {
+      const t = drawStats(o.stats, below + big * 0.85);
+      overlayEnd = { top: y0 + t.top, bottom: y0 + t.bottom, right: cw / 2 + t.right };
+    }
     ctx.restore();
   }
 
-  /** @param {{names: string[], rows: [string, string|number, string|number][]}} st @param {number} top */
+  /**
+   * @param {{names: string[], rows: [string, string|number, string|number][]}} st @param {number} top
+   * @returns {{top: number, bottom: number, right: number}} the table's extent
+   */
   function drawStats(st, top) {
     const fs = Math.max(12, Math.min(15, cw * 0.036));
     const lh = fs * 1.55;
@@ -1799,6 +1810,7 @@ export function createRenderer(canvas, assets) {
       ctx.fillStyle = COLORS.players[1];
       ctx.fillText(String(r), xr, y);
     });
+    return { top: top - lh / 2, bottom: top + lh * (st.rows.length + 0.5), right: xr };
   }
 
   /** The wheel's hub and radius (to the rim; the handles stick out past it), or null in drag mode. */
@@ -1904,7 +1916,9 @@ export function createRenderer(canvas, assets) {
   }
 
   return {
-    setGame, setSteering, setView, layout, onTick, draw, buttonSpots, wheelSpot, toScreen,
+    setGame, setSteering, setView, layout, onTick, draw, buttonSpots, wheelSpot, controlsTop, toScreen,
+    /** The last frame's overlay text in screen pixels (the stats table, if shown), or null if there was none. */
+    overlayBox() { return overlayEnd; },
     /** Reduce Motion on or off. @param {boolean} on */
     setReducedMotion(on) { still = on; },
     /** Whether Reduce Motion is on, and how many frames have been drawn shaken (for tests). */

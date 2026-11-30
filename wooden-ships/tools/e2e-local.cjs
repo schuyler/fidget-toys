@@ -1,8 +1,9 @@
 // Checks Wooden Ships in a browser: menus, a CPU game in portrait and
 // landscape, steering (drag, keys and the wheel), the screen-relative fire
 // buttons, the camera and its off-screen arrow (across the seam of the
-// wrapped sea too), the draw clock, the end screen, and Reduce Motion (no
-// screen shake when a rock strike would shake it).
+// wrapped sea too), the draw clock, the end screen and its Settings button,
+// Back in the ☰ menu, and Reduce Motion (no screen shake when a rock strike
+// would shake it).
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1)
 // and Playwright (preinstalled in Claude Code cloud sessions).
@@ -272,6 +273,66 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const followed = await p.waitForFunction((want) => woodenShipsDebug().motion.reduced === want, !reduce, { timeout: 2000 }).then(() => true, () => false);
     d = await dbg(p);
     check(followed, `${reducedMotion}: changing the setting mid-game is followed (now ${d.motion.reduced})`);
+  }
+
+  // 8. The end screen's Settings button (after a draw, the quickest ending),
+  // in portrait and on a short landscape screen, and ☰ → Back there.
+  for (const vp of [{ width: 390, height: 780 }, { width: 844, height: 390 }]) {
+    const tag = `${vp.width}x${vp.height}`;
+    const p = await page(vp, '&seed=4');
+    await p.click('#start-new');
+    await p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 6000 });
+    check(await p.isHidden('#over-settings'), `${tag}: no Settings button during play`);
+    await p.evaluate(() => woodenShipsDebugGame({ lastHit: woodenShipsDebug().tick - 30 * 120 }));
+    await p.waitForFunction(() => woodenShipsDebug().phase === 'over', null, { timeout: 8000 });
+    check(await p.isHidden('#over-settings'), `${tag}: Settings button waits before showing`);
+    await p.waitForSelector('#over-settings', { state: 'visible', timeout: 3000 });
+    const box = await p.locator('#over-settings').boundingBox();
+    const d = await dbg(p);
+    const st = d.overlayBox;
+    check(box.y >= st.bottom || box.x >= st.right, `${tag}: Settings button is clear of the stats (button at ${Math.round(box.x)},${Math.round(box.y)}; stats end at x ${Math.round(st.right)}, y ${Math.round(st.bottom)})`);
+    // Nearest point of the button to each control's centre, against the control's reach (the wheel's handles stick out past its rim).
+    const clear = (c, reach) => Math.hypot(Math.max(box.x - c.x, 0, c.x - box.x - box.width), Math.max(box.y - c.y, 0, c.y - box.y - box.height)) >= reach;
+    check(clear(d.wheel, d.wheel.r * 1.2) && d.buttons.every((b) => clear(b, b.r)), `${tag}: Settings button is clear of the wheel and fire buttons`);
+    check(box.x >= 0 && box.x + box.width <= vp.width, `${tag}: Settings button is on screen`);
+    await p.screenshot({ path: `/tmp/wooden-ships-end-${tag}.png` });
+
+    await p.click('#over-settings');
+    check(await p.isVisible('#settings[open]'), `${tag}: Settings button opens Settings`);
+    check((await dbg(p)).phase === 'over', `${tag}: opening Settings didn't start a game`);
+    await p.click('#settings-form button[value=cancel]');
+    check(!(await p.isVisible('#settings[open]')) && (await dbg(p)).phase === 'over', `${tag}: Cancel goes back to the end screen`);
+
+    await p.click('#btn-menu');
+    check(await p.isHidden('#pause-resume') && await p.isVisible('#pause-back'), `${tag}: ☰ on the end screen offers Back, not Resume`);
+    await p.click('#pause-back');
+    check(!(await p.isVisible('#pause[open]')) && (await dbg(p)).phase === 'over', `${tag}: Back closes the menu and leaves the end screen`);
+
+    await p.click('#over-settings');
+    await p.click('#settings-form button[value=apply]');
+    await p.waitForFunction(() => woodenShipsDebug().phase === 'countdown' || woodenShipsDebug().phase === 'play', null, { timeout: 3000 });
+    check(await p.isHidden('#over-settings'), `${tag}: New game from Settings starts a game and hides the button`);
+  }
+
+  // 9. During play ☰ offers Resume and no Back; in the online lobby, Back.
+  {
+    const p = await page({ width: 390, height: 780 }, '&seed=3');
+    await p.click('#start-new');
+    await p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 6000 });
+    await p.click('#btn-menu');
+    check(await p.isVisible('#pause-resume') && await p.isHidden('#pause-back'), 'during play ☰ offers Resume, not Back');
+    await p.click('#pause-resume');
+
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 780 } });
+    const q = await ctx.newPage();
+    q.on('pageerror', (e) => errors.push(e.message));
+    await q.goto(`${BASE}?debug&room=BACK&host&relay=bc`);
+    await q.waitForFunction(() => typeof woodenShipsDebug === 'function' && woodenShipsDebug().status === 'lobby');
+    await q.click('#btn-menu');
+    check(await q.isVisible('#pause-back'), 'in the online lobby ☰ offers Back');
+    await q.click('#pause-back');
+    check(!(await q.isVisible('#pause[open]')) && (await q.evaluate(() => woodenShipsDebug().status)) === 'lobby', 'Back closes the menu and stays in the lobby');
+    check(await q.isHidden('#over-settings'), 'no Settings button online');
   }
 
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);

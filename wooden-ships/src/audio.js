@@ -130,7 +130,9 @@ export function createSynth(ctx, out) {
   /**
    * A burst of noise through a filter whose cutoff sweeps, with an envelope.
    * @param {{ buf?: AudioBuffer, type?: BiquadFilterType, f0: number, f1?: number, q?: number,
-   *   attack?: number, dur: number, vol: number, at?: number, dest?: AudioNode, rate?: number }} o
+   *   attack?: number, dur: number, vol: number, at?: number, dest?: AudioNode, rate?: number, swell?: boolean }} o
+   *   swell: rise linearly in amplitude, so the attack is heard as a swell (an
+   *   exponential rise does its last 12 dB in the final ~15% of the attack)
    */
   function noise(o) {
     const t = ctx.currentTime + (o.at ?? 0);
@@ -142,7 +144,8 @@ export function createSynth(ctx, out) {
     const g = ctx.createGain();
     const a = o.attack ?? 0.003;
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, o.vol), t + a);
+    if (o.swell) g.gain.linearRampToValueAtTime(Math.max(0.0002, o.vol), t + a);
+    else g.gain.exponentialRampToValueAtTime(Math.max(0.0002, o.vol), t + a);
     g.gain.exponentialRampToValueAtTime(0.0001, t + a + o.dur);
     src.connect(f).connect(g).connect(o.dest ?? sfx);
     src.start(t, Math.random() * (src.buffer.duration - 0.5));
@@ -219,13 +222,14 @@ export function createSynth(ctx, out) {
    */
   function flap(vol, at = 0, dest = sfx) {
     // Measured against recordings of real sails: each slap builds over
-    // 6–17 ms (an instant start sounds clicky) and rings on, with much of its
+    // 6–17 ms (an instant start sounds clicky; we use ~25 ms, softer, by
+    // ear) and rings on, with much of its
     // body at 150–400 Hz. Everything below ~90 Hz is cut (see canvasOut), so
     // the deep sub-bass stays the guns' and the two never blur together.
     const out = canvasOut(dest);
-    noise({ buf: brown, f0: rand(250, 400), f1: 120, attack: 0.012, dur: rand(0.6, 0.8), vol: vol * 2.2, at, dest: out });
-    noise({ type: 'bandpass', f0: rand(150, 300), f1: 120, q: 0.7, attack: 0.008, dur: rand(0.35, 0.5), vol: vol * 4.5, at, dest: out });
-    noise({ f0: 1200, f1: 400, attack: 0.006, dur: 0.06, vol: vol * 1.0, at, dest: out });
+    noise({ buf: brown, f0: rand(250, 400), f1: 120, attack: 0.03, swell: true, dur: rand(0.6, 0.8), vol: vol * 2.2, at, dest: out });
+    noise({ type: 'bandpass', f0: rand(150, 300), f1: 120, q: 0.7, attack: 0.025, swell: true, dur: rand(0.35, 0.5), vol: vol * 4.5, at, dest: out });
+    noise({ f0: 1200, f1: 400, attack: 0.02, swell: true, dur: 0.06, vol: vol * 1.0, at, dest: out });
   }
   /**
    * Canvas sounds go out through a steep high-pass at ~90 Hz, a few octaves

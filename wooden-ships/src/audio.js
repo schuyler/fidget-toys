@@ -229,7 +229,9 @@ export function createSynth(ctx, out) {
     const out = canvasOut(dest);
     noise({ buf: brown, f0: rand(250, 400), f1: 120, attack: 0.03, swell: true, dur: rand(0.6, 0.8), vol: vol * 2.2, at, dest: out });
     noise({ type: 'bandpass', f0: rand(150, 300), f1: 120, q: 0.7, attack: 0.025, swell: true, dur: rand(0.35, 0.5), vol: vol * 4.5, at, dest: out });
-    noise({ f0: 1200, f1: 400, attack: 0.02, swell: true, dur: 0.06, vol: vol * 1.0, at, dest: out });
+    noise({ f0: 2500, f1: 800, attack: 0.02, swell: true, dur: 0.12, vol: vol * 1.6, at, dest: out });
+    // the cloth itself: a hiss of canvas at 1.5–3 kHz
+    noise({ type: 'bandpass', f0: rand(1500, 3000), q: 0.8, attack: 0.02, swell: true, dur: 0.3, vol: vol * 1.2, at, dest: out });
   }
   /**
    * Canvas sounds go out through a steep high-pass at ~90 Hz, a few octaves
@@ -419,7 +421,7 @@ export function createSynth(ctx, out) {
       if (nextFlap < now) nextFlap = now + rand(0, 0.1);
       while (nextFlap < now + 0.1) {
         flap((0.2 + 0.4 * s.luff) * (0.5 + 0.5 * w) * rand(0.6, 1), nextFlap - now, bedBus);
-        nextFlap += rand(0.4, 0.65) / (0.6 + 0.4 * s.luff); // a luff: 3–5 slaps in ~2 s
+        nextFlap += rand(0.3, 0.5) / (0.6 + 0.4 * s.luff); // a luff: 4–6 slaps in ~2 s
       }
     }
   }
@@ -453,7 +455,7 @@ export function createSynth(ctx, out) {
       let at = 0;
       for (let i = 0; i < 3; i++) {
         flap(0.35 * (1 - i * 0.2) * rand(0.8, 1), at);
-        at += rand(0.4, 0.55);
+        at += rand(0.3, 0.42);
       }
       fill(0.45, at);
     },

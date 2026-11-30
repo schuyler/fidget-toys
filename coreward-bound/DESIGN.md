@@ -598,8 +598,8 @@ centre. It was taken out again.
 
 A civ holding four wins as its next turn starts, so the rival gets one
 turn to take a relic settlement. That came up 1.5 times a game, and 33%
-were taken back (300 games). With a strike in reach that a scratch
-script rated 60%+ (every fleet in reach, true sizes), the CPU took it
+were taken back (300 games, `tools/takebacks.js`). With a strike in
+reach that the script rated 60%+ (every fleet in reach, true sizes), the CPU took it
 back 71% of the time, about what the odds allow. But in 47% of those
 last turns nothing could reach any of the rival's relic settlements,
 and then it almost never happened (1%). The turns before look the same:
@@ -698,7 +698,7 @@ longer holds four by its next turn.
 
 **Seat and move order.** Civ 1's seat wins 50% (49.8% of 6,000 games),
 whoever moves first, and the first mover wins 48.5%, within the target.
-A separate check backs this up: turning real mid-game positions 180°
+A separate check (`tools/mirror.js`) backs this up: turning real mid-game positions 180°
 (civs swapped, cell i to N − 1 − i) and running a fresh CPU in both, the
 CPU chose the mirrored action every time over 343 turns on all three
 sizes, and the sim stayed mirrored through every turn's end (raids, the

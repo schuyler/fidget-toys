@@ -442,6 +442,76 @@ can't play the hunt, which needs:
 This is probably a rewrite of the move planner rather than new terms in
 `landValue`. The build, grow and research logic can mostly stay.
 
+### The CPU as built (step 3)
+
+The move planner was rewritten; build, grow and research mostly stayed.
+Each action, the CPU:
+
+- **Gathers what a player could see** (`look`): its settlements and the
+  rival's, how many relics each holds, loose relics it has found, rival
+  carriers, rival stacks as band guesses and what they could reach next
+  turn, and how many relics are unaccounted for (seven, less those held,
+  carried, or found lying loose).
+- **Works out travel costs** (`field`) from or to a hex, in half-jumps: a
+  jump is 2, or 1 into one of its working settlements (it can chain on);
+  long jumps only from those settlements; extra for the core, a found
+  neutral's territory, and a jump that could scatter out of sight (a
+  one-hex hop never scatters). Built once a turn per hex asked about.
+- **Lists goals** (`goals`): pick up a found relic (with enough fleets to
+  hold the hex and outlast raids), found a settlement near it or near a
+  carrier far from home, catch a rival carrier, take a rival settlement
+  holding relics (or its last one), take a found neutral. Carriers get a
+  delivery goal: the nearest settlement it can be held in, weighed much
+  more toward safety when it would be the fourth.
+- **Hands goals to stacks** (`plan`): carriers deliver; goals that enough
+  fleets can reach this turn take the nearest stacks; one campaign at a
+  time gathers at the settlement nearest its target, first founding a
+  forward base within a long jump of it if there's none (a jump aimed at
+  your own settlement is never lost); then spare fleets search, one per
+  scout, and pairs expand. Settlements keep a garrison: all the threat
+  at one holding relics, a share elsewhere.
+- **Chooses the jump** (`move`) with `preview()`'s real odds, scoring how
+  near each landing is to the stack's goal (0.88 per turn away; staying
+  anywhere but the goal costs a turn) plus what landing does at once. A
+  goal no jump is worth making for is dropped for the turn and the plan
+  redone.
+
+Searching: a hex counts as searched once it's within reveal distance of a
+hex the civ knows (every landing makes one known; the only other known
+hexes are near home and on a found neutral, where no relic can be). Scouts
+head for the most unsearched candidate ground per turn of travel, using
+the placement filter with found neutrals only.
+
+Pressure: after six rounds with no change in relics held, found or left
+to find, relic settlements keep half the threat and one more scout goes
+out. When the rival is one relic short, campaigns don't wait for four
+settlements. When the rival holds four as its turn is about to start,
+nothing is kept back, losses count for nothing, any fight with a 5%+
+chance is taken, and searching and expanding stop.
+
+The galaxy is the same for both civs turned 180°, which takes cell `i` to
+`N − 1 − i`, so civ 1 looks at cells, stacks and the rest in reverse index
+order. Without that, ties broke in opposite directions for the two seats
+and civ 1 won 63% of large games. Easy plans no attacks, gives up on
+moving a third of the time, and is noisier; Hard beats it 65–85%.
+
+Measured (`tools/headless.js 100`, Hard against Hard):
+
+| Galaxy | First mover wins | At the 60-round limit | Rounds | Relics captured per game | Fourth relic taken back |
+|---|---|---|---|---|---|
+| small | 48% | 3% | 25.7 | 1.6 | ~25% |
+| medium | 49% | 2% | 24.2 | 1.7 | ~50% |
+| large | 47% | 1% | 25.0 | 1.1 | ~25% |
+
+The first deliverer wins 57–60% (60 games a size). The fourth-relic
+column comes from 40 games a size with a scratch script, not headless.
+
+Rough edges: stacks sometimes go back and forth between neighbouring
+hexes when two goals pull about evenly (5–9% of jumps go straight back);
+a few small games still stall at 3–3 with the last relic unfound behind
+the rival's lines; and the values (relic worth, the 0.88 decay, the
+garrison shares) were tuned by eye against these numbers, not searched.
+
 ## Implementation steps
 
 Each step is a separate review. Rough order:

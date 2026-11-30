@@ -594,6 +594,37 @@ target) brought switches down to 56% and going back to 4.6%, but won
 (2,000 games each, ±1.1), with slightly fewer fights away from the
 centre. It was taken out again.
 
+### Taking back a fourth (measured)
+
+A civ holding four wins as its next turn starts, so the rival gets one
+turn to take a relic settlement. That came up 1.5 times a game, and 33%
+were taken back (300 games). With a strike in reach that a scratch
+script rated 60%+ (every fleet in reach, true sizes), the CPU took it
+back 71% of the time, about what the odds allow. But in 47% of those
+last turns nothing could reach any of the rival's relic settlements,
+and then it almost never happened (1%). The turns before look the same:
+with the rival one relic short (about 12 of a civ's turns a game), 76%
+had nothing in reach and 61% had no fleets within a strike of one.
+
+Relics aren't kept at home (12% are): a civ one short holds them in two
+or three settlements near where each was found, and only 22% of those
+are within a long jump of a rival settlement. A trial switch had a civ
+whose rival was one short gather toward the rival's relic settlement
+nearest its own settlements even before it could strike, founding a
+forward base if needed. It chose that campaign in most turns and
+brought the gathering point within a strike more often (58% out of
+range, from 85%), but four times in five no spare stack of two was
+within four turns to found the base, and few fleets reached the rally:
+garrisons on its own relic settlements and upkeep leave little spare.
+Takebacks didn't rise, and it won 50.4% against the unchanged CPU's
+49.7% (2,000 games each, ±1.1). It was taken out again.
+
+So takebacks are limited by spare force and the distance to the
+rival's relic settlements, not by where the CPU gathers. Levers, if
+playtests want more: the rules (relics held at fewer settlements, a
+longer last turn), the 1-fleet garrison found in the sweep, or
+upkeep.
+
 ## Implementation steps
 
 Each step is a separate review. Rough order:

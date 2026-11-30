@@ -94,7 +94,8 @@ the headless tool. Settings the player sees are the five presets in
   tuning parameters (e.g. `p=mirror:0`, `p=airHold:2`).
 - The same determinism rule: `src/sim.js` (and `hex.js`, `rng.js`) use
   integers and the seeded RNG only: no `Math.random`, no `Date`, no floats
-  that affect state. `src/ai.js` only produces orders. A trooper's height
+  that affect state. `src/ai.js` only produces orders; how it plays each
+  faction differently is `STYLES` there (`style: false` for the plain CPU). A trooper's height
   is `t.air`; an order's `air` is the height to end the stage at (missing
   means stay), and `net.js` always sends it.
 - The interface never changes the game except through `resolveTurn`.

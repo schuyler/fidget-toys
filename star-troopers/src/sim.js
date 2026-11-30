@@ -95,6 +95,8 @@ export const DEFAULTS = {
   mirror: 1,                // tuning: 1 = terrain is a mirror image top to bottom; 0 = grown over the whole field
   mirrorHexes: 1,           // tuning: 1 = Meeting victory hexes are a mirror image; 0 = three anywhere in the centre band
   airHold: 0,               // tuning: who takes and holds a victory hex from the air: 0 = nobody (the ground only), 1 = any flyer, 2 = Vell flyers only
+  startAir: 0,              // tuning: 1 = Vell (whose dodge is full only in the air) deploy flying
+  swarmStack: 3,            // tuning: with swarms on, Vell deploy in stacks of this many (1-3)
   seed: 1,
 };
 
@@ -309,12 +311,13 @@ function generate(game) {
     const n = sizes[side];
     // With swarms on, Vell deploy in stacks of up to three, after the
     // original's Rame swarm of three.
-    const stack = params.swarm && FACTIONS[sideFaction(game, side)].alwaysInCommand ? 3 : 1;
+    const stack = params.swarm && FACTIONS[sideFaction(game, side)].alwaysInCommand ? Math.max(1, Math.min(3, params.swarmStack)) : 1;
     const spots = Math.ceil(n / stack);
     for (let k = 0; k < n; k++) {
       const spot = Math.floor(k / stack);
       const col = Math.min(grid.W - 1, Math.floor(((2 * spot + 1) * grid.W) / (2 * spots)));
       const t = addTrooper(game, side, sideFaction(game, side), cellAt(grid, col, row));
+      t.air = !!params.startAir && FACTIONS[t.faction].airDodge;
       t.dugIn = side === game.defender;
     }
     // Leaders, spread across the line.

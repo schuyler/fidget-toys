@@ -4,10 +4,10 @@ import {
   createGame, resolveTurn, checkOrder, squadSizes, los, preview, stateHash, idle, spendable, blastCells,
   fireLoss, meanFireShock, blastLoss, landChance, defenceOf, FIRE_CRT, LW_CRT, inCommand, canShare,
   cellAt, startRow, VICTORY_BAND, VICTORY_SPACING, CLEAR, BROKEN, FOREST, MOUNTAIN, URBAN, LAKE, DRAW, DEFAULTS,
-  pathCost, moveCost, flyCost, halfDodge, dodgeValue, coverValue, TERRAIN_MIX, TERRAIN_NAMES,
+  pathCost, moveCost, flyCost, halfDodge, dodgeValue, coverValue, TERRAIN_MIX, TERRAIN_NAMES, orderMoveCost,
 } from '../src/sim.js';
 import { createGrid, reflect, axialToIndex, linePairs, rowOf, hexDist } from '../src/hex.js';
-import { createAI } from '../src/ai.js';
+import { createAI, STYLES } from '../src/ai.js';
 
 /**
  * Open 17×25 board with the given troopers (and optional terrain, hexes).
@@ -781,7 +781,7 @@ test('R14: a launch records its scatter die: 1-6 when it needed a roll, 0 when i
 
 test('R14: recording rolls changes nothing: a seeded CPU game ends in the same state as before', () => {
   const g = createGame({ combat: 'dice', command: 1, faction0: 'terrans', squad0: 6, faction1: 'vell', squad1: 6, swarm: 1, seed: 4242 });
-  const ais = [createAI(0, 1), createAI(1, 2)];
+  const ais = [createAI(0, 1, { style: false }), createAI(1, 2, { style: false })];   // the CPU before faction styles: this checks the dice, not the CPU
   for (let n = 0; n < 9 && g.winner < 0; n++) {
     const o = [];
     for (const ai of ais) ai.plan(g).forEach((x, i) => { if (x) o[i] = x; });
@@ -959,6 +959,48 @@ test('airHold (tuning): the CPU counts flying over its hex as taking it, when th
     if (faction === 'vell') assert.ok(upOnHex(faction, 2) > base + 1, 'vell, airHold 2');
     else assert.equal(upOnHex(faction, 2), base);
   }
+});
+
+test('startAir (tuning): the Vell deploy flying, nobody else does', () => {
+  assert.equal(DEFAULTS.startAir, 0);
+  for (const startAir of [0, 1]) {
+    const game = createGame({ seed: 3, faction0: 'terrans', faction1: 'vell', startAir });
+    for (const t of game.troopers) assert.equal(t.air, startAir === 1 && t.faction === 'vell', `${t.faction}, startAir ${startAir}`);
+  }
+});
+
+test('CPU keep: in the first stage it leaves that many points for the second (the Vell keep 2)', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const g = board([{ side: 0, cell: C(8, 20), faction: 'vell' }, { side: 1, cell: C(8, 6), faction: 'terrans' }], {
+      victory: [{ cell: C(8, 12), owner: -1 }, { cell: C(2, 12), owner: -1 }, { cell: C(14, 12), owner: -1 }],
+    }, { stages: 2 });
+    const t = g.troopers[0];
+    const o = createAI(0, seed).plan(g)[0];
+    const spent = orderMoveCost(g, t, o) + o.fire + o.dodge + o.overwatch + (o.launch ?? 0);
+    assert.ok(spent <= spendable(g, t) - 2, `seed ${seed}: spent ${spent}`);
+  }
+});
+
+test('CPU style for the Vell (stayUp and margin): a Vell with no points left stays in the air', () => {
+  const landings = (/** @type {any} */ opts) => {
+    let n = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const g = board([{ side: 0, cell: C(8, 16), faction: 'vell', air: true }, { side: 1, cell: C(8, 4), faction: 'terrans' }], {
+        victory: [{ cell: C(8, 12), owner: -1 }, { cell: C(2, 12), owner: -1 }, { cell: C(14, 12), owner: -1 }],
+      }, { stages: 2 });
+      g.stage = 2;
+      g.troopers[0].spent = 6;   // spent everything in the first stage
+      if (createAI(0, seed, opts).plan(g)[0].air === false) n++;
+    }
+    return n;
+  };
+  // Hard picks among its top three however far apart, so without margin it
+  // lands half the time, stayUp or not.
+  assert.ok(landings({ style: false }) > 0);
+  assert.ok(landings({ style: false, stayUp: 6 }) > 0);
+  assert.equal(landings({ style: false, stayUp: 6, margin: 1 }), 0);
+  assert.equal(landings({}), 0);   // the Vell's style
+  assert.deepEqual(STYLES.vell, { keep: 2, stayUp: 6 });
 });
 
 test('swarms share a cell only at one height', () => {

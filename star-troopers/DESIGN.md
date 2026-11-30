@@ -433,12 +433,233 @@ Games end the same ways: all three hexes 55 / 56 / 56%, wiped out 17 /
 - **Not adopted.** Neither variant changes what it was meant to change.
   The parameters stay, off, for when the Vell are looked at again.
 
+### 10. Playing the Vell
+
+Measurements 9 left the Vell losing 85% to the Terrans and 94% to the
+Orrin (Hard, Lighter), with a guess that they lose the fight round a hex.
+Switching off the CPU's flight parts for the Vell alone (`measure.js
+only=vell vell=...`) changed nothing: 84–87% and 94–97%. Watching games
+showed why they lose.
+
+**Where the points go** (per trooper and stage, Hard, Lighter, 80 games
+against each):
+
+| | Stage 1 | Stage 2 |
+|---|---|---|
+| Terrans (pool 9) | 5.5 | 3.2 |
+| Orrin (pool 12) | 5.4 | 5.5 |
+| Vell (pool 6) | 5.5 | 0.4 |
+
+A Vell's whole pool is one stage's cap. The CPU spent all of it in the
+first stage, taking off (3 points) and flying, and stood in the second
+with nothing: no dodge against fire, and nothing to make bombs scatter,
+which is how most Vell went down (one blast of 11 against a pool of 6).
+And with nothing to spend it often landed in place, since landing is
+free, and paid 3 to take off again next turn. The Vell took off more than
+anyone (14,302 take-offs against the Terrans' 11,825 over the same games).
+
+Three things the CPU did wrong, each now a CPU option (off by default):
+
+- **`keep`**: points always kept back from the first stage of two. It
+  values points held back at 0.4 against 1.1 for dodge spent now, so it
+  almost never kept any; for the Terrans and Orrin, whose pools are
+  bigger than a stage, it doesn't matter.
+- **`stayUp`**: a score cost for a Vell ending a stage on the ground
+  (unless it's landing to take its hex). Its estimate of danger next turn
+  leaves dodge out on purpose, so it couldn't see that the Vell's dodge is
+  full only in the air, and it never counted the next take-off.
+- **`margin`**: Hard picks at random among its top three candidates,
+  weighted 3:2:1, however far apart their scores. A trooper with no points
+  left has only two candidates, so it took the worse one 40% of the time
+  whatever it was worth: a Vell scoring −1 to stay up and −5 to land still
+  landed. With `margin`, Hard picks only among candidates within that much
+  of the best.
+
+300 games a pairing, the Vell's pairings only, Hard, Lighter, swarms off;
+the opponents play the standard CPU. First-named faction's share of
+decisive games:
+
+| The Vell's CPU | Terrans v Vell | Orrin v Vell | Vell mirror (side 0) |
+|---|---|---|---|
+| Standard | 85% | 94% | 48% |
+| `margin:1` | 78% | 91% | 53% |
+| `stayUp:2, margin:1` | 72% | 89% | 55% |
+| `keep:2, margin:1` | 77% | 75% | 54% |
+| `keep:2, stayUp:2, margin:1` | 69% | 69% | 50% |
+| `keep:3, stayUp:2, margin:1` | 97% | 87% | 47% |
+| `keep:2, stayUp:4, margin:1` | 55% | 59% | 54% |
+| **`keep:2, stayUp:6, margin:1`** | **43%** | **57%** | 52% |
+| `keep:2, stayUp:10, margin:1` | 38% | 55% | 49% |
+| `keep:1, stayUp:6, margin:1` | 43% | 69% | 46% |
+| `keep:2, stayUp:6, margin:0.5` | 46% | 55% | 48% |
+| `keep:2, stayUp:6, margin:2` | 50% | 59% | 49% |
+| `keep:2, stayUp:6` (no margin) | 57% | 69% | 46% |
+
+`keep:2, stayUp:6, margin:1` at the other settings (old → new):
+
+| | Terrans v Vell | Orrin v Vell |
+|---|---|---|
+| Hard, Lighter | 85 → 43% | 94 → 57% |
+| Hard, Standard | 88 → 46% | 97 → 74% |
+| Easy, Lighter | 71 → 48% | 85 → 59% |
+| Easy, Standard | 68 → 42% | 94 → 75% |
+| Hard, Lighter, swarms | 99 → 95% | 99 → 93% |
+| Hard, Standard, swarms | 100 → 99% | 100 → 98% |
+| Easy, Lighter, swarms | 99 → 96% | 100 → 95% |
+| Easy, Standard, swarms | 99 → 97% | 100 → 100% |
+
+Easy picks evenly among its top six, so `margin` doesn't apply there;
+`keep` and `stayUp` do the work. Vell mirrors stay fair throughout
+(46–55%). The Vell now spend 69–72% of their time in the air (49% before),
+take 40% more hexes, and games against them run 1–2 turns longer.
+
+- **The CPU played the Vell badly,** and played to their strengths (stay
+  up, keep dodge for the second stage) they do much better. But part of
+  the gain above is a skill gap: `margin` is better play for every
+  faction (below), and here only the Vell had it. With `margin` for
+  every faction, the fair comparison, the Vell are at 59% and 70% on
+  Lighter (60% and 85% on Standard): far better than 85% and 94%, not
+  yet even.
+- **Not with swarms.** Stacked Vell barely improve: a shot or a blast
+  hits all three, and nobody can split a swarm yet. That needs its own
+  work.
+- **The Orrin on Standard** still win 74–75%.
+
+**Starting in the air** (tuning parameter `startAir: 1`, a rule change:
+the Vell deploy flying), the same runs:
+
+| | Terrans v Vell | Orrin v Vell |
+|---|---|---|
+| Standard CPU | 45% | 54% |
+| Vell CPU `keep:2, stayUp:2, margin:1` | 10% | 13% |
+| Vell CPU `keep:3, stayUp:2, margin:1` | 16% | 18% |
+
+On its own it balances the Vell about as well as the CPU change: games
+against them are short (about 6 turns), and the standard CPU wasted the
+opening on a take-off. Together the two make the Vell far too strong, so
+it's one or the other. (Whether the original's Rame start airborne wasn't
+checked.)
+
+**`margin` is better play for everyone.** The full CPU against one with
+`margin:1` on all sides (`versus.js 300 b=margin:1`, Hard, Lighter): 757
+to 1036, B ahead in every pairing (+279, about 6.6 standard errors).
+Faction balance with the Vell's style (the CPU's default now, `STYLES` in
+`ai.js`) and `margin:1` for every faction too (`measure.js 300
+ai=margin:1`, Hard):
+
+| | Orrin v Terrans | Terrans v Vell | Orrin v Vell | Mirrors |
+|---|---|---|---|---|
+| Lighter, the Vell's style only | 46% | 43% | 57% | 48–52% |
+| Lighter, `margin` for everyone | 47% | 59% | 70% | 47–52% |
+| Standard, the Vell's style only | 67% | 46% | 74% | 47–50% |
+| Standard, `margin` for everyone | 66% | 60% | 85% | 47–51% |
+| Swarms on, either | 46–67% | 95–99% | 93–99% | 48–54% |
+
+It leaves Orrin v Terrans where it was, and the Vell lose the edge it gave
+them alone.
+
+**Why swarms still lose:** bombs. Shock the Vell take per game (Hard,
+Lighter, the Vell's style, 200 games against Terrans and Orrin):
+
+| | Swarms off | Swarms on |
+|---|---|---|
+| Direct fire | 12.2 (4.5 shots) | 10.6 (5.2 shots) |
+| Blasts | 8.1 (5.9 hits) | 28.7 (13.8 hits) |
+| Vell win | 49% | 6% |
+
+Pooled dodge holds direct fire (a little less shock, though each shot
+hits the whole stack). Against bombs, dodge only makes them scatter (the
+dodge of everyone in reach counts, so a stack's counts three times), but
+one that lands hits each member at full strength: about 8 points in the
+open, more than a Vell's pool. One bomb takes out a stack, half a
+Lighter squad. The Vell put about 0.7 dodge per trooper-stage into it;
+a stack needs about 3 between them to break even against a Terran's
+6-point bomb. Cover is the real defence (blasts don't spread into
+forest, mountains or buildings, and a direct hit over a building is 5 to
+1), and it counts in the air too.
+
+
+
+### 11. The Vell against equal CPUs, and the opening race
+
+`margin` is now Hard's default for every faction (Measurements 10 showed
+it's better play and leaves Orrin v Terrans alone), and the Vell's style
+is `keep:2, stayUp:6`. From here every faction plays with it, so these
+measure the factions, not a skill gap. Hard, Lighter, 300 games a
+pairing, the Vell's pairings only, first-named faction's share.
+
+**Swarms.** Knobs tried with swarms on:
+
+| | Terrans v Vell | Orrin v Vell |
+|---|---|---|
+| Swarms off | 59% | 70% |
+| Swarms on | 98% | 96% |
+| `swarmBombs` (the CPU counts a bomb's damage for every member) | 98% | 97% |
+| Stacks of 2 (`swarmStack:2`) | 96% | 91% |
+| Stacks of 2 and `swarmBombs` | 94% | 92% |
+| Deploy spread out (`swarmStack:1`) | 62% | 76% |
+
+Swarms lose to the stacking itself; spread out, the CPU never stacks up,
+and it's swarms off again. In the games they lose on hexes: two stacks
+can't be near three hexes, and 86% of Terrans v swarmed Vell end on all
+three. **Nothing in the sim stops a stack splitting**: every member has
+its own order. Only the interface and the CPU give a stack one order. A
+CPU that split would have something a player can't do; a split control
+in the interface comes first.
+
+**Hovering over held hexes** (`hoverHeld`: guard a hex it already holds
+from the air rather than standing on it; a hex stays yours, and a
+building is cover 6 in the air too). The Vell's time in the air goes from
+69% to 84%, and the balance doesn't move: 59% and 70%. A stronger
+`stayUp` (10) doesn't either; `keep:3` is much worse (95%, 88%).
+
+**The opening race.** Watching who takes hexes (150 games against each,
+Hard, Lighter):
+
+| | Against Terrans | Against Orrin |
+|---|---|---|
+| First hex taken by the opponent | 133 of 150 | 145 of 150 |
+| Hexes held after turn 3, Vell / opponent | 0.83 / 1.11 | 0.66 / 1.62 |
+| Vell win | 41% | 29% |
+
+The Terrans and Orrin take hexes at the end of turn 1: 6 points take off
+and fly 6 cells in the first stage, and the rest flies them on to land.
+A Vell turn is 6 points: take-off 3 leaves 6 cells for the whole turn.
+They can't get there first, and the bases are buildings, where their
+bombs are at their weakest (5 to 1). No CPU change shortens that.
+Keeping nothing back on the first turn (`keepFrom:2`), or only with an
+enemy near (`keepNear:10` or `14`), makes it worse: they win 13–21%,
+since they fly no further in a turn and arrive with nothing to dodge
+with when the first bombs land.
+
+**Starting in the air** (`startAir:1`) gives a Vell the Terrans' 12
+cells on turn 1. With equal CPUs it's no longer too strong (Measurements
+10's 10–16% had `margin` on the Vell's side only):
+
+| | Hard, Lighter | Hard, Standard | Easy, Lighter | Easy, Standard |
+|---|---|---|---|---|
+| No rule change, the Vell's style | T 59, O 70 | T 60, O 85 | T 48, O 59 | T 42, O 75 |
+| Start in the air, the Vell's style | T 18, O 13 | T 14, O 20 | | |
+| Start in the air, `stayUp:6` only | T 33, O 41 | T 31, O 52 | | |
+| Start in the air, `stayUp:2` only | T 35, O 42 | T 36, O 54 | T 22, O 37 | |
+| Start in the air, plain play | T 41, O 51 | T 47, O 65 | T 30, O 40 | T 28, O 58 |
+
+(T: Terrans v Vell; O: Orrin v Vell. Vell mirrors 42–54%.)
+
+- **The opening race was most of the Vell's problem.** Starting in the
+  air with plain play is the closest to even: on average 11 points off
+  50% over those eight, against 15 without it.
+- **On Easy it overshoots against the Terrans** (28–30%).
+- **The Orrin always do 10–20 points better against the Vell than the
+  Terrans do,** with or without it. No rule for the Vell alone fixes
+  both pairings; that's for the forces table.
+
 ## After this
 
 **A terrain layout that's fair without mirroring** (8 shows that growing
 it at random over the whole field isn't: a 17-point lean, and flight
-doesn't help). Then the forces table re-measured (with the Vell's
-weakness, which flight and holding from the air didn't fix: 6, 9), then shared cells (rebased, with the
+doesn't help). Then the forces table re-measured (the Vell are close once the CPU plays
+them well, 10, but not with swarms), then shared cells (rebased, with the
 standoff it found on shared victory hexes fixed), then High Altitude and
 craters. The review against the 1977 Rules of Play turned up more:
 #76, #78–#82.

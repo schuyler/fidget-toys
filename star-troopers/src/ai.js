@@ -37,6 +37,34 @@ const MOVER_DEFENCE = 8;
 /** Line of sight between two cells, with each end's height. @typedef {(a: number, b: number, airA?: boolean, airB?: boolean) => boolean} See */
 /** What the CPU knows about flying (all true unless switched off to measure). @typedef {{ landOnHex: boolean, airDanger: boolean, heightSight: boolean }} Know */
 
+/**
+ * How the CPU plays each faction, where it differs from the default
+ * (DESIGN.md, Measurements 10). The Vell's pool is one stage's worth, and
+ * their dodge is full only in the air, so it:
+ * - keeps 2 points back from the first stage of two, to dodge with in the
+ *   second (keep);
+ * - counts ending a stage on the ground as costing 6, unless it's landing
+ *   to take its hex: the next take-off is half a turn, and dodge counts
+ *   half on the ground (stayUp);
+ * (Like everyone, on Hard it picks only among candidates within 1 of the
+ * best, so it doesn't land at random when it has little choice.)
+ * @type {Partial<Record<import('./sim.js').FactionKey, {keep?: number, keepFrom?: number, keepNear?: number, stayUp?: number, margin?: number, swarmBombs?: number, hoverHeld?: number}>>}
+ */
+export const STYLES = {
+  vell: { keep: 2, stayUp: 6 },
+};
+
+/**
+ * How it plays everyone, unless STYLES or opts say otherwise. On Hard it
+ * picks at random only among candidates within `margin` (1) of the best:
+ * better play than taking any of the top three, however far apart
+ * (DESIGN.md, Measurements 10). `swarmBombs` counts a bomb's damage for
+ * every member of a swarm, not one (0 = off).
+ */
+const DEFAULT_STYLE = { keep: 0, keepFrom: 1, keepNear: 0, stayUp: 0, margin: 1, swarmBombs: 0, hoverHeld: 0 };
+/** The CPU before styles (style: false). */
+const PLAIN_STYLE = { keep: 0, keepFrom: 1, keepNear: 0, stayUp: 0, margin: Infinity, swarmBombs: 0, hoverHeld: 0 };
+
 /** How far from its hex a supporting trooper wants to be, at most. */
 const SUPPORT_RANGE = 4;
 
@@ -53,18 +81,43 @@ const key = (/** @type {number} */ cell, /** @type {boolean} */ air) => cell * 2
  * @param {number} side
  * @param {number} seed
  * @param {{level?: 'easy'|'hard', bombAware?: boolean, fly?: boolean, landOnHex?: boolean, airDanger?: boolean, heightSight?: boolean,
+ *   reserveWeight?: number, keep?: number, keepFrom?: number, keepNear?: number, stayUp?: number, focusHexes?: number, margin?: number, swarmBombs?: number, hoverHeld?: number, style?: boolean,
  *   onDecide?: (info: {trooper: Trooper, goal: number, chosen: any, cands: any[], threatAt: Map<number, number>}) => void}} [opts]
  *   fly: false keeps it on the ground (a walker, as the CPU was before
  *   flight). landOnHex, airDanger and heightSight are on unless switched
  *   off, to measure what each part of flying is worth: knowing only the
  *   ground holds a hex, allowing for halved dodge in its danger estimates,
- *   and knowing sight depends on height. onDecide is a debugging hook: it
- *   sees every candidate and the pick.
+ *   and knowing sight depends on height. keep, stayUp and margin override
+ *   the faction's STYLES entry for every faction it plays; style: false
+ *   plays every faction the default way (the CPU before STYLES).
+ *   reserveWeight and focusHexes are for experiments. onDecide is a
+ *   debugging hook: it sees every candidate and the pick.
  */
 export function createAI(side, seed, opts = {}) {
   const rng = createRng(seed);
   const level = opts.level ?? 'hard';
   const fly = opts.fly ?? true;
+  // What points held back for the second stage are worth, against dodge
+  // spent now; and (experimental) how many Meeting hexes to go for (0 = all).
+  const reserveWeight = Number(opts.reserveWeight ?? 0.4);
+  const focusHexes = Number(opts.focusHexes ?? 0);
+  /**
+   * How it plays a faction: its STYLES entry (unless style: false), with
+   * any keep, stayUp or margin given in opts on top.
+   * @param {import('./sim.js').FactionKey} faction
+   */
+  const styleOf = (faction) => {
+    const base = opts.style === false ? PLAIN_STYLE : { ...DEFAULT_STYLE, ...STYLES[faction] };
+    return {
+      keep: Number(opts.keep ?? base.keep),
+      keepFrom: Number(opts.keepFrom ?? base.keepFrom),
+      keepNear: Number(opts.keepNear ?? base.keepNear),
+      stayUp: Number(opts.stayUp ?? base.stayUp),
+      margin: Number(opts.margin ?? base.margin),
+      swarmBombs: Number(opts.swarmBombs ?? base.swarmBombs),
+      hoverHeld: Number(opts.hoverHeld ?? base.hoverHeld),
+    };
+  };
   /** @type {Know} */
   const know = { landOnHex: opts.landOnHex ?? true, airDanger: opts.airDanger ?? true, heightSight: opts.heightSight ?? true };
   /** Assault attacker: the two victory hexes it means to take, chosen once. */
@@ -122,8 +175,15 @@ export function createAI(side, seed, opts = {}) {
       if (planned.has(t.id)) continue;
       const group = p.swarm ? mine.filter((m) => m.id === t.id || (m.cell === t.cell && canShare(game, [t, m]))) : [t];
       const size = group.length;
-      const budget = Math.min(...group.map((m) => spendable(game, m)));
+      const { keep, keepFrom, keepNear, stayUp, margin, swarmBombs, hoverHeld } = styleOf(t.faction);
+      let budget = Math.min(...group.map((m) => spendable(game, m)));
+      // Keep points back for the second stage, from turn keepFrom on, and
+      // (with keepNear) only with an enemy within that many cells.
+      const danger = !keepNear || foes.some((f) => hexDist(g, t.cell, f.cell) <= keepNear);
+      if (keep && p.stages === 2 && game.stage === 1 && game.turn >= keepFrom && danger) budget = Math.max(0, budget - keep);
       const goal = /** @type {number} */ (goals.get(t.id));
+      // Guarding a hex it already holds from the air, rather than standing on it.
+      const hover = !!hoverHeld && FACTIONS[t.faction].airDodge && game.victory.some((v) => v.cell === goal && v.owner === side);
       const wd = /** @type {Int32Array} */ (walkDist.get(goal));
       /**
        * Points still to spend to stand on the goal from a spot: walking or
@@ -229,22 +289,23 @@ export function createAI(side, seed, opts = {}) {
           // In a swarm every member's dodge counts for all, and anything
           // that hits the cell hits each of them.
           const scored = size > 1 ? { ...order, dodge: order.dodge * size } : order;
-          let score = scoreOrder(game, t, scored, end, goal, gd, gdHere, foes, see, shareOf, urgency, threat, taker, know, opts.bombAware ?? true)
+          let score = scoreOrder(game, t, scored, end, goal, gd, gdHere, foes, see, shareOf, urgency, threat, taker, know, opts.bombAware ?? true, swarmBombs ? size : 1, hover)
             + dealt + killBonus + (launching && bomb ? bomb.value * size : 0);
           if (size > 1) score -= (size - 1) * 0.4 * (1 + (2 * t.shock) / t.pool) * threat;
           // Points held back for the second stage are worth the fire they
           // could dodge there: each one adds to the defence against every
           // shot at it, up to the danger it will actually be in.
+          if (stayUp && !end.air && FACTIONS[t.faction].airDodge && !(taker && end.cell === goal && !hover)) score -= stayUp;
           if (sp.reserve) {
             const saved = Math.min(threat, dodgeSaving(game, t, end, foes, see, sp.reserve, know));
-            score += saved * 0.4 * (1 + (2 * t.shock) / t.pool);
+            score += saved * reserveWeight * (1 + (2 * t.shock) / t.pool);
           }
           cands.push({ order, score, target: bestTarget, dealt, end: end.cell, bomb: launching });
         }
       }
 
       cands.sort((a, b) => b.score - a.score);
-      const pick = choose(cands, level, rng);
+      const pick = choose(cands, level, rng, margin);
       opts.onDecide?.({ trooper: t, goal, chosen: pick, cands, threatAt });
       if (!pick) { for (const m of group) { orders[m.id] = idle(); planned.add(m.id); } continue; }
       for (const m of group) {
@@ -285,6 +346,13 @@ export function createAI(side, seed, opts = {}) {
       } else {
         hexes = focus;
       }
+    }
+    if (focusHexes && p.scenario === 'meeting' && hexes.length > focusHexes) {
+      // The hexes nearest the squad (by total distance), keeping any we hold.
+      const near = (/** @type {number} */ h) => mine.reduce((a, t) => a + hexDist(g, t.cell, h), 0);
+      const ours = (/** @type {number} */ h) => game.victory.some((v) => v.cell === h && v.owner === side);
+      const mirrored0 = (/** @type {number} */ h) => (side === 0 ? h : reflect(g, h));
+      hexes = hexes.slice().sort((a, b) => Number(ours(b)) - Number(ours(a)) || near(a) - near(b) || mirrored0(a) - mirrored0(b)).slice(0, focusHexes);
     }
     // Greedy: spread troopers across hexes, nearest first, with a cap per hex.
     const cap = Math.ceil(mine.length / hexes.length);
@@ -549,8 +617,10 @@ function threatNextTurn(game, t, cell, air, foes, see, shareOf, friendEnds) {
  * @param {boolean} taker  going for the hex itself, rather than supporting
  * @param {Know} know
  * @param {boolean} [bombAware]  weigh bombs launched at it this stage
+ * @param {number} [hits]  how many troopers a bomb landing on it would hit (a swarm's size, with swarmBombs)
+ * @param {boolean} [hover]  its goal is a hex it already holds, to guard from the air
  */
-function scoreOrder(game, t, order, end, goal, gd, gdHere, foes, see, shareOf, urgency, threat, taker, know, bombAware = true) {
+function scoreOrder(game, t, order, end, goal, gd, gdHere, foes, see, shareOf, urgency, threat, taker, know, bombAware = true, hits = 1, hover = false) {
   const p = game.params;
   const g = game.grid;
   let score = 0;
@@ -586,7 +656,7 @@ function scoreOrder(game, t, order, end, goal, gd, gdHere, foes, see, shareOf, u
         const half = know.airDanger && halfDodge(t, order);
         const sd = best.aim * points - (Math.ceil(hexDist(g, best.cell, t.cell) / 5) + dodgeValue(game, t, order.dodge, half));
         const bombs = meanBlastShock(game, BLAST[reach.dist], end.cell, end.air) * landChance(sd) * Math.min(1, 0.25 * launchers.length);
-        score -= bombs * 1.1 * care;
+        score -= bombs * 1.1 * care * hits;
       }
     }
   }
@@ -606,7 +676,7 @@ function scoreOrder(game, t, order, end, goal, gd, gdHere, foes, see, shareOf, u
   // airHold tuning parameter lets this one take it flying.
   const drive = urgency * (1 - 0.6 * hurt);
   const dg = hexDist(g, end.cell, goal);
-  const onGoal = dg === 0 && (!end.air || !know.landOnHex || holdsFromAir(p, t));
+  const onGoal = dg === 0 && (hover ? end.air : !end.air || !know.landOnHex || holdsFromAir(p, t));
   if (taker) {
     score += (gdHere - gd(end.cell, end.air)) * 0.9 * drive;
     if (onGoal) score += 3 * drive;
@@ -637,17 +707,19 @@ function scoreOrder(game, t, order, end, goal, gd, gdHere, foes, see, shareOf, u
 
 /**
  * Picks among the best candidates at random. Hard keeps to the top three,
- * weighted 3:2:1; easy picks from the top six evenly.
- * @template T
+ * weighted 3:2:1 (only those within `margin` of the best); easy picks from
+ * the top six evenly.
+ * @template {{score: number}} T
  * @param {T[]} cands sorted best first
  * @param {'easy'|'hard'} level
  * @param {import('./rng.js').Rng} rng
+ * @param {number} [margin]
  * @returns {T|undefined}
  */
-function choose(cands, level, rng) {
+function choose(cands, level, rng, margin = Infinity) {
   if (!cands.length) return undefined;
   if (level === 'easy') return cands[rng.int(Math.min(6, cands.length))];
-  const top = cands.slice(0, 3);
+  const top = cands.slice(0, 3).filter((c) => c.score >= cands[0].score - margin);
   const weights = [3, 2, 1].slice(0, top.length);
   let roll = rng.int(weights.reduce((a, b) => a + b, 0));
   for (let i = 0; i < top.length; i++) {

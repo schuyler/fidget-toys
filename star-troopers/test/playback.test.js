@@ -40,7 +40,7 @@ const PLAYTEST = { command: 1 };
 test('R13: after the last beat, playback shows exactly the game the stage left behind', () => {
   let stages = 0;
   for (const extra of [{ faction0: 'terrans', faction1: 'orrin', squad0: 6, squad1: 4 }, { faction0: 'vell', faction1: 'terrans', squad0: 6, squad1: 6, swarm: 1 }]) {
-    for (let seed = 1; seed <= 6; seed++) {
+    for (let seed = 1; seed <= 8; seed++) {
       eachStage({ ...PLAYTEST, ...extra, seed }, 30, ({ game, before, beats }) => {
         stages++;
         const end = stateAfter(before, beats, beats.length - 1);

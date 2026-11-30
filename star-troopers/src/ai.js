@@ -37,6 +37,23 @@ const MOVER_DEFENCE = 8;
 /** Line of sight between two cells, with each end's height. @typedef {(a: number, b: number, airA?: boolean, airB?: boolean) => boolean} See */
 /** What the CPU knows about flying (all true unless switched off to measure). @typedef {{ landOnHex: boolean, airDanger: boolean, heightSight: boolean }} Know */
 
+/**
+ * How the CPU plays each faction, where it differs from the default
+ * (DESIGN.md, Measurements 10). The Vell's pool is one stage's worth, and
+ * their dodge is full only in the air, so it:
+ * - keeps 2 points back from the first stage of two, to dodge with in the
+ *   second (keep);
+ * - counts ending a stage on the ground as costing 6, unless it's landing
+ *   to take its hex: the next take-off is half a turn, and dodge counts
+ *   half on the ground (stayUp);
+ * - on Hard, picks only among candidates within 1 of the best, so it
+ *   doesn't land at random when it has little choice (margin).
+ * @type {Partial<Record<import('./sim.js').FactionKey, {keep?: number, stayUp?: number, margin?: number}>>}
+ */
+export const STYLES = {
+  vell: { keep: 2, stayUp: 6, margin: 1 },
+};
+
 /** How far from its hex a supporting trooper wants to be, at most. */
 const SUPPORT_RANGE = 4;
 
@@ -53,32 +70,39 @@ const key = (/** @type {number} */ cell, /** @type {boolean} */ air) => cell * 2
  * @param {number} side
  * @param {number} seed
  * @param {{level?: 'easy'|'hard', bombAware?: boolean, fly?: boolean, landOnHex?: boolean, airDanger?: boolean, heightSight?: boolean,
- *   reserveWeight?: number, keep?: number, stayUp?: number, focusHexes?: number, margin?: number,
+ *   reserveWeight?: number, keep?: number, stayUp?: number, focusHexes?: number, margin?: number, style?: boolean,
  *   onDecide?: (info: {trooper: Trooper, goal: number, chosen: any, cands: any[], threatAt: Map<number, number>}) => void}} [opts]
  *   fly: false keeps it on the ground (a walker, as the CPU was before
  *   flight). landOnHex, airDanger and heightSight are on unless switched
  *   off, to measure what each part of flying is worth: knowing only the
  *   ground holds a hex, allowing for halved dodge in its danger estimates,
- *   and knowing sight depends on height. onDecide is a debugging hook: it
- *   sees every candidate and the pick.
+ *   and knowing sight depends on height. keep, stayUp and margin override
+ *   the faction's STYLES entry for every faction it plays; style: false
+ *   plays every faction the default way (the CPU before STYLES).
+ *   reserveWeight and focusHexes are for experiments. onDecide is a
+ *   debugging hook: it sees every candidate and the pick.
  */
 export function createAI(side, seed, opts = {}) {
   const rng = createRng(seed);
   const level = opts.level ?? 'hard';
   const fly = opts.fly ?? true;
-  // Pacing over a two-stage turn (experimental): what points held back for
-  // the second stage are worth, against dodge spent now, and how many to
-  // keep back from the first stage whatever happens.
-  const reserveWeight = opts.reserveWeight ?? 0.4;
-  const keep = opts.keep ?? 0;
-  // Experimental: what ending a stage on the ground costs a faction whose
-  // dodge is full only in the air (the next take-off, halved dodge), in
-  // score; and how many Meeting hexes to go for (0 = all of them).
-  const stayUp = opts.stayUp ?? 0;
-  const focusHexes = opts.focusHexes ?? 0;
-  // Experimental: Hard picks at random only among candidates scoring within
-  // this much of the best (Infinity = the top three, however far apart).
-  const margin = opts.margin ?? Infinity;
+  // What points held back for the second stage are worth, against dodge
+  // spent now; and (experimental) how many Meeting hexes to go for (0 = all).
+  const reserveWeight = Number(opts.reserveWeight ?? 0.4);
+  const focusHexes = Number(opts.focusHexes ?? 0);
+  /**
+   * How it plays a faction: its STYLES entry (unless style: false), with
+   * any keep, stayUp or margin given in opts on top.
+   * @param {import('./sim.js').FactionKey} faction
+   */
+  const styleOf = (faction) => {
+    const base = opts.style === false ? {} : STYLES[faction] ?? {};
+    return {
+      keep: Number(opts.keep ?? base.keep ?? 0),
+      stayUp: Number(opts.stayUp ?? base.stayUp ?? 0),
+      margin: Number(opts.margin ?? base.margin ?? Infinity),
+    };
+  };
   /** @type {Know} */
   const know = { landOnHex: opts.landOnHex ?? true, airDanger: opts.airDanger ?? true, heightSight: opts.heightSight ?? true };
   /** Assault attacker: the two victory hexes it means to take, chosen once. */
@@ -136,6 +160,7 @@ export function createAI(side, seed, opts = {}) {
       if (planned.has(t.id)) continue;
       const group = p.swarm ? mine.filter((m) => m.id === t.id || (m.cell === t.cell && canShare(game, [t, m]))) : [t];
       const size = group.length;
+      const { keep, stayUp, margin } = styleOf(t.faction);
       let budget = Math.min(...group.map((m) => spendable(game, m)));
       if (keep && p.stages === 2 && game.stage === 1) budget = Math.max(0, budget - keep);
       const goal = /** @type {number} */ (goals.get(t.id));

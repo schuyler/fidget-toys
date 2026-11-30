@@ -513,9 +513,13 @@ Easy picks evenly among its top six, so `margin` doesn't apply there;
 (46–55%). The Vell now spend 69–72% of their time in the air (49% before),
 take 40% more hexes, and games against them run 1–2 turns longer.
 
-- **The Vell were weak because the CPU played them badly.** Played to
-  their strengths (stay up, keep dodge for the second stage), they're
-  about even with the Terrans and a little behind the Orrin on Lighter.
+- **The CPU played the Vell badly,** and played to their strengths (stay
+  up, keep dodge for the second stage) they do much better. But part of
+  the gain above is a skill gap: `margin` is better play for every
+  faction (below), and here only the Vell had it. With `margin` for
+  every faction, the fair comparison, the Vell are at 59% and 70% on
+  Lighter (60% and 85% on Standard): far better than 85% and 94%, not
+  yet even.
 - **Not with swarms.** Stacked Vell barely improve: a shot or a blast
   hits all three, and nobody can split a swarm yet. That needs its own
   work.
@@ -539,8 +543,42 @@ checked.)
 **`margin` is better play for everyone.** The full CPU against one with
 `margin:1` on all sides (`versus.js 300 b=margin:1`, Hard, Lighter): 757
 to 1036, B ahead in every pairing (+279, about 6.6 standard errors).
-Adopting it for every faction would make Hard harder all round and may
-move the other pairings; not measured yet.
+Faction balance with the Vell's style (the CPU's default now, `STYLES` in
+`ai.js`) and `margin:1` for every faction too (`measure.js 300
+ai=margin:1`, Hard):
+
+| | Orrin v Terrans | Terrans v Vell | Orrin v Vell | Mirrors |
+|---|---|---|---|---|
+| Lighter, the Vell's style only | 46% | 43% | 57% | 48–52% |
+| Lighter, `margin` for everyone | 47% | 59% | 70% | 47–52% |
+| Standard, the Vell's style only | 67% | 46% | 74% | 47–50% |
+| Standard, `margin` for everyone | 66% | 60% | 85% | 47–51% |
+| Swarms on, either | 46–67% | 95–99% | 93–99% | 48–54% |
+
+It leaves Orrin v Terrans where it was, and the Vell lose the edge it gave
+them alone.
+
+**Why swarms still lose:** bombs. Shock the Vell take per game (Hard,
+Lighter, the Vell's style, 200 games against Terrans and Orrin):
+
+| | Swarms off | Swarms on |
+|---|---|---|
+| Direct fire | 12.2 (4.5 shots) | 10.6 (5.2 shots) |
+| Blasts | 8.1 (5.9 hits) | 28.7 (13.8 hits) |
+| Vell win | 49% | 6% |
+
+Pooled dodge holds direct fire (a little less shock, though each shot
+hits the whole stack). Against bombs, dodge only makes them scatter (the
+dodge of everyone in reach counts, so a stack's counts three times), but
+one that lands hits each member at full strength: about 8 points in the
+open, more than a Vell's pool. One bomb takes out a stack, half a
+Lighter squad. The Vell put about 0.7 dodge per trooper-stage into it;
+a stack needs about 3 between them to break even against a Terran's
+6-point bomb. Cover is the real defence (blasts don't spread into
+forest, mountains or buildings, and a direct hit over a building is 5 to
+1), and it counts in the air too.
+
+
 
 ## After this
 

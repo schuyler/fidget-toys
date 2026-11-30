@@ -7,7 +7,7 @@ import {
   pathCost, moveCost, flyCost, halfDodge, dodgeValue, coverValue, TERRAIN_MIX, TERRAIN_NAMES, orderMoveCost,
 } from '../src/sim.js';
 import { createGrid, reflect, axialToIndex, linePairs, rowOf, hexDist } from '../src/hex.js';
-import { createAI } from '../src/ai.js';
+import { createAI, STYLES } from '../src/ai.js';
 
 /**
  * Open 17×25 board with the given troopers (and optional terrain, hexes).
@@ -781,7 +781,7 @@ test('R14: a launch records its scatter die: 1-6 when it needed a roll, 0 when i
 
 test('R14: recording rolls changes nothing: a seeded CPU game ends in the same state as before', () => {
   const g = createGame({ combat: 'dice', command: 1, faction0: 'terrans', squad0: 6, faction1: 'vell', squad1: 6, swarm: 1, seed: 4242 });
-  const ais = [createAI(0, 1), createAI(1, 2)];
+  const ais = [createAI(0, 1, { style: false }), createAI(1, 2, { style: false })];   // the CPU before faction styles: this checks the dice, not the CPU
   for (let n = 0; n < 9 && g.winner < 0; n++) {
     const o = [];
     for (const ai of ais) ai.plan(g).forEach((x, i) => { if (x) o[i] = x; });
@@ -969,19 +969,19 @@ test('startAir (tuning): the Vell deploy flying, nobody else does', () => {
   }
 });
 
-test('CPU keep (experimental): in the first stage it leaves that many points for the second', () => {
+test('CPU keep: in the first stage it leaves that many points for the second (the Vell keep 2)', () => {
   for (let seed = 1; seed <= 6; seed++) {
     const g = board([{ side: 0, cell: C(8, 20), faction: 'vell' }, { side: 1, cell: C(8, 6), faction: 'terrans' }], {
       victory: [{ cell: C(8, 12), owner: -1 }, { cell: C(2, 12), owner: -1 }, { cell: C(14, 12), owner: -1 }],
     }, { stages: 2 });
     const t = g.troopers[0];
-    const o = createAI(0, seed, { keep: 2 }).plan(g)[0];
+    const o = createAI(0, seed).plan(g)[0];
     const spent = orderMoveCost(g, t, o) + o.fire + o.dodge + o.overwatch + (o.launch ?? 0);
     assert.ok(spent <= spendable(g, t) - 2, `seed ${seed}: spent ${spent}`);
   }
 });
 
-test('CPU stayUp and margin (experimental): a Vell with no points left stays in the air', () => {
+test('CPU style for the Vell (stayUp and margin): a Vell with no points left stays in the air', () => {
   const landings = (/** @type {any} */ opts) => {
     let n = 0;
     for (let seed = 1; seed <= 12; seed++) {
@@ -996,9 +996,11 @@ test('CPU stayUp and margin (experimental): a Vell with no points left stays in 
   };
   // Hard picks among its top three however far apart, so without margin it
   // lands half the time, stayUp or not.
-  assert.ok(landings({}) > 0);
-  assert.ok(landings({ stayUp: 6 }) > 0);
-  assert.equal(landings({ stayUp: 6, margin: 1 }), 0);
+  assert.ok(landings({ style: false }) > 0);
+  assert.ok(landings({ style: false, stayUp: 6 }) > 0);
+  assert.equal(landings({ style: false, stayUp: 6, margin: 1 }), 0);
+  assert.equal(landings({}), 0);   // the Vell's style
+  assert.deepEqual(STYLES.vell, { keep: 2, stayUp: 6, margin: 1 });
 });
 
 test('swarms share a cell only at one height', () => {

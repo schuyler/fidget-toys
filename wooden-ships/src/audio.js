@@ -11,6 +11,8 @@
 const SOUND_SPEED = 343;
 /** The bed's share of the mix: well under the guns, so they carry on a small speaker too. */
 const BED_LEVEL = 0.6;
+/** The guns' level in the mix (about +4 dB over the rest of the effects). */
+const GUN_LEVEL = 1.6;
 /** Longest delay before a far gun is heard, seconds. */
 const MAX_DELAY = 1.5;
 
@@ -90,18 +92,23 @@ export function createSynth(ctx, out) {
   comp.threshold.value = -6;
   comp.knee.value = 4;
   comp.ratio.value = 12;
-  comp.attack.value = 0.003;
+  comp.attack.value = 0.001;
   comp.release.value = 0.2;
-  comp.connect(out);
+  // headroom: everything comes in ~4.4 dB down, so the guns pass under the
+  // limiter rather than being flattened by it, and goes back up after
+  const trim = gain(0.6);
+  trim.connect(comp);
+  const makeup = gain(1.25);
+  comp.connect(makeup).connect(out);
   const sfx = gain(1);
-  sfx.connect(comp);
+  sfx.connect(trim);
   const bedBus = gain(0);
   // the bed's rumble below ~60 Hz is felt more than heard, and muddies the guns
   const bedHp = filter('highpass', 60);
   // ducking: a gun drops the bed for a moment, so the blast sits on top of
   // the wind, sea and surf even on a small speaker that can't play its bass
   const duck = gain(1);
-  bedBus.connect(duck).connect(bedHp).connect(comp);
+  bedBus.connect(duck).connect(bedHp).connect(trim);
   /** Duck the bed at `at` seconds from now, to `floor` (0–1) of its level. @param {number} at @param {number} floor */
   function duckBed(at, floor) {
     const t = ctx.currentTime + at;
@@ -137,8 +144,12 @@ export function createSynth(ctx, out) {
     for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; curve[i] = Math.tanh(3 * x) / Math.tanh(3); }
     shaper.curve = curve;
   }
+  // everything a gun makes goes out through gunBus, so the guns' level in
+  // the mix is one number
+  const gunBus = gain(GUN_LEVEL);
+  gunBus.connect(sfx);
   const bodyBus = gain(0.9);
-  shaper.connect(bodyBus).connect(sfx);
+  shaper.connect(bodyBus).connect(gunBus);
   bodyBus.connect(echoIn);
 
   // --- One-off building blocks -----------------------------------------------
@@ -200,8 +211,8 @@ export function createSynth(ctx, out) {
     duckBed(at, 1 - 0.82 * near); // your own: about −15 dB; far guns duck it less
     const pitch = rand(0.9, 1.1);
     const p = panner(pan);
-    p.connect(sfx);
-    const wet = gain(0.25 + 0.75 * (1 - near));
+    p.connect(gunBus);
+    const wet = gain((0.25 + 0.75 * (1 - near)) * GUN_LEVEL);
     p.connect(wet).connect(echoIn);
     // Measured against recordings (tools/sound-sampler.cjs isolated): a real
     // boom is broadband rumble centred ~50–70 Hz with plenty at 150–400 Hz,

@@ -1,6 +1,6 @@
 // Checks Wooden Ships in a browser: menus, a CPU game in portrait and
 // landscape, steering (drag, keys and the wheel), the screen-relative fire
-// buttons, holding them for charged shots, the camera and its off-screen arrow (across the seam of the
+// buttons (firing on press, and with ?charge=1 holding them for charged shots), the camera and its off-screen arrow (across the seam of the
 // wrapped sea too), the draw clock, the end screen and its Settings button,
 // Back in the ☰ menu, and Reduce Motion (no screen shake when a rock strike
 // would shake it).
@@ -146,12 +146,33 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/wheel-${vp.width}x${vp.height}.png` });
   }
 
-  // 2c. Charged shots: hold a cannon to raise the guns, let go to fire farther.
+  // 2b'. Without ?charge=1 there are no charged shots: pressing a cannon fires
+  // there and then, flat to full range, and nothing is held.
+  {
+    const p = await page({ width: 390, height: 780 }, '&seed=42', { mode: 'cpu-easy', islands: 'none', wind: 'shifty', shadow: 'on', crew: '3' });
+    await p.click('#start-new');
+    await p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 6000 });
+    const d0 = await dbg(p);
+    const left = d0.leftIsStarboard ? 1 : 0;
+    await p.mouse.move(d0.buttons[0].x, d0.buttons[0].y);
+    await p.mouse.down();
+    await p.waitForTimeout(250);
+    const held = await dbg(p);
+    check(held.ships[0].reload[left] > 0 && !held.ships[0].aim[left].aiming, 'no ?charge=1: pressing a cannon fires at once, nothing is held');
+    check(held.ships[0].aim[left].range === 300, `no ?charge=1: every shot flies full range (${held.ships[0].aim[left].range} m)`);
+    await p.mouse.up();
+    await p.keyboard.down('z');
+    await p.waitForTimeout(100);
+    check((await dbg(p)).ships[0].aim.every((t) => !t.aiming), 'no ?charge=1: holding Z raises no guns');
+    await p.keyboard.up('z');
+  }
+
+  // 2c. Charged shots (?charge=1): hold a cannon to raise the guns, let go to fire farther.
   // A click is a tap; holding a fire key works the same way. The buttons swap
   // sides as she turns, so letting go fires the side that was pressed.
   {
     const vp = { width: 390, height: 780 };
-    const p = await page(vp, '&seed=42', { mode: 'cpu-easy', islands: 'none', wind: 'shifty', shadow: 'on', crew: '3' });
+    const p = await page(vp, '&seed=42&charge=1', { mode: 'cpu-easy', islands: 'none', wind: 'shifty', shadow: 'on', crew: '3' });
     await p.click('#start-new');
     await p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 6000 });
     const d0 = await dbg(p);

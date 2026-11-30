@@ -1,6 +1,6 @@
 // Wires the simulation, renderer, input, CPU and sound together.
 
-import { createGame, nextRound, applyInput, step, stateHash, isin, deg, PORT, STARBOARD, BLUE, RED, DRAW } from './sim.js';
+import { createGame, nextRound, applyInput, step, stateHash, isin, deg, PORT, STARBOARD, BLUE, RED, DRAW, DEFAULTS } from './sim.js';
 import { createAI } from './ai.js';
 import { createRenderer, loadAssets, COLORS } from './render.js';
 import { createAudio } from './audio.js';
@@ -48,6 +48,13 @@ const query = new URLSearchParams(location.search);
 const debug = query.has('debug');
 /** Steering is the wheel, on every device. ?steer=drag brings back the old drag-anywhere steering (kept for comparison; not offered in Settings). @type {'drag'|'wheel'} */
 const steerMode = query.get('steer') === 'drag' ? 'drag' : 'wheel';
+/**
+ * ?charge=1: charged shots (hold a fire button to fire farther). Off, every
+ * shot is a flat full-range one fired the moment the button is pressed.
+ * Hidden while the controls are reworked. Online the host's page decides,
+ * and the guest plays what the host sends.
+ */
+const chargeFlag = query.get('charge') === '1';
 /** ?arc=0: no dashed arc from your guns to the splashdown marker while you charge (for a playtest without it). */
 const showArc = query.get('arc') !== '0';
 /** ?debug: state hash after each of the last 300 ticks, so browser tests can compare two devices at the same tick. */
@@ -99,7 +106,8 @@ const you = () => (net ? net.local : BLUE);
 /**
  * The game's settings, as createGame takes them. A network guest gets
  * exactly the host's, from the start message.
- * @typedef {{ seed: number, islands: string, wind: string, shadow: boolean, crewPerGun: number }} Deal
+ * charged: charged shots on (?charge=1 on the host's page).
+ * @typedef {{ seed: number, islands: string, wind: string, shadow: boolean, crewPerGun: number, charged: boolean }} Deal
  */
 
 /** @returns {Deal} */
@@ -110,6 +118,7 @@ function deal() {
     wind: settings.wind,
     shadow: CHOICES.shadow[/** @type {'on'|'off'} */ (settings.shadow)],
     crewPerGun: CHOICES.crew[/** @type {'2'|'3'|'5'} */ (settings.crew)],
+    charged: chargeFlag,
   };
 }
 
@@ -118,8 +127,9 @@ function deal() {
  * @param {Deal} [fixed] a network guest plays exactly the host's game
  */
 function newGame(start = true, fixed) {
-  const d = fixed ?? deal();
-  game = createGame({ ...d });
+  const { charged, ...d } = fixed ?? deal();
+  // tapRange = gunRange is the sim's game without charged shots.
+  game = createGame(charged ? { ...d } : { ...d, tapRange: DEFAULTS.gunRange });
   ai = net ? null : createAI(RED, (d.seed * 7 + 3) >>> 0, { level: settings.mode === 'cpu' ? 'hard' : 'easy' });
   resetPlay(start);
 }
@@ -215,13 +225,18 @@ function issue(input) {
   else applyInput(game, you(), input);
 }
 
+/** Whether this game has charged shots (see ?charge=1): read from the game, so an online guest follows the host. */
+const charging = () => game.params.tapRange < game.params.gunRange;
+
 /**
  * A fire button pressed: that side's guns start to rise (once she's loaded).
+ * Without charged shots it fires there and then.
  * @param {number|string} holder pointer id or key @param {number} button
  */
 function aim(holder, button) {
   if (!actionsOn()) return;
   const battery = batteryFor(button);
+  if (!charging()) { issue({ type: 'fire', battery }); return; }
   aimed.set(holder, battery);
   issue({ type: 'aim', battery });
 }
@@ -342,7 +357,7 @@ canvas.addEventListener('pointercancel', lift);
 const KEYMAP = /** @type {Record<string, string>} */ ({
   ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right',
 });
-/** Fire keys → screen button: Z or Q fires the left one, X or E the right. Hold to fire farther. */
+/** Fire keys → screen button: Z or Q fires the left one, X or E the right. With charged shots, hold to fire farther. */
 const FIRE_KEYS = /** @type {Record<string, number>} */ ({ z: 0, Z: 0, q: 0, Q: 0, x: 1, X: 1, e: 1, E: 1 });
 window.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]')) return;
@@ -494,7 +509,7 @@ function issueUrl() {
   const title = `Wooden Ships: out of sync at tick ${tick}`;
   const body = [
     `The two devices disagreed at tick ${tick}.`, '',
-    ...['seed', 'islands', 'wind', 'shadow', 'crewPerGun'].map((k) => `- ${k}: ${p[k]}`), '',
+    ...['seed', 'islands', 'wind', 'shadow', 'crewPerGun', 'tapRange'].map((k) => `- ${k}: ${p[k]}`), '',
     'What happened just before:', '',
   ].join('\n');
   return `https://github.com/schuyler/fidget-toys/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
@@ -787,7 +802,8 @@ $('start-join').addEventListener('click', () => {
 function dealFrom(m) {
   const ok = Number.isInteger(m.seed) && typeof m.islands === 'string' && typeof m.wind === 'string'
     && typeof m.shadow === 'boolean' && Number.isInteger(m.crewPerGun) && m.crewPerGun > 0;
-  return ok ? { seed: m.seed, islands: m.islands, wind: m.wind, shadow: m.shadow, crewPerGun: m.crewPerGun } : null;
+  // charged is optional: a host without it plays without charged shots.
+  return ok ? { seed: m.seed, islands: m.islands, wind: m.wind, shadow: m.shadow, crewPerGun: m.crewPerGun, charged: m.charged === true } : null;
 }
 
 /** Input delays a start message may ask for, in ticks (1 is 33 ms, 30 is a second). @param {any} n */

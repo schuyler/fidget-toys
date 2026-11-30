@@ -197,8 +197,9 @@ The CPU gets no shot a person can't make:
 - **What it still does better is judgement, not input.** It predicts
   where you'll be by assuming you hold your course; a person has to
   guess. Like the rings, it doesn't allow for its own turn during the
-  ripple. Projecting its rudder forward made it worse: its rudder flicks
-  from hard over one way to the other every few ticks.
+  ripple. Projecting its rudder forward made it worse, both when its
+  rudder flicked from hard over one way to the other every few ticks and
+  after that was fixed (#136; RULES.md, Notes).
 
 Headless results are in RULES.md (Notes).
 

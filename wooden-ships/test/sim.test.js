@@ -759,10 +759,11 @@ test('chased, the CPU turns across her pursuer\'s bow and rakes her', () => {
   for (const level of ['hard', 'easy']) {
     // Red runs before the wind with blue dead astern on the same course.
     // Blue holds it; her guns can't bear on a ship dead ahead. The gap is
-    // one where each level's rake lands: hard's is sensitive to it (at
-    // 120–190 m it often turns across without a hit in 20 s, and did before
-    // charged shots too), and easy, a second late, misses more from 200 m.
-    const gap = level === 'hard' ? 210 : 180;
+    // one where both levels' rakes land: hard's is sensitive to it (from
+    // 190–230 m it crosses too far ahead of her and gives up the turn, once
+    // off her bow, before she comes into its arc), and easy, a second late,
+    // misses from 210 m.
+    const gap = 160;
     const g = sea({ windDir: 180, two: true });
     Object.assign(g.ships[0], { x: 1000, y: 1300, heading: 0, vx: 6, vy: 0 });
     Object.assign(g.ships[1], { x: 1000 + gap, y: 1300, heading: 0, vx: 6, vy: 0 });

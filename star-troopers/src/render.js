@@ -279,11 +279,6 @@ export function createRenderer(canvas) {
       ctx.lineWidth = Math.max(2, size * 0.1);
       ctx.strokeStyle = col;
       ctx.stroke();
-      ctx.fillStyle = col;
-      ctx.font = `${Math.round(size * 0.55)}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('◆', x, y - size * 0.55);
     });
     if (scene.reachAlt) drawReachOutline(scene.reachAlt, true);
     if (scene.reach) drawReachOutline(scene.reach);

@@ -29,7 +29,7 @@ const P = {
   dapple: ['#1d5a55', '#103a38'], glow: ['#5fffe0', '#c77dff'], slab: ['#33292b', '#5c4842'],
   ripple: 'rgba(130,200,255,0.35)',
   pad: '#3a3f60', padRim: '#4d5380', roof: ['#6b7299', '#8c94c0'], window: '#ffd27a', beacon: '#9fe8ff',
-  grid: 'rgba(150,190,255,0.13)', dot: 'rgba(170,210,255,0.28)',
+  grid: 'rgba(150,190,255,0.08)', dot: 'rgba(170,210,255,0.16)',
 };
 
 /**

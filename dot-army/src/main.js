@@ -60,8 +60,7 @@ const query = new URLSearchParams(location.search);
 const debug = query.has('debug');
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game'));
-// ?fx turns on experimental effects (kill puff, attacker brightening); off by default.
-const renderer = createRenderer(canvas, { fx: query.has('fx') });
+const renderer = createRenderer(canvas);
 const audio = createAudio();
 
 /** @type {import('./sim.js').Game} */

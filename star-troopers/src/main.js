@@ -343,15 +343,14 @@ function renderPopover() {
   const free = plot.free(game, u, d);
   let html = '';
   if (pop.kind === 'unit') {
-    html = `<h3>${unitName(u)} · ${free} of ${plot.budget(game, u)} free</h3>
+    html = `<h3>${unitName(u)} · ${free} of ${plot.budget(game, u)} TP free</h3>
       ${stepper('Dodge', 'dodge', d.dodge)}
-      ${stepper('Watch', 'overwatch', d.overwatch)}
+      ${stepper('Overwatch', 'overwatch', d.overwatch)}
       ${(d.launch ?? 0) > 0 ? stepper('Bomb', 'launch', d.launch ?? 0) : ''}
       <div class="presets">
         <button data-act="bomb" ${plot.bombAt(game, u, d, u.cell) ? '' : 'disabled'}>${(d.launch ?? 0) > 0 ? 'Re-aim bomb' : 'Bomb…'}</button>
         <button data-act="clear">Clear</button>
-      </div>
-      <p class="note">Dodge makes every shot at it harder this stage. Watch shoots the nearest enemy that moves within 6 cells in sight.</p>`;
+      </div>`;
   } else if (pop.kind === 'fire') {
     const target = pop.target;
     const pv = plot.shotPreview(game, u, target, d.fire);

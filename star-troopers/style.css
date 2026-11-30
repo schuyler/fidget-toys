@@ -139,7 +139,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 }
 #popover h3 { margin: 0 0 6px; font-size: 14px; }
 #popover .line { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
-#popover .line .name { width: 64px; color: var(--muted); }
+#popover .line .name { width: 76px; color: var(--muted); }
 #popover .line .val { min-width: 20px; text-align: center; font-weight: 600; }
 #popover .step { width: 34px; height: 32px; border-radius: 8px; border: 1px solid var(--edge); background: var(--bg); font-size: 17px; }
 #popover .note { color: var(--muted); font-size: 13px; margin: 4px 0; line-height: 1.35; }

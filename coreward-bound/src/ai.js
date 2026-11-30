@@ -30,6 +30,8 @@ import { hexDist, within } from './hex.js';
 /** @typedef {import('./sim.js').Neutral} Neutral */
 
 const INF = 0xffff;
+/** Rounds without any change in relics held, found or left to find before the CPU takes more risks. */
+const STALL_ROUNDS = 6;
 
 /** Exact odds of the attacker winning a fight to the finish, by the dice (see battle in sim.js). */
 const oddsMemo = new Map();
@@ -83,6 +85,9 @@ export function createAI(civ, seed, opts = {}) {
   let chained = new Set();
   /** hexes stacks have jumped from this turn: nobody jumps back into one */
   let left = new Set();
+  /** the hunt's state when it last changed, and the half-turn it did (see stalled) */
+  let lastSig = '';
+  let sigSince = 0;
   /** @type {Set<string>} goals dropped for the rest of the turn: no jump toward them was worth making */
   let vetoed = new Set();
   /** @type {Map<number, string>} the goal a stack in a hex was working on, carried over from last turn */
@@ -249,10 +254,21 @@ export function createAI(civ, seed, opts = {}) {
       mine, works, own, theirs, heldAt, landCost, threat, sight, loose, carriers, cover, coverMax, unfound,
       myHeld, theirHeld, toWin: p.relicsToWin, fa: level(game, civ, FORCE),
       closing: myHeld >= p.relicsToWin, // four held: hold them through the rival's turn
+      stalled: stalled(game, `${myHeld}:${theirHeld}:${unfound}:${loose.size}:${carriers.length}`),
       desperate: theirHeld >= p.relicsToWin, // the rival wins at the start of its turn unless one is taken back now
     };
   }
   /** @typedef {ReturnType<typeof look>} View */
+
+  /**
+   * Has nothing changed in the hunt (relics held, found and left to find)
+   * for stallRounds rounds? Then the CPU takes more risks to break it.
+   * @param {Game} game @param {string} sig
+   */
+  function stalled(game, sig) {
+    if (sig !== lastSig) { lastSig = sig; sigSince = game.turn; }
+    return game.turn - sigSince >= 2 * STALL_ROUNDS;
+  }
 
   /**
    * For each hex, how many hexes a stack landing there would search that
@@ -395,7 +411,7 @@ export function createAI(civ, seed, opts = {}) {
   function keep(game, v, cell) {
     if (!v.mine[cell]) return 0;
     const t = v.threat[cell];
-    if (v.heldAt[cell]) return Math.min(hard ? 10 : 8, Math.max(Math.ceil(t) + 1, v.closing ? 3 : 1));
+    if (v.heldAt[cell]) return Math.min(hard ? 10 : 8, Math.max(Math.ceil(v.stalled ? t / 2 : t) + 1, v.closing ? 3 : 1));
     if (cell === game.civs[civ].home) return Math.min(4, Math.ceil(t / 2));
     return Math.min(2, Math.ceil(t / 3));
   }
@@ -642,7 +658,7 @@ export function createAI(civ, seed, opts = {}) {
     // searching: a fleet each, from stacks with fleets to spare
     if (v.unfound > 0 && v.coverMax > 0) {
       const small = v.own.length < 4;
-      const want = Math.min(v.unfound, hard && !small ? 2 + (game.turn < 24 ? 1 : 0) : 1);
+      const want = Math.min(v.unfound, (hard && !small ? 2 + (game.turn < 24 ? 1 : 0) : 1) + (v.stalled ? 1 : 0));
       let scouts = 0;
       const lone = [...free].filter(([cell, n]) => !v.mine[cell] && n <= 2);
       const others = [...free].filter(([cell, n]) => (v.mine[cell] || n > 2) && (!small || n !== game.params.foundCost)).sort((a, b) => b[1] - a[1]);
@@ -673,7 +689,7 @@ export function createAI(civ, seed, opts = {}) {
     for (let k = 0; k < game.grid.N; k++) {
       const i = frame(game.grid.N, k);
       if (!v.cover[i] || f[i] === INF || vetoed.has(`f${i}`)) continue;
-      let s = v.cover[i] / (1 + f[i] / 2) - (isCore(game, i) ? 3 : 0);
+      let s = v.cover[i] / Math.pow(1 + f[i] / 2, 1.5) - (isCore(game, i) ? 3 : 0);
       if (keyed === `f${i}`) s *= 1.3;
       if (s > bs) { bs = s; best = i; }
     }

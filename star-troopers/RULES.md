@@ -561,6 +561,7 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `mirrorHexes` | 1 | Tuning: 1 = Meeting victory hexes are a mirror image; 0 = three anywhere in the centre band |
 | `startAir` | 1 | The Vell deploy flying (1), or everyone on the ground (0); Assault defenders always start on the ground (DESIGN.md, Measurements 12) |
 | `airHold` | 0 | Tuning: who takes and holds a victory hex flying over it: 0 nobody, 1 any flyer, 2 the Vell only (no help to the Vell: DESIGN.md, Measurements 9) |
+| `airHalfTurn` | 0 | Tuning: 1 = a Terran or Orrin that spent any of a game-turn's first stage in the air dodges at half strength in the second too (rule 8.23 read per game-turn; the Vell keep the per-stage rule, 23.2). No effect on balance with the current CPU (DESIGN.md, Measurements 13) |
 | `seed` | random | Same seed and same orders = same game |
 
 ## Later

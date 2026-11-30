@@ -525,12 +525,16 @@ function standingDefence(game, t, cell, air, from) {
 
 /**
  * Would a trooper's dodge count half next stage if it stays at this
- * height? (Terrans and Orrin in the air, Vell on the ground.)
- * @param {Trooper} t @param {boolean} air @param {Know} know
+ * height? (Terrans and Orrin in the air, Vell on the ground.) With
+ * airHalfTurn, Terrans and Orrin flying any of the first stage stay halved
+ * in the second, wherever they end it (rule 8.23 per game-turn).
+ * @param {Game} game @param {Trooper} t @param {boolean} air @param {Know} know
  */
-function halfAt(t, air, know) {
+function halfAt(game, t, air, know) {
   if (!know.airDanger) return false;
-  return FACTIONS[t.faction].airDodge ? !air : air;
+  if (FACTIONS[t.faction].airDodge) return !air;
+  const p = game.params;
+  return air || (!!p.airHalfTurn && p.stages === 2 && game.stage === 1 && (t.air || !!t.flew));
 }
 
 /**
@@ -557,7 +561,7 @@ function nextShot(game, f) {
 function dodgeSaving(game, t, end, foes, see, points, know) {
   const p = game.params;
   let saved = 0;
-  const dodge = dodgeValue(game, t, points, halfAt(t, end.air, know));
+  const dodge = dodgeValue(game, t, points, halfAt(game, t, end.air, know));
   for (const f of foes) {
     if (!see(f.cell, end.cell, f.air, end.air)) continue;
     const attack = Math.ceil(nextShot(game, f) / 2) * f.aim;

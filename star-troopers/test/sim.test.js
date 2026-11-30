@@ -898,6 +898,28 @@ test('halved dodge counts in a shot\'s defence and against a bomb\'s accuracy', 
   assert.equal(ev.launches[0].sd, 6 - (1 + 4));
 });
 
+test('airHalfTurn (tuning): Terrans and Orrin that flew in the first stage dodge at half in the second too (rule 8.23); the Vell keep the per-stage rule (23.2)', () => {
+  assert.equal(DEFAULTS.airHalfTurn, 0);
+  const play = (/** @type {number} */ airHalfTurn) => {
+    // Stage 1: the Terran lands; the Vell flies all of it. Stage 2: the Terran is shot standing on the ground
+    const g = board([
+      { side: 0, cell: C(2, 9) },
+      { side: 1, cell: C(6, 9), air: true },
+      { side: 1, cell: C(6, 13), air: true, faction: 'vell' },
+    ], {}, { stages: 2, airHalfTurn });
+    resolveTurn(g, orders(g, { 1: { air: false }, 2: {} }));          // stage 1: the Terran lands, the Vell stays up
+    const t = g.troopers[1], v = g.troopers[2];
+    const halfT = halfDodge(t, idle()), halfV = halfDodge(v, idle());
+    const ev = resolveTurn(g, orders(g, { 0: { target: 1, fire: 3 }, 1: { dodge: 2 }, 2: { dodge: 1 } }));
+    resolveTurn(g, orders(g, {}));                                     // a new game-turn: back to full
+    return { halfT, halfV, defence: ev.shots[0].defence, after: halfDodge(t, idle()) };
+  };
+  // Per stage (the default): on the ground all of stage 2, full dodge 2 x 2
+  assert.deepEqual(play(0), { halfT: false, halfV: false, defence: 1 + 1 + 4, after: false });
+  // Per game-turn: halved to 2 in stage 2; the Vell, up all stage, stays full; next turn it's full again
+  assert.deepEqual(play(1), { halfT: true, halfV: false, defence: 1 + 1 + 2, after: false });
+});
+
 test('a ground-level blast reaches flyers too (rule 10.34), at their height\'s terrain value', () => {
   const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9), air: true }], { terrain: [[C(6, 9), LAKE]] });
   const ev = resolveTurn(game, orders(game, { 0: { launch: 5, launchAt: C(6, 9) } }));

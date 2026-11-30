@@ -94,7 +94,8 @@ export const DEFAULTS = {
   recoverWhenHit: 0,        // tuning knob: 1 = troopers recover even when hit (the original: only if not hit)
   mirror: 1,                // tuning: 1 = terrain is a mirror image top to bottom; 0 = grown over the whole field
   mirrorHexes: 1,           // tuning: 1 = Meeting victory hexes are a mirror image; 0 = three anywhere in the centre band
-  airHold: 0,               // tuning: who takes and holds a victory hex from the air: 0 = nobody (the ground only), 1 = any flyer, 2 = Vell flyers only
+  airHold: 0,
+  startAir: 0,              // tuning: 1 = Vell (whose dodge is full only in the air) deploy flying               // tuning: who takes and holds a victory hex from the air: 0 = nobody (the ground only), 1 = any flyer, 2 = Vell flyers only
   seed: 1,
 };
 
@@ -315,6 +316,7 @@ function generate(game) {
       const spot = Math.floor(k / stack);
       const col = Math.min(grid.W - 1, Math.floor(((2 * spot + 1) * grid.W) / (2 * spots)));
       const t = addTrooper(game, side, sideFaction(game, side), cellAt(grid, col, row));
+      t.air = !!params.startAir && FACTIONS[t.faction].airDodge;
       t.dugIn = side === game.defender;
     }
     // Leaders, spread across the line.

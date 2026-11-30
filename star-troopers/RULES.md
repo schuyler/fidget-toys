@@ -550,6 +550,7 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `dodgeAimCap` | 0 | Tuning: dodge counts at most this much per point (0 = full Aim) |
 | `mirror` | 1 | Tuning: 1 = terrain is a mirror image; 0 = grown over the whole field (not fair: see DESIGN.md, Measurements 8) |
 | `mirrorHexes` | 1 | Tuning: 1 = Meeting victory hexes are a mirror image; 0 = three anywhere in the centre band |
+| `startAir` | 0 | Tuning: 1 = the Vell deploy flying (DESIGN.md, Measurements 10) |
 | `airHold` | 0 | Tuning: who takes and holds a victory hex flying over it: 0 nobody, 1 any flyer, 2 the Vell only (no help to the Vell: DESIGN.md, Measurements 9) |
 | `seed` | random | Same seed and same orders = same game |
 

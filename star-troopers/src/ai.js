@@ -53,6 +53,7 @@ const key = (/** @type {number} */ cell, /** @type {boolean} */ air) => cell * 2
  * @param {number} side
  * @param {number} seed
  * @param {{level?: 'easy'|'hard', bombAware?: boolean, fly?: boolean, landOnHex?: boolean, airDanger?: boolean, heightSight?: boolean,
+ *   reserveWeight?: number, keep?: number, stayUp?: number, focusHexes?: number, margin?: number,
  *   onDecide?: (info: {trooper: Trooper, goal: number, chosen: any, cands: any[], threatAt: Map<number, number>}) => void}} [opts]
  *   fly: false keeps it on the ground (a walker, as the CPU was before
  *   flight). landOnHex, airDanger and heightSight are on unless switched
@@ -65,6 +66,19 @@ export function createAI(side, seed, opts = {}) {
   const rng = createRng(seed);
   const level = opts.level ?? 'hard';
   const fly = opts.fly ?? true;
+  // Pacing over a two-stage turn (experimental): what points held back for
+  // the second stage are worth, against dodge spent now, and how many to
+  // keep back from the first stage whatever happens.
+  const reserveWeight = opts.reserveWeight ?? 0.4;
+  const keep = opts.keep ?? 0;
+  // Experimental: what ending a stage on the ground costs a faction whose
+  // dodge is full only in the air (the next take-off, halved dodge), in
+  // score; and how many Meeting hexes to go for (0 = all of them).
+  const stayUp = opts.stayUp ?? 0;
+  const focusHexes = opts.focusHexes ?? 0;
+  // Experimental: Hard picks at random only among candidates scoring within
+  // this much of the best (Infinity = the top three, however far apart).
+  const margin = opts.margin ?? Infinity;
   /** @type {Know} */
   const know = { landOnHex: opts.landOnHex ?? true, airDanger: opts.airDanger ?? true, heightSight: opts.heightSight ?? true };
   /** Assault attacker: the two victory hexes it means to take, chosen once. */
@@ -122,7 +136,8 @@ export function createAI(side, seed, opts = {}) {
       if (planned.has(t.id)) continue;
       const group = p.swarm ? mine.filter((m) => m.id === t.id || (m.cell === t.cell && canShare(game, [t, m]))) : [t];
       const size = group.length;
-      const budget = Math.min(...group.map((m) => spendable(game, m)));
+      let budget = Math.min(...group.map((m) => spendable(game, m)));
+      if (keep && p.stages === 2 && game.stage === 1) budget = Math.max(0, budget - keep);
       const goal = /** @type {number} */ (goals.get(t.id));
       const wd = /** @type {Int32Array} */ (walkDist.get(goal));
       /**
@@ -235,16 +250,17 @@ export function createAI(side, seed, opts = {}) {
           // Points held back for the second stage are worth the fire they
           // could dodge there: each one adds to the defence against every
           // shot at it, up to the danger it will actually be in.
+          if (stayUp && !end.air && FACTIONS[t.faction].airDodge && !(taker && end.cell === goal)) score -= stayUp;
           if (sp.reserve) {
             const saved = Math.min(threat, dodgeSaving(game, t, end, foes, see, sp.reserve, know));
-            score += saved * 0.4 * (1 + (2 * t.shock) / t.pool);
+            score += saved * reserveWeight * (1 + (2 * t.shock) / t.pool);
           }
           cands.push({ order, score, target: bestTarget, dealt, end: end.cell, bomb: launching });
         }
       }
 
       cands.sort((a, b) => b.score - a.score);
-      const pick = choose(cands, level, rng);
+      const pick = choose(cands, level, rng, margin);
       opts.onDecide?.({ trooper: t, goal, chosen: pick, cands, threatAt });
       if (!pick) { for (const m of group) { orders[m.id] = idle(); planned.add(m.id); } continue; }
       for (const m of group) {
@@ -285,6 +301,13 @@ export function createAI(side, seed, opts = {}) {
       } else {
         hexes = focus;
       }
+    }
+    if (focusHexes && p.scenario === 'meeting' && hexes.length > focusHexes) {
+      // The hexes nearest the squad (by total distance), keeping any we hold.
+      const near = (/** @type {number} */ h) => mine.reduce((a, t) => a + hexDist(g, t.cell, h), 0);
+      const ours = (/** @type {number} */ h) => game.victory.some((v) => v.cell === h && v.owner === side);
+      const mirrored0 = (/** @type {number} */ h) => (side === 0 ? h : reflect(g, h));
+      hexes = hexes.slice().sort((a, b) => Number(ours(b)) - Number(ours(a)) || near(a) - near(b) || mirrored0(a) - mirrored0(b)).slice(0, focusHexes);
     }
     // Greedy: spread troopers across hexes, nearest first, with a cap per hex.
     const cap = Math.ceil(mine.length / hexes.length);
@@ -637,17 +660,19 @@ function scoreOrder(game, t, order, end, goal, gd, gdHere, foes, see, shareOf, u
 
 /**
  * Picks among the best candidates at random. Hard keeps to the top three,
- * weighted 3:2:1; easy picks from the top six evenly.
- * @template T
+ * weighted 3:2:1 (only those within `margin` of the best); easy picks from
+ * the top six evenly.
+ * @template {{score: number}} T
  * @param {T[]} cands sorted best first
  * @param {'easy'|'hard'} level
  * @param {import('./rng.js').Rng} rng
+ * @param {number} [margin]
  * @returns {T|undefined}
  */
-function choose(cands, level, rng) {
+function choose(cands, level, rng, margin = Infinity) {
   if (!cands.length) return undefined;
   if (level === 'easy') return cands[rng.int(Math.min(6, cands.length))];
-  const top = cands.slice(0, 3);
+  const top = cands.slice(0, 3).filter((c) => c.score >= cands[0].score - margin);
   const weights = [3, 2, 1].slice(0, top.length);
   let roll = rng.int(weights.reduce((a, b) => a + b, 0));
   for (let i = 0; i < top.length; i++) {

@@ -6,7 +6,7 @@
 // &speed=N runs N ticks per tick's worth of real time (same ticks, so the
 // same game; for tests).
 
-import { createGame, tick, isOver, TICK } from './shift.js';
+import { createGame, tick, isOver, scramVerdict, byTheBook, TICK } from './shift.js';
 import { readouts, margin, DEFAULTS } from './sim.js';
 
 const HOUR = 3600;
@@ -26,6 +26,9 @@ let want = { rodsTarget: 30, pTarget: 70 };
 let sent = { ...want };
 let scramPending = false;
 let scramPressed = false; // the player pressed AZ-5 (not the protection)
+/** What the authorities made of that AZ-5, and which rules had been broken by then. */
+let verdict = /** @type {'' | 'heroic' | 'sacked' | 'sabotage'} */ ('');
+let broken = { rods: false, pressure: false };
 let acc = 0, last = 0;
 
 // ---- Formatting ---------------------------------------------------------------
@@ -292,7 +295,15 @@ function step() {
   const input = {};
   if (want.rodsTarget !== sent.rodsTarget) input.rodsTarget = want.rodsTarget;
   if (want.pTarget !== sent.pTarget) input.pTarget = want.pTarget;
-  if (scramPending) { input.scram = true; scramPending = false; scramPressed = game.reactor.status === 'running'; }
+  if (scramPending) {
+    input.scram = true;
+    scramPending = false;
+    scramPressed = game.reactor.status === 'running';
+    if (scramPressed) {
+      verdict = scramVerdict(game);
+      broken = { rods: game.book.minRods < game.shift.params.minRods, pressure: game.book.maxP > game.reactor.params.reliefP };
+    }
+  }
   sent = { ...want };
   const wasRunning = game.reactor.status === 'running';
   report(tick(game, input));
@@ -344,6 +355,7 @@ function newGame(s) {
   over = false;
   scramPending = false;
   scramPressed = false;
+  verdict = '';
   $('teletype').replaceChildren();
   ratingHist = [];
   $('start-seed').textContent = `#${seed}`;
@@ -389,13 +401,24 @@ function finish() {
   } else if (sh.status === 'sacked') {
     title = 'SACKED';
     why = 'Your rating reached zero. The dispatcher has found someone else.';
+  } else if (verdict === 'heroic') {
+    title = 'DECORATED FOR HEROISM';
+    why = 'The reactor was heading for a meltdown, and you had kept to the operating rules all shift. AZ-5 shut it down safely.';
+  } else if (verdict === 'sacked' && (broken.rods || broken.pressure)) {
+    title = 'SACKED';
+    const rules = [broken.rods && 'ran with fewer than 15 rods in', broken.pressure && 'took the pressure past the relief valves'].filter(Boolean).join(' and ');
+    why = `AZ-5 shut the reactor down safely, but earlier in the shift you ${rules}. The inquiry starts there.`;
+  } else if (verdict === 'sacked') {
+    title = 'SACKED';
+    why = 'You pressed AZ-5 over trouble the rods could have handled. The reactor is safe. Your job isn\'t.';
   } else {
-    title = 'SHUT DOWN';
-    why = 'You pressed AZ-5 and the reactor shut down safely.';
+    title = 'PUT ON TRIAL FOR SABOTAGE';
+    why = 'Nothing was wrong when you pressed AZ-5. Shutting down a healthy reactor looks deliberate.';
   }
   const score = s.status === 'meltdown' ? 0 : hours;
   $('end-title').textContent = title;
   $('end-title').classList.toggle('bad', s.status === 'meltdown');
+  $('end-title').classList.toggle('good', title === 'DECORATED FOR HEROISM');
   $('end-why').textContent = why;
   const stats = [
     ['Score', `${score.toFixed(1)} h`],
@@ -508,7 +531,7 @@ newGame(Number(params.get('seed')) || 1 + Math.floor(Math.random() * 999999));
 /** For browser tests: the state the page is showing. */
 // @ts-ignore
 window.promptCriticalDebug = () => ({
-  seed, started, running, over, ticks: game.ticks, want: { ...want },
+  seed, started, running, over, ticks: game.ticks, want: { ...want }, verdict, byTheBook: byTheBook(game),
   reactor: { status: game.reactor.status, cause: game.reactor.cause, rodsTarget: game.reactor.rodsTarget * 60, pTarget: game.reactor.pTarget, slow: game.reactor.slow, clock: game.reactor.clock },
   shift: { status: game.shift.status, rating: game.shift.rating, order: { ...game.shift.order } },
 });

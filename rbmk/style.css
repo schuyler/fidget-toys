@@ -205,6 +205,7 @@ dialog menu button { min-height: 44px; }
 .rules { padding-left: 18px; }
 .rules li { margin-bottom: 6px; }
 #end-title.bad { color: var(--bad); }
+#end-title.good { color: var(--ok); }
 #end-stats { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; }
 #end-stats dt { color: var(--dim); }
 #end-stats dd { margin: 0; }

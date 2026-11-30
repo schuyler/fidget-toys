@@ -270,6 +270,28 @@ dX/dt = yX · n + λI · I − λX · X − σ · n · X
   the fuel cooling, the shift ends cleanly. Score = shift time. Scrammed from
   30 rods it's dull and safe. Scrammed from 5 rods in a xenon pit at low
   pressure, the tip effect plus steam can push r past $1.
+- **What the authorities make of AZ-5** (`scramVerdict` in `shift.js`,
+  worked out the moment it's pressed, on a copy of the game):
+  - **Decorated for heroism**: the operator kept to the operating rules
+    all shift (never fewer than 15 rods in, never above the 78 bar relief
+    pressure: `byTheBook`, from `game.book`) and the reactor, left alone,
+    would have melted down within 60 physics seconds (`wouldMelt`).
+  - **Sacked**: a meltdown was coming but the rules had been broken, or
+    a warning was showing (a lamp, or power doubling in under 30 s) but
+    nothing worse was coming.
+  - **Put on trial for sabotage**: nothing was wrong at all.
+  - A scram that goes prompt critical is a meltdown, whatever the verdict.
+
+  Why the rules and not "was AZ-5 necessary": probed on the headless
+  bots' scrams, steady rod insertion saved every one, even started 20 s
+  late, so AZ-5 is never strictly necessary (as How to play promises),
+  and "left alone, it melts" alone held for almost every scram during a
+  surge, including the operator's own rod pulls. The rule is what the
+  inquiry would ask. The look-ahead is physics time because 30 real
+  seconds in slow motion is only ~7.5 s of reactor. Seeds 101–200:
+  greedy's 44 safe scrams were 15 heroic and 29 sacked; cautious never
+  scrams. Scoring these outcomes is still open (an experiment, with the
+  fixed-length shift).
 
 **Score** = total hours on shift. The rating already punishes time out of
 tolerance, so the score doesn't count it a second time.
@@ -651,11 +673,12 @@ built for it yet, but steps 2 and 4 should keep it cheap.
    cut down to what says what to do, the automatic AZ-5 removed, and the
    rating made to climb as well as fall. Second playtest: the lamps
    became a fixed annunciator grid (amber for getting close, red for act
-   now; the pump-trip lamp's changing text was resizing the panel), the
-   band status moved into that grid as its eighth tile (in band, or below/above order: amber before the
-   deadline, red after), AZ-5 got a
-   cover (lying flat beside it when open) instead of a checkbox, the rating got a trend arrow, and
-   the end screen says where the rating went (`shift.ledger`).
+   now; the pump-trip lamp's changing text was resizing the panel). The
+   band status is its eighth tile: in band, or below/above order, amber
+   before the deadline and red after. AZ-5 got a cover that lies flat
+   beside it when open, instead of a checkbox. The rating got a trend
+   arrow, the end screen says where the rating went (`shift.ledger`), and
+   AZ-5 ends in a verdict (above, "Losing and ending").
 5. The control-panel look: gauges, core map, teletype, printer.
 6. The cutaway mimic board.
 7. End screen: replay chart and point of no return.

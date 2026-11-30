@@ -108,7 +108,8 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     s = await until(p, (x) => x.over, 'shift ends once the rods are in (~8 s)', 20000);
     await p.waitForSelector('#end[open]');
     const title = await p.textContent('#end-title');
-    check(title === 'SHUT DOWN', `end screen: ${title}`);
+    const want = { heroic: 'DECORATED FOR HEROISM', sacked: 'SACKED', sabotage: 'PUT ON TRIAL FOR SABOTAGE' }[s.verdict];
+    check(Boolean(want) && title === want, `end screen: ${title} (verdict ${s.verdict})`);
     check((await p.textContent('#end-stats')).includes('#7'), 'end screen names the shift');
     if (shots) await p.screenshot({ path: `${shots}/end.png` });
 

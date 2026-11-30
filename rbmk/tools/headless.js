@@ -10,7 +10,7 @@
 // rating and the teletype. They act only through tick()'s input (setControls
 // and scram). The tool reads hidden state (xenon, reactivity, true margin)
 // only to report on the shift afterwards.
-import { createGame, tick, isOver, TICK } from '../src/shift.js';
+import { createGame, tick, isOver, scramVerdict, TICK } from '../src/shift.js';
 import { readouts, margin } from '../src/sim.js';
 
 const HOUR = 3600;
@@ -143,7 +143,7 @@ function runShift(name, seed) {
   let input = {};
   const rec = {
     name, seed, outcome: 'survived', cause: '', hours: 0, reprimands: 0, minMargin: Infinity, maxX: 0,
-    lastPit: -Infinity, upsets: 0, scramWhy: '',  // upsets in progress when AZ-5 was pressed ('' for none)
+    lastPit: -Infinity, upsets: 0, scramWhy: '', verdict: '',  // upsets in progress when AZ-5 was pressed ('' for none)
     scramRods: NaN, scramX: NaN, scramN: NaN, rPeak: -Infinity, lastOrder: sh.order, kinds: { low: 0, urgent: 0 },
     /** @type {string[]} */ lines: [],
   };
@@ -163,7 +163,7 @@ function runShift(name, seed) {
       if (glance !== 'real') nextLook = s.clock + lookGame - 1e-9;
       input = op.think({ panel: readouts(s), order: sh.order, rating: sh.rating, teletype });
       teletype = [];
-      if (input.scram) { rec.scramRods = margin(s); rec.scramX = s.X; rec.scramN = s.n; rec.scramWhy = s.upsets.map((u) => u.kind).join('+'); }
+      if (input.scram) { rec.verdict = scramVerdict(g); rec.scramRods = margin(s); rec.scramX = s.X; rec.scramN = s.n; rec.scramWhy = s.upsets.map((u) => u.kind).join('+'); }
     } else input = {};
     const ev = tick(g, input);
     teletype.push(...ev.sim, ...ev.shift);
@@ -236,7 +236,8 @@ for (const name of ops) {
   const met = rows.reduce((a, r) => a + r.met, 0), orders = rows.reduce((a, r) => a + r.met + r.missed, 0);
   console.log(`${name}: sacked ${sacked.length}, meltdown ${melts.length} (prompt ${melts.filter((r) => r.cause === 'prompt').length},`
     + ` fuel ${melts.filter((r) => r.cause === 'fuel').length}, after a pit ${melts.filter((r) => r.afterPit).length}),`
-    + ` scrammed ${by('scram').length + by('upset scram').length} (${by('upset scram').length} in an upset), survived ${by('survived').length};`
+    + ` scrammed ${by('scram').length + by('upset scram').length} (${by('upset scram').length} in an upset;`
+    + ` ${['heroic', 'sacked', 'sabotage'].map((v) => `${v} ${rows.filter((r) => (r.outcome === 'scram' || r.outcome === 'upset scram') && r.verdict === v).length}`).join(', ')}), survived ${by('survived').length};`
     + ` hours median ${f1(median(hrs))} (${f1(Math.min(...hrs))}–${f1(Math.max(...hrs))}); orders met ${Math.round(100 * met / Math.max(1, orders))}%; mean score ${f1(score)} h`);
   scores[name] = score;
   if (name === 'cautious') {

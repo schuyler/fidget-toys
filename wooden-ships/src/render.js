@@ -6,7 +6,7 @@
 // from the camera (sx, sy), so the seam where coordinates jump is always
 // half a sea away from the middle of the screen, never on it.
 
-import { icos, isin, toRad, angleDiff, batteryDir, windAt, terrainAt, wrapDelta, drawIn, LAND, SHALLOW } from './sim.js';
+import { icos, isin, toRad, angleDiff, batteryDir, windAt, terrainAt, wrapDelta, drawIn, LAND, SHALLOW, DEEP } from './sim.js';
 
 /** @typedef {import('./sim.js').Game} Game @typedef {import('./sim.js').Events} Events */
 /** @typedef {{x: number, y: number, w: number, h: number}} Rect */
@@ -132,7 +132,9 @@ function grassEdgeSheet(tiles) {
   const d = x.getImageData(0, 0, c.width, c.height);
   for (let k = 0; k < d.data.length; k += 4) {
     const r = d.data[k], gr = d.data[k + 1], b = d.data[k + 2];
-    if (Math.abs(r - 250) + Math.abs(gr - 232) + Math.abs(b - 194) < 16 || Math.abs(r - 253) + Math.abs(gr - 238) + Math.abs(b - 206) < 8) d.data[k + 3] = 0;
+    // sand, and anything not green at all (sand the softening tinted a little), which
+    // would show once the grass's rim is made from these pieces' shape
+    if (Math.abs(r - 250) + Math.abs(gr - 232) + Math.abs(b - 194) < 16 || Math.abs(r - 253) + Math.abs(gr - 238) + Math.abs(b - 206) < 8 || gr - r < 10) d.data[k + 3] = 0;
   }
   x.putImageData(d, 0, 0);
   return c;
@@ -218,6 +220,17 @@ const BOW_WAVE_MIN = 0.8, BOW_WAVE_FULL = 7.2;
 const FLOG_TIME = 1.2, PAW_TIME = 2;
 /** The cat's paw: how many ripples, and how deep its band is (metres, downwind). */
 const PAW_MARKS = 110, PAW_WIDTH = 80;
+/**
+ * The way shadows fall, on screen (a unit vector): the sun is fixed to the
+ * screen, high in the upper left, on both devices. A guest's view is turned
+ * round, so in world terms their shadows fall the other way; light from
+ * below the screen would make raised things look sunken.
+ */
+const SHADOW_DIR = { x: 0.6, y: 0.8 };
+/** How far shadows fall, in metres: a hull's, and a sail's, which is higher. */
+const HULL_SHADOW = 1.6, SAIL_SHADOW = 5;
+/** How far a cannonball's shadow falls from it, in metres. */
+const BALL_SHADOW = 4;
 /** Tiles per side of a pre-drawn chunk of islands, and how many chunks to keep. */
 const CHUNK = 16;
 const MAX_CHUNKS = 40;
@@ -303,8 +316,223 @@ export function createRenderer(canvas, assets) {
 
   /** @param {{ flip: boolean, local: number }} v */
   function setView(v) {
+    if (v.flip !== view.flip) chunks.clear(); // their shadows are baked for the old way round
     view = { ...v };
     camReady = false;
+  }
+
+  /** A blank canvas and its context. @param {number} w @param {number} h */
+  function blank(w, h) {
+    const el = document.createElement('canvas');
+    el.width = Math.max(1, w);
+    el.height = Math.max(1, h);
+    return { el, x: /** @type {CanvasRenderingContext2D} */ (el.getContext('2d')) };
+  }
+  /** Recolour a canvas's shape in place. @param {CanvasRenderingContext2D} x @param {string} color */
+  function recolour(x, color) {
+    x.globalCompositeOperation = 'source-in';
+    x.fillStyle = color;
+    x.fillRect(0, 0, x.canvas.width, x.canvas.height);
+    x.globalCompositeOperation = 'source-over';
+  }
+  /**
+   * A shape grown by r device pixels: stamped across, then down, so a square
+   * grows rather than a circle, which doesn't show at a few pixels.
+   * @param {HTMLCanvasElement} src @param {number} r
+   */
+  function grow(src, r) {
+    const R = Math.max(1, Math.round(r));
+    const steps = R > 4 ? [-R, -R / 2, 0, R / 2, R] : [-R, 0, R];
+    const a = blank(src.width, src.height), b = blank(src.width, src.height);
+    for (const d of steps) a.x.drawImage(src, Math.round(d), 0);
+    for (const d of steps) b.x.drawImage(a.el, 0, Math.round(d));
+    return b;
+  }
+  /**
+   * Draw a 64 px square of a tile image into (x0, y0, w, h), turned by `turn`
+   * radians clockwise about its middle.
+   * @param {CanvasRenderingContext2D} dc @param {CanvasImageSource} src @param {number} id
+   * @param {number} x0 @param {number} y0 @param {number} w @param {number} h @param {number} turn
+   */
+  function drawTile(dc, src, id, x0, y0, w, h, turn) {
+    const row = src === assets.grassEdges; // the edge sheet is one row; the others are the 16-wide tile sheet
+    const sx = row ? id * 64 : (id % 16) * 64, sy = row ? 0 : Math.floor(id / 16) * 64;
+    if (!turn) { dc.drawImage(src, sx, sy, 64, 64, x0, y0, w, h); return; }
+    dc.save();
+    dc.translate(x0 + w / 2, y0 + h / 2);
+    dc.rotate(turn);
+    dc.drawImage(src, sx, sy, 64, 64, -w / 2, -h / 2, w, h);
+    dc.restore();
+  }
+  /** How many ways each beach piece's surf is broken up: where its tile falls in the two-tile breaks texture. */
+  const SURF_VARIANTS = 4;
+  /** @type {{key: string, el: HTMLCanvasElement}|null} */
+  let breaks2 = null;
+  /**
+   * The mask that breaks the surf into pieces: blobs covering a bit over
+   * half of a square two tiles on a side, which repeats without a seam.
+   * @param {number} tpx device pixels per tile @param {number} ts device pixels per metre
+   */
+  function breakTile(tpx, ts) {
+    const size = Math.round(2 * tpx), key = `${size}|${ts}`;
+    if (breaks2 && breaks2.key === key) return breaks2.el;
+    const rnd = seeded(0x51ed27);
+    const b = blank(size, size);
+    b.x.fillStyle = '#fff';
+    for (let n = 0; n < 9; n++) seamlessDot(b.x, size, rnd() * size, rnd() * size, (3 + 5 * rnd()) * ts);
+    breaks2 = { key, el: b.el };
+    return b.el;
+  }
+  /** Beach rim and grass colours (see buildChunk). */
+  /**
+   * Islands are lit from the sun, so they read as raised. The beach has a
+   * thin rim all round in light sand (width in metres, colour), which on
+   * the edges facing away from the sun gives way to a darker edge (the
+   * beach's own shape moved that far down-sun); and just inside the edges
+   * facing the sun, leaving the rim showing, it's lighter (that far inside,
+   * that wide, that colour).
+   */
+  const BEACH_RIM_WIDTH = 0.8, BEACH_RIM = 'rgb(230, 208, 166)';
+  const BEACH_SHADE = 1.6, BEACH_SHADE_COLOR = 'rgb(184, 151, 102)';
+  const BEACH_LIT_INSET = 0.6, BEACH_LIT = 1.4, BEACH_LIT_COLOR = 'rgba(255, 253, 245, 0.85)';
+  /** The grass the same way: a light green rim all round, darker on its shadow side; and the colour of the shadow it casts. */
+  const GRASS_RIM_WIDTH = 0.9, GRASS_RIM_LIGHT = 'rgb(112, 188, 122)';
+  const GRASS_SHADE_EDGE = 1.6, GRASS_RIM = 'rgb(66, 134, 76)', GRASS_SHADE = 'rgb(150, 110, 50)';
+  /**
+   * What's drawn round one tile piece, made once per piece, size and scale
+   * and kept. For a beach piece: (a) its surf, a band 1.8–3.8 m out from its
+   * sand, broken up; (b) its shape in the shaded edge's colour; (c) its
+   * light rim, the sand grown a little. For a grass piece: (a) its shape in
+   * the shaded edge's darker green; (b) its shape in its shadow's colour;
+   * (c) its light green rim. Each canvas is the tile plus a margin of m
+   * pixels on every side. Growing or moving a shape works piece by piece,
+   * so stamping these under each piece of an island draws the same as
+   * doing it to the whole island, for the cost of drawing its tiles.
+   * @type {Map<string, {m: number, a: HTMLCanvasElement, b: HTMLCanvasElement, c: HTMLCanvasElement}>}
+   */
+  const pieceFx = new Map();
+  /**
+   * @param {'beach'|'grass'} kind @param {CanvasImageSource} src @param {number} id @param {number} turn
+   * @param {number} w @param {number} h @param {number} ts device pixels per metre
+   * @param {number} variant which of SURF_VARIANTS ways the surf is broken up (beach only)
+   */
+  function decorations(kind, src, id, turn, w, h, ts, variant) {
+    const key = `${kind}|${src === assets.grassEdges ? 'e' : src === assets.grassTiles ? 'g' : 't'}|${id}|${turn}|${w}|${h}|${variant}|${ts}`;
+    let d = pieceFx.get(key);
+    if (d) return d;
+    const m = Math.ceil((kind === 'beach' ? 3.8 : 0.9) * ts) + 2;
+    const base = blank(w + 2 * m, h + 2 * m);
+    drawTile(base.x, src, id, m, m, w, h, turn);
+    if (kind === 'beach') {
+      recolour(base.x, '#ffffff');
+      const near = grow(base.el, 1.8 * ts), far = grow(base.el, 3.8 * ts);
+      far.x.globalCompositeOperation = 'destination-out';
+      far.x.drawImage(near.el, 0, 0);
+      // Broken into pieces by the breaks texture, which repeats every two
+      // tiles: the variant is where this tile falls in it, so the breaks run
+      // on unbroken from one piece to the next.
+      const tpx = (w + h) / 2, br = breakTile(tpx, ts);
+      far.x.globalCompositeOperation = 'destination-in';
+      far.x.save();
+      far.x.translate(m - (variant & 1) * tpx, m - (variant >> 1) * tpx);
+      far.x.fillStyle = /** @type {CanvasPattern} */ (far.x.createPattern(br, 'repeat'));
+      far.x.fillRect(-2 * br.width, -2 * br.height, far.el.width + 4 * br.width, far.el.height + 4 * br.height);
+      far.x.restore();
+      const rim = grow(base.el, BEACH_RIM_WIDTH * ts);
+      recolour(rim.x, BEACH_RIM);
+      recolour(base.x, BEACH_SHADE_COLOR);
+      d = { m, a: far.el, b: base.el, c: rim.el };
+    } else {
+      const edge = blank(base.el.width, base.el.height);
+      edge.x.drawImage(base.el, 0, 0);
+      recolour(edge.x, GRASS_RIM);
+      const rim = grow(base.el, GRASS_RIM_WIDTH * ts);
+      recolour(rim.x, GRASS_RIM_LIGHT);
+      recolour(base.x, GRASS_SHADE);
+      d = { m, a: edge.el, b: base.el, c: rim.el };
+    }
+    pieceFx.set(key, d);
+    return d;
+  }
+
+  /**
+   * A dot on a square tile `size` pixels across, drawn again across each
+   * edge it crosses, so the tile repeats without a seam.
+   * @param {CanvasRenderingContext2D} x @param {number} size @param {number} px @param {number} py @param {number} r
+   */
+  function seamlessDot(x, size, px, py, r) {
+    for (const ox of [-size, 0, size]) for (const oy of [-size, 0, size]) {
+      if (px + ox + r < 0 || px + ox - r > size || py + oy + r < 0 || py + oy - r > size) continue;
+      x.beginPath();
+      x.arc(px + ox, py + oy, r, 0, Math.PI * 2);
+      x.fill();
+    }
+  }
+  /** A seeded random number generator, for textures that look the same every time. @param {number} seed */
+  function seeded(seed) {
+    let h = seed;
+    return () => { h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) + 0x6d2b79f5 | 0; return ((h >>> 0) % 100000) / 100000; };
+  }
+  /** @type {{ts: number, el: HTMLCanvasElement}|null} */
+  let grain = null;
+  /**
+   * A fine grain for the sand, as a tile 48 m across: dark and light
+   * specks over a faint mottling, made once per pixel scale.
+   * @param {number} ts device pixels per metre
+   */
+  function grainTile(ts) {
+    if (grain && grain.ts === ts) return grain.el;
+    const rnd = seeded(0x2f6b1d3);
+    const gs = Math.max(16, Math.round(48 * ts)), g = blank(gs, gs);
+    for (let n = 0; n < 14; n++) {
+      g.x.fillStyle = rnd() < 0.5 ? 'rgba(140, 100, 40, 0.022)' : 'rgba(255, 255, 255, 0.03)';
+      seamlessDot(g.x, gs, rnd() * gs, rnd() * gs, (4 + 6 * rnd()) * ts);
+    }
+    for (let n = 0; n < gs * gs / 60; n++) {
+      g.x.fillStyle = rnd() < 0.6 ? 'rgba(120, 85, 35, 0.13)' : 'rgba(255, 255, 255, 0.16)';
+      g.x.fillRect(Math.floor(rnd() * gs), Math.floor(rnd() * gs), 1, 1);
+    }
+    grain = { ts, el: g.el };
+    return g.el;
+  }
+
+  /** The way shadows fall, in world terms (see SHADOW_DIR). */
+  const shadowWorld = () => (view.flip ? { x: -SHADOW_DIR.x, y: -SHADOW_DIR.y } : SHADOW_DIR);
+
+  /**
+   * A sprite's soft silhouette in one colour, made once and kept, PAD source
+   * pixels bigger on every side so its blur isn't cut off. Drawn with the
+   * canvas's shadow, offset so only the shadow lands on the canvas (no
+   * ctx.filter, which older Safari lacks).
+   * @type {Map<string, HTMLCanvasElement>}
+   */
+  const silhouettes = new Map();
+  const PAD = 4;
+  /** @param {string} name @param {string} color @param {number} blur source pixels */
+  function silhouette(name, color, blur) {
+    const key = `${name}|${color}|${blur}`;
+    let c = silhouettes.get(key);
+    if (c) return c;
+    const r = /** @type {Rect} */ (assets.atlas.get(name));
+    c = document.createElement('canvas');
+    c.width = r.w + 2 * PAD;
+    c.height = r.h + 2 * PAD;
+    const x = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
+    x.shadowColor = color;
+    x.shadowBlur = blur;
+    x.shadowOffsetX = 1000;
+    x.drawImage(assets.sheet, r.x, r.y, r.w, r.h, PAD - 1000, PAD, r.w, r.h);
+    silhouettes.set(key, c);
+    return c;
+  }
+  /**
+   * Draw a silhouette where sprite(name, x, y, w, h) would draw the sprite.
+   * @param {HTMLCanvasElement} c @param {string} name @param {number} x @param {number} y @param {number} w @param {number} h
+   */
+  function drawSilhouette(c, name, x, y, w, h) {
+    const r = /** @type {Rect} */ (assets.atlas.get(name));
+    const px = (PAD * w) / r.w, py = (PAD * h) / r.h;
+    ctx.drawImage(c, x - px, y - py, w + 2 * px, h + 2 * py);
   }
 
   /** @param {Game} g */
@@ -341,6 +569,7 @@ export function createRenderer(canvas, assets) {
     scale = Math.min(cw, ch) / VIEW_SHORT;
     camReady = false;
     chunks.clear(); // drawn for the old scale
+    if (pieceFx.size && !pieceFx.keys().next().value?.endsWith(`|${scale * dpr}`)) pieceFx.clear(); // made for another scale
   }
 
   /**
@@ -354,9 +583,39 @@ export function createRenderer(canvas, assets) {
     let c = chunks.get(key);
     if (c) { chunks.delete(key); chunks.set(key, c); return c; } // most recently used goes last
     c = buildChunk(ci, cj);
+    builtThisFrame++;
     chunks.set(key, c);
     while (chunks.size > MAX_CHUNKS) chunks.delete(/** @type {number} */ (chunks.keys().next().value));
     return c;
+  }
+
+  /** chunks built during the frame being drawn */
+  let builtThisFrame = 0;
+
+  /**
+   * On a frame that built no chunk, build one of those just off screen (the
+   * nearest the camera not yet drawn), so that chunks are usually ready
+   * before they come into view and building one doesn't stall a frame as
+   * it arrives. @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1 the view, in world metres
+   */
+  function prefetchChunk(x0, y0, x1, y1) {
+    if (!game || builtThisFrame) return;
+    const g = game, cm = CHUNK * g.params.tile;
+    // Keep what's cached under about 160 MB (a chunk is ~1.5 MB on a phone, far more on a big screen).
+    const side = cm * scale * dpr;
+    if (chunks.size >= Math.min(MAX_CHUNKS, Math.floor(160e6 / (side * side * 4)))) return;
+    const nci = Math.ceil(g.W / CHUNK), ncj = Math.ceil(g.H / CHUNK);
+    const wrapM = (/** @type {number} */ v, /** @type {number} */ n) => ((v % n) + n) % n;
+    let best = null, bestD = Infinity;
+    for (let ky = Math.floor(y0 / cm) - 1; ky <= Math.floor(y1 / cm) + 1; ky++) {
+      for (let kx = Math.floor(x0 / cm) - 1; kx <= Math.floor(x1 / cm) + 1; kx++) {
+        const ci = Math.min(nci - 1, Math.floor(wrapM(kx * cm, g.seaW) / cm)), cj = Math.min(ncj - 1, Math.floor(wrapM(ky * cm, g.seaH) / cm));
+        if (chunks.has(ci * 4096 + cj)) continue;
+        const d = Math.hypot((kx + 0.5) * cm - camX, (ky + 0.5) * cm - camY);
+        if (d < bestD) { bestD = d; best = [ci, cj]; }
+      }
+    }
+    if (best) chunk(best[0], best[1]);
   }
 
   /** @param {number} ci @param {number} cj */
@@ -402,129 +661,268 @@ export function createRenderer(canvas, assets) {
       }
     }
     c.globalAlpha = 1;
-    const at = (/** @type {number} */ i, /** @type {number} */ j) => g.corners[(j % g.H) * g.W + (i % g.W)]; // the last row and column wrap to the first
-    /** Draw a 64 px square of an image (the tiles, unless given) on tile (i, j), turned by `turn` radians clockwise. */
-    const piece = (/** @type {number} */ id, /** @type {number} */ i, /** @type {number} */ j, turn = 0, src = /** @type {CanvasImageSource} */ (assets.tiles)) => {
-      const x0 = Math.round(i * t) - X0, y0 = Math.round(j * t) - Y0;
-      const x1 = Math.round((i + 1) * t) - X0, y1 = Math.round((j + 1) * t) - Y0;
-      const row = src === assets.grassEdges; // the edge sheet is one row; the others are the 16-wide tile sheet
-      const sx = row ? id * 64 : (id % 16) * 64, sy = row ? 0 : Math.floor(id / 16) * 64;
-      if (!turn) { c.drawImage(src, sx, sy, 64, 64, x0, y0, x1 - x0, y1 - y0); return; }
-      c.save();
-      c.translate((x0 + x1) / 2, (y0 + y1) / 2);
-      c.rotate(turn);
-      c.drawImage(src, sx, sy, 64, 64, -(x1 - x0) / 2, -(y1 - y0) / 2, x1 - x0, y1 - y0);
-      c.restore();
+    const W = g.W, H = g.H;
+    const wrapI = (/** @type {number} */ i) => ((i % W) + W) % W, wrapJ = (/** @type {number} */ j) => ((j % H) + H) % H;
+    const at = (/** @type {number} */ i, /** @type {number} */ j) => g.corners[wrapJ(j) * W + wrapI(i)]; // the sea wraps, so tiles past either edge are the other side's
+    /**
+     * Draw a 64 px square of an image (the tiles, unless given) on tile (i, j),
+     * turned by `turn` radians clockwise, onto a canvas whose top left is at
+     * (DX, DY) on the sea's pixel grid.
+     * @param {CanvasRenderingContext2D} dc @param {number} DX @param {number} DY
+     * @param {number} id @param {number} i @param {number} j @param {number} [turn] @param {CanvasImageSource} [src]
+     */
+    const pieceOn = (dc, DX, DY, id, i, j, turn = 0, src = assets.tiles) => {
+      const x0 = Math.round(i * t), y0 = Math.round(j * t);
+      drawTile(dc, src, id, x0 - DX, y0 - DY, Math.round((i + 1) * t) - x0, Math.round((j + 1) * t) - y0, turn);
     };
-    for (const [level, set] of /** @type {[number, Record<number, number>][]} */ ([[SHALLOW, SHALLOW_TILES], [LAND, BEACH_TILES]])) {
-      for (let j = j0; j < j0 + nj; j++) {
-        for (let i = i0; i < i0 + ni; i++) {
-          const key = (at(i, j) >= level ? 8 : 0) | (at(i + 1, j) >= level ? 4 : 0) | (at(i + 1, j + 1) >= level ? 2 : 0) | (at(i, j + 1) >= level ? 1 : 0);
-          if (!key) continue;
-          if (key === 15 && level === LAND) {
-            piece(SAND[Math.abs((i * 73856093) ^ (j * 19349663)) % 2], i, j);
-          } else if (level === LAND && key in DEBRIS_TURN && tileHash(i % g.W, j % g.H, 1) % 9 === 0) {
-            piece(DEBRIS[tileHash(i % g.W, j % g.H, 2) % DEBRIS.length], i, j, DEBRIS_TURN[/** @type {12|6|3|9} */ (key)]);
-          } else {
-            const id = set[key];
-            if (id !== undefined) piece(id, i, j);
-          }
-        }
-      }
-    }
-    // Grass over the sand, and its edges on the sand tiles round it.
-    const gi = (/** @type {number} */ i, /** @type {number} */ j) => grass[((j + g.H) % g.H) * g.W + ((i + g.W) % g.W)];
-    /** @type {Map<string, number[]>} pieces on the grass edge sheet, by direction */
-    const byDir = new Map();
-    grassEdgeList().forEach(({ dir }, n) => byDir.set(dir, [...(byDir.get(dir) ?? []), n]));
-    const edge = (/** @type {string} */ dir, /** @type {number} */ i, /** @type {number} */ j) => {
-      const ns = /** @type {number[]} */ (byDir.get(dir));
-      piece(ns[tileHash(i, j, dir.charCodeAt(0)) % ns.length], i, j, 0, assets.grassEdges);
-    };
+    // The shallows, straight onto the chunk.
     for (let j = j0; j < j0 + nj; j++) {
       for (let i = i0; i < i0 + ni; i++) {
-        if (gi(i, j)) {
-          const h = tileHash(i, j, 3) % 16;
-          piece(GRASS[h < 13 ? h % 4 : 4], i, j, 0, assets.grassTiles); // flowers on about 1 in 5
-          continue;
-        }
-        const n = gi(i, j - 1), e = gi(i + 1, j), s = gi(i, j + 1), w = gi(i - 1, j);
-        if (!(n || e || s || w || gi(i - 1, j - 1) || gi(i + 1, j - 1) || gi(i + 1, j + 1) || gi(i - 1, j + 1))) continue;
-        const sides = (n ? 8 : 0) | (e ? 4 : 0) | (s ? 2 : 0) | (w ? 1 : 0);
-        if (sides in GRASS_POCKET) edge(GRASS_POCKET[/** @type {12|6|3|9} */ (sides)], i, j);
-        else {
-          if (e) edge('E', i, j);
-          if (w) edge('W', i, j);
-          if (s) edge('S', i, j);
-          if (n) edge('N', i, j);
-        }
-        if (!s && !e && gi(i + 1, j + 1)) edge('SE', i, j);
-        if (!s && !w && gi(i - 1, j + 1)) edge('SW', i, j);
-        if (!n && !e && gi(i + 1, j - 1)) edge('NE', i, j);
-        if (!n && !w && gi(i - 1, j - 1)) edge('NW', i, j);
+        const key = (at(i, j) >= SHALLOW ? 8 : 0) | (at(i + 1, j) >= SHALLOW ? 4 : 0) | (at(i + 1, j + 1) >= SHALLOW ? 2 : 0) | (at(i, j + 1) >= SHALLOW ? 1 : 0);
+        const id = SHALLOW_TILES[key];
+        if (key && id !== undefined) pieceOn(c, X0, Y0, id, i, j);
       }
+    }
+    // Is there land on or next to this chunk? Most of the sea has none, and
+    // then there's nothing more to draw but offshore rocks.
+    let anyLand = false;
+    for (let j = j0 - 1; j <= j0 + nj + 1 && !anyLand; j++) for (let i = i0 - 1; i <= i0 + ni + 1; i++) if (at(i, j) === LAND) { anyLand = true; break; }
+    const sw = shadowWorld(); // the way shadows fall, in world terms
+    if (anyLand) drawIslands();
+    /**
+     * The beach and the grass go on layers of their own, a tile bigger than
+     * the chunk on every side, and each effect is made from those layers as
+     * masks: lighter water toward the shore, a broken line of surf just off
+     * the beach, a darker rim to the beach, the grass raised with a rim and
+     * a shadow on the sand, and a fine grain on both. The margin means an
+     * effect near the chunk's edge sees the land past it, so neighbouring
+     * chunks draw the same thing where they meet.
+     */
+    function drawIslands() {
+      // The layers cover the land's tiles and one more all round (what the
+      // effects reach), within the chunk and its one-tile margin.
+      let bi0 = Infinity, bj0 = Infinity, bi1 = -Infinity, bj1 = -Infinity;
+      for (let j = j0 - 1; j <= j0 + nj + 1; j++) {
+        for (let i = i0 - 1; i <= i0 + ni + 1; i++) {
+          if (at(i, j) !== LAND) continue;
+          bi0 = Math.min(bi0, i - 2); bj0 = Math.min(bj0, j - 2); bi1 = Math.max(bi1, i + 1); bj1 = Math.max(bj1, j + 1);
+        }
+      }
+      bi0 = Math.max(bi0, i0 - 1); bj0 = Math.max(bj0, j0 - 1); bi1 = Math.min(bi1, i0 + ni); bj1 = Math.min(bj1, j0 + nj);
+      const LX = Math.round(bi0 * t), LY = Math.round(bj0 * t);
+      const LW = Math.round((bi1 + 1) * t) - LX, LH = Math.round((bj1 + 1) * t) - LY;
+      /** Fill a layer with a pattern, lined up with the sea's pixel grid so chunks agree. @param {CanvasRenderingContext2D} dst @param {CanvasPattern} pat */
+      const fillAligned = (dst, pat) => {
+        dst.save();
+        dst.translate(-LX, -LY);
+        dst.fillStyle = pat;
+        dst.fillRect(LX, LY, LW, LH);
+        dst.restore();
+      };
+      const onChunk = (/** @type {HTMLCanvasElement} */ el) => c.drawImage(el, LX - X0, LY - Y0);
+      /** @type {{src: CanvasImageSource, id: number, i: number, j: number, turn: number}[]} */
+      const beach = [], grassy = [];
+
+      // The beach pieces: sand, beach edges and debris, hashed by where the
+      // tile is on the sea so the margin matches the neighbour's own tiles.
+      for (let j = bj0; j <= bj1; j++) {
+        for (let i = bi0; i <= bi1; i++) {
+          const key = (at(i, j) >= LAND ? 8 : 0) | (at(i + 1, j) >= LAND ? 4 : 0) | (at(i + 1, j + 1) >= LAND ? 2 : 0) | (at(i, j + 1) >= LAND ? 1 : 0);
+          if (!key) continue;
+          const wi = wrapI(i), wj = wrapJ(j), src = assets.tiles;
+          if (key === 15) beach.push({ src, id: SAND[Math.abs((wi * 73856093) ^ (wj * 19349663)) % 2], i, j, turn: 0 });
+          else if (key in DEBRIS_TURN && tileHash(wi, wj, 1) % 9 === 0) beach.push({ src, id: DEBRIS[tileHash(wi, wj, 2) % DEBRIS.length], i, j, turn: DEBRIS_TURN[/** @type {12|6|3|9} */ (key)] });
+          else if (BEACH_TILES[key] !== undefined) beach.push({ src, id: BEACH_TILES[key], i, j, turn: 0 });
+        }
+      }
+      // The grass pieces: grass, and its edges on the sand tiles round it.
+      const gi = (/** @type {number} */ i, /** @type {number} */ j) => grass[wrapJ(j) * W + wrapI(i)];
+      /** @type {Map<string, number[]>} pieces on the grass edge sheet, by direction */
+      const byDir = new Map();
+      grassEdgeList().forEach(({ dir }, n) => byDir.set(dir, [...(byDir.get(dir) ?? []), n]));
+      const edge = (/** @type {string} */ dir, /** @type {number} */ i, /** @type {number} */ j) => {
+        const ns = /** @type {number[]} */ (byDir.get(dir));
+        grassy.push({ src: assets.grassEdges, id: ns[tileHash(wrapI(i), wrapJ(j), dir.charCodeAt(0)) % ns.length], i, j, turn: 0 });
+      };
+      for (let j = bj0; j <= bj1; j++) {
+        for (let i = bi0; i <= bi1; i++) {
+          if (gi(i, j)) {
+            const h = tileHash(wrapI(i), wrapJ(j), 3) % 16;
+            grassy.push({ src: assets.grassTiles, id: GRASS[h < 13 ? h % 4 : 4], i, j, turn: 0 }); // flowers on about 1 in 5
+            continue;
+          }
+          const n = gi(i, j - 1), e = gi(i + 1, j), s = gi(i, j + 1), w = gi(i - 1, j);
+          if (!(n || e || s || w || gi(i - 1, j - 1) || gi(i + 1, j - 1) || gi(i + 1, j + 1) || gi(i - 1, j + 1))) continue;
+          const sides = (n ? 8 : 0) | (e ? 4 : 0) | (s ? 2 : 0) | (w ? 1 : 0);
+          if (sides in GRASS_POCKET) edge(GRASS_POCKET[/** @type {12|6|3|9} */ (sides)], i, j);
+          else {
+            if (e) edge('E', i, j);
+            if (w) edge('W', i, j);
+            if (s) edge('S', i, j);
+            if (n) edge('N', i, j);
+          }
+          if (!s && !e && gi(i + 1, j + 1)) edge('SE', i, j);
+          if (!s && !w && gi(i - 1, j + 1)) edge('SW', i, j);
+          if (!n && !e && gi(i + 1, j - 1)) edge('NE', i, j);
+          if (!n && !w && gi(i - 1, j - 1)) edge('NW', i, j);
+        }
+      }
+      /**
+       * Stamp each piece's decoration (a or b) onto a canvas whose top left
+       * is at (DX, DY) on the sea's pixel grid, shifted by (ox, oy).
+       * @param {CanvasRenderingContext2D} dc @param {number} DX @param {number} DY @param {typeof beach} list
+       * @param {'beach'|'grass'} kind @param {'a'|'b'|'c'} which
+       */
+      const stamp = (dc, DX, DY, list, kind, which, ox = 0, oy = 0) => {
+        for (const p of list) {
+          const x0 = Math.round(p.i * t), y0 = Math.round(p.j * t);
+          const d = decorations(kind, p.src, p.id, p.turn, Math.round((p.i + 1) * t) - x0, Math.round((p.j + 1) * t) - y0, ts, kind === 'beach' ? (wrapI(p.i) & 1) + 2 * (wrapJ(p.j) & 1) : 0);
+          dc.drawImage(d[which], x0 - DX - d.m + ox, y0 - DY - d.m + oy);
+        }
+      };
+      // The beach on a layer of its own, with a fine grain over it (the
+      // grass has its own speckle). Some beach pieces stop a hair short of
+      // their tile's edge, which would leave a faint one-pixel gap between
+      // two of them (showing the rim below), so they're drawn a pixel
+      // oversize, overlapping the next.
+      const land = blank(LW, LH);
+      for (const p of beach) {
+        const x0 = Math.round(p.i * t), y0 = Math.round(p.j * t);
+        drawTile(land.x, p.src, p.id, x0 - LX, y0 - LY, Math.round((p.i + 1) * t) - x0 + 1, Math.round((p.j + 1) * t) - y0 + 1, p.turn);
+      }
+      land.x.globalCompositeOperation = 'source-atop';
+      fillAligned(land.x, /** @type {CanvasPattern} */ (land.x.createPattern(grainTile(ts), 'repeat')));
+      land.x.globalCompositeOperation = 'source-over';
+      // Lighter just inside the edges facing the sun, starting a little way
+      // in so the edge's outline still shows: the beach moved that little way
+      // down-sun, less the beach moved farther, laid over it. (Worked out on
+      // the whole layer: piece by piece, every tile's edge would light up.)
+      const lit = blank(LW, LH), in1 = Math.max(1, BEACH_LIT_INSET * ts), in2 = (BEACH_LIT_INSET + BEACH_LIT) * ts;
+      lit.x.drawImage(land.el, Math.round(sw.x * in1), Math.round(sw.y * in1));
+      recolour(lit.x, BEACH_LIT_COLOR);
+      lit.x.globalCompositeOperation = 'destination-out';
+      lit.x.drawImage(land.el, Math.round(sw.x * in2), Math.round(sw.y * in2));
+      land.x.globalCompositeOperation = 'source-atop';
+      land.x.drawImage(lit.el, 0, 0);
+      land.x.globalCompositeOperation = 'source-over';
+
+      // 1. Lighter water toward the shore: one pixel per tile corner, lit
+      // where the corner is land, drawn up smoothly so it fades out across
+      // the shallows (a corner's pixel is centred on the corner, and the
+      // corners are the sea's, so chunks agree).
+      const glow = blank(bi1 - bi0 + 2, bj1 - bj0 + 2);
+      glow.x.fillStyle = '#e2f8fd';
+      for (let j = bj0; j <= bj1 + 1; j++) {
+        for (let i = bi0; i <= bi1 + 1; i++) {
+          const v = at(i, j);
+          if (v === DEEP) continue;
+          glow.x.globalAlpha = v === LAND ? 1 : 0.45; // and fainter over the shallows
+          glow.x.fillRect(i - bi0, j - bj0, 1, 1);
+        }
+      }
+      c.save();
+      c.globalAlpha = 0.6;
+      c.imageSmoothingQuality = 'low'; // a soft blur anyway; 'high' costs far more here
+      c.drawImage(glow.el, LX - X0 - t / 2, LY - Y0 - t / 2, glow.el.width * t, glow.el.height * t);
+      c.restore();
+      // 2. Surf, 1.8–3.8 m off the beach, broken up. 3. The beach's rim, in
+      // darker sand, over the surf; then the beach itself.
+      c.globalAlpha = 0.95;
+      stamp(c, X0, Y0, beach, 'beach', 'a');
+      c.globalAlpha = 1;
+      // 3. The beach's thin light rim all round, then over it, on the edges
+      // facing away from the sun, a darker edge: the beach's own shape a
+      // little way down-sun. Then the beach.
+      stamp(c, X0, Y0, beach, 'beach', 'c');
+      stamp(c, X0, Y0, beach, 'beach', 'b', Math.round(sw.x * BEACH_SHADE * ts), Math.round(sw.y * BEACH_SHADE * ts));
+      onChunk(land.el);
+
+      if (!grassy.length) return;
+      // 4. The grass stands up off the sand: a soft shadow cast from it, a
+      // light green rim, darker on its shadow side, then the grass.
+      c.save();
+      c.globalAlpha = 0.16;
+      for (const d of [1.2, 2]) stamp(c, X0, Y0, grassy, 'grass', 'b', Math.round(sw.x * d * ts), Math.round(sw.y * d * ts));
+      c.restore();
+      stamp(c, X0, Y0, grassy, 'grass', 'c');
+      stamp(c, X0, Y0, grassy, 'grass', 'a', Math.round(sw.x * GRASS_SHADE_EDGE * ts), Math.round(sw.y * GRASS_SHADE_EDGE * ts));
+      for (const p of grassy) pieceOn(c, X0, Y0, p.id, p.i, p.j, p.turn, p.src);
     }
     // Palms, plants and rocks. Each chunk also draws those of the ring of tiles
     // round it, in the same order, so one that hangs over a chunk's edge
     // isn't cut off there.
-    const solidAt = (/** @type {number} */ i, /** @type {number} */ j) => at((i + g.W) % g.W, (j + g.H) % g.H) === LAND && at((i + 1 + g.W) % g.W, (j + g.H) % g.H) === LAND &&
-      at((i + g.W) % g.W, (j + 1 + g.H) % g.H) === LAND && at((i + 1 + g.W) % g.W, (j + 1 + g.H) % g.H) === LAND;
-    for (let j = j0 - 1; j <= j0 + nj; j++) {
+    const solidAt = (/** @type {number} */ i, /** @type {number} */ j) => at(i, j) === LAND && at(i + 1, j) === LAND && at(i, j + 1) === LAND && at(i + 1, j + 1) === LAND;
+    for (let j = j0 - 1; j <= j0 + nj && anyLand; j++) {
       for (let i = i0 - 1; i <= i0 + ni; i++) {
-        const wi = (i + g.W) % g.W, wj = (j + g.H) % g.H; // hashed by where the tile is on the sea, so every chunk agrees
+        const wi = wrapI(i), wj = wrapJ(j); // hashed by where the tile is on the sea, so every chunk agrees
         if (!solidAt(i, j)) continue;
-        const onGrass = gi(i, j);
+        const onGrass = grass[wj * W + wi];
         // A plant, or failing that a rock (rolled separately, so adding rocks didn't move the plants)
         const odds = (/** @type {{sand: number, grass: number}} */ o) => (onGrass ? o.grass : o.sand);
         const set = tileHash(wi, wj, 4) % 100 < odds(PLANT_ODDS) ? PLANTS : tileHash(wi, wj, 10) % 100 < odds(ROCK_ODDS) ? ROCKS : null;
         if (!set) continue;
         const weights = set.map((pl) => pl[onGrass ? 2 : 1]);
-        let pick = tileHash(wi, wj, set === PLANTS ? 5 : 11) % weights.reduce((a, b) => a + b, 0), k = 0;
-        while (pick >= weights[k]) pick -= weights[k++];
-        const [id, , , most] = set[k];
+        let pick = tileHash(wi, wj, set === PLANTS ? 5 : 11) % weights.reduce((a, b) => a + b, 0), n = 0;
+        while (pick >= weights[n]) pick -= weights[n++];
+        const [id, , , most] = set[n];
         const r = (/** @type {number} */ salt) => (tileHash(wi, wj, salt) % 1000) / 1000;
         const size = t * most * (0.8 + 0.2 * r(6));
         c.save();
         c.translate((i + 0.5 + (r(7) - 0.5) * 0.4) * t - X0, (j + 0.5 + (r(8) - 0.5) * 0.4) * t - Y0);
         c.rotate(r(9) * Math.PI * 2);
-        // A soft shadow under plants (not rocks), so they show on grass of their own green.
-        // Shadow offsets ignore the rotation, so every shadow falls the same way.
-        if (set === PLANTS) {
-          c.shadowColor = 'rgba(20, 60, 30, 0.45)';
-          c.shadowBlur = t * 0.08;
-          c.shadowOffsetX = t * 0.06;
-          c.shadowOffsetY = t * 0.09;
-        }
-        c.drawImage(assets.tiles, (id % 16) * 64, Math.floor(id / 16) * 64, 64, 64, -size / 2, -size / 2, size, size);
+        // A soft shadow away from the sun: longer under plants, which stand
+        // taller, and tight under rocks. Shadow offsets ignore the rotation,
+        // so every shadow falls the same way.
+        const tall = set === PLANTS;
+        c.shadowColor = tall ? 'rgba(20, 60, 30, 0.55)' : 'rgba(90, 70, 30, 0.5)';
+        c.shadowBlur = t * (tall ? 0.08 : 0.05);
+        c.shadowOffsetX = sw.x * t * (tall ? 0.14 : 0.09);
+        c.shadowOffsetY = sw.y * t * (tall ? 0.14 : 0.09);
+        c.drawImage(assets.tiles, (id % 16) * 64 + 1, Math.floor(id / 16) * 64 + 1, 62, 62, -size / 2 * 62 / 64, -size / 2 * 62 / 64, size * 62 / 64, size * 62 / 64); // a pixel in, so smoothing doesn't pick up the next tile on the sheet
         c.restore();
       }
     }
-    // Offshore rocks: a pale patch of broken water, a ring of foam, then the
-    // rock, sized to the one the sim has. The ring of tiles round the chunk
-    // too, so a rock on a chunk's edge isn't cut off.
+    // Offshore rocks: a lumpy patch of broken water, a broken ring of foam,
+    // then the rock with a tight shadow, sized to the one the sim has. The
+    // ring of tiles round the chunk too, so a rock on a chunk's edge isn't
+    // cut off.
     for (let j = j0 - 1; j <= j0 + nj; j++) {
       for (let i = i0 - 1; i <= i0 + ni; i++) {
-        const wi = (i + g.W) % g.W, wj = (j + g.H) % g.H;
-        const k = g.rockGrid[wj * g.W + wi];
+        const wi = wrapI(i), wj = wrapJ(j);
+        const k = g.rockGrid[wj * W + wi];
         if (!k) continue;
         const rock = g.rocks[k - 1];
         const x = (rock.x + (i - wi) * g.params.tile) * ts - X0, y = (rock.y + (j - wj) * g.params.tile) * ts - Y0;
         const rr = rock.r * ts;
-        c.fillStyle = 'rgba(205, 240, 250, 0.55)';
-        c.beginPath();
-        c.arc(x, y, rr + 5 * ts, 0, Math.PI * 2);
-        c.fill();
+        const r = (/** @type {number} */ salt) => (tileHash(wi, wj, salt) % 1000) / 1000;
+        c.fillStyle = 'rgba(205, 240, 250, 0.4)';
+        for (let n = 0; n < 4; n++) {
+          const a = (n / 4 + r(20 + n) * 0.2) * Math.PI * 2;
+          c.beginPath();
+          c.arc(x + Math.cos(a) * 2 * ts, y + Math.sin(a) * 2 * ts, rr + (3 + 2 * r(30 + n)) * ts, 0, Math.PI * 2);
+          c.fill();
+        }
+        // the ring, in pieces of uneven length and width, with gaps between
         c.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-        c.lineWidth = 1.5 * ts;
-        c.beginPath();
-        c.arc(x, y, rr + 2 * ts, 0, Math.PI * 2);
-        c.stroke();
+        c.lineCap = 'round';
+        for (let a = r(40) * Math.PI * 2, n = 0, end = a + Math.PI * 2; a < end - 0.3; n++) {
+          const len = 0.7 + 1.1 * r(50 + n), gap = 0.25 + 0.45 * r(60 + n);
+          c.lineWidth = (1.1 + 0.8 * r(70 + n)) * ts;
+          c.beginPath();
+          c.arc(x, y, rr + (1.6 + 0.8 * r(80 + n)) * ts, a, Math.min(a + len, end - 0.3));
+          c.stroke();
+          a += len + gap;
+        }
         const id = OFFSHORE_ROCKS[tileHash(wi, wj, 12) % OFFSHORE_ROCKS.length];
         const size = (2 * rr) / ROCK_FILL;
         c.save();
         c.translate(x, y);
-        c.rotate(((tileHash(wi, wj, 13) % 1000) / 1000) * Math.PI * 2);
-        c.drawImage(assets.tiles, (id % 16) * 64, Math.floor(id / 16) * 64, 64, 64, -size / 2, -size / 2, size, size);
+        c.rotate(r(13) * Math.PI * 2);
+        c.shadowColor = 'rgba(10, 50, 70, 0.5)';
+        c.shadowBlur = 1.5 * ts;
+        c.shadowOffsetX = sw.x * 2 * ts;
+        c.shadowOffsetY = sw.y * 2 * ts;
+        c.drawImage(assets.tiles, (id % 16) * 64 + 1, Math.floor(id / 16) * 64 + 1, 62, 62, -size / 2 * 62 / 64, -size / 2 * 62 / 64, size * 62 / 64, size * 62 / 64); // a pixel in, so smoothing doesn't pick up the next tile on the sheet
         c.restore();
       }
     }
@@ -549,6 +947,7 @@ export function createRenderer(canvas, assets) {
     // Whole device pixels, unscaled: the camera offset is rounded for the islands.
     const px = Math.round(ox * dpr), py = Math.round(oy * dpr);
     const tf = ctx.getTransform(); // dpr scale, plus any screen shake and the flip
+    builtThisFrame = 0;
     ctx.save();
     // A flipped view negates both axes: still whole pixels, turned 180°, not mirrored.
     ctx.setTransform(Math.sign(tf.a), 0, 0, Math.sign(tf.d), Math.round(tf.e), Math.round(tf.f));
@@ -566,6 +965,7 @@ export function createRenderer(canvas, assets) {
       }
     }
     ctx.restore();
+    prefetchChunk(x0, y0, x1, y1);
   }
 
   /**
@@ -856,18 +1256,11 @@ export function createRenderer(canvas, assets) {
     ctx.translate(sx(pose.x), sy(pose.y));
     ctx.rotate(heading); // local frame: +x is the bow, +y is starboard
     drawBowWave(ship, pose);
-    // shadow
-    ctx.fillStyle = 'rgba(0,30,60,0.18)';
-    ctx.beginPath();
-    ctx.ellipse(1.5 * scale, 2 * scale, (L / 2) * scale, (ship.type.beam / 2) * scale, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.save();
-    ctx.rotate(-Math.PI / 2); // sprites point their bows down the sheet
-    // hullSmall is 40 px across; drawn `beam` wide, the hull you see is the
-    // hull the sim hits (a 40 × 12 m capsule for the frigate)
-    const wpx = (ship.type.beam / 40) * scale;
-    sprite(`hullSmall (${hull})`, -20 * wpx, -54 * px, 40 * wpx, 108 * px);
-    ctx.restore();
+    const B = ship.type.beam;
+    const wpx = (B / 40) * scale; // hullSmall is 40 px across; drawn `beam` wide, the hull you see is the hull the sim hits
+    const hullName = `hullSmall (${hull})`;
+    /** the hull sprite's rectangle, in the frame turned so the sprite's bow points down the sheet */
+    const hullRect = /** @type {const} */ ([-20 * wpx, -54 * px, 40 * wpx, 108 * px]);
 
     // Sail, braced to the apparent wind: square to the keel running before
     // it, braced round (lee yardarm aft) as the wind comes forward.
@@ -893,12 +1286,48 @@ export function createRenderer(canvas, assets) {
     const belly = Math.min(slack, 1 - 0.45 * fl * (0.5 + 0.5 * Math.sin(time * 37 + phase)));
     const sign = fromStbd >= 0 ? -1 : 1;
     const mast = -L * 0.12;
-    ctx.save();
-    ctx.translate(mast * scale, 0);
-    ctx.rotate(sign * brace);
-    ctx.rotate(-Math.PI / 2);
     const sail = ship.struck ? 'sailLarge (1)' : ship.side === 0 ? 'sailLarge (5)' : 'sailLarge (3)';
-    sprite(sail, -33 * px, -2 * px, 66 * px, 47 * px * belly);
+    const sailRect = /** @type {const} */ ([-33 * px, -2 * px, 66 * px, 47 * px * belly]);
+    /** In the sail's frame: at the mast, braced round, the sprite's foot toward the bow. */
+    const toSail = () => {
+      ctx.translate(mast * scale, 0);
+      ctx.rotate(sign * brace);
+      ctx.rotate(-Math.PI / 2);
+    };
+
+    // Shadows, cast away from the sun on screen. In this frame (+x the bow)
+    // the screen's shadow direction is turned back by her heading. The hull's
+    // is tight, so she sits on the water rather than hovering over it; the
+    // sail's falls farther, because it's higher, and turns with the trim.
+    const sw = shadowWorld();
+    const lx = sw.x * Math.cos(heading) + sw.y * Math.sin(heading), ly = -sw.x * Math.sin(heading) + sw.y * Math.cos(heading);
+    ctx.save();
+    ctx.translate(lx * SAIL_SHADOW * scale, ly * SAIL_SHADOW * scale);
+    toSail();
+    ctx.globalAlpha = 0.26;
+    drawSilhouette(silhouette(sail, '#0b2a40', 2), sail, ...sailRect);
+    ctx.restore();
+    ctx.save();
+    ctx.rotate(-Math.PI / 2); // sprites point their bows down the sheet
+    // Foam where the hull meets the water: a pale rim round her, brighter
+    // as she makes way, so she looks set into the sea. The hull's shadow
+    // falls across it, so the rim shows on the sun's side.
+    const v = Math.hypot(ship.vx, ship.vy);
+    ctx.globalAlpha = 0.35 + 0.35 * Math.min(1, v / BOW_WAVE_FULL);
+    const [hx, hy, hw, hh] = hullRect, gx = hw * 0.14, gy = hh * 0.05;
+    drawSilhouette(silhouette(hullName, '#ffffff', 2), hullName, hx - gx, hy - gy, hw + 2 * gx, hh + 2 * gy);
+    ctx.save();
+    ctx.translate(-ly * HULL_SHADOW * scale, lx * HULL_SHADOW * scale); // the same offset, in the turned frame
+    ctx.globalAlpha = 0.42;
+    drawSilhouette(silhouette(hullName, '#0b2a40', 3), hullName, ...hullRect);
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    sprite(hullName, ...hullRect);
+    ctx.restore();
+
+    ctx.save();
+    toSail();
+    sprite(sail, ...sailRect);
     ctx.restore();
     // ensign at the stern, streaming downwind; struck ships have hauled it down
     if (!ship.struck) {
@@ -956,19 +1385,33 @@ export function createRenderer(canvas, assets) {
     ctx.restore();
   }
 
-  /** @param {number} alpha */
+  /**
+   * Cannonballs, each above a small soft shadow on the water, cast away from
+   * the sun so the balls read as in the air. (Balls have no height in the
+   * sim yet; with charged shots the shadow would stay on the ball's track
+   * and the ball rise above it, as RULES.md sketches.) @param {number} alpha
+   */
   function drawBalls(alpha) {
     if (!game) return;
+    const g = game;
     const d = Math.max(4, 3.5 * scale);
-    for (let i = 0; i < game.balls.length; i++) {
-      const b = game.balls[i];
+    const pos = g.balls.map((b, i) => {
       const p = prevBalls[i];
       // new balls (no previous) or a reshuffled list after a hit: just draw where it is
-      const ddx = p ? wrapDelta(b.x - p.x, game.seaW) : 0, ddy = p ? wrapDelta(b.y - p.y, game.seaH) : 0;
+      const ddx = p ? wrapDelta(b.x - p.x, g.seaW) : 0, ddy = p ? wrapDelta(b.y - p.y, g.seaH) : 0;
       const near = p && Math.hypot(ddx, ddy) < 12;
-      const x = near ? p.x + ddx * alpha : b.x, y = near ? p.y + ddy * alpha : b.y;
-      sprite('cannonBall', sx(x) - d / 2, sy(y) - d / 2, d, d);
+      return near ? { x: p.x + ddx * alpha, y: p.y + ddy * alpha } : { x: b.x, y: b.y };
+    });
+    const sw = shadowWorld();
+    ctx.save();
+    ctx.fillStyle = 'rgba(10, 45, 70, 0.28)';
+    for (const { x, y } of pos) {
+      ctx.beginPath();
+      ctx.arc(sx(x + sw.x * BALL_SHADOW), sy(y + sw.y * BALL_SHADOW), d * 0.42, 0, Math.PI * 2);
+      ctx.fill();
     }
+    ctx.restore();
+    for (const { x, y } of pos) sprite('cannonBall', sx(x) - d / 2, sy(y) - d / 2, d, d);
   }
 
   /** @param {number} dt @param {number} ts @param {Fx['kind'][]} kinds */

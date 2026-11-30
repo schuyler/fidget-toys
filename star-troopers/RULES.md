@@ -474,9 +474,11 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
   off, recovery and captures. Tap to skip. **Log** lists every shot with its attack,
   defence and dice roll, where each bomb landed, and the CPU's orders;
   from there, **Replay stage** plays it again.
-- Victory hexes show their owner's colour, and the top bar shows the turn
-  and who holds what. Everything on the field is visible, including enemy
-  shock: the ring round each trooper is its pool left. Only orders are
+- Victory hexes are the landing pads with beacons; an owned one is
+  outlined in its owner's colour, and the top bar shows the turn and who
+  holds what. Everything on the field is visible, including enemy shock:
+  a hurt trooper has a bar under its feet showing the pool it has left
+  (no bar means unhurt). Leaders wear gold shoulder pads. Only orders are
   secret. **(open: fog of war)**
 - The end screen shows how long you spent plotting and how many taps it
   took, per plot. Whether plotting 4–8 troopers twice a turn is bearable

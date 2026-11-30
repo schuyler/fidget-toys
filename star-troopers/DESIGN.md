@@ -719,3 +719,38 @@ and swarms the original's way (#100), then shared cells (rebased, with the
 standoff it found on shared victory hexes fixed), then High Altitude and
 craters. The review against the 1977 Rules of Play turned up more:
 #76, #78–#82.
+
+## Art
+
+The board is pixel art in the style of early 16-bit strategy games, not
+the plain look of the original's map and counters. The chits were an
+homage, but they said "board game", and this isn't one.
+
+- **Hexes are 24 pixels wide** (`pixgeom.js`): 27 tall, rows every 21,
+  sloped edges at 2:1 so neighbours tile exactly. That's within about 1%
+  of a true hex. The board is drawn at that size and scaled up by a whole
+  number of device pixels with smoothing off, so zoom moves in steps
+  rather than smoothly (a pinch steps when it passes halfway). On a 3×
+  phone the whole board fits at 2× and the opening view is 5×.
+- **Four worlds** (dusk, red planet, ice, moon) are the same sprites in
+  different palettes, picked from the seed. The moon also swaps what
+  stands on terrain: crystals for forest, craters for broken ground, and
+  its lakes are ice. It's art only; the rules are the same everywhere.
+- **Terrain is bare:** no fill under forest, hills or broken ground, just
+  the features packed densely, with the ground a shade darker under each
+  patch so its edge can be found. Water is the exception.
+- **Figures** are 16×21, so they overhang the hex above. Each has a dark
+  outline and a second, light one in its team's colour: the terrain uses
+  dark outlines too, and without the light one a figure vanished against
+  forest. Leaders wear gold shoulder pads. The Vell are amoebas with
+  plasma rifles, after the Rame. A hurt trooper has a bar under its feet,
+  green to yellow to red; no bar means unhurt. A bar reads in a glance
+  and, shown only when hurt, keeps the opening board clean.
+- **Victory hexes** are landing pads with a beacon whose lights climb and
+  flare, and whose ring of dashes turns, about every 1.3 s: the only thing
+  on the board that moves, so they stand out. It holds still during
+  playback, and browsers stop it when the page is hidden.
+- Text (order numbers, playback callouts) is drawn over the board at
+  screen resolution, where it can be read, not in pixels.
+- Everything was drawn for this game, as character grids in
+  `sprites.js`; no asset packs.

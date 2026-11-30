@@ -161,13 +161,18 @@ export const DEFAULTS = {
   /** metres a ball flies before it splashes, at full charge */
   gunRange: 300,
   /**
-   * metres a tap flies (no charge). Charging carries it on out to gunRange.
-   * gunRange here gives the game without charged shots: every shot flies
-   * flat to full range.
+   * metres a level shot flies (a tap). Raising the guns carries it on out
+   * to gunRange. gunRange here gives the game without charged shots: every
+   * shot flies flat to full range.
    */
-  tapRange: 200,
-  /** real seconds a fire button is held for a full charge */
-  chargeTime: 1,
+  tapRange: 150,
+  /**
+   * real seconds a fire button can be held and still fire level: a person's
+   * tap takes about a tenth of a second, so a tap never raises the guns.
+   */
+  levelHold: 0.25,
+  /** real seconds of holding, after levelHold, for a full charge */
+  chargeTime: 1.25,
   /**
    * metres at the end of a full-range shot where it is low enough to hit a
    * hull (and the same just after the gun). It sets how high a ball flies:
@@ -215,8 +220,8 @@ export const PORT = 0, STARBOARD = 1;
  *   aiming: boolean, charge: number, range: number,
  * }} Battery
  *   side: −1 port, +1 starboard. firing: guns still to fire in this ripple.
- *   aiming: the fire button is held. charge: ticks the guns have been rising
- *   (they rise only once the side is loaded). range: metres this ripple's
+ *   aiming: the fire button is held. charge: ticks it has been held since
+ *   the side was loaded (the guns rise once it's past levelTicks). range: metres this ripple's
  *   balls fly.
  * @typedef {{
  *   id: number, side: number, type: ShipType,
@@ -568,16 +573,23 @@ export function applyInput(game, shipId, input) {
   }
 }
 
-/** Ticks of holding for a full charge. @param {Params} p */
+/** Ticks a loaded side can be held and still fire level. @param {Params} p */
+export const levelTicks = (p) => Math.max(0, Math.round(p.levelHold * p.tickRate));
+
+/** Ticks of raising the guns, after levelTicks, for a full charge. @param {Params} p */
 export const chargeTicks = (p) => Math.max(1, Math.round(p.chargeTime * p.tickRate));
 
+/** Ticks of holding a loaded side for a full charge, level window included. @param {Params} p */
+export const fullHold = (p) => levelTicks(p) + chargeTicks(p);
+
 /**
- * Metres a ripple flies after `charge` ticks of holding: tapRange for a tap,
- * rising evenly to gunRange at a full charge.
+ * Metres a ripple flies after `charge` ticks of holding a loaded side:
+ * tapRange through the level window, then rising evenly to gunRange at a
+ * full charge.
  * @param {Params} p @param {number} charge
  */
 export function rangeFor(p, charge) {
-  const k = Math.min(1, Math.max(0, charge) / chargeTicks(p));
+  const k = Math.min(1, Math.max(0, charge - levelTicks(p)) / chargeTicks(p));
   return p.tapRange + (p.gunRange - p.tapRange) * k;
 }
 
@@ -1154,7 +1166,7 @@ function fireBatteries(game, ship, ev) {
   const perTick = p.muzzleSpeed / p.tickRate;
   const dt = p.timeScale / p.tickRate;
   const spread = deg(p.spread);
-  const full = chargeTicks(p);
+  const full = fullHold(p);
   for (let bi = 0; bi < ship.batteries.length; bi++) {
     const b = ship.batteries[bi];
     if (b.reloadLeft > 0) b.reloadLeft--;

@@ -378,6 +378,7 @@ function frame(/** @type {number} */ now) {
     overlay: overlay(),
     timeScale: game.params.timeScale,
   });
+  placeOverSettings(now);
   requestAnimationFrame(frame);
 }
 
@@ -520,6 +521,26 @@ function statRows() {
   };
 }
 
+/**
+ * The end screen's Settings button: against the CPU only (online, the host's
+ * settings rule), and not until a tap would count, so a last shot can't land
+ * on it. It goes under the stats, or beside them if that would put it on the
+ * wheel and fire buttons (a phone on its side).
+ * @param {number} now
+ */
+function placeOverSettings(now) {
+  const btn = $('over-settings');
+  const box = renderer.overlayBox();
+  const show = !net && phase === 'over' && !paused && now - overAt > 900 && box !== null;
+  if (btn.hidden !== !show) btn.hidden = !show;
+  if (!box || !show) return;
+  const h = btn.offsetHeight;
+  const under = box.bottom + 16 + h <= renderer.controlsTop() - 8;
+  btn.classList.toggle('beside', !under);
+  btn.style.top = `${Math.round(under ? box.bottom + 16 : (box.top + box.bottom - h) / 2)}px`;
+  btn.style.left = under ? '' : `${Math.round(box.right + 32)}px`;
+}
+
 // ---------------------------------------------------------------------------
 // Settings
 
@@ -588,6 +609,7 @@ for (const d of [dialog, rulesDialog]) {
 }
 
 $('start-new').addEventListener('click', () => { audio.unlock(); startDialog.close(); newGame(); });
+$('over-settings').addEventListener('click', () => { audio.unlock(); openSettings(); });
 $('start-settings').addEventListener('click', () => detour(startDialog, openSettings));
 $('start-rules').addEventListener('click', () => detour(startDialog, openRules));
 startDialog.addEventListener('cancel', (e) => { e.preventDefault(); $('start-new').click(); });
@@ -600,6 +622,8 @@ $('btn-menu').addEventListener('click', () => {
   audio.unlock();
   if (phase === 'countdown' || phase === 'play') paused = true;
   $('pause-resume').hidden = phase === 'over' || phase === 'menu';
+  // No game to resume (the end screen, or waiting in the lobby): Back just closes the menu.
+  $('pause-back').hidden = !$('pause-resume').hidden;
   // In a network game the host's settings rule and rematches go through the host.
   $('pause-new').hidden = !!net;
   $('pause-settings').hidden = !!net;
@@ -613,6 +637,7 @@ function resume() {
   last = performance.now();
 }
 $('pause-resume').addEventListener('click', resume);
+$('pause-back').addEventListener('click', () => pauseDialog.close());
 pauseDialog.addEventListener('cancel', (e) => { e.preventDefault(); resume(); });
 $('pause-new').addEventListener('click', () => { pauseDialog.close(); newGame(); });
 $('pause-leave').addEventListener('click', () => leaveToMenu());
@@ -792,7 +817,7 @@ if (debug) {
     hash: stateHash(game), delay: net?.ls?.delay ?? null, hashes: Object.fromEntries(hashAt), status: net?.status, desync: net?.ls?.desyncAt ?? -1, net: net?.transport.stats() ?? null,
     overlay: (() => { const o = overlay(); return o ? { lines: o.lines, sub: o.sub, score: o.score ?? null } : null; })(),
     score: net ? [...net.score] : null, ready: net ? [...net.ready] : null, gameNo: net?.gameNo ?? 0,
-    buttons: renderer.buttonSpots(), wheel: renderer.wheelSpot(),
+    buttons: renderer.buttonSpots(), wheel: renderer.wheelSpot(), overlayBox: renderer.overlayBox(),
     wind: { ...game.wind },
     ships: game.ships.map((s) => ({ x: s.x, y: s.y, heading: s.heading, rudder: s.rudder, crew: s.crew, struck: s.struck, reload: s.batteries.map((b) => b.reloadLeft) })),
     fired: [...game.stats.fired], rockCrew: [...game.stats.rockCrew], rocks: game.rocks, sea: [game.seaW, game.seaH], view: renderer.view(),

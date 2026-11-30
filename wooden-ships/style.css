@@ -63,6 +63,15 @@ canvas {
 }
 #btn-menu:hover, #btn-menu:focus-visible { opacity: 1; }
 
+/* Settings on the end screen, under the stats (or beside them); main.js places it. */
+#over-settings {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 140px;
+}
+#over-settings.beside { transform: none; }
+
 dialog {
   background: var(--panel);
   color: var(--text);

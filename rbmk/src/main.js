@@ -506,7 +506,14 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'ArrowDown') moveRods(ROD_STEP);
   else if (k === 'ArrowLeft') movePressure(-0.5);
   else if (k === 'ArrowRight') movePressure(0.5);
-  else if (k === ' ' || k === 'p' || k === 'P') { if (running) pause(); else resume(); }
+  else if (k === 'p' || k === 'P') { if (running) pause(); else resume(); }
+  // AZ-5 from the keyboard, still two deliberate steps: Space lifts (or closes)
+  // the cover, Enter presses the button, which arms ARM_DELAY ms after the cover
+  // lifts. Escape closes the cover. Held keys don't repeat. Taken here, before a
+  // focused button can turn Space or Enter into a click of its own.
+  else if (k === ' ') { if (!e.repeat && running && !(/** @type {HTMLButtonElement} */ ($('cover'))).disabled) $('cover').click(); }
+  else if (k === 'Enter') { if (!e.repeat && !(/** @type {HTMLButtonElement} */ ($('az5'))).disabled) $('az5').click(); }
+  else if (k === 'Escape') { if ($('cover').classList.contains('open')) setCover(false); }
   else return;
   e.preventDefault();
 }, { capture: true });

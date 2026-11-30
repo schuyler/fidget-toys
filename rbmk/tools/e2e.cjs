@@ -72,13 +72,13 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     s = await dbg(p);
     check(s.reactor.status === 'running', 'inserting rods brings the runaway down');
 
-    await p.keyboard.press(' ');
+    await p.keyboard.press('p');
     const t1 = (await dbg(p)).ticks;
     await p.waitForTimeout(300);
     const t2 = (await dbg(p)).ticks;
-    check(t1 === t2 && !(await dbg(p)).running, 'space pauses');
-    await p.keyboard.press(' ');
-    await until(p, (x) => x.ticks > t2 + 5, 'space resumes');
+    check(t1 === t2 && !(await dbg(p)).running, 'P pauses');
+    await p.keyboard.press('p');
+    await until(p, (x) => x.ticks > t2 + 5, 'P resumes');
 
     // The annunciator tiles never change size, whatever is lit.
     const tiles = await p.evaluate(() => {
@@ -99,9 +99,21 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(!(await p.isDisabled('#az5')), 'opening the cover arms AZ-5');
     await p.click('#cover');
     check(await p.isDisabled('#az5'), 'closing the cover disarms AZ-5');
-    await p.click('#cover');
+    // The keyboard: Space lifts the cover, Enter presses, Escape closes. A
+    // focused button doesn't also take the key.
+    await p.focus('#rods-in');
+    const rodsBefore = (await dbg(p)).want.rodsTarget;
+    await p.keyboard.press(' ');
+    await p.keyboard.press('Enter');
+    check(await p.evaluate(() => document.getElementById('cover').classList.contains('open')), 'Space lifts the cover');
+    check((await dbg(p)).reactor.status === 'running', 'Space then Enter at once can\'t scram (the arming delay)');
+    check((await dbg(p)).want.rodsTarget === rodsBefore, 'a focused button doesn\'t take Space or Enter');
     await p.waitForTimeout(500);
-    await p.click('#az5');
+    await p.keyboard.press('Escape');
+    check(await p.isDisabled('#az5'), 'Escape closes the cover');
+    await p.keyboard.press(' ');
+    await p.waitForTimeout(500);
+    await p.keyboard.press('Enter');
     s = await until(p, (x) => x.reactor.status !== 'running', 'AZ-5 scrams');
     check(s.reactor.status === 'scramming' || s.reactor.status === 'shutdown', `AZ-5: ${s.reactor.status}`);
     check(await p.isDisabled('#rods'), 'controls lock after AZ-5');

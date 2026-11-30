@@ -96,7 +96,7 @@ export function createSynth(ctx, out) {
   bedBus.connect(bedHp).connect(comp);
   const echo = ctx.createConvolver();
   {
-    const len = Math.round(sr * 2.6);
+    const len = Math.round(sr * 1.8);
     const ir = ctx.createBuffer(2, len, sr);
     for (let ch = 0; ch < 2; ch++) {
       const d = ir.getChannelData(ch);
@@ -104,7 +104,7 @@ export function createSynth(ctx, out) {
       for (let i = 0; i < len; i++) {
         const t = i / sr;
         // a gap, then a wash of reflections that fades and loses its top
-        const env = t < 0.04 ? 0 : Math.exp(-t * 2.2);
+        const env = t < 0.04 ? 0 : Math.exp(-t * 3.2);
         const k = 0.5 * Math.exp(-t * 1.5) + 0.05;
         lp += k * (Math.random() * 2 - 1 - lp);
         d[i] = lp * env;
@@ -123,7 +123,12 @@ export function createSynth(ctx, out) {
     shaper.curve = curve;
   }
   const bedShaper = ctx.createWaveShaper();
-  bedShaper.curve = shaper.curve;
+  {
+    // driven harder than the guns': the sail's thump is quieter and needs more overtones to be heard
+    const n = 1024, curve = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; curve[i] = Math.tanh(7 * x) / Math.tanh(7); }
+    bedShaper.curve = curve;
+  }
   bedShaper.connect(bedBus);
   const bodyBus = gain(0.9);
   shaper.connect(bodyBus).connect(sfx);
@@ -199,15 +204,19 @@ export function createSynth(ctx, out) {
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(0.9 * near, t + 0.004);
       g.gain.exponentialRampToValueAtTime(0.25 * near, t + 0.12);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
       const pg = panner(pan);
       osc.connect(g).connect(pg).connect(shaper);
       osc.start(t);
-      osc.stop(t + 1);
+      osc.stop(t + 0.7);
     }
     // the rumble: brown noise, opening then closing, rolling on for seconds
-    noise({ buf: brown, f0: 900 * dark + 150, f1: 90, q: 0.5, attack: 0.008, dur: 2.2, vol: 0.9 * near, at, dest: p, rate: pitch });
-    noise({ f0: 700 * dark + 200, f1: 120, attack: 0.01, dur: 1.2, vol: 0.12 * near, at, dest: p });
+    noise({ buf: brown, f0: 900 * dark + 150, f1: 90, q: 0.5, attack: 0.008, dur: 1.1, vol: 0.9 * near, at, dest: p, rate: pitch });
+    noise({ f0: 700 * dark + 200, f1: 120, attack: 0.01, dur: 0.7, vol: 0.12 * near, at, dest: p });
+    // the original gun sound on top, for the snap of each shot: slowed white
+    // noise under a closing low-pass, and a short falling sine
+    noise({ f0: 300 + 600 * dark, f1: 120, attack: 0.001, dur: 0.5, vol: 0.5 * near, at, dest: p, rate: rand(0.5, 0.8) });
+    tone('sine', 90 * pitch, 40, 0.25, 0.25 * near, at, p);
   }
 
   // --- Canvas ------------------------------------------------------------
@@ -216,13 +225,13 @@ export function createSynth(ctx, out) {
    * @param {number} vol @param {number} [at] @param {AudioNode} [dest]
    */
   function flap(vol, at = 0, dest = sfx) {
-    // big canvas is mostly a low whup: a thump of air, a slap, and only a
-    // little rustle on top; the thump goes through a soft clipper so it
-    // still reads as deep on a phone speaker
-    noise({ buf: brown, f0: rand(250, 450), f1: 110, attack: 0.006, dur: rand(0.09, 0.16), vol: vol * 2.5, at, dest });
-    noise({ type: 'bandpass', f0: rand(150, 450), f1: 120, q: 0.8, attack: 0.004, dur: rand(0.06, 0.1), vol: vol * 2, at, dest });
-    noise({ type: 'bandpass', f0: rand(1200, 2000), q: 0.7, attack: 0.002, dur: 0.04, vol: vol * 0.3, at, dest });
-    tone('sine', rand(65, 110), 45, 0.12, vol * 0.6, at, dest === bedBus ? bedShaper : shaper);
+    // canvas snapping taut cracks like a whip: a very short bright burst,
+    // which is what's heard on small speakers; under it a deep thump of
+    // air, driven hard into a soft clipper so its overtones carry the depth
+    noise({ type: 'bandpass', f0: rand(1500, 3000), q: 0.5, attack: 0.001, dur: rand(0.012, 0.025), vol: vol * 2.5, at, dest });
+    noise({ type: 'highpass', f0: 700, attack: 0.001, dur: 0.01, vol: vol * 0.8, at, dest });
+    noise({ buf: brown, f0: rand(150, 300), f1: 70, attack: 0.005, dur: rand(0.12, 0.2), vol: vol * 3, at, dest });
+    tone('sine', rand(50, 75), 35, 0.15, vol * 1.2, at, dest === bedBus ? bedShaper : shaper);
   }
   /** The sail filling: a soft whump. @param {number} vol @param {number} [at] */
   function fill(vol, at = 0) {

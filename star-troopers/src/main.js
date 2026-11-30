@@ -6,7 +6,7 @@ import { createGame, resolveTurn, checkOrder, inCommand, living, held, los, blas
 import { createAI } from './ai.js';
 import { createRenderer, COLORS, BASE_SIZE, HIT_MS } from './render.js';
 import * as plot from './plot.js';
-import { buildTimeline, stateAfter, bodiesAfter } from './playback.js';
+import { buildTimeline, stateAfter, bodiesAfter, beatTimes, beatDuration, DURATION } from './playback.js';
 import { sanitize, paramsFor, DEFAULT_SETTINGS } from './settings.js';
 import { PROTOCOL, checkDeal, packOrders, unpackOrders } from './net.js';
 import { createOnline, STATUS_TEXT, ended } from '../../multiplayer/session.js';
@@ -704,7 +704,6 @@ function resolve(orders, theirs) {
 // ---------------------------------------------------------------------------
 // Playback
 
-const DURATION = { fire: 1100, launch: 900, takeoff: 450, step: 380, settle: 450, blast: 1200, end: 1000 };
 const caption = $('caption');
 
 function startPlayback() {
@@ -744,31 +743,25 @@ function finishPlayback() {
   beginPlot();
 }
 
-function beatDuration(/** @type {Beat} */ b) {
-  if (b.kind === 'step') return DURATION.step + (b.shots.length ? 700 : 0);
-  return DURATION[b.kind];
-}
-
 /** Effects and the caption as a beat starts. */
 function startBeat(/** @type {Beat} */ b, /** @type {number} */ now) {
   const fx = renderer.effects;
   const s = /** @type {NonNullable<typeof show>} */ (show);
   // overwatch fires after its step's moves, so a step's effects use where everyone ended up
   const at = stateAfter(s.before, s.beats, b.kind === 'step' ? s.k : s.k - 1);
-  // a bomb's hits land as it goes off (the blast starts 200 ms in); a shot's when its beam arrives
-  const hitAt = now + (b.kind === 'blast' ? 260 : HIT_MS);
+  // shots go off one after another; a bomb's hits land as it goes off (the blast starts 200 ms in), a shot's when its beam arrives
+  const times = beatTimes(s.before, s.beats, s.k, { beam: HIT_MS, blast: 260 });
   /** @param {import('./sim.js').Shot} shot @param {number} i */
   const shotFx = (shot, i) => {
-    const to = at.cell[shot.to];
-    if (shot.kind === 'blast') { if (!shot.miss) fx.hit(to, hitAt); }
-    else fx.shot(at.cell[shot.from], to, game.troopers[shot.from].side, !!shot.miss, now);
+    const to = at.cell[shot.to], { start, hit } = times.shots[i];
+    if (shot.kind === 'blast') { if (!shot.miss) fx.hit(to, now + hit); }
+    else fx.shot(at.cell[shot.from], to, game.troopers[shot.from].side, !!shot.miss, now + start);
     const txt = shot.stun ? 'stunned' : shot.miss ? 'miss' : shot.shock ? `−${shot.shock}` : '0';
-    fx.text(to, txt, shot.shock ? '#ff8a8a' : COLORS.neutral, hitAt, i % 3);
+    fx.text(to, txt, shot.shock ? '#ff8a8a' : COLORS.neutral, now + hit);
   };
-  // whoever this beat downs falls from the moment they're hit
-  const was = stateAfter(s.before, s.beats, s.k - 1), will = stateAfter(s.before, s.beats, s.k);
+  // whoever this beat downs falls from the moment they're hit (after their own shots)
   falling.clear();
-  for (let id = 0; id < will.down.length; id++) if (will.down[id] && !was.down[id]) falling.set(id, hitAt);
+  for (const [id, ms] of times.falls) falling.set(id, now + ms);
   if (b.kind === 'fire') {
     caption.textContent = b.wave === 'command' ? 'Fire: troopers under command' : b.wave === 'rest' ? 'Fire: everyone else' : 'Fire';
     b.shots.forEach(shotFx);
@@ -783,7 +776,10 @@ function startBeat(/** @type {Beat} */ b, /** @type {number} */ now) {
   } else if (b.kind === 'step') {
     caption.textContent = `Moving · step ${b.index + 1}`;
     b.shots.forEach(shotFx);
-    for (const id of b.pinned) fx.text(at.cell[id], 'pinned', COLORS.watch, now + 300, 2);
+    for (const id of b.pinned) { // just after the overwatch that hurt it lands
+      const first = b.shots.findIndex((x) => x.to === id && x.shock > 0);
+      fx.text(at.cell[id], 'pinned', COLORS.watch, now + times.shots[first].hit + 155);
+    }
     for (const bl of b.blocked) fx.text(at.cell[bl.id], 'blocked', COLORS.neutral, now, 1);
   } else if (b.kind === 'blast') {
     caption.textContent = 'Bombs go off';

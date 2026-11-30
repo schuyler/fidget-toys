@@ -118,3 +118,62 @@ export function bodiesAfter(bodies, before, beats, k) {
   }
   return out;
 }
+
+/** How long each kind of beat plays, in ms, before its shots are spread out. */
+export const DURATION = { fire: 1100, launch: 900, takeoff: 450, step: 380, settle: 450, blast: 1200, end: 1000 };
+/** What overwatch adds to a step: time for its beams and callouts. */
+const OVERWATCH_MS = 700;
+/**
+ * Shots in a fire beat or a step go off SHOT_GAP ms apart, so each beam,
+ * hit and callout can be told apart; with many shots the gap shrinks so
+ * they spread over SHOT_SPREAD ms at most.
+ */
+export const SHOT_GAP = 120, SHOT_SPREAD = 720;
+
+/** When the i-th of n shots in a beat goes off, in ms from the first. */
+export function shotDelay(/** @type {number} */ i, /** @type {number} */ n) {
+  return n > 1 ? Math.round(i * Math.min(SHOT_GAP, SHOT_SPREAD / (n - 1))) : 0;
+}
+
+/** How long a beat plays, in ms: longer when it has shots to spread out. */
+export function beatDuration(/** @type {Beat} */ b) {
+  if (b.kind === 'step') return DURATION.step + (b.shots.length ? OVERWATCH_MS : 0) + shotDelay(b.shots.length - 1, b.shots.length);
+  if (b.kind === 'fire') return DURATION.fire + shotDelay(b.shots.length - 1, b.shots.length);
+  return DURATION[b.kind];
+}
+
+/**
+ * When beat k's shots are shown, in ms from the start of the beat, and when
+ * the troopers it downs start to fall. Shots in a fire beat or a step go off
+ * in the order the sim lists them, shotDelay apart, each landing `hit.beam`
+ * ms after it goes off; a bomb's all land together, `hit.blast` ms in. A trooper falls
+ * when the shot that downs it lands, but not before its own shots in the
+ * beat have landed: the beat's fire is simultaneous, so nobody is shown
+ * firing from the ground.
+ * @param {Before} before @param {Beat[]} beats @param {number} k
+ * @param {{ beam: number, blast: number }} hit
+ * @returns {{ shots: { start: number, hit: number }[], falls: Map<number, number> }}
+ */
+export function beatTimes(before, beats, k, hit) {
+  const b = beats[k];
+  /** @type {Map<number, number>} */
+  const falls = new Map();
+  if (!b || !(b.kind === 'fire' || b.kind === 'step' || b.kind === 'blast')) return { shots: [], falls };
+  const was = stateAfter(before, beats, k - 1);
+  const shots = b.shots.map((_, i) => {
+    const start = b.kind === 'blast' ? 0 : shotDelay(i, b.shots.length);
+    return { start, hit: start + (b.kind === 'blast' ? hit.blast : hit.beam) };
+  });
+  // The shot that downs each trooper, worked out the way stateAfter applies them.
+  const shock = was.shock.slice(), down = was.down.slice();
+  b.shots.forEach((s, i) => {
+    if (s.shock <= 0 || down[s.to]) return;
+    shock[s.to] = Math.min(before.pool[s.to], shock[s.to] + s.shock);
+    if (shock[s.to] >= before.pool[s.to]) { down[s.to] = true; falls.set(s.to, shots[i].hit); }
+  });
+  b.shots.forEach((s, i) => {
+    const f = falls.get(s.from);
+    if (s.kind !== 'blast' && f !== undefined) falls.set(s.from, Math.max(f, shots[i].hit));
+  });
+  return { shots, falls };
+}

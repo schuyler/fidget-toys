@@ -12,7 +12,7 @@
 // and Playwright (preinstalled in Claude Code cloud sessions).
 // Usage: node star-troopers/tools/render-shots.cjs <out-dir> [scene ...] [world=dusk,ice] [flip] [scale=2]
 //        node star-troopers/tools/render-shots.cjs perf [world=dusk] [throttle=4] [zoomed-out]
-// Scenes: fire, miss, kill, red, bomb, beacons, plans, figures (all by default).
+// Scenes: fire, miss, kill, red, volley, bomb, beacons, plans, figures (all by default).
 // Worlds: dusk, mars, ice, moon (all by default). `flip` draws the guest's turned board.
 // index.html shows the frames from this run (earlier PNGs in the folder stay).
 // To compare against another version, serve that checkout on another port and set
@@ -38,6 +38,8 @@ const PAGE = `<!doctype html><meta name=viewport content="width=device-width,ini
 import { createRenderer } from './src/render.js';
 import { createGame, cellAt } from './src/sim.js';
 import { worldFor } from './src/sprites.js';
+// Older checkouts (BASE) have no beatTimes: the volley scene then fires every shot at once, as they did.
+window.beatTimes = (await import('./src/playback.js')).beatTimes ?? null;
 /** A renderer on a game in a world, and helpers for building scenes. */
 window.setup = (world, flip) => {
   let seed = 1;
@@ -104,6 +106,32 @@ const SCENES = {
     R.draw(scene({ pieces: ps() }), T - 16);
     R.effects.shot(B, A, 1, false, T);
     for (const ms of [50, 120, 200, 300]) { R.draw(scene({ pieces: ps() }), T + ms); grab(`${ms} ms`); }
+    return frames;
+  },
+  /** A busy fire beat: five shots at three targets, timed as playback times them (one a kill, one a miss, one returned). */
+  volley: (world, flip) => {
+    const { R, C, piece, scene, grab, frames } = setup(world, flip);
+    const at = [C(4, 20), C(6, 20), C(8, 20), C(10, 20), C(6, 16), C(8, 15), C(10, 16)], T = 10000;
+    const side = [0, 0, 0, 0, 1, 1, 1], faction = ['terrans', 'terrans', 'terrans', 'terrans', 'orrin', 'orrin', 'vell'];
+    const pool = side.map((s) => (s ? 9 : 10));
+    R.home(28, at);
+    // [from, to, shock]: 0 and 2 both hit 4 (2 downs it), 1 misses 5, 3 hits 6, and 6 fires back at 3
+    const shots = [[0, 4, 4], [1, 5, 0], [2, 4, 6], [3, 6, 3], [6, 3, 2]].map(([from, to, shock]) => ({ kind: 'fire', from, to, shock, miss: !shock }));
+    const before = { cell: at, air: at.map(() => false), shock: at.map(() => 0), down: at.map(() => false), pool, owner: [], victoryCells: [] };
+    const times = window.beatTimes ? window.beatTimes(before, [{ kind: 'fire', wave: 'all', shots }], 0, { beam: 145, blast: 260 })
+      : { shots: shots.map(() => ({ start: 0, hit: 145 })), falls: new Map([[4, 145]]) };
+    const ps = (ms) => at.map((cell, id) => {
+      const fall = times.falls.get(id);
+      return piece(cell, { id, side: side[id], faction: faction[id], pool: pool[id], dying: fall !== undefined && ms >= fall ? ms - fall : undefined });
+    });
+    R.draw(scene({ pieces: ps(-16) }), T - 16);
+    shots.forEach((sh, i) => {
+      const { start, hit } = times.shots[i], line = window.beatTimes ? 0 : i % 3; // older checkouts stacked by hand
+      R.effects.shot(at[sh.from], at[sh.to], side[sh.from], sh.miss, T + start);
+      R.effects.text(at[sh.to], sh.miss ? 'miss' : `−${sh.shock}`, sh.miss ? '#9aa3c7' : '#ff8a8a', T + hit, line);
+    });
+    const label = window.beatTimes ? '' : ' (all at once)';
+    for (const ms of [60, 180, 300, 420, 560, 750, 1000, 1300]) { R.draw(scene({ pieces: ps(ms) }), T + ms); grab(`${ms} ms${label}`); }
     return frames;
   },
   /** A bomb: the shell in flight, the scatter, the booms, the smoke, and a hit. */

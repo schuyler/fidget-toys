@@ -40,6 +40,8 @@ const FLAME_MS = 110, WOBBLE_MS = 420;
 /** A shot: the muzzle flash, then the beam reaching the target after HIT_MS, gone after BEAM_MS. */
 export const HIT_MS = 145;
 const BEAM_MS = 700;
+/** A playback callout lasts CALL_MS; a newer one on its hex pushes it up a line over CALL_PUSH_MS. */
+const CALL_MS = 1100, CALL_PUSH_MS = 120;
 /** A falling trooper: white for FALL_WHITE ms, kneeling until FALL_KNEEL, then lying. */
 const FALL_WHITE = 180, FALL_KNEEL = 330;
 /** How far in from the board canvas's edge, in board pixels, its ground is solid (PAD, plus half a hex for the notched edges). */
@@ -126,7 +128,8 @@ export function createRenderer(canvas) {
   /** @type {HTMLCanvasElement|null} */ let back = null;
   /** Site canvases by owner and frame. @type {Map<string, HTMLCanvasElement>} */ const sites = new Map();
   /** Pieces in this frame by hex, for effects to find shooters and targets. @type {Map<number, Piece>} */ let byCell = new Map();
-  /** A white flash on whoever's in a hex, from a time. @type {Map<number, number>} */ let hits = new Map();
+  /** White flashes on whoever's in a hex, each from a time. @type {Map<number, number[]>} */ let hits = new Map();
+  /** Playback callouts by hex, oldest first, so newer ones can push older ones up. @type {Map<number, { t0: number, offset: number }[]>} */ let calls = new Map();
   /** A shooter turned to face its target: by hex, which way (-1 left, 1 right) and until when. @type {Map<number, { dir: number, until: number }>} */ let turns = new Map();
   /** Where a site's box sits relative to its cell's centre. */
   let siteAt = { ax: 0, ay: 0 };
@@ -152,7 +155,7 @@ export function createRenderer(canvas) {
     siteAt = siteKeys(0);
     sprites.clear();
     sightLayer = reachLayer = planLayer = null;
-    fx = []; hits = new Map(); turns = new Map();
+    fx = []; hits = new Map(); turns = new Map(); calls = new Map();
   }
 
   /** Resize the canvas; keep the board where it was, clamped. */
@@ -563,7 +566,7 @@ export function createRenderer(canvas) {
     for (const p of [...pieces].sort((a, z) => a.y - z.y)) {
       const cx = Math.round(p.x), cy = Math.round(p.y), lift = Math.round(p.air * 8);
       const turn = turns.get(p.cell), left = turn && now < turn.until ? turn.dir < 0 : p.side === 1;
-      const hit = hits.get(p.cell), white = (hit !== undefined && flashing(now - hit)) || (p.dying !== undefined && p.dying < FALL_WHITE && flashing(p.dying));
+      const white = !!hits.get(p.cell)?.some((at) => flashing(now - at)) || (p.dying !== undefined && p.dying < FALL_WHITE && flashing(p.dying));
       const halo = p.side ? 'HE' : 'HA';
       b.globalAlpha = p.dim ? 0.45 : 1;
       if (p.dying !== undefined && p.dying >= FALL_KNEEL) { // fallen: drawn as a body, no base or bar
@@ -748,6 +751,9 @@ export function createRenderer(canvas) {
     for (const [x, y] of pts) dot(x, y);
   }
 
+  /** Add a white flash on a hex's figure at a time: several shots at one hex each flash it. */
+  const flash = (/** @type {number} */ cell, /** @type {number} */ at) => { const a = hits.get(cell); if (a) a.push(at); else hits.set(cell, [at]); };
+
   const effects = {
     /**
      * A shot from one hex at another: the shooter turns to face it if it must,
@@ -759,7 +765,7 @@ export function createRenderer(canvas) {
       const p = byCell.get(from), [fx0] = centres[from], [tx] = centres[to];
       const facesLeft = p ? p.side === 1 : side === 1;
       if (tx !== fx0 && (tx < fx0) !== facesLeft) turns.set(from, { dir: tx < fx0 ? -1 : 1, until: now + BEAM_MS + 200 });
-      if (!miss) hits.set(to, now + HIT_MS);
+      if (!miss) flash(to, now + HIT_MS);
       fx.push({ t0: now, life: BEAM_MS + 40, draw: (_, ms) => {
         const m = muzzle(from, now + ms);
         if (ms < 140) {
@@ -779,12 +785,32 @@ export function createRenderer(canvas) {
       } });
     },
     /** A white flash on whoever's in a hex (a blast's hit). */
-    hit(/** @type {number} */ cell, /** @type {number} */ at) { hits.set(cell, at); },
-    /** A callout over a hex: it rises from above the figure's head and fades. */
+    hit(/** @type {number} */ cell, /** @type {number} */ at) { flash(cell, at); },
+    /**
+     * A callout over a hex: it rises from above the figure's head (`offset`
+     * lines higher) and fades. Callouts on one hex stack: each newer one
+     * pushes the older ones a line up, easing over CALL_PUSH_MS, so a hex
+     * shot several times in a beat shows each hit apart.
+     */
     text(/** @type {number} */ cell, /** @type {string} */ s, /** @type {string} */ col, /** @type {number} */ now, offset = 0) {
-      fx.push({ t0: now, life: 1100, draw: (t) => {
-        const [x, y] = centres[cell], rise = 1 - (1 - t) * (1 - t);
-        callout(x, y - 22 - offset * 9 - rise * 12, s, col, t < 0.65 ? 1 : (1 - t) / 0.35);
+      const me = { t0: now, offset }, list = calls.get(cell) ?? [];
+      let at = list.length;
+      while (at > 0 && list[at - 1].t0 > now) at--;
+      list.splice(at, 0, me);
+      calls.set(cell, list);
+      fx.push({ t0: now, life: CALL_MS, draw: (t, ms) => {
+        const [x, y] = centres[cell], rise = 1 - (1 - t) * (1 - t), abs = now + ms;
+        // the line this one sits on: a line above each newer one showing, working down from the newest
+        let above = -Infinity;
+        for (let i = list.length - 1; list[i] !== me; i--) {
+          const o = list[i];
+          if (abs < o.t0 || abs >= o.t0 + CALL_MS) continue;
+          // one that appeared with the callout below it pushes at once; a later one eases in
+          const u = list[i - 1].t0 === o.t0 ? 1 : Math.min(1, (abs - o.t0) / CALL_PUSH_MS);
+          above = Math.max(o.offset, above) + u * u * (3 - 2 * u);
+        }
+        const line = Math.max(offset, above);
+        callout(x, y - 22 - line * 9 - rise * 12, s, col, t < 0.65 ? 1 : (1 - t) / 0.35);
       } });
     },
     /** A bomb in flight: the shell, blinking, with a trail of sparks; the crosshair where it's aimed. */
@@ -838,7 +864,7 @@ export function createRenderer(canvas) {
         b.globalAlpha = 1;
       } });
     },
-    clear() { fx = []; hits = new Map(); turns = new Map(); },
+    clear() { fx = []; hits = new Map(); turns = new Map(); calls = new Map(); },
   };
 
   return {

@@ -744,7 +744,7 @@ function startBeat(/** @type {Beat} */ b, /** @type {number} */ now) {
     }
     b.shots.forEach(shotFx);
   } else if (b.kind === 'end') {
-    caption.textContent = b.captures.length ? 'Hexes change hands' : 'Recovery';
+    caption.textContent = b.captures.length > 1 ? 'Bases change hands' : b.captures.length ? 'A base changes hands' : 'Recovery';
     for (const r of b.recovered) fx.text(at.cell[r.id], `+${r.amount}`, '#7dffb0', now);
     for (const c of b.captures) fx.text(c.cell, c.to === me ? 'yours' : 'theirs', COLORS.sides[c.to], now, 1);
   }
@@ -880,7 +880,7 @@ function renderLog() {
     }
     if (b.kind === 'end') {
       html += b.recovered.length ? `<h4>Recovery</h4>${b.recovered.map((r) => `<p>${who(r.id)} +${r.amount}</p>`).join('')}` : '';
-      html += b.captures.map((c) => `<p>${c.to === me ? 'You take' : net ? 'They take' : 'The CPU takes'} the hex at ${cellName(c.cell)}</p>`).join('');
+      html += b.captures.map((c) => `<p>${c.to === me ? 'You take' : net ? 'They take' : 'The CPU takes'} the base at ${cellName(c.cell)}</p>`).join('');
     }
   }
   html += `<h4>${net ? 'Their' : 'The CPU\'s'} orders</h4>`;
@@ -917,7 +917,7 @@ function showOver() {
   const w = game.winner;
   $('over-title').textContent = w === DRAW ? 'Draw' : w === me ? 'You win' : net ? 'They win' : 'CPU wins';
   $('over-title').style.color = w === DRAW ? '' : COLORS.sides[w];
-  $('over-sub').textContent = `Turn ${game.last?.turn ?? game.turn} · hexes held ${held(game, me)}–${held(game, them)} · troopers left ${living(game, me).length}–${living(game, them).length}`;
+  $('over-sub').textContent = `Turn ${game.last?.turn ?? game.turn} · bases held ${held(game, me)}–${held(game, them)} · troopers left ${living(game, me).length}–${living(game, them).length}`;
   const n = Math.max(1, stats.plots);
   $('over-stats').innerHTML = [
     ['Plots', stats.plots],

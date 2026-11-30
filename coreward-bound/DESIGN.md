@@ -136,8 +136,8 @@ before the check):
 The check removes the 3+ column. It doesn't constrain where any relic
 goes, so it doesn't make placement more predictable.
 
-Measured with a scratch prototype against #49's neutral placement (500
-seeds per size, the full rule, nothing committed):
+Measured with `tools/hunt-sim.js` against #49's neutral placement (500
+seeds per size, the full rule):
 
 | Galaxy | Draws needed (mean) | Failed after 5,000 draws | Games with a core relic | Relics in the outer third (of 7) | Relics roughly between the civs (advantage within 3), all / in the outer third | Mean distance to nearer home |
 |---|---|---|---|---|---|---|
@@ -171,8 +171,11 @@ relics.
 
 ### How the placement plays out (two simulations)
 
-Two scratch simulations of the placement rule, 300 games per galaxy
-size, no CPU and nothing committed.
+Two simulations of the placement rule, 300 games per galaxy size, no
+CPU: `node coreward-bound/tools/hunt-sim.js 300` reproduces both (within
+a point or two of the tables here, which came from the scratch version
+it was cleaned up from). It also takes `balance=jumps|band`,
+`weight=rim` and `relics=9 need=5` for the variants below.
 
 **Travel cost.** For each relic, the number of jumps from each home:
 2 hexes a jump; dust blocks jumps longer than 1; no stopping in the core

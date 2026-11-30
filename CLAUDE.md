@@ -20,6 +20,7 @@ npm run typecheck                 # tsc --checkJs on files marked // @ts-check
 node dot-army/tools/headless.js 20 [key=value ...]   # CPU-vs-CPU balance runs
 node wooden-ships/tools/headless.js 40 [key=value ...]
 node coreward-bound/tools/headless.js 40 [key=value ...]
+node coreward-bound/tools/hunt-sim.js 300 [key=value ...]  # relic hunt placement (DESIGN.md), no games
 ```
 
 `npm test` needs `ws` installed: without `npm install` first,

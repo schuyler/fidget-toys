@@ -1,6 +1,6 @@
 // Checks Wooden Ships in a browser: menus, a CPU game in portrait and
 // landscape, steering (drag, keys and the wheel), the screen-relative fire
-// buttons, the camera and its off-screen arrow (across the seam of the
+// buttons, holding them for charged shots, the camera and its off-screen arrow (across the seam of the
 // wrapped sea too), the draw clock, the end screen and its Settings button,
 // Back in the ☰ menu, and Reduce Motion (no screen shake when a rock strike
 // would shake it).
@@ -144,6 +144,54 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const bat = pre.leftIsStarboard ? 1 : 0;
     check(post.ships[0].reload[bat] > 0, `${vp.width}x${vp.height}: left cannon fires the ${bat ? 'starboard' : 'port'} side`);
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/wheel-${vp.width}x${vp.height}.png` });
+  }
+
+  // 2c. Charged shots: hold a cannon to raise the guns, let go to fire farther.
+  // A click is a tap; holding a fire key works the same way. The buttons swap
+  // sides as she turns, so letting go fires the side that was pressed.
+  {
+    const vp = { width: 390, height: 780 };
+    const p = await page(vp, '&seed=42', { mode: 'cpu-easy', islands: 'none', wind: 'shifty', shadow: 'on', crew: '3' });
+    await p.click('#start-new');
+    await p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 6000 });
+    const d0 = await dbg(p);
+    const b = d0.buttons;
+    const left = d0.leftIsStarboard ? 1 : 0;
+    await p.mouse.move(b[0].x, b[0].y);
+    await p.mouse.down();
+    await p.waitForTimeout(500);
+    const mid = await dbg(p);
+    check(mid.ships[0].aim[left].aiming && mid.ships[0].aim[left].charge > 5, `holding the left cannon raises the ${left ? 'starboard' : 'port'} guns (charge ${mid.ships[0].aim[left].charge})`);
+    check(mid.ships[0].reload[left] === 0 && mid.fired[0] === d0.fired[0], 'nothing fires while it is held');
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/charging.png` });
+    // Turn her round while it's held: the cannons swap sides, the held one doesn't.
+    await p.evaluate((h) => woodenShipsDebugSet(0, { heading: h }), (d0.ships[0].heading + 32768) & 65535);
+    await p.waitForTimeout(150);
+    await p.mouse.move(b[0].x + 200, b[0].y - 300); // let go off the button: it still fires
+    await p.mouse.up();
+    await p.waitForTimeout(250);
+    const shot = await dbg(p);
+    check(shot.ships[0].reload[left] > 0 && shot.ships[0].reload[1 - left] === 0, 'letting go fires the side that was pressed, after she turned');
+    check(shot.ships[0].aim[left].range > 200 && !shot.ships[0].aim[left].aiming, `a held shot flies past tap range (${Math.round(shot.ships[0].aim[left].range)} m)`);
+    if (process.env.SHOTS) { await p.waitForTimeout(500); await p.screenshot({ path: `${process.env.SHOTS}/lofted.png` }); }
+    // A click is a tap.
+    const other = 1 - left;
+    const spots = (await dbg(p)).buttons;
+    const lefty = (await dbg(p)).leftIsStarboard ? 1 : 0;
+    const btn = lefty === other ? 0 : 1;
+    await p.mouse.click(spots[btn].x, spots[btn].y);
+    await p.waitForTimeout(250);
+    const tap = await dbg(p);
+    check(tap.ships[0].reload[other] > 0 && tap.ships[0].aim[other].range === 200, `a click is a 200 m tap (${tap.ships[0].aim[other].range} m)`);
+    // Keys: hold for a full charge once loaded.
+    await p.waitForFunction(() => woodenShipsDebug().ships[0].reload.every((r) => r === 0), null, { timeout: 8000 });
+    await p.keyboard.down('z');
+    await p.waitForTimeout(1400);
+    await p.keyboard.up('z');
+    await p.waitForTimeout(250);
+    const key = await dbg(p);
+    const kb = key.ships[0].reload.findIndex((r) => r > 0);
+    check(kb >= 0 && key.ships[0].aim[kb].range === 300, `holding Z for over a second fires at full range (${kb >= 0 ? key.ships[0].aim[kb].range : '-'} m)`);
   }
 
   // 3. The camera follows your ship; an arrow points at the CPU when it's off

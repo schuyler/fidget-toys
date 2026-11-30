@@ -48,6 +48,13 @@ const SCENES = {
       ...[0, 1, 2, 3].map((i) => [8.5 + i * 0.5, 'gun', 0, 0]),
     ],
   },
+  // the one-off sounds alone, with no bed, for measuring against recordings:
+  // your gun, the other ship's at 300 m, a wind shift's flogging, sail set
+  isolated: {
+    secs: 13,
+    bed: () => ({ wind: 12, speed: 0, luff: 0, shore: Infinity, level: 0 }),
+    events: [[0.5, 'gun', 0, 0], [4, 'gun', 300, 0], [7, 'shift'], [10, 'setSail']],
+  },
   // the wind rising from 8 to 20 knots, your ship gathering way with it
   wind: {
     secs: 24,

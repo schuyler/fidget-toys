@@ -124,6 +124,9 @@ function pumps(k) {
 /** @param {{ sim: import('./sim.js').SimEvent[], shift: import('./orders.js').ShiftEvent[] }} ev */
 function report(ev) {
   for (const e of ev.sim) {
+    // A turbine trip has no line of its own yet: the relief valves' lines tell it.
+    if (e.type === 'upset' && e.kind === 'turbine') continue;
+    if (e.type === 'upsetEnd' && e.kind === 'turbine') continue;
     if (e.type === 'upset') {
       if (e.kind === 'pump') teletype(`${pumps(1)} TRIPPED. STANDBY STARTING.`, 'bad');
       else if (e.kind === 'coast') teletype('TURBINE 8 RUNDOWN STARTED. MCP-5,6,7,8 COASTING DOWN.', 'bad');
@@ -462,10 +465,16 @@ function finish() {
     title = 'PUT ON TRIAL FOR SABOTAGE';
     why = 'Nothing was wrong when you pressed AZ-5. Shutting down a healthy reactor looks deliberate.';
   }
-  // The night scores the rating at handover, or at a heroic AZ-5; anything else
-  // scores 0. Open-ended shifts score the hours, unless they melted.
+  // The night scores the rating at handover or at a heroic AZ-5. Any other safe
+  // AZ-5 is a bail-out: the rating times the share of the night worked. A
+  // sabotage AZ-5, a sacking or a meltdown scores 0 (DESIGN.md, "Losing and
+  // ending"). Open-ended shifts score the hours, unless they melted.
   const night = sh.endAt > 0;
-  const nightScore = s.status !== 'meltdown' && (sh.status === 'done' || verdict === 'heroic') ? Math.round(sh.rating) : 0;
+  let nightScore = 0;
+  if (s.status !== 'meltdown') {
+    if (sh.status === 'done' || verdict === 'heroic') nightScore = Math.round(sh.rating);
+    else if (verdict === 'sacked') nightScore = Math.round(sh.rating * Math.min(1, s.clock / sh.endAt));
+  }
   const score = s.status === 'meltdown' ? 0 : hours;
   $('end-title').textContent = title;
   $('end-title').classList.toggle('bad', s.status === 'meltdown');

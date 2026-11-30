@@ -43,15 +43,16 @@
  * @property {{ value: number, at: number } | null} printing  the one being computed
  *
  * @typedef {Object} ActiveUpset
- * @property {'pump'|'bus'|'coast'} kind
+ * @property {'pump'|'bus'|'coast'|'turbine'} kind  'turbine': a turbine trip, which raises pressure instead of cutting flow
  * @property {number} loss      share of flow lost at the bottom, 0..1
+ * @property {number} bar       pressure rise at the top (a turbine trip; 0 otherwise)
  * @property {number} hold      physics s at the bottom
  * @property {number} t         physics s since it started
  *
  * @typedef {{ type: 'meltdown', cause: 'prompt'|'fuel' }
  *   | { type: 'shutdown' }
- *   | { type: 'upset', kind: 'pump'|'bus'|'coast', loss: number }
- *   | { type: 'upsetEnd', kind: 'pump'|'bus'|'coast' }
+ *   | { type: 'upset', kind: 'pump'|'bus'|'coast'|'turbine', loss: number }
+ *   | { type: 'upsetEnd', kind: 'pump'|'bus'|'coast'|'turbine' }
  *   | { type: 'relief', open: boolean }
  *   | { type: 'printout', value: number }
  *   | { type: 'dryout', on: boolean }} SimEvent
@@ -323,12 +324,12 @@ export function scram(s) {
  * A plant upset begins: main pumps trip and flow falls. Not a control: the
  * shift loop hands these over from the seed's schedule (src/upsets.js).
  * Upsets may overlap; their losses add. Ignored once the shift has ended.
- * @param {State} s @param {{ kind: 'pump'|'bus'|'coast', loss: number, hold: number }} u
+ * @param {State} s @param {{ kind: 'pump'|'bus'|'coast'|'turbine', loss: number, hold: number, bar?: number }} u
  * @returns {SimEvent[]}
  */
 export function startUpset(s, u) {
   if (s.status !== 'running' && s.status !== 'scramming') return [];
-  s.upsets.push({ kind: u.kind, loss: u.loss, hold: u.hold, t: 0 });
+  s.upsets.push({ kind: u.kind, loss: u.loss, hold: u.hold, bar: u.bar ?? 0, t: 0 });
   return [{ type: 'upset', kind: u.kind, loss: u.loss }];
 }
 
@@ -404,9 +405,10 @@ function substep(s, h, events) {
   }
 
   // Pump flow, lowered by any upsets in progress
+  let bump = 0;
   if (s.upsets.length) {
     let lost = 0;
-    for (const u of s.upsets) { u.t += h; lost += u.loss * upsetDepth(p, u); }
+    for (const u of s.upsets) { u.t += h; const d = upsetDepth(p, u); lost += u.loss * d; bump += u.bar * d; }
     for (const u of s.upsets) {
       if (u.t >= p.upsetFall + u.hold + p.upsetRise) events.push({ type: 'upsetEnd', kind: u.kind });
     }
@@ -414,8 +416,9 @@ function substep(s, h, events) {
     s.flow = Math.max(p.minFlow, 1 - lost);
   }
 
-  // Pressure, steam, fuel temperature (first-order lags)
-  s.P += (s.pTarget - s.P) * Math.min(1, h / p.pTau);
+  // Pressure, steam, fuel temperature (first-order lags). A turbine trip
+  // shuts the steam in: pressure rises past whatever the operator set.
+  s.P += (s.pTarget + bump - s.P) * Math.min(1, h / p.pTau);
   const wasDry = s.alpha > p.dryoutAlpha;
   s.alpha += (alphaEq(p, s.n, s.P, s.flow) - s.alpha) * Math.min(1, h / p.alphaTau);
   const dry = s.alpha > p.dryoutAlpha;
@@ -448,7 +451,9 @@ function substep(s, h, events) {
   // Relief valves
   const open = s.P > p.reliefP;
   if (open !== s.relief) { s.relief = open; events.push({ type: 'relief', open }); }
-  if (open) s.reliefTime += gh;
+  // Relief time counts against the operator only when it's their doing, not
+  // during a turbine trip.
+  if (open && bump === 0) s.reliefTime += gh;
 
   // Margin printout: started every printEvery, delivered printDelay later,
   // showing the margin from when it started.
@@ -510,7 +515,7 @@ export function readouts(s) {
     /** Main pump flow, 1 = nominal. */
     flow: s.flow,
     /** A pump has tripped (an upset is in progress). */
-    pumpLamp: s.upsets.length > 0,
+    pumpLamp: s.upsets.some((u) => u.kind !== 'turbine'),
   };
 }
 

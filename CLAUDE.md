@@ -142,12 +142,14 @@ the headless tool. Settings the player sees are the five presets in
   their own RNG streams, and reach the reactor only through `shift.js`
   calling `startUpset`.
 - `// @ts-check` files: `sim.js`, `orders.js`, `upsets.js`, `rng.js`,
-  `shift.js`, `script.js` (the night plan, an experiment off by default:
-  `node rbmk/tools/headless.js 200 script=1`). Tuning numbers are `DEFAULTS` in `sim.js`, `ORDER_DEFAULTS`
+  `shift.js`, `script.js` (the night plan: the browser's default Night
+  shift, `script: 1` in `createGame`). Tuning numbers are `DEFAULTS` in `sim.js`, `ORDER_DEFAULTS`
   in `orders.js` and `UPSET_DEFAULTS` in `upsets.js`. Tests:
   `rbmk/test/sim.test.js`, `orders.test.js`, `upsets.test.js`,
   `shift.test.js`, `script.test.js`. Balance: `node rbmk/tools/headless.js 40` (and
-  `100 seed=101`) must pass its checks.
+  `100 seed=101`, and `200 script=1` for the night) must pass its checks.
+  `headless.js probe=1` tries responses at every upset, and
+  `node rbmk/tools/danger.js` maps what each upset does from each state.
 - The browser panel (`index.html`, `src/main.js`) is presentation. It
   sends input only through `tick()`. Its player settings are `CHOICES` in
   `main.js` (Shift: the night or open-ended; Difficulty: the pace, as

@@ -55,6 +55,7 @@ import { margin } from './sim.js';
  * @property {number} prevTarget   the previous order's target (a refusal holds there)
  * @property {number} refuseCost   rating points to refuse an urgent rise or a test (0: refusing isn't allowed)
  * @property {string} trigger      the night plan's trigger ('' without a plan), for reports
+ * @property {string} timing       where the night plan's trigger lands (end, mid, after; '' without a plan)
  *
  * @typedef {Object} Ledger
  * @property {number} hold       gained holding in band (after any cap)
@@ -214,7 +215,7 @@ export function createShift(seed, params = {}) {
     orderRng, inspectRng, nextVisit: range(inspectRng, p.visitGap[0], p.visitGap[1]) * MIN,
     reports: [], reliefSeen: 0, met: 0, missed: 0,
     ledger: { hold: 0, out: 0, met: 0, reprimand: 0, relief: 0, refused: 0 },
-    queue: [], scripted: [], notes: [], endAt: 0, prevTarget: p.startMWe, refuseCost: 0, trigger: '',
+    queue: [], scripted: [], notes: [], endAt: 0, prevTarget: p.startMWe, refuseCost: 0, trigger: '', timing: '',
   };
 }
 
@@ -243,6 +244,7 @@ export function applyPlan(sh, plan, sp) {
   sh.endAt = sp.shiftHours * HOUR;
   sh.refuseCost = sp.refuse ? sp.refuseCost : 0;
   sh.trigger = plan.trigger;
+  sh.timing = plan.timing;
 }
 
 /** Whether the order in force can be refused now. @param {Shift} sh */

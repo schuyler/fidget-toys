@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createReactor } from '../src/sim.js';
 import { createShift, updateShift, applyPlan, refuseOrder, canRefuse, ORDER_DEFAULTS } from '../src/orders.js';
-import { planShift, SCRIPT_DEFAULTS, TRIGGERS } from '../src/script.js';
+import { planShift, SCRIPT_DEFAULTS, TRIGGERS, TIMINGS } from '../src/script.js';
 import { createGame, tick } from '../src/shift.js';
 
 const MIN = 60, HOUR = 3600;
@@ -22,60 +22,85 @@ test('the same seed gives the same night; different seeds differ', () => {
   assert.notDeepEqual(plan(4).plan, plan(5).plan);
 });
 
-test('every night has a pit at low power, at a time the seed picks, over before handover', () => {
+test('every night has a pit at low power, at a time the seed picks; orders follow on to handover', () => {
   const starts = new Set();
-  for (let seed = 1; seed <= 200; seed++) {
+  for (let seed = 1; seed <= 300; seed++) {
     const { plan: pl } = plan(seed);
     const pit = pl.orders.find((o) => o.kind === 'low');
     assert.ok(pit, `seed ${seed}: a pit`);
     assert.equal(pl.orders.filter((o) => o.kind === 'low').length, 1, 'one pit, no other low holds');
     assert.ok(pit.target >= SP.pitMWe[0] && pit.target <= SP.pitMWe[1]);
-    assert.ok(pit.start >= SP.pitFrom * MIN, `seed ${seed}: pit at ${pit.start / MIN} min`);
-    assert.ok(pl.pitEnd <= SP.shiftHours * HOUR - SP.lastTrigger * MIN, `seed ${seed}: pit ends ${pl.pitEnd / MIN} min`);
+    assert.ok(pit.start >= SP.pitFrom * MIN && pit.start < SP.shiftHours * HOUR, `seed ${seed}: pit at ${pit.start / MIN} min`);
     assert.ok(pl.orders[pl.orders.length - 1].end >= SP.shiftHours * HOUR, 'orders reach handover');
-    for (let i = 1; i < pl.orders.length; i++) assert.equal(pl.orders[i].start, pl.orders[i - 1].end, 'orders follow on');
-    starts.add(Math.round(pit.start / (30 * MIN)));
+    assert.ok(pl.orders.length < 2 || pl.orders[pl.orders.length - 2].end < SP.shiftHours * HOUR, 'no order wholly after handover');
+    for (let i = 1; i < pl.orders.length; i++) {
+      const [a, b] = [pl.orders[i - 1], pl.orders[i]];
+      assert.equal(b.start, a.end, `seed ${seed}: orders follow on`);
+      assert.ok(b.deadline >= b.start && b.end > b.deadline, `seed ${seed}: order ${i} ramp then hold`);
+    }
+    for (const u of pl.upsets) {
+      assert.ok(u.at > 0 && u.at < SP.shiftHours * HOUR, 'upsets fall in the night');
+      if (u.order >= 0) {
+        const o = pl.orders.find((x) => x.index === u.order);
+        assert.ok(o && o.kind === 'test' && u.at > o.start && u.at < o.end, `seed ${seed}: a coastdown falls in its test`);
+      }
+    }
+    starts.add(Math.floor(pit.start / HOUR));
   }
-  assert.ok(starts.size >= 4, 'pits come at different times');
+  assert.ok(starts.size >= 5, `pits come in ${starts.size} different hours`);
 });
 
-test('what ends the pit is drawn from the pool, each with its own upsets and teletype lines', () => {
+test('what happens to the pit, and when, are drawn: each trigger and timing turns up', () => {
   /** @type {Record<string, number>} */
   const seen = {};
+  for (let seed = 1; seed <= 600; seed++) {
+    const { plan: pl } = plan(seed);
+    seen[`${pl.trigger} ${pl.timing}`] = (seen[`${pl.trigger} ${pl.timing}`] ?? 0) + 1;
+    const pit = pl.orders.find((o) => o.kind === 'low');
+    const what = pl.notes.map((n) => n.what);
+    const trig = pl.events.filter((e) => e.role === 'trigger');
+    // One trigger, unless a late pit pushed it past handover.
+    assert.ok(trig.length <= 1, `seed ${seed}: one trigger event`);
+    if (!trig.length) { seen.late = (seen.late ?? 0) + 1; continue; }
+    if (pl.trigger === 'test' || pl.trigger === 'postpone') {
+      assert.equal(trig[0].kind, 'coast');
+      assert.ok(what.includes('scheduled'));
+      if (pl.trigger === 'postpone' || pl.timing === 'after') assert.ok(what.includes('postponed'), `seed ${seed}: postponed`);
+      // Whatever the plan, the pit order never gives a later test time away.
+      const due = /** @type {any} */ (pl.notes.find((n) => n.what === 'scheduled' && n.at === pit.start)).test;
+      assert.ok(pit.end <= due, `seed ${seed}: the pit order ends by the announced test time`);
+    }
+    if (pl.trigger === 'bus') assert.equal(trig[0].kind, 'bus');
+    if (pl.trigger === 'urgent') assert.equal(trig[0].kind, 'urgent');
+    if (pl.trigger === 'bus' && pl.timing === 'mid') assert.ok(trig[0].at > pit.deadline && trig[0].at < pit.end, 'a bus mid-pit falls in the pit');
+    if (pl.timing === 'after' && pl.trigger !== 'none') assert.ok(trig[0].at > pit.end, `seed ${seed}: after the pit`);
+  }
+  assert.ok((seen.late ?? 0) < 45, `${seen.late} of 600 triggers past handover`);
+  for (const t of TRIGGERS) for (const when of t === 'none' ? ['end'] : TIMINGS) {
+    assert.ok((seen[`${t} ${when}`] ?? 0) >= 8, `${t} ${when}: ${seen[`${t} ${when}`]}`);
+  }
+});
+
+test('red herrings: harmless versions of the events, in load following, clear of the pit and its trigger', () => {
+  /** @type {Record<string, number>} */
+  const kinds = {};
+  let nights = 0;
   for (let seed = 1; seed <= 300; seed++) {
     const { plan: pl } = plan(seed);
-    seen[pl.trigger] = (seen[pl.trigger] ?? 0) + 1;
-    const kinds = pl.upsets.map((u) => u.kind).join();
-    const what = pl.notes.map((n) => n.what).join();
-    const pitAt = pl.orders.findIndex((o) => o.kind === 'low');
-    const pit = pl.orders[pitAt];
-    let after = pl.orders[pitAt + 1];
-    if (pl.trigger === 'postpone') {
-      // The pit order ends when the test was due; the postponement is news then,
-      // with a fresh order to hold the same target.
-      const due = pl.notes.find((n) => n.what === 'scheduled');
-      assert.equal(pit.end, due?.test, 'the pit order ends at the announced test time');
-      assert.equal(pl.notes.find((n) => n.what === 'postponed')?.at, pit.end);
-      assert.equal(after.kind, 'hold');
-      assert.equal(after.target, pit.target);
-      assert.equal(after.end, pl.pitEnd);
-      after = pl.orders[pitAt + 2];
+    const herrings = pl.events.filter((e) => e.role === 'herring');
+    if (herrings.length) nights++;
+    assert.ok(herrings.length <= SP.herrings[1]);
+    const trig = pl.events.find((e) => e.role === 'trigger');
+    for (const h of herrings) {
+      kinds[h.kind] = (kinds[h.kind] ?? 0) + 1;
+      const gap = SP.herringGap * MIN;
+      assert.ok(h.at <= pl.pitStart - gap || h.at >= Math.max(pl.pitEnd, trig?.at ?? 0) + gap / 2, `seed ${seed}: herring ${h.kind} at ${h.at / MIN} clear of the pit (${pl.pitStart / MIN}–${pl.pitEnd / MIN})`);
+      const o = pl.orders.find((x) => x.start <= h.at && h.at < x.end);
+      assert.ok(o && o.target >= 500, `seed ${seed}: a herring comes at high power`);
     }
-    if (pl.trigger === 'test' || pl.trigger === 'postpone') {
-      assert.equal(after.kind, 'test');
-      assert.equal(kinds, 'coast');
-      const u = pl.upsets[0];
-      assert.ok(u.at > after.start && u.at < after.end && u.order === after.index, 'the coastdown falls in the test');
-      assert.equal(what, pl.trigger === 'test' ? 'scheduled' : 'scheduled,postponed');
-    } else {
-      assert.notEqual(after.kind, 'test');
-      assert.equal(after.kind, pl.trigger === 'urgent' ? 'urgent' : 'follow');
-      assert.equal(kinds, pl.trigger === 'bus' ? 'bus' : '');
-      assert.ok(what === '' || what === 'scheduled,cancelled', 'a test announced and called off, or nothing');
-    }
-    if (pl.trigger === 'bus') assert.ok(pl.upsets[0].at > pl.pitStart && pl.upsets[0].at < pl.pitEnd, 'the bus goes in the pit');
   }
-  for (const t of TRIGGERS) assert.ok(seen[t] > 30, `${t}: ${seen[t]}`);
+  for (const k of ['bus', 'coast', 'urgent', 'turbine']) assert.ok((kinds[k] ?? 0) > 20, `${k} herrings: ${kinds[k]}`);
+  assert.ok(nights > 200, `${nights} of 300 nights have a red herring`);
 });
 
 test('a game with the plan starts at half power and ends at handover', () => {
@@ -120,13 +145,15 @@ test('refusing a test costs rating, holds at the last target and calls off the c
   assert.ok(!canRefuse(sh), 'an ordinary order cannot be refused');
   assert.deepEqual(refuseOrder(sh), []);
   while (sh.order.kind !== 'test') { setOutput(s, sh.order.target); s.clock += 60; updateShift(sh, s); }
-  const pitTarget = sh.prevTarget, rating = sh.rating;
-  assert.equal(sh.scripted.length, 1);
+  const pitTarget = sh.prevTarget, rating = sh.rating, index = sh.order.index;
+  const others = sh.scripted.filter((u) => u.order !== index).length; // red herrings stay
+  assert.equal(sh.scripted.filter((u) => u.order === index).length, 1);
   const ev = refuseOrder(sh);
   assert.equal(ev[0].type, 'refused');
   assert.equal(sh.order.kind, 'hold');
   assert.equal(sh.order.target, pitTarget);
-  assert.equal(sh.scripted.length, 0, 'no coastdown');
+  assert.equal(sh.scripted.filter((u) => u.order === index).length, 0, 'no coastdown');
+  assert.equal(sh.scripted.length, others, 'the rest of the night is untouched');
   assert.ok(Math.abs(sh.rating - (rating - sp.refuseCost)) < 1e-9);
   assert.equal(sh.ledger.refused, -sp.refuseCost);
   assert.deepEqual(refuseOrder(sh), [], 'once');

@@ -141,7 +141,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   }
   check(a.fired[1] > f1[1] && b.fired[1] > f1[1], `guest's Z fires red's guns, on both tabs (fired ${f1} → ${a.fired}/${b.fired})`);
   const ranges = (d) => d.ships[1].aim.map((t) => Math.round(t.range)).join('/');
-  check(ranges(a) === ranges(b) && a.ships[1].aim.some((t) => t.range > 200 && t.range < 300), `the held shot flies the same charged range on both tabs (${ranges(a)} | ${ranges(b)})`);
+  check(ranges(a) === ranges(b) && a.ships[1].aim.some((t) => t.range > 150 && t.range < 300), `the held shot flies the same charged range on both tabs (${ranges(a)} | ${ranges(b)})`);
 
   // A pause on the host stops the guest too, with WAITING; resuming carries on.
   await host.click('#btn-menu');

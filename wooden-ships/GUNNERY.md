@@ -2,7 +2,7 @@
 
 What real Age of Sail guns could reach, set beside Wooden Ships' charged
 shots, and why the player's version of charged shots is broken. It ends
-with a proposed fix, not yet built.
+with the fix.
 
 Yards are as the sources give them; metres are converted (× 0.9144).
 "Lengths" are lengths of the game's frigate, 40 m.
@@ -135,56 +135,72 @@ a true tap at all; the CPU can, because it sends `fire` with no `aim` for
 a tap (`ai.js`, `hold === 0`). That's also why the headless runs look
 fine: 83% of CPU balls are taps, which no person can fire.
 
-## Proposed fix (not built)
+## The fix
 
-1. **A level window.** Holding for less than `levelHold` fires level, at
-   peak 1: the guns only start to rise once it's passed. 0.25 s (8 ticks)
-   is a guess that should cover a sloppy tap; it's worth timing real taps
-   on a phone before settling it.
+1. **A level window.** Anything held for less than `levelHold` (0.25 s, 8
+   ticks) fires level, at peak 1: the guns only start to rise once it's
+   passed. See "How long a tap is" below for why 0.25 s.
 2. **Elevation takes longer:** `chargeTime` 1 s → 1.25 s, counted from the
    end of the window, so a full charge is held 1.5 s.
 3. **A shorter level shot:** `tapRange` 200 m → 150 m, with `gunRange`
-   staying 300 m. Elevation rises evenly from 150 to 300 m.
+   staying 300 m. Elevation rises evenly from 150 to 300 m, so the rings
+   sit still at 150 m through the window and then slide out.
 
-"More separation" could also mean a jump in range, with the first elevated
-shot well beyond the level one (say 150 m level, elevation from 200 m).
-That leaves a band, 150–200 m, that only a lucky edge of a lofted ball can
-hit, so the window above is the better reading. Worth deciding before it's
-built.
+"More separation" could also have meant a jump in range, with the first
+raised shot well beyond the level one (say 150 m level, raised from
+200 m). That leaves a band, 150–200 m, that only a lucky edge of a lofted
+ball can hit, so it's separation in time instead.
+
+### How long a tap is
+
+| Input | Press to release | Source |
+|---|---|---|
+| Keyboard key | Mean 116 ms (SD 24), 80–150 ms even for slow typists; 136 million keystrokes from 168,960 people | Dhakal et al., CHI 2018 |
+| Touchscreen tap | Median 91 ms; 100 people typing on a phone | Sitová et al., HMOG |
+| Physical button | "Around 100 ms" in all | Kim et al., Impact Activation |
+| Mouse click | Nothing published with a figure that I could find; a mouse button is a physical button, so about 100 ms | (as above) |
+
+Platforms draw the line between a tap and a long press much later:
+Android's default long-press timeout is 400 ms (`ViewConfiguration`).
+
+So a deliberate tap on any of the three is about a tenth of a second.
+0.25 s is over twice that, room for a hurried or sloppy tap under
+pressure, and still well short of the 400 ms where people start to mean
+"hold". The e2e test checks that a 200 ms click still fires level.
 
 ### The CPU fires the way a person does
 
-The CPU should get no shot a person can't make:
+The CPU gets no shot a person can't make:
 
 - **Every shot is a press and a release.** It sends `aim` then `fire`,
-  never a bare `fire`. A tap is held for a few ticks, picked at random,
-  inside the level window, so its tap is the same level shot a person's
-  is.
-- **Its charges count from the end of the window,** as a person's do.
-  `chooseCharge` still weighs charges in ticks of elevation, and the
-  release adds the window, or every charge would come out 8 ticks short.
-- **The hold error stays,** applied to elevated shots only: ±2 ticks on
-  hard, ±5 on easy. At a 1.25 s rise over 150 m, a tick is 4 m, so hard
-  lands within ±8 m of what it meant and easy within ±20 m. How precisely
-  a person can let go against the rings is a guess (maybe ±2–3 ticks);
-  playtests will say if hard is too sharp.
+  never a bare `fire` (it used to, for a 0-tick tap no person can make).
+  A tap is held 2–5 ticks (67–167 ms), picked at random: the spread of
+  the published tap times, and always inside the level window.
+- **It watches the rings rather than counting.** When it raises the
+  guns it doesn't commit to a hold time. Every tick it works out where
+  the ripple would land if it let go then, from where both ships are
+  now, and lets go when it would hit. Committing up front failed: in a
+  hard turn its guns swung by the time it let go, and the balls landed
+  60–70 m off. Its hold error (±2 ticks hard, ±5 easy, about 4 m a tick)
+  shifts that moment early or late. Easy reacts a second late, so it has
+  to judge a second ahead.
+- **It never lets go quicker than a tap,** even when a raised shot turns
+  out to be on target the moment the guns are loaded.
+- **It waits for a ship that's closing.** If she'll be inside tap range
+  before a charge could be let go, it waits for her instead of raising
+  the guns. At full with no shot it holds on, and lets go only once
+  she's inside the arc. Without these it raised its guns for twice as
+  many shots and wasted more than half of them.
 - **It still can't press early.** A person can press during reload and
   have the guns rise the moment she's loaded; the CPU waits until she's
-  loaded. That favours the player, slightly, and can stay.
+  loaded. That favours the player slightly.
 - **What it still does better is judgement, not input.** It predicts
   where you'll be by assuming you hold your course; a person has to
-  guess. That's the CPU's skill, and easy blurs it (±25 m, 1 s late).
+  guess. Like the rings, it doesn't allow for its own turn during the
+  ripple. Projecting its rudder forward made it worse: its rudder flicks
+  from hard over one way to the other every few ticks.
 
-Things to watch when building it:
-
-- The rings and the dashed arc should sit still at the level range during
-  the window, then slide out, or they'll promise a shot the sim won't fire.
-- Online the window is counted in ticks between `aim` and `fire`, like the
-  charge, so it stays deterministic.
-- RULES.md (Charged shots, Controls, the parameter table, the headless
-  notes), `test/sim.test.js`, the How to play card if it gives ranges, and
-  a headless run all change with it. The headless numbers will move: at
-  150 m the CPU will charge far more often.
+Headless results are in RULES.md (Notes).
 
 ## Sources
 
@@ -199,3 +215,15 @@ Things to watch when building it:
   Canadian Encyclopedia.
 - [Explaining defeat: the loss of USS Chesapeake](https://www.usni.org/magazines/naval-history-magazine/2007/august/explaining-defeat-loss-uss-chesapeake),
   Naval History.
+- Dhakal, Feit, Kristensson and Oulasvirta,
+  [Observations on Typing from 136 Million Keystrokes](https://userinterfaces.aalto.fi/136Mkeystrokes/),
+  CHI 2018.
+- Sitová et al.,
+  [HMOG: New Behavioral Biometric Features for Continuous Authentication of Smartphone Users](https://arxiv.org/abs/1501.01199):
+  "91ms ... the median duration of a tap in our training data".
+- Kim et al.,
+  [Impact Activation Improves Rapid Button Pressing](https://userinterfaces.aalto.fi/impact_activation/resources/impact-activation_CameraReady.pdf),
+  CHI 2018.
+- Android
+  [`ViewConfiguration.java`](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/view/ViewConfiguration.java):
+  `DEFAULT_LONG_PRESS_TIMEOUT = 400`.

@@ -108,9 +108,14 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(await p.evaluate(() => document.getElementById('cover').classList.contains('open')), 'Space lifts the cover');
     check((await dbg(p)).reactor.status === 'running', 'Space then Enter at once can\'t scram (the arming delay)');
     check((await dbg(p)).want.rodsTarget === rodsBefore, 'a focused button doesn\'t take Space or Enter');
-    await p.waitForTimeout(500);
     await p.keyboard.press('Escape');
-    check(await p.isDisabled('#az5'), 'Escape closes the cover');
+    const te = (await dbg(p)).ticks;
+    await p.waitForTimeout(300);
+    check(!(await dbg(p)).running && (await dbg(p)).ticks === te, 'Escape pauses');
+    await p.keyboard.press('Escape');
+    await until(p, (x) => x.running, 'Escape resumes');
+    await p.keyboard.press(' ');
+    check(await p.isDisabled('#az5'), 'Space again closes the cover');
     await p.keyboard.press(' ');
     await p.waitForTimeout(500);
     await p.keyboard.press('Enter');

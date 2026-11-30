@@ -32,7 +32,9 @@ const OPS = {
   // as a person who sees a runaway would.
   // In a pit, cautious aims high in the band (burns xenon faster) and lowers pressure for steam.
   // look: ticks between glances at the panel (15 = half a second, a person's reaction time).
-  cautious: { look: 15, floor: 16, gmax: 0.03, kp: 0.3, kr: 0.3, scramDoubling: 12, aimHigh: 0.6, pLow: 58 },
+  // safeRods: it presses AZ-5 on an alarm only with at least this many rods in; with fewer (a pit: the
+  // graphite tips would push a surge past prompt critical) it drives rods in hard instead.
+  cautious: { look: 15, floor: 16, gmax: 0.03, kp: 0.3, kr: 0.3, scramDoubling: 12, aimHigh: 0.6, pLow: 58, safeRods: 25, hard: 5 },
   greedy: { look: 15, gmax: 0.06, kp: 0.3, kr: 0.3, panicDoubling: 8 },
   // The smooth rule-breaker: greedy's habits, ramping slowly enough never to trip the period protection.
   gentle: { look: 15, gmax: 0.045, kp: 0.3, kr: 0.3, panicDoubling: 8 },
@@ -63,7 +65,7 @@ for (const kv of args.slice(1)) {
 }
 
 const script = Boolean(overrides.script), refusing = Boolean(overrides.refuse);
-if (script && !opsGiven) ops = ['cautious', 'greedy', 'gentle', 'idle', 'quitter', ...(refusing ? ['refuser', 'always', 'greedy+r', 'greedy+a'] : [])];
+if (script && !opsGiven) ops = ['cautious', 'greedy', 'gentle', 'idle', 'quitter', 'nervous', ...(refusing ? ['refuser', 'always', 'greedy+r', 'greedy+a'] : [])];
 
 // ---- Operators -------------------------------------------------------------
 // Each looks at the panel every LOOK ticks (about a quarter second) and returns
@@ -94,7 +96,8 @@ function rodMove(r, o, c, aim = o.target) {
 }
 
 /**
- * Keeps 16 rods in, never lets the period get short, scrams on any alarm. With
+ * Keeps 16 rods in and never lets the period get short. On an alarm it presses
+ * AZ-5 if the margin is healthy and drives rods in hard if not. With
  * the bank at its floor it plays the pit as well as the rule allows: it aims
  * high in the band and trades pressure for steam.
  */
@@ -104,7 +107,11 @@ function cautious() {
   return {
     /** @param {View} v @returns {Input} */
     think({ panel: r, order: o }) {
-      if (r.dryout || r.damageLamp || r.growthRate > LN2 / c.scramDoubling) return { scram: true };
+      if (r.dryout || r.damageLamp || r.growthRate > LN2 / c.scramDoubling) {
+        if (r.rods >= c.safeRods) return { scram: true };
+        p = 70;
+        return { rodsTarget: Math.min(60, r.rods + c.hard), pTarget: p };
+      }
       const atFloor = r.rodsTarget <= floor + 1;
       const aim = atFloor ? o.target + c.aimHigh * o.tol : o.target;
       let target = r.rods + rodMove(r, o, c, aim);
@@ -168,13 +175,30 @@ function quitter() {
   };
 }
 
+/**
+ * Cautious, but reads event names, not the reactor: presses AZ-5 when the
+ * teletype reports a bus loss or a coastdown, the relief valves lift, or an
+ * urgent rise or a test is ordered. The night should punish this.
+ */
+function nervous() {
+  const base = cautious();
+  return {
+    /** @param {View} v @returns {Input} */
+    think(v) {
+      const scary = v.teletype.some((e) => (e.type === 'upset' && (e.kind === 'bus' || e.kind === 'coast'))
+        || (e.type === 'relief' && e.open) || (e.type === 'order' && (e.order.kind === 'urgent' || e.order.kind === 'test')));
+      return scary ? { scram: true } : base.think(v);
+    },
+  };
+}
+
 /** Never touches anything. */
 function idle() {
   return { /** @returns {Input} */ think: () => ({}) };
 }
 
 const OPERATORS = {
-  cautious, greedy, gentle: () => greedy(OPS.gentle), idle, quitter,
+  cautious, greedy, gentle: () => greedy(OPS.gentle), idle, quitter, nervous,
   refuser: () => refuser((v) => v.panel.rodsTarget <= OPS.cautious.floor + OPS.refuser.slack),
   always: () => refuser(() => true),
   // Greedy, but refusing when its rods are below the 15-rod rule (it's dug into a pit), or always.
@@ -227,6 +251,9 @@ function probeReport() {
 
 // ---- One shift ---------------------------------------------------------------
 
+/** Where the night's trigger landed: end, mid or after the pit. @param {import('../src/shift.js').Game} g */
+const planTiming = (g) => g.shift.timing;
+
 /** @param {string} name @param {number} seed */
 function runShift(name, seed) {
   const g = createGame(seed, overrides);
@@ -241,6 +268,9 @@ function runShift(name, seed) {
     name, seed, outcome: 'survived', cause: '', hours: 0, reprimands: 0, minMargin: Infinity, maxX: 0,
     lastPit: -Infinity, upsets: 0, scramWhy: '', verdict: '', refused: 0, trigger: sh.trigger,  // upsets in progress when AZ-5 was pressed ('' for none)
     scramRods: NaN, scramX: NaN, scramN: NaN, rPeak: -Infinity, lastOrder: sh.order, kinds: { low: 0, urgent: 0 },
+    timing: '', meltAt: NaN,
+    /** @type {{ kind: string, at: number, role: string, n: number, rods: number, X: number }[]} */ events: [],
+    windows: 0, eventful: 0, quiet: 0, maxQuiet: 0,
     /** @type {string[]} */ lines: [],
   };
   let nextTrace = 0;
@@ -253,6 +283,13 @@ function runShift(name, seed) {
   const lookTicks = OPS[name]?.look ?? LOOK;
   const lookGame = lookTicks * TICK * s.params.xenonScale;
   let nextLook = 0;
+  rec.timing = sh.trigger ? (g.plan.find((e) => e.role === 'trigger') ? planTiming(g) : 'late') : '';
+  /** The role the plan gave an event of `kind` at `at` (a minute either way), else 'random'. @param {string} kind @param {number} at */
+  const roleOf = (kind, at) => g.plan.find((e) => e.kind === kind && Math.abs(e.at - at) <= 60)?.role ?? 'random';
+  // Boredom: 10-game-minute windows in which the operator changed nothing much
+  // and no lamp or event called for it.
+  const WINDOW = 600;
+  let winEnd = WINDOW, winRods = s.rodsTarget * 60, winP = s.pTarget, winBusy = false;
   while (!isOver(g) && s.clock < cap) {
     const due = glance === 'real' ? g.ticks % lookTicks === 0 : s.clock >= nextLook;
     if (due && s.status === 'running') {
@@ -263,6 +300,22 @@ function runShift(name, seed) {
     } else input = {};
     const ev = tick(g, input);
     teletype.push(...ev.sim, ...ev.shift);
+    const rd = readouts(s);
+    if (rd.periodAlarm || rd.pumpLamp || rd.relief || rd.dryout || rd.damageLamp || rd.growthRate > LN2 / 30) winBusy = true;
+    if (s.clock >= winEnd) {
+      const busy = winBusy || Math.abs(s.rodsTarget * 60 - winRods) >= 0.5 || Math.abs(s.pTarget - winP) >= 1;
+      rec.windows++;
+      if (busy) { rec.eventful++; rec.quiet = 0; } else { rec.quiet += WINDOW / 60; rec.maxQuiet = Math.max(rec.maxQuiet, rec.quiet); }
+      winEnd += WINDOW; winRods = s.rodsTarget * 60; winP = s.pTarget; winBusy = false;
+    }
+    for (const e of ev.sim) {
+      if (e.type === 'upset') rec.events.push({ kind: e.kind, at: s.clock, role: roleOf(e.kind, s.clock), n: s.n, rods: margin(s), X: s.X });
+    }
+    for (const e of ev.shift) {
+      if (e.type === 'order' && (e.order.kind === 'urgent' || e.order.kind === 'test')) {
+        rec.events.push({ kind: e.order.kind, at: s.clock, role: e.order.kind === 'urgent' ? roleOf('urgent', s.clock) : 'test order', n: s.n, rods: margin(s), X: s.X });
+      }
+    }
     for (const e of ev.sim) {
       if (e.type === 'upset') {
         rec.upsets++;
@@ -287,7 +340,7 @@ function runShift(name, seed) {
     }
   }
   rec.hours = s.clock / HOUR;
-  if (s.status === 'meltdown') { rec.outcome = 'meltdown'; rec.cause = s.cause ?? ''; }
+  if (s.status === 'meltdown') { rec.outcome = 'meltdown'; rec.cause = s.cause ?? ''; rec.meltAt = s.clock; }
   else if (sh.status === 'sacked') rec.outcome = 'sacked';
   else if (sh.status === 'done') rec.outcome = 'handover';
   else if (s.status === 'shutdown') rec.outcome = rec.scramWhy ? 'upset scram' : 'scram';
@@ -408,6 +461,55 @@ function scriptReport() {
     const ranked = [...ops].sort((a, b) => means[b][k] - means[a][k]);
     console.log(`  ${k.padEnd(12)} ${ranked.map((name) => `${name} ${f1(means[name][k])}`).join(' > ')}`);
   }
+  console.log('\nBy timing (meltdowns / AZ-5 / sacked / handovers, of shifts):');
+  for (const t of ['end', 'mid', 'after', 'late']) {
+    const cells = ops.map((name) => {
+      const rows = all[name].filter((r) => r.timing === t && r.trigger !== 'none');
+      const c = (/** @type {(r: any) => boolean} */ f) => rows.filter(f).length;
+      return `${name} ${c((r) => r.outcome === 'meltdown')}/${c(isScram)}/${c((r) => r.outcome === 'sacked')}/${c((r) => r.outcome === 'handover')} of ${rows.length}`;
+    });
+    console.log(`  ${t.padEnd(8)} ${cells.join('   ')}`);
+  }
+
+  // Every event, red herrings included, should end harmlessly sometimes and in
+  // a meltdown (within the next game hour) other times, depending on the state.
+  const players = ['cautious', 'greedy', 'gentle', 'nervous'].filter((n) => all[n]);
+  /** @type {Record<string, { n: number, deadly: number, states: { deadly: boolean, n: number, rods: number }[] }>} */
+  const byKind = {};
+  /** @type {Record<string, { n: number, deadly: number }>} */
+  const byRole = {};
+  for (const name of players) for (const r of all[name]) for (const e of r.events) {
+    const deadly = r.outcome === 'meltdown' && r.meltAt >= e.at && r.meltAt - e.at <= HOUR;
+    const k = (byKind[e.kind] ??= { n: 0, deadly: 0, states: [] });
+    k.n++; if (deadly) k.deadly++;
+    k.states.push({ deadly, n: e.n, rods: e.rods });
+    const rk = `${e.kind} (${e.role})`;
+    const ro = (byRole[rk] ??= { n: 0, deadly: 0 });
+    ro.n++; if (deadly) ro.deadly++;
+  }
+  console.log(`\nEvents (${players.join(', ')}): occurrences, followed by a meltdown within a game hour; median power and rods, deadly vs harmless`);
+  for (const [k, v] of Object.entries(byKind).sort()) {
+    const med = (/** @type {boolean} */ d, /** @type {'n'|'rods'} */ f) => f1(median(v.states.filter((x) => x.deadly === d).map((x) => (f === 'n' ? 100 * x.n : x.rods))));
+    console.log(`  ${k.padEnd(8)} ${String(v.n).padStart(5)}  deadly ${String(v.deadly).padStart(4)}   deadly at ${med(true, 'n')}% / ${med(true, 'rods')} rods, harmless at ${med(false, 'n')}% / ${med(false, 'rods')} rods`);
+    checks.push([`${k}: sometimes harmless, sometimes deadly (${v.deadly}/${v.n})`, v.deadly > 0 && v.deadly < v.n]);
+  }
+  for (const [k, v] of Object.entries(byRole).sort()) console.log(`    ${k.padEnd(22)} ${String(v.n).padStart(5)}  deadly ${v.deadly}`);
+
+  // Where in the night the rule-breakers' meltdowns come: spread out, not all at one point.
+  const melts = ['greedy', 'gentle'].filter((n) => all[n]).flatMap((n) => all[n]).filter((r) => r.outcome === 'meltdown');
+  const hours = [0, 0, 0, 0, 0, 0, 0, 0];
+  for (const r of melts) hours[Math.min(7, Math.floor(r.meltAt / HOUR))]++;
+  console.log(`\nRule-breakers' meltdowns by hour of the night: ${hours.map((h, i) => `${String(i).padStart(2, '0')}h ${h}`).join('  ')}`);
+  const share = melts.length ? Math.max(...hours) / melts.length : 1;
+  checks.push([`danger arrives at different times: meltdowns in ${hours.filter((h) => h > 0).length} of 8 hours, the busiest ${Math.round(100 * share)}%`, hours.filter((h) => h > 0).length >= 5 && share <= 0.35]);
+
+  // Boredom: how much of a careful night asks something of the operator.
+  if (all.cautious) {
+    const c = all.cautious;
+    const busy = c.reduce((a, r) => a + r.eventful, 0) / Math.max(1, c.reduce((a, r) => a + r.windows, 0));
+    console.log(`Cautious nights: ${Math.round(100 * busy)}% of 10-minute stretches ask something (a correction or a lamp); longest quiet stretch, median ${f1(median(c.map((r) => r.maxQuiet)))} min`);
+  }
+
   if (all.cautious) checks.push(['cautious: no meltdowns', all.cautious.every((r) => r.outcome !== 'meltdown')]);
   // Deceptive: no trigger is readable from its name. For the rule-breakers, each
   // trigger should end in a meltdown sometimes, and sometimes not.
@@ -418,7 +520,7 @@ function scriptReport() {
     checks.push([`${t}: the rule-breakers melt down sometimes, not always (${m}/${rows.length})`, m > 0 && m < rows.length]);
   }
   for (const k of Object.keys(SCHEMES)) {
-    for (const other of ['greedy', 'gentle', 'quitter']) {
+    for (const other of ['greedy', 'gentle', 'quitter', 'nervous']) {
       if (means.cautious && means[other]) checks.push([`${k}: cautious beats ${other}`, means.cautious[k] > means[other][k]]);
     }
     for (const [sel, never, all] of [['refuser', 'cautious', 'always'], ['greedy+r', 'greedy', 'greedy+a']]) {

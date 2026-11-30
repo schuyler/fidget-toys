@@ -12,7 +12,9 @@ in the actual reactor. The numbers are starting guesses to be tuned with
 a headless tool. Where they come from the real plant, that's noted.
 Questions still open are marked **(open)**.
 
-> Status: the simulation (`src/sim.js`), the orders and rating
+> Status: the night (`src/script.js`) is the default game in the browser,
+> with varied shapes and red herrings; the open-ended shift is the other
+> setting. The simulation (`src/sim.js`), the orders and rating
 > (`src/orders.js`), plant upsets (`src/upsets.js`) and the fixed-tick
 > shift loop (`src/shift.js`) are built and tested, and `tools/headless.js` plays whole shifts with CPU
 > operators (results under "Headless tuning"). A plain test panel
@@ -298,8 +300,64 @@ dX/dt = yX · n + λI · I − λX · X − σ · n · X
   safe scrams were 15 heroic and 29 sacked; cautious never scrams. How to
   score these is the night plan's experiment (below).
 
-**Score** = total hours on shift. The rating already punishes time out of
-tolerance, so the score doesn't count it a second time.
+**Score.** Open-ended: total hours on shift (the rating already punishes
+time out of tolerance, so the score doesn't count it a second time); 0
+for a meltdown. The night: the rating at the 08:00 handover, or at a
+heroic AZ-5. Any other safe AZ-5 is a bail-out and scores the rating
+times the share of the night worked. A sabotage AZ-5, a sacking or a
+meltdown scores 0. (The night first scored only handover and heroism;
+once AZ-5 turned out never to be necessary, below, a safe shutdown had
+to be worth something, or AZ-5 had no use.)
+
+## Is AZ-5 ever necessary? (no)
+
+The first open question asked for heroism judged by necessity: after a
+reaction delay, would steady insertion still melt where AZ-5 saves the
+reactor? Measured, it can't be met in this model without breaking
+something else.
+
+- **The probe** (`headless.js probe=1`, `tryResponse` in `shift.js`): at
+  every upset in 200 nights, on copies of the game, hands off, insertion
+  now, insertion after 1.5 physics s, AZ-5 after 1.5 s. Of 1,365 upsets,
+  insertion after the delay saved every one; AZ-5 only ever made things
+  worse, and only below 15 rods.
+- **Hands off isn't a danger measure.** Every hands-off meltdown after an
+  upset is fuel melting, 26–58 s in, whatever the upset: a single pump
+  trip at full power melts as surely as a bus loss in a pit. So "would
+  melt if left alone" (the old verdict, and the "procedure" alternative)
+  only measures whether the operator touched anything for 40 s.
+- **Why insertion always wins.** The normal drive moves the bank at a
+  scram's speed (`travel = h / strokeTime`: 7.5 rods/s, ~$1.5/s), at full
+  rate from the start and with no tip, while AZ-5 starts slowly (a
+  smoothstep) and adds reactivity for its first ~1.5 s. A surge does its
+  damage in 2–5 s, exactly that window. Most of a surge is feedback
+  (steam → power → steam), which any insertion breaks.
+- **The danger map** (`tools/danger.js`): for steady states across
+  power and xenon, each upset with insertion and with AZ-5 after the
+  delay, as routine (.), needs AZ-5 (!), AZ-5 fatal (x) or lost (#).
+  With the defaults there's no "!" anywhere. Where insertion does lose
+  (#), the margin is low, and a low margin also makes the tip fatal: the
+  two come from the same cause.
+- **Tried, none made AZ-5 necessary:** the normal drive at 3, 2, 1.5, 1
+  and 0.5 rods/s; void worth growing with xenon; faster steam (`alphaTau`
+  1, 0.5); deeper flow losses (natural circulation down to 10%); a slow
+  coastdown (flow falling over 15–30 s). At 1.5 rods/s or less the
+  greedy bot's ramps overshoot and it panics into AZ-5.
+- **The one window**: a drive of 0.25 rods/s (what "one rod after
+  another, 8 s each" above literally says; the code is ~30× faster).
+  Then a diagonal band of low-power states needs AZ-5. But on Hard that
+  is 7.5 rods a game hour, slower than xenon burns off after a pit, so
+  cautious was sacked 55 times in 200 nights; and part of the band was
+  xenon burning off during the map's 60 s look-ahead (two game hours on
+  Hard). At Easy's pace it vanished.
+- **What the map does show**: in some states that keep the rules, AZ-5
+  is the deadly response. At 4–6% power, xenon 1.3 and 20–21 rods, a bus
+  loss is routine with rods and prompt critical with AZ-5. That's the
+  deception the night wants, and the reason the cautious bot now reads
+  the margin before pressing AZ-5 (below).
+
+So AZ-5 became a bail-out (Score, above), and the medal stays as it was:
+a rare verdict, not a goal.
 
 ## Plant upsets
 
@@ -312,6 +370,15 @@ during the turbine test.
 |---|---|---|---|
 | Pump trip (one pump) | gaps 1 min–8 h: ~every 4 game hours | 10–15% | falls over 1 s, holds 5–15 s while the standby pump starts, recovers over 5 s |
 | Bus fault (a 6 kV bus and its pumps) | gaps 1 min–48 h: ~once a game day | 60–70% | falls over 1 s, holds 10–30 s, recovers over 5 s |
+| Turbine trip (the night plan only) | 0–3 a night | none: pressure rises 6–10 bar | rises over 1 s, holds 10–20 s, falls back over 5 s |
+
+A **turbine trip** shuts the steam in: pressure rises past whatever the
+operator set, the relief valves lift, steam falls and power dips. Left
+alone it's harmless; an operator who pulls rods to hold the band through
+the dip gets a surge when the pressure comes back. It doesn't light the
+pump lamp, its relief-valve time isn't charged to the rating, and it
+doesn't break "by the book" (which now counts the pressure the operator
+set, not the pressure in the drums).
 
 - **Seed-only, like the inspector.** Each kind has its own RNG stream,
   so tuning one doesn't move the other, and the orders and inspections
@@ -639,8 +706,11 @@ gentle still clearly behind cautious.
   and handover. An order that runs past 08:00 says "HOLD TO HANDOVER", and
   on the last order the timeline reads "handover 08:00".
 - **End**: at 08:00, SHIFT HANDED OVER, scored by the rating. A heroic AZ-5
-  scores the rating at the scram; anything else, 0. The open-ended shift
-  still scores hours.
+  scores the rating at the scram, any other safe AZ-5 the rating times
+  the share of the night worked; a sabotage AZ-5, a sacking or a meltdown,
+  0. The open-ended shift still scores hours.
+- **Turbine trips** have no teletype line yet: the relief valves' lines
+  ("RELIEF VALVES OPEN.") tell them, and power dips.
 - Refusal stays off (it wasn't a real decision; below).
 - `?debug&handover=H` ends the night at H:00, for the e2e.
 
@@ -674,7 +744,9 @@ Decided after the night plan experiment, for the night as the main game:
   trigger danger.
 
 Plan of work, in order: (1) settings, *built*; (2) the night playable in
-the browser, *built*; (3) earn heroism (the first open question); (4) variety and
+the browser, *built*; (3) earn heroism (the first open question), *merged
+into (4)*: AZ-5 is never necessary here, see "Is AZ-5 ever necessary?";
+(4), *built*: variety and
 deception, with headless checks that every event type, red herrings
 included, sometimes ends harmlessly and sometimes doesn't, that a bot
 scramming on event names does worse than cautious, that cautious never
@@ -696,15 +768,29 @@ shift (the default setting).
   held until about 23:10; WNA's sequence of events). A first try started
   from equilibrium at half power: the pits only reached Xe 1.0–1.1,
   greedy never went below 28 rods, and nobody melted in 100 nights.
-- **The pit**: one low hold, 100–250 MWe, given between 00:30 and 02:00
-  and held 2–3 hours, over at least 90 minutes before handover. The only
-  low hold of the night; the other orders are load following.
-- **What ends it**, equally likely: nothing; an urgent rise; the turbine
-  test (an order to hold the pit's target, with a coastdown 5–20 minutes
+- **The pit**: one low hold, 100–250 MWe, given any time from 00:00 to
+  05:30 and held 1–2.5 hours, over 45 minutes before handover if it can
+  be. The only low hold of the night; the other orders are load
+  following. (It was 00:30–02:00 and 2–3 hours, so every night had the
+  same shape: load following, the pit, the trigger at its end.)
+- **What happens to it**, equally likely: nothing; an urgent rise; the
+  turbine test (an order to hold a target, with a coastdown 5–20 minutes
   in that takes 50–65% of the flow for 20–40 s); the test postponed
-  45–90 minutes (longer in the pit), then held; or a 6 kV bus lost in
-  the pit. Half the nights without a test announce one anyway and then
-  cancel it.
+  45–90 minutes; a 6 kV bus lost; or a turbine trip. **And when**
+  (2 : 1 : 1): at the end of the pit; in the middle of it (a bus loss or
+  a trip in the pit, a test inside it, an urgent rise that cuts it
+  short); or 20–90 minutes after it, while the xenon burns off (the test
+  put off to then, at whatever power the unit has climbed to). Half the
+  nights without a test announce one anyway and then cancel it. About 1
+  night in 20 the trigger would fall after handover, and the night has
+  none.
+- **Red herrings**: 1–3 a night, the same events at harmless moments, in
+  load following an hour clear of the pit and its trigger and at 500 MWe
+  or more: a bus loss, a turbine test at the power the unit is at
+  (announced an order ahead), an urgent rise from a healthy state, or a
+  turbine trip. Herrings never move the schedule: an urgent rise or a
+  test takes a whole clear order (or becomes a turbine trip), and the
+  next order's ramp comes out of its own hold.
 - **A postponement is news, not a plan.** The pit order ends at the time
   the test was announced for; the postponement reaches the teletype then,
   with a fresh order to hold the same target to the new time. (At first
@@ -721,7 +807,50 @@ shift (the default setting).
   be turned down for rating; the order becomes a hold at the last target
   and a test's coastdown is called off.
 - The plan is seed-only, on its own RNG stream, and draws the same numbers
-  whatever the trigger.
+  whatever it draws.
+
+**Results with variety and red herrings** (200 nights each; seeds 1–200,
+checked on 1001–1200 and 2001–2200). New operator: *nervous* (cautious,
+but AZ-5 whenever the teletype names a bus loss or a coastdown, the
+relief valves lift, or an urgent rise or a test is ordered). Cautious
+now presses AZ-5 on an alarm only with 25 rods or more in, and drives
+rods in hard otherwise: with "scram on any alarm" it melted once in 200
+(seed 1151: AZ-5 in a bus loss at 16.5 rods, xenon 1.55, 23% power, a
+legal state where AZ-5 is fatal). Counts are seeds 1–200 (cautious: all
+three sets); night scores are all three sets.
+
+| Operator | Handover | Sacked | Meltdown | AZ-5 | Night score |
+|---|---|---|---|---|---|
+| cautious | 200 · 198 · 196 | 0 · 2 · 4 | 0 · 0 · 0 | 0 | 93.6 · 88.5 · 89.2 |
+| gentle | 179 | 0 | 19 | 2 | 88.2 · 85.5 · 84.8 |
+| greedy | 162 | 0 | 27 | 11 | 84.7 · 81.4 · 81.0 |
+| nervous | 6 | 0 | 0 | 194 (152 sacked, 42 sabotage) | 30.6 · 31.9 · 29.0 |
+| quitter | 0 | 0 | 0 | 200 | 8.1 · 10.2 · 9.0 |
+| idle | 0 | 70 | 130 | 0 | 0 |
+
+- **Every event is sometimes harmless and sometimes deadly** (a meltdown
+  within the next game hour, among cautious, greedy, gentle and
+  nervous; seeds 1–200): bus 8 of 560, coast 6/324, pump 6/1064, test
+  orders 8/225, turbine 2/796, urgent 6/93. Deadly ones come at a median
+  9–14% power and 14–16 rods; harmless ones at 20–75% and 21–26 rods.
+  The herrings themselves are never deadly; their kinds are, elsewhere.
+  Turbine trips are the thinnest (2 of 796 here, 11 of 726 on 1001–1200).
+- **Nervous loses**: reacting to names scores a third of cautious, and
+  42 of its 194 AZ-5s are judged sabotage (a relief valve lifting in a
+  turbine trip).
+- **Where danger arrives varies, but not before 03:00.** The rule-
+  breakers' meltdowns spread over five hours (03h 6, 04h 11, 05h 13, 06h
+  8, 07h 8), none above 29%. A pit takes about three game hours to dig
+  deep enough to tempt anyone below the rule, so even with pits from
+  00:00 nobody melts earlier. A player could learn that the first three
+  hours are safe (open, below).
+- **Boredom proxy**: 74% of cautious's 10-game-minute stretches ask
+  something of it (a correction of half a rod or a bar, or a lamp); its
+  longest quiet stretch is a median 60 game minutes (30 real seconds on
+  Hard). No baseline from the old plan; it's a number to tune against.
+
+The results below are the first plan's (one shape a night), kept for
+the reasoning.
 
 **Results** (200 nights each, seeds 1–200, checked on 1001–1200; measured
 before the postponement and start fixes above, which moved them by a
@@ -862,7 +991,11 @@ pressure needs a reason not to sit at maximum.
 
 ## Open questions
 
-- **Next: earn heroism, and tune the night** (decided after the night
+- **Heroism: settled.** AZ-5 is never necessary in this model (see "Is
+  AZ-5 ever necessary?"), so it's a bail-out scored by the rating times
+  the share of the night, and the medal stays a rare verdict. The plan
+  that was here, kept for the record:
+- *Earlier plan: earn heroism, and tune the night* (decided after the night
   plan experiment). Heroism as built rewards the worse response: AZ-5 is
   never necessary (steady insertion saved every bot runaway, even 20 s
   late), the verdict swings on the look-ahead (75 → 0 → 0 quitter medals
@@ -875,6 +1008,22 @@ pressure needs a reason not to sit at maximum.
   deadly in a pit, which is the 1986 lesson. How to play's "inserting
   rods is always safe" becomes "always safe, but sometimes too slow".
   Check the open-ended balance and the night's deception checks after.
+- **A by-the-book night may be boring** (the owner's worry). Cautious
+  never needs anything but a few rods; the tension is the temptation to
+  break the rule. Levers to weigh: danger that reaches rule-followers
+  (low-power surges that need fast, correct rod work), uncertainty about
+  the margin (the rod readout equals the true margin; below), and
+  moments where the order, the margin and a surge pull different ways.
+  The boredom proxy (above) is the number to tune against.
+- **Danger never comes before 03:00** (the pit takes hours to dig). Fix
+  to propose: some nights start already in a pit, the evening shift
+  handing over at low power. That needs a new start line, so it waits
+  for the owner.
+- **Text for the copy pass** (gameplay changed under it): How to play's
+  score line says anything that ends the night early scores nothing
+  unless you're decorated; a safe AZ-5 now scores the rating times the
+  share of the night. Turbine trips have no teletype line of their own.
+  The AZ-5 page's "that's always safe" for steady insertion still holds.
 - **Decided so far**: score a fixed-length shift by the rating at
   handover (or at a heroic AZ-5), anything else 0; refusal dropped (it
   wasn't a real decision); the sabotage trial stays as flavour (easy to

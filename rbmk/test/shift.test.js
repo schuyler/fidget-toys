@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, tick, isOver, TICK, byTheBook, warning, wouldMelt, scramVerdict, snapshotGame } from '../src/shift.js';
-import { DEFAULTS } from '../src/sim.js';
+import { DEFAULTS, startUpset, readouts } from '../src/sim.js';
 import { upsetSchedule } from '../src/upsets.js';
 
 test('parameters go to the reactor or the dispatcher; unknown ones are refused', () => {
@@ -95,4 +95,25 @@ test('what the authorities make of AZ-5: heroism, the sack, or sabotage', () => 
   tick(g, { pTarget: 80 });
   for (let i = 0; i < 600; i++) tick(g);
   assert.ok(g.book.maxP > 78 && !byTheBook(g), 'pressure into the relief valves breaks the rules');
+});
+
+test('a turbine trip: pressure jumps, the relief valves lift, power dips; left alone it passes, and it isn\'t the operator\'s fault', () => {
+  const g = createGame(5, { pumpGap: [1e6, 1e6], busGap: [1e6, 1e6] });
+  const s = g.reactor, n0 = s.n, P0 = s.P;
+  const ev = startUpset(s, { kind: 'turbine', loss: 0, hold: 15, bar: 9 });
+  assert.equal(ev[0].kind, 'turbine');
+  let maxP = 0, minN = Infinity, relief = false;
+  for (let i = 0; i < 30 * 40; i++) {
+    tick(g);
+    maxP = Math.max(maxP, s.P); minN = Math.min(minN, s.n);
+    relief ||= s.relief;
+    if (s.upsets.length) assert.ok(!readouts(s).pumpLamp, 'no pump lamp: flow is untouched');
+    assert.equal(s.flow, 1);
+  }
+  assert.ok(maxP > 78 && relief, `pressure ${maxP.toFixed(1)} bar lifts the relief valves`);
+  assert.ok(minN < n0 * 0.97, `power dips (${(minN / n0).toFixed(3)})`);
+  assert.equal(s.status, 'running', 'left alone, it passes');
+  assert.ok(Math.abs(s.P - P0) < 0.5 && s.upsets.length === 0, 'and pressure comes back');
+  assert.equal(s.reliefTime, 0, 'relief time during a trip costs the operator nothing');
+  assert.ok(byTheBook(g), 'nor does it break the rules');
 });

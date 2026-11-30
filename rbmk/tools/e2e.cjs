@@ -197,14 +197,14 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 
   // 2c. The night: the start line from the day shift, the plan's teletype
   // notes, and the handover end screen, scored by the rating. ?handover=1 ends
-  // the night at 01:00 instead of 08:00. Seed 11 announces its test at 00:48.
+  // the night at 01:00 instead of 08:00. Seed 41 announces a test at 00:48.
   {
-    const { p, ctx } = await open({ width: 1200, height: 860 }, 'seed=11&speed=40&handover=1', { shift: 'night', level: 'hard' });
+    const { p, ctx } = await open({ width: 1200, height: 860 }, 'seed=41&speed=40&handover=1', { shift: 'night', level: 'hard' });
     let s = await dbg(p);
     check(Number.isInteger(s.reactor.rodsTarget * 4), `the night starts with the rods on a quarter (${s.reactor.rodsTarget})`);
     await p.click('#start-go');
     const first = await p.textContent('#teletype li');
-    check(/^00:00 SHIFT 11 BEGINS\. UNIT AT HALF POWER SINCE 15:00, [\d.]+ RODS IN\.$/.test(first), `start line: ${first}`);
+    check(/^00:00 SHIFT 41 BEGINS\. UNIT AT HALF POWER SINCE \d\d:00, [\d.]+ RODS IN\.$/.test(first), `start line: ${first}`);
     s = await until(p, (x) => x.over, 'the night reaches handover', 40000);
     await p.waitForSelector('#end[open]');
     const lines = await p.$$eval('#teletype li', (els) => els.map((e) => e.textContent));

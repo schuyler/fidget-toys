@@ -15,7 +15,7 @@
 //   delay=N (physics s, default 1.5), any DEFAULTS key (sim.js) for tuning,
 //   bus=LOSS,HOLD coast=LOSS,HOLD pump=LOSS,HOLD (loss in %, hold in s).
 import { createGame, tryResponse } from '../src/shift.js';
-import { createReactor, xenonEquilibrium, margin, DEFAULTS } from '../src/sim.js';
+import { createReactor, xenonEquilibrium, margin, startUpset, DEFAULTS } from '../src/sim.js';
 
 const args = Object.fromEntries(process.argv.slice(2).map((kv) => kv.split('=')));
 let delay = 1.5, horizon = 60;
@@ -55,7 +55,7 @@ for (const X of XENON) {
     if (rods <= 0.01 || rods >= 59.99) return '-'.padEnd(13);
     const marks = Object.entries(kinds).map(([kind, [loss, hold]]) => {
       const g = state(n, X);
-      g.reactor.upsets.push({ kind: /** @type {any} */ (kind), loss: loss / 100, hold, t: 0 });
+      startUpset(g.reactor, { kind: /** @type {any} */ (kind), loss: loss / 100, hold });
       const ins = tryResponse(g, 'insert', delay, horizon), az = tryResponse(g, 'scram', delay, horizon);
       const m = ins && az ? '#' : ins ? '!' : az ? 'x' : '.';
       const key = `${kind} ${m} ${rods >= 15 ? '≥15' : '<15'}`;

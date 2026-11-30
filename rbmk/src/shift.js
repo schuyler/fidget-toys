@@ -24,9 +24,11 @@ export const TICK = 1 / 30;
  * @typedef {import('./orders.js').Shift} Shift
  * @typedef {import('./orders.js').ShiftEvent} ShiftEvent
  * @typedef {import('./upsets.js').Upsets} Upsets
- * @typedef {{ minRods: number, maxP: number }} Book  the lowest rod margin and highest pressure while running
- * @typedef {{ reactor: Reactor, shift: Shift, upsets: Upsets, ticks: number, dayHours: number, book: Book }} Game
- *   dayHours: on the night plan, how long the unit has held half power before the shift (0 otherwise)
+ * @typedef {{ minRods: number, maxP: number }} Book  the lowest rod margin and highest pressure set while running
+ *   (the pressure the operator asked for: a turbine trip pushing it higher isn't their doing)
+ * @typedef {{ reactor: Reactor, shift: Shift, upsets: Upsets, ticks: number, dayHours: number, plan: import('./script.js').PlanEvent[], book: Book }} Game
+ *   dayHours: on the night plan, how long the unit has held half power before the shift (0 otherwise);
+ *   plan: what the night plan put where (empty otherwise), for the headless tool
  * @typedef {{ rodsTarget?: number, pTarget?: number, scram?: boolean, refuse?: boolean }} Input  refuse: turn down the order in force (night plan only)
  */
 
@@ -58,16 +60,19 @@ export function createGame(seed, params = {}) {
   const shift = createShift(seed, orders);
   let start = {};
   let dayHours = 0;
+  /** @type {import('./script.js').PlanEvent[]} */
+  let planEvents = [];
   if (sp.script) {
     const plan = planShift(seed, shift.params, sp, shift.orderRng);
     applyPlan(shift, plan, sp);
     start = { power: sp.startPower, rodStep: 0.25, ...dayHistory({ ...DEFAULTS, ...sim }, plan.dayHours, sp.startPower) };
     dayHours = plan.dayHours;
+    planEvents = plan.events;
   }
   const reactor = createReactor(sim, start);
   return {
-    reactor, shift, upsets: createUpsets(seed, upsets), ticks: 0, dayHours,
-    book: { minRods: margin(reactor), maxP: reactor.P },
+    reactor, shift, upsets: createUpsets(seed, upsets), ticks: 0, dayHours, plan: planEvents,
+    book: { minRods: margin(reactor), maxP: reactor.pTarget },
   };
 }
 
@@ -93,7 +98,7 @@ export function tick(g, input = {}) {
   sim.push(...advance(s, TICK));
   if (s.status === 'running') {
     g.book.minRods = Math.min(g.book.minRods, margin(s));
-    g.book.maxP = Math.max(g.book.maxP, s.P);
+    g.book.maxP = Math.max(g.book.maxP, s.pTarget);
   }
   const shift = [...refused, ...updateShift(g.shift, s)];
   g.ticks++;
@@ -102,7 +107,7 @@ export function tick(g, input = {}) {
 
 /** A copy of the game, for replay and what-ifs. @param {Game} g @returns {Game} */
 export function snapshotGame(g) {
-  return { reactor: snapshot(g.reactor), shift: snapshotShift(g.shift), upsets: snapshotUpsets(g.upsets), ticks: g.ticks, dayHours: g.dayHours, book: { ...g.book } };
+  return { reactor: snapshot(g.reactor), shift: snapshotShift(g.shift), upsets: snapshotUpsets(g.upsets), ticks: g.ticks, dayHours: g.dayHours, plan: g.plan, book: { ...g.book } };
 }
 
 /**

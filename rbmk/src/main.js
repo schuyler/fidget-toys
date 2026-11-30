@@ -124,6 +124,9 @@ function pumps(k) {
 /** @param {{ sim: import('./sim.js').SimEvent[], shift: import('./orders.js').ShiftEvent[] }} ev */
 function report(ev) {
   for (const e of ev.sim) {
+    // A turbine trip has no line of its own yet: the relief valves' lines tell it.
+    if (e.type === 'upset' && e.kind === 'turbine') continue;
+    if (e.type === 'upsetEnd' && e.kind === 'turbine') continue;
     if (e.type === 'upset') {
       if (e.kind === 'pump') teletype(`${pumps(1)} TRIPPED. STANDBY STARTING.`, 'bad');
       else if (e.kind === 'coast') teletype('TURBINE 8 RUNDOWN STARTED. MCP-5,6,7,8 COASTING DOWN.', 'bad');

@@ -14,7 +14,7 @@ import { createRng } from './rng.js';
 import { hexDist, reflect } from './hex.js';
 import {
   living, usable, spendable, enterCost, blastCells, meanBlastShock, landChance, dodgeValue, BLAST, los, defenceOf, meanFireShock, held, isCover, coverValue,
-  inZone, idle, occupants, canShare, flyCost, halfDodge, FACTIONS,
+  inZone, idle, occupants, canShare, flyCost, halfDodge, holdsFromAir, FACTIONS,
 } from './sim.js';
 
 // The CPU judges cover, defence and damage with the same functions the
@@ -602,10 +602,11 @@ function scoreOrder(game, t, order, end, goal, gd, gdHere, foes, see, shareOf, u
 
   // Progress towards the goal hex, in points still to spend to stand on it.
   // A badly hurt trooper cares less about the objective and more about
-  // living to recover. Only a trooper on the ground takes a hex.
+  // living to recover. Only a trooper on the ground takes a hex, unless the
+  // airHold tuning parameter lets this one take it flying.
   const drive = urgency * (1 - 0.6 * hurt);
   const dg = hexDist(g, end.cell, goal);
-  const onGoal = dg === 0 && (!end.air || !know.landOnHex);
+  const onGoal = dg === 0 && (!end.air || !know.landOnHex || holdsFromAir(p, t));
   if (taker) {
     score += (gdHere - gd(end.cell, end.air)) * 0.9 * drive;
     if (onGoal) score += 3 * drive;

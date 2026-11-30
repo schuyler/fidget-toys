@@ -186,9 +186,8 @@ towns):
 | Sight depending on height (`heightSight`) | 564 | 564 | 72 |
 
 None of them earned anything measurable on the town maps (one standard
-error on the margin is about 34). They're kept because they're what the
-rules say and cost nothing. Worth repeating on the current terrain, where
-heights and sight should matter more.
+error on the margin is about 34). On the current terrain two of them do;
+see 7.
 
 ### 2. How the CPU flies
 
@@ -254,12 +253,192 @@ was the terrain, not flight. Damage stays flat with distance, as intended.
 
 ### 5. Map fairness on unmirrored maps
 
-Not measured yet. The guess was that flight makes walking routes matter
-less, so an uneven map would lean less.
+See 8.
+
+### 6. What flight does on the current terrain
+
+The same CPU with `fly: false` on both sides (`measure.js 300 ai=fly:0`),
+against the flying CPU, on the same seeds. 300 games a pairing, Lighter.
+First-named faction's share of decisive games:
+
+| | Hard, flying | Hard, walking | Hard, swarms, flying | Hard, swarms, walking | Easy, flying | Easy, walking |
+|---|---|---|---|---|---|---|
+| Orrin v Terrans | 46% | 75% | 46% | 75% | 44% | 75% |
+| Terrans v Vell | 85% | 99% | 99% | 100% | 71% | 92% |
+| Orrin v Vell | 94% | 99% | 99% | 100% | 85% | 97% |
+| Mirrors (side 0) | 48–50% | 46–53% | 48–50% | 48–53% | 46–54% | 51–55% |
+
+How games end, over all six pairings (Hard, swarms off; Easy in brackets):
+
+| | Flying | Walking |
+|---|---|---|
+| Average length | 7.7 turns (8.3) | 8.8 turns (10.2) |
+| All three hexes held | 55% (56%) | 29% (13%) |
+| A side wiped out | 17% (11%) | 46% (42%) |
+| At the turn limit | 30% (34%) | 29% (47%) |
+| Draws | 0.6% (0.3%) | 3% (12%) |
+
+Sight and range (Hard, swarms off):
+
+| | Flying | Walking |
+|---|---|---|
+| Enemy pairs in sight at the start of a stage | 18%, median 8 cells | 13%, median 6 cells |
+| Shots at 0–3 / 4–6 / 7–10 / 11+ cells | 40 / 29 / 19 / 12% | 44 / 27 / 17 / 12% |
+| Shots that missed | 16–19% | 20–23% |
+| Shock per trooper-stage on the ground | 0.43–0.56 | 0.55–0.79 |
+
+What flight does, then:
+
+- **It decides games by the hexes.** Walking, most games end in a
+  wipe-out or at the limit; flying, over half end with one side holding
+  all three. On Easy, walkers draw one game in eight and run to the limit
+  half the time.
+- **It evens the Orrin and the Terrans.** Walking, the Orrin win 75%;
+  flying, 46%. (Why isn't measured. A guess: the Terrans, with more
+  troopers and faster recovery, get more out of choosing where to fight.)
+- **It helps the Vell, but not enough.** Walking, they win 1% against
+  either; flying, 6–15% (15–29% on Easy). With swarms on, flight makes no
+  difference to them: 0–1% either way.
+- **It opens up sight**: more pairs in view, at longer range, and shots
+  spread a little further out. On the ground everyone takes more shock,
+  since the fights come closer.
+
+### 7. The CPU's flying judgement, again
+
+`versus.js 300`, the full CPU (A) against one with a part switched off
+(B), Hard, Lighter, swarms off, on the current terrain. One standard error
+on the margin is about 42:
+
+| Switched off | Full CPU | Without it | Draws | Margin |
+|---|---|---|---|---|
+| Landing to take a hex (`landOnHex`) | 906 | 882 | 12 | +24 (0.6 SE) |
+| Halved dodge in its danger estimates (`airDanger`) | 973 | 821 | 6 | +152 (3.6 SE) |
+| Sight depending on height (`heightSight`) | 988 | 805 | 7 | +183 (4.4 SE) |
+
+**Danger by height and sight by height now earn their keep**; on the
+town maps they did nothing, because nobody saw anyone from far off.
+**Landing to take a hex still earns nothing.** By pairing it splits:
+as the Vell, the CPU that doesn't know to land won the mirror 165–133,
+since landing costs them half their dodge. One more oddity: in the Vell
+mirror the CPU that ignores sight by height won 176–121, while it lost
+every other pairing. Not followed up.
+
+### 8. Map fairness on unmirrored maps
+
+The tuning parameter `mirror: 0` grows terrain over the whole field
+instead of the top half and its reflection, with twice as many clumps, so
+the mix comes out the same. `mirrorHexes: 0` puts the three victory hexes
+anywhere in the centre band (rows within `VICTORY_BAND` of the centre,
+`VICTORY_SPACING` apart), with no matching. Neither is in the settings.
+
+The method of RULES.md's "Why victory hexes are placed symmetrically"
+(`tools/fairness.js 240 20`): mirror matches between Hard CPUs, 240 maps,
+20 games on each, a third of the maps for each faction. Each map is fixed
+by its seed; each game reseeds only the dice and the CPUs. The spread is
+the variance of the maps' win rates over the variance chance alone gives
+(1.0 is chance, give or take about 0.09 for 240 maps). The lean is the
+spread left after taking chance out, as a typical map's lean in points.
+
+| Terrain / hexes | CPU | Spread vs chance | Lean | Maps won 80/20 or worse |
+|---|---|---|---|---|
+| Mirrored / mirrored (the game) | flying | 1.09 | 3 | 2% |
+| Mirrored / mirrored | walking | 0.98 | 0 | 1% |
+| Unmirrored / mirrored | flying | 3.37 | 17 | 20% |
+| Unmirrored / mirrored | walking | 3.42 | 17 | 19% |
+| Unmirrored / unmirrored | flying | 4.44 | 21 | 28% |
+| Unmirrored / unmirrored | walking | 4.53 | 21 | 28% |
+
+(Lighter, swarms off. By faction, unmirrored terrain with mirrored hexes,
+flying: Terrans 3.71, Orrin 2.62, Vell 3.81.)
+
+- **Flight doesn't make uneven maps fairer.** Flying and walking CPUs
+  lean the same amount on the same maps. The guess that it would was
+  wrong: whatever makes a map lean, it isn't walking routes alone.
+- **Unmirrored terrain leans about 17 points**, one map in five 80/20
+  or worse. That's less than the old maps' 27 (7 on this scale), which
+  had impassable rock and solid towns, but far from fair. Unmirrored hexes
+  on top add a few more points.
+- **So unmirrored maps aren't ready to join the game.** Fair unmirrored
+  terrain needs a layout that's built to be fair, not just grown and
+  hoped for. That's the next piece of work (see After this).
+- The mirrored game's 1.09 is within about one standard error of chance;
+  the walking CPU's 0.98 is chance.
+
+### 9. Holding a hex from the air
+
+The tuning parameter `airHold`: 0 (the rule) only a trooper on the
+ground takes or holds a hex; 1 any flyer on it does too, for every
+faction; 2 only Vell flyers, after the Rame. An enemy next to the hex, at
+either height, still contests it. The CPU knows: with the variant on, it
+counts ending the stage in the air on its hex as standing on it, instead
+of landing.
+
+The third variant asked for, a flyer that only contests a hex, is the
+rule as it is: only one trooper stands in a cell at either height, so a
+flyer on a hex already keeps the enemy off it, and one next to it already
+contests it. It wasn't built.
+
+`measure.js 300 p=airHold:N`, 300 games a pairing. First-named faction's
+share of decisive games, airHold 0 / 1 / 2:
+
+| | Orrin v Terrans | Terrans v Vell | Orrin v Vell |
+|---|---|---|---|
+| Hard, Lighter | 46 / 48 / 46% | 85 / 85 / 84% | 94 / 96 / 96% |
+| Hard, Lighter, swarms | 46 / 48 / 46% | 99 / 100 / 99% | 99 / 99 / 99% |
+| Hard, Standard | 67 / 61 / 67% | 88 / 88 / 86% | 97 / 98 / 98% |
+| Hard, Standard, swarms | 67 / 61 / 67% | 100 / 100 / 100% | 100 / 100 / 100% |
+| Easy, Lighter | 44 / 41 / 44% | 71 / 69 / 64% | 85 / 87 / 84% |
+| Easy, Lighter, swarms | 44 / 41 / 44% | 99 / 99 / 99% | 100 / 99 / 100% |
+| Easy, Standard | 64 / 65 / 64% | 68 / 71 / 63% | 94 / 93 / 93% |
+| Easy, Standard, swarms | 64 / 65 / 64% | 99 / 99 / 99% | 100 / 100 / 100% |
+
+Mirror matches stay fair (45–54%) under all three. Shares are good to
+about ±6 points.
+
+How they hold, Hard, Lighter, swarms off, airHold 0 / 1 / 2 (per
+trooper-stage; "sitting" is starting a stage on a victory hex and not
+moving off it):
+
+| | In the air | Hexes taken (of them flying) | Sitting, flying | Sitting, ground | Shock a stage sitting, flying | Shock a stage sitting, ground |
+|---|---|---|---|---|---|---|
+| Terrans | 46 / 47 / 45% | 2500 / 2530 (620) / 2490 | 1 / 2 / 1% | 25 / 23 / 25% | 0.90 / 0.98 / 0.89 | 0.46 / 0.46 / 0.45 |
+| Orrin | 40 / 45 / 40% | 2320 / 2351 (543) / 2324 | 1 / 5 / 1% | 36 / 31 / 36% | 0.82 / 0.79 / 0.85 | 0.44 / 0.45 / 0.44 |
+| Vell | 49 / 51 / 51% | 1420 / 1477 (790) / 1491 (796) | 1 / 3 / 3% | 15 / 13 / 13% | 0.59 / 0.73 / 0.73 | 0.68 / 0.66 / 0.67 |
+
+Games end the same ways: all three hexes 55 / 56 / 56%, wiped out 17 /
+19 / 17%, the turn limit 30 / 27 / 29%, 7.7 / 7.5 / 7.7 turns.
+
+- **Neither variant helps the Vell.** Every Vell pairing is within the
+  noise of the rule, at every setting, and with swarms on they still lose
+  99–100%. Easy, Lighter, airHold 2 is the best showing (Terrans 64%,
+  against 71%), about one standard error.
+- **The Vell take hexes differently, not more.** With the variant, over
+  half their captures are made flying, but they take only 4–5% more hexes
+  in all. They weren't losing for want of a safe way to sit on a hex.
+  They take far fewer hexes than the others either way (about 60% as
+  many as the Terrans), and lose to sides that take all three. A guess,
+  not measured: they lose the fight for the ground round a hex, not the
+  hex itself, and the next thing to look at is their firepower and how
+  the CPU uses it, or the forces table.
+- **No untouchable flyers.** Sitting on a hex in the air is rare (1–5% of
+  stages for the Terrans and Orrin, 3% for the Vell; up to 10% on Easy), and costs Terrans and
+  Orrin about twice the shock that sitting on the ground does, as flying
+  does anywhere (halved dodge, cover 1 over open ground; and a hex is
+  a building, cover 6, only on the ground). For the Vell the two are about
+  even; with swarms on, sitting flying costs them less (0.35 against
+  0.38).
+- **airHold 1 moves the Orrin and Terrans a little** on Standard (Orrin
+  67% → 61%, about one standard error), and Easy games a fraction of a
+  turn shorter. Otherwise nothing.
+- **Not adopted.** Neither variant changes what it was meant to change.
+  The parameters stay, off, for when the Vell are looked at again.
 
 ## After this
 
-The forces table re-measured, then shared cells (rebased, with the
+**A terrain layout that's fair without mirroring** (8 shows that growing
+it at random over the whole field isn't: a 17-point lean, and flight
+doesn't help). Then the forces table re-measured (with the Vell's
+weakness, which flight and holding from the air didn't fix: 6, 9), then shared cells (rebased, with the
 standoff it found on shared victory hexes fixed), then High Altitude and
 craters. The review against the 1977 Rules of Play turned up more:
 #76, #78–#82.

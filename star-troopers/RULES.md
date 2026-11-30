@@ -548,6 +548,9 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `width`, `height` | 17, 25 | Map size (the height is made odd) |
 | `terrain` | some | How much terrain: `open`, `some`, `dense` |
 | `dodgeAimCap` | 0 | Tuning: dodge counts at most this much per point (0 = full Aim) |
+| `mirror` | 1 | Tuning: 1 = terrain is a mirror image; 0 = grown over the whole field (not fair: see DESIGN.md, Measurements 8) |
+| `mirrorHexes` | 1 | Tuning: 1 = Meeting victory hexes are a mirror image; 0 = three anywhere in the centre band |
+| `airHold` | 0 | Tuning: who takes and holds a victory hex flying over it: 0 nobody, 1 any flyer, 2 the Vell only (no help to the Vell: DESIGN.md, Measurements 9) |
 | `seed` | random | Same seed and same orders = same game |
 
 ## Later
@@ -616,6 +619,9 @@ None of this is in the first version, but it's the plan.
     about 7, a 27-point lean, with four maps in ten won 80% or more by
     one side. With no matching at all it was 8.6, so the cost matching
     helped only a little.
+  - Measured again on the original's terrain with flight
+    (`tools/fairness.js`; DESIGN.md, Measurements 8): unmirrored terrain
+    leans about 17 points (3.4), and flying doesn't change that.
   - So fairness here comes from symmetry. Variety comes from the
     terrain, which is new every game, and from where the hexes go.
   - With the current layouts, measured on the browser settings (200

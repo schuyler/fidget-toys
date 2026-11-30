@@ -596,6 +596,49 @@ test('generated Meeting maps are mirror images top to bottom', () => {
   }
 });
 
+test('mirror: 0 (tuning) grows terrain over the whole field, in the same mix; hexes stay mirrored unless mirrorHexes: 0', () => {
+  assert.equal(DEFAULTS.mirror, 1);
+  assert.equal(DEFAULTS.mirrorHexes, 1);
+  const n = [0, 0, 0, 0, 0, 0];
+  let total = 0, asymmetric = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const game = createGame({ seed, mirror: 0 });
+    const g = game.grid;
+    let differs = false;
+    for (let c = 0; c < g.N; c++) {
+      n[game.terrain[c]]++;
+      total++;
+      if (game.terrain[c] !== game.terrain[reflect(g, c)]) differs = true;
+      const r = rowOf(g, c);
+      if (r < 3 || r > g.H - 4) assert.equal(game.terrain[c], CLEAR, 'deployment rows stay clear');
+    }
+    if (differs) asymmetric++;
+    const v = game.victory.map((x) => x.cell);
+    assert.deepEqual(v.map((c) => reflect(g, c)).sort((x, y) => x - y), v.slice().sort((x, y) => x - y));
+    for (const c of v) assert.equal(game.terrain[c], URBAN);
+  }
+  assert.equal(asymmetric, 60);
+  const mix = TERRAIN_MIX.some;
+  for (const [type, key] of [[FOREST, 'forest'], [BROKEN, 'broken'], [MOUNTAIN, 'mountain']]) {
+    const share = (1000 * n[type]) / total;
+    assert.ok(Math.abs(share - mix[key]) <= 0.3 * mix[key], `${key}: ${share.toFixed(0)} per 1000, want ${mix[key]}`);
+  }
+  let mirrored = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const game = createGame({ seed, mirror: 0, mirrorHexes: 0 });
+    const g = game.grid;
+    const v = game.victory.map((x) => x.cell);
+    const mid = (g.H - 1) >> 1;
+    if (v.map((c) => reflect(g, c)).sort((x, y) => x - y).join() === v.slice().sort((x, y) => x - y).join()) mirrored++;
+    for (const c of v) {
+      assert.ok(Math.abs(rowOf(g, c) - mid) <= VICTORY_BAND);
+      assert.equal(game.terrain[c], URBAN);
+      for (const d of v) if (d !== c) assert.ok(hexDist(g, c, d) >= VICTORY_SPACING);
+    }
+  }
+  assert.ok(mirrored < 4, `${mirrored} of 40 happened to be mirror images`);
+});
+
 test('troopers start one row in from their own edge', () => {
   const game = createGame({ seed: 7 });
   const g = game.grid;
@@ -874,6 +917,48 @@ test('only a trooper on the ground takes a victory hex; an enemy next to it at e
   const contested = board([{ side: 0, cell: hex }, { side: 1, cell: E(hex), air: true }], { victory: hexes });
   resolveTurn(contested, orders(contested, {}));
   assert.equal(contested.victory[0].owner, -1);
+});
+
+test('airHold (tuning): 1 lets any flyer take a hex, 2 only the Vell; adjacent enemies still contest', () => {
+  const hex = C(8, 12);
+  const hexes = () => [{ cell: hex, owner: -1 }, { cell: C(0, 0), owner: -1 }, { cell: C(16, 24), owner: -1 }];
+  const flyerTakes = (/** @type {string} */ faction, /** @type {number} */ airHold) => {
+    const g = board([{ side: 0, cell: hex, air: true, faction }, { side: 1, cell: C(2, 2) }], { victory: hexes() }, { airHold });
+    resolveTurn(g, orders(g, {}));
+    return g.victory[0].owner;
+  };
+  assert.equal(DEFAULTS.airHold, 0);
+  for (const f of ['terrans', 'orrin', 'vell']) {
+    assert.equal(flyerTakes(f, 0), -1, f);
+    assert.equal(flyerTakes(f, 1), 0, f);
+    assert.equal(flyerTakes(f, 2), f === 'vell' ? 0 : -1, f);
+  }
+  // still contested by an enemy next to it, at either height
+  for (const air of [false, true]) {
+    const g = board([{ side: 0, cell: hex, air: true, faction: 'vell' }, { side: 1, cell: E(hex), air }], { victory: hexes() }, { airHold: 2 });
+    resolveTurn(g, orders(g, {}));
+    assert.equal(g.victory[0].owner, -1);
+  }
+});
+
+test('airHold (tuning): the CPU counts flying over its hex as taking it, when the variant says so', () => {
+  const hex = C(8, 12);
+  const hexes = [{ cell: hex, owner: -1 }, { cell: C(2, 12), owner: 1 }, { cell: C(14, 12), owner: 1 }];
+  /** The score of its best order ending on the hex in the air. */
+  const upOnHex = (/** @type {string} */ faction, /** @type {number} */ airHold) => {
+    const g = board([{ side: 0, cell: C(8, 14), air: true, faction }, { side: 1, cell: C(8, 1), faction }], { victory: hexes }, { airHold });
+    let best = -Infinity;
+    createAI(0, 1, { onDecide: (/** @type {any} */ d) => {
+      for (const c of d.cands) if (c.end === hex && c.order.air !== false) best = Math.max(best, c.score);
+    } }).plan(g);
+    return best;
+  };
+  for (const faction of ['terrans', 'vell']) {
+    const base = upOnHex(faction, 0);
+    assert.ok(upOnHex(faction, 1) > base + 1, `${faction}, airHold 1`);
+    if (faction === 'vell') assert.ok(upOnHex(faction, 2) > base + 1, 'vell, airHold 2');
+    else assert.equal(upOnHex(faction, 2), base);
+  }
 });
 
 test('swarms share a cell only at one height', () => {

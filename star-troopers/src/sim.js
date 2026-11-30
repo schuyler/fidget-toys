@@ -92,6 +92,9 @@ export const DEFAULTS = {
   command: 0,               // Command Communication (rule 16): 1 = troopers in command fire and launch first
   dodgeAimCap: 0,           // tuning knob: dodge counts at most this much per point (0 = full Aim)
   recoverWhenHit: 0,        // tuning knob: 1 = troopers recover even when hit (the original: only if not hit)
+  mirror: 1,                // tuning: 1 = terrain is a mirror image top to bottom; 0 = grown over the whole field
+  mirrorHexes: 1,           // tuning: 1 = Meeting victory hexes are a mirror image; 0 = three anywhere in the centre band
+  airHold: 0,               // tuning: who takes and holds a victory hex from the air: 0 = nobody (the ground only), 1 = any flyer, 2 = Vell flyers only
   seed: 1,
 };
 
@@ -348,6 +351,16 @@ function placeVictory(game) {
   const mid = (grid.H - 1) >> 1;
   const apart = (/** @type {number} */ c, /** @type {number[]} */ taken) =>
     taken.every((t) => hexDist(grid, c, t) >= VICTORY_SPACING);
+  if (!game.params.mirrorHexes) {
+    // Tuning: three anywhere in the centre band, with no matching at all.
+    /** @type {number[]} */
+    const cells = [];
+    while (cells.length < 3) {
+      const c = cellAt(grid, rng.int(grid.W), mid - VICTORY_BAND + rng.int(2 * VICTORY_BAND + 1));
+      if (apart(c, cells)) cells.push(c);
+    }
+    return cells;
+  }
   const line = rng.int(4) < VICTORY_LINE_CHANCE;
   for (;;) {
     if (line) {
@@ -373,16 +386,26 @@ function placeVictory(game) {
  * and buildings standing alone, one hex each, never next to another. Each
  * victory hex is a building (a base), wherever it falls. Everything is
  * grown in the top half (centre row included, deployment rows left clear)
- * and then mirrored, so the map is symmetric top to bottom.
+ * and then mirrored, so the map is symmetric top to bottom. With the
+ * `mirror` tuning parameter at 0 it's grown over the whole field instead,
+ * with twice as many clumps, so the mix comes out the same.
  * @param {Game} game @param {number[]} vcells
  */
 function growTerrain(game, vcells) {
   const { grid, params, rng, terrain } = game;
   const mid = (grid.H - 1) >> 1;
+  const mirror = !!params.mirror;
+  const halves = mirror ? 1 : 2;
   const mix = TERRAIN_MIX[/** @type {keyof typeof TERRAIN_MIX} */ (params.terrain)] ?? TERRAIN_MIX.some;
-  // Cells of each type in the top half, so the whole map comes out at the mix.
-  const want = (/** @type {number} */ k) => Math.round((k * grid.N) / 2000);
-  const inHalf = (/** @type {number} */ c) => { const r = rowOf(grid, c); return r >= 3 && r <= mid; };
+  // Cells of each type to grow (in the top half when mirrored), so the whole map comes out at the mix.
+  const want = (/** @type {number} */ k) => Math.round((k * grid.N * halves) / 2000);
+  /** How many clumps: `base` plus up to `spread` - 1 more, for each half grown. */
+  const clumps = (/** @type {number} */ base, /** @type {number} */ spread) => {
+    let n = 0;
+    for (let h = 0; h < halves; h++) n += base + rng.int(spread);
+    return n;
+  };
+  const inHalf = (/** @type {number} */ c) => { const r = rowOf(grid, c); return r >= 3 && r <= (mirror ? mid : grid.H - 4); };
   const nbrs = (/** @type {number} */ c) => {
     const out = [];
     for (let d = 0; d < 6; d++) { const n = grid.nbr[c * 6 + d]; if (n >= 0) out.push(n); }
@@ -442,24 +465,26 @@ function growTerrain(game, vcells) {
   terrain.fill(CLEAR);
   // The bases first, so nothing grows over them.
   const ht = { clear: CLEAR, broken: BROKEN, forest: FOREST, urban: URBAN }[/** @type {'clear'|'broken'|'forest'|'urban'} */ (params.hexTerrain)] ?? URBAN;
-  const bases = [...new Set(vcells.map((c) => (rowOf(grid, c) > mid ? reflect(grid, c) : c)))];
+  const bases = [...new Set(vcells.map((c) => (mirror && rowOf(grid, c) > mid ? reflect(grid, c) : c)))];
   for (const c of bases) terrain[c] = ht;
   // A few large forests.
-  for (const size of split(want(mix.forest), 2 + rng.int(2), 4)) grow(pick(() => true), FOREST, size);
+  for (const size of split(want(mix.forest), clumps(2, 2), 4)) grow(pick(() => true), FOREST, size);
   // Medium patches of broken ground (with extra for the mountains that grow over some of it)...
-  for (const size of split(want(mix.broken + mix.mountain / 2), 3 + rng.int(2), 3)) grow(pick(() => true), BROKEN, size);
+  for (const size of split(want(mix.broken + mix.mountain / 2), clumps(3, 2), 3)) grow(pick(() => true), BROKEN, size);
   // ...with mountains in them or against them, over broken ground or clear.
-  for (const size of split(want(mix.mountain), 1 + rng.int(2))) {
+  for (const size of split(want(mix.mountain), clumps(1, 2))) {
     grow(pick((x) => terrain[x] === BROKEN || touches(x, [BROKEN]), [CLEAR, BROKEN]), MOUNTAIN, size, [CLEAR, BROKEN]);
   }
   // Zero to two lakes, in open ground: one on the centre row (its own
   // mirror image) or a mirrored pair. A quarter of maps have none, so the
   // others' lakes are bigger to make up the mix, and a centre lake bigger again.
+  // Unmirrored, the same odds: none, one big lake anywhere, or two.
   const lakes = rng.int(4);
   if (lakes > 0) {
     const centre = lakes === 1;
-    const open = (/** @type {number} */ x) => !touches(x, [URBAN, BROKEN, MOUNTAIN, FOREST]) && (!centre || rowOf(grid, x) === mid);
-    grow(pick(open), LAKE, Math.max(2, Math.round(want(mix.lake) * (centre ? 2 : 1.4))));
+    const open = (/** @type {number} */ x) => !touches(x, [URBAN, BROKEN, MOUNTAIN, FOREST]) && (!centre || !mirror || rowOf(grid, x) === mid);
+    if (mirror) grow(pick(open), LAKE, Math.max(2, Math.round(want(mix.lake) * (centre ? 2 : 1.4))));
+    else for (let k = centre ? 1 : 2; k > 0; k--) grow(pick(open), LAKE, Math.max(2, Math.round(want(mix.lake) * (centre ? 1 : 0.7))));
   }
   // Buildings, one hex each, never next to another (the bases count), on
   // clear or broken ground. A building on the centre row is its own mirror
@@ -471,8 +496,10 @@ function growTerrain(game, vcells) {
     terrain[c] = URBAN;
     urban--;
   }
-  for (let i = 0; i < grid.N; i++) {
-    if (rowOf(grid, i) > mid) terrain[i] = terrain[reflect(grid, i)];
+  if (mirror) {
+    for (let i = 0; i < grid.N; i++) {
+      if (rowOf(grid, i) > mid) terrain[i] = terrain[reflect(grid, i)];
+    }
   }
   for (const v of vcells) terrain[v] = ht;
 }
@@ -1141,10 +1168,11 @@ export function resolveTurn(game, orders) {
     ev.recovered.push({ id: t.id, amount });
   }
 
-  // 5. Control: a victory hex goes to the side on the ground on it, unless
-  // an enemy is next to it, at either height.
+  // 5. Control: a victory hex goes to the side on the ground on it (or,
+  // with airHold, flying over it), unless an enemy is next to it, at
+  // either height.
   for (const v of game.victory) {
-    const occ = occupants(game, v.cell).find((t) => !t.air);
+    const occ = occupants(game, v.cell).find((t) => !t.air || holdsFromAir(p, t));
     if (!occ) continue;
     let contested = false;
     for (let d = 0; d < 6; d++) {
@@ -1170,6 +1198,15 @@ export function resolveTurn(game, orders) {
     }
   }
   return ev;
+}
+
+/**
+ * Whether this trooper takes and holds a victory hex while flying over it
+ * (the airHold tuning parameter: 0 nobody, 1 any flyer, 2 Vell only).
+ * @param {Params} p @param {Trooper} t
+ */
+export function holdsFromAir(p, t) {
+  return p.airHold === 1 || (p.airHold === 2 && !!FACTIONS[t.faction].airDodge);
 }
 
 /** Victory hexes held by a side. */

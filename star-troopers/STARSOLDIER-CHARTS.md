@@ -5,8 +5,8 @@ A transcription of the charts and tables from Tom Walczyk's *StarSoldier*
 photos of the charts sheet and page 20 of the rules folder. Bracketed
 numbers are the rulebook's case numbers.
 
-In the tables, `•` means no effect, as printed. `?` marks a cell hidden
-under an ink stamp on the scanned copy.
+In the tables, `•` means no effect, as printed. A few cells are under an
+ink stamp on the photo; the notes say where and how they were read.
 
 Where the game already uses one of these, `src/sim.js` has it: `FIRE_CRT`
 (26.1), `LW_CRT` (26.2) and `SCATTER_TABLE` (10.4) match the tables below
@@ -52,14 +52,15 @@ Group, SW = Swarm. SS = StarSoldier.
 | Soldier type | Human FT | Human SQ | Human HW | Human AD | L'Chal Dah FT | L'Chal Dah SQ | L'Chal Dah HW | L'Chal Dah AD | Rame SW | Rame SQ | Rame AD |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Regular SS | 3 | 6 | • | 4 | 2 | 2 | • | 3 | 3 | 6 | 4 |
-| HW SS | 1 | 2 | 2 | • | ? | 2 | 2 | • | • | • | • |
-| Team Leader | 1 | 2 | • | • | ? | 2 | 1 | 1 | • | • | • |
+| HW SS | 1 | 2 | 2 | • | • | 2 | 2 | • | • | • | • |
+| Team Leader | 1 | 2 | • | • | 1 | 2 | 1 | 1 | • | • | • |
 | Squad Leader | • | • | • | • | • | 1 | • | • | • | • | • |
-| **Total soldiers** | 5 | 10 | 2 | 4 | 2 + ? | 7 | 3 | 4 | 3 | 6 | 4 |
+| **Total soldiers** | 5 | 10 | 2 | 4 | 3 | 7 | 3 | 4 | 3 | 6 | 4 |
 | Preservation Level | 23 | 54 | 9 | 24 | 18 | 50 | 18 | 32 | 13 | 26 | 17 |
 
 The L'Chal Dah Fire Team's HW and Team Leader cells are under the
-stamp. The totals row is added here, not printed.
+stamp on the photo; they're read from the printed sheet. The totals row
+is added here, not printed.
 
 With the cost chart below (41.3: every Squad costs 4 Tactical Points),
 equal-cost squads are **10 Humans, 7 L'Chal Dah and 6 Rame**. The Basic

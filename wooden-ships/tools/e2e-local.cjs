@@ -1,7 +1,8 @@
 // Checks Wooden Ships in a browser: menus, a CPU game in portrait and
 // landscape, steering (drag, keys and the wheel), the screen-relative fire
 // buttons, the camera and its off-screen arrow (across the seam of the
-// wrapped sea too), the draw clock, and the end screen.
+// wrapped sea too), the draw clock, the end screen, and Reduce Motion (no
+// screen shake when a rock strike would shake it).
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1)
 // and Playwright (preinstalled in Claude Code cloud sessions).
@@ -15,8 +16,8 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 (async () => {
   const browser = await chromium.launch();
   const errors = [];
-  const page = async (viewport, query = '', settings = null) => {
-    const ctx = await browser.newContext({ viewport });
+  const page = async (viewport, query = '', settings = null, opts = {}) => {
+    const ctx = await browser.newContext({ viewport, ...opts });
     if (settings) await ctx.addInitScript((s) => localStorage.setItem('wooden-ships-settings-v1', s), JSON.stringify(settings));
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errors.push(e.message));
@@ -242,6 +243,35 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const over = await p.waitForFunction(() => woodenShipsDebug().phase === 'over', null, { timeout: 8000 }).then(() => true, () => false);
     d = await dbg(p);
     check(over && d.winner === 2 && d.timedOut, `no hits for two minutes ends in a draw (phase ${d.phase}, winner ${d.winner}, timed out ${d.timedOut})`);
+  }
+
+  // 7. Reduce Motion: striking a rock hard shakes the screen, unless the
+  // system's Reduce Motion setting is on. The setting is followed live.
+  for (const reducedMotion of ['no-preference', 'reduce']) {
+    const p = await page({ width: 390, height: 780 }, '&seed=42', null, { reducedMotion });
+    await p.click('#start-new');
+    await p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 6000 });
+    let d = await dbg(p);
+    const reduce = reducedMotion === 'reduce';
+    check(d.motion.reduced === reduce, `${reducedMotion}: renderer's Reduce Motion is ${reduce} (got ${d.motion.reduced})`);
+    // Blue 25 m from the nearest rock, heading straight at it at 8 m/s (16 kts): a strike that costs crew.
+    const me = d.ships[0];
+    const rock = d.rocks.reduce((a, r) => (Math.hypot(r.x - me.x, r.y - me.y) < Math.hypot(a.x - me.x, a.y - me.y) ? r : a));
+    const ang = Math.random() * Math.PI * 2;
+    const x = rock.x - Math.cos(ang) * 25, y = rock.y - Math.sin(ang) * 25;
+    const heading = Math.round(ang / (2 * Math.PI) * 65536) & 65535;
+    await p.evaluate(([x, y, heading, vx, vy]) => woodenShipsDebugSet(0, { x, y, heading, vx, vy, rudder: 0 }), [x, y, heading, Math.cos(ang) * 8, Math.sin(ang) * 8]);
+    const struck = await p.waitForFunction(() => woodenShipsDebug().rockCrew[0] > 0, null, { timeout: 5000 }).then(() => true, () => false);
+    await p.waitForTimeout(300);
+    d = await dbg(p);
+    check(struck, `${reducedMotion}: blue strikes the rock and loses crew (lost ${d.rockCrew[0]})`);
+    if (reduce) check(d.motion.shook === 0, `reduce: the screen doesn't shake (${d.motion.shook} frames shaken)`);
+    else check(d.motion.shook > 0, `no-preference: the screen shakes (${d.motion.shook} frames shaken)`);
+    await p.emulateMedia({ reducedMotion: reduce ? 'no-preference' : 'reduce' });
+    // the change event arrives asynchronously
+    const followed = await p.waitForFunction((want) => woodenShipsDebug().motion.reduced === want, !reduce, { timeout: 2000 }).then(() => true, () => false);
+    d = await dbg(p);
+    check(followed, `${reducedMotion}: changing the setting mid-game is followed (now ${d.motion.reduced})`);
   }
 
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);

@@ -333,6 +333,13 @@ You're blue, and you have the whole screen.
   (or A) port, as on the wheel; Z (or Q) and X
   (or E) are the left and right buttons.
 - The camera keeps your own ship above the controls along the bottom.
+- **Reduce Motion.** With the system's Reduce Motion setting on (iOS,
+  Android, macOS and Windows all have one), a hit or a hard rock strike
+  doesn't shake the screen, and the band of ripples that shows a wind
+  shift fades in and out across the middle of the screen instead of
+  sweeping over it. The setting is followed while you play. Everything
+  that tells you about the wind and the ships (crests, wakes, sails)
+  moves as before.
 
 ## The CPU
 

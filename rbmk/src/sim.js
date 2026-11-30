@@ -241,8 +241,13 @@ export function reactivity(s) {
 /**
  * A reactor at steady state: the given power and pressure, xenon at
  * equilibrium (unless `X` is given), rods wherever that leaves r = 0.
+ * With `rodStep` (in rods, e.g. 0.25), the rods are rounded to a whole step,
+ * as the controls set them, and the power is moved instead to leave r = 0.
+ * At half power the power coefficient is negative but small, so an eighth of
+ * a rod moves power several percent (the night starts at 461–527 MWe for
+ * 500); reactivity still falls as power rises, which the bisection needs.
  * @param {Partial<Params>} [params]
- * @param {{ power?: number, pressure?: number, X?: number, I?: number }} [start]
+ * @param {{ power?: number, pressure?: number, X?: number, I?: number, rodStep?: number }} [start]
  * @returns {State}
  */
 export function createReactor(params = {}, start = {}) {
@@ -267,10 +272,29 @@ export function createReactor(params = {}, start = {}) {
     if (reactivity(s) > 0) lo = s.rods; else hi = s.rods;
   }
   s.rods = (lo + hi) / 2;
+  if (start.rodStep) {
+    const step = start.rodStep / p.rodCount;
+    s.rods = Math.round(s.rods / step) * step;
+    let a = n * 0.5, b = n * 1.5;
+    for (let i = 0; i < 60; i++) {
+      setSteady(s, (a + b) / 2);
+      if (reactivity(s) > 0) a = s.n; else b = s.n;
+    }
+    setSteady(s, (a + b) / 2);
+  }
   s.rodsTarget = s.rods;
   s.r = reactivity(s);
   s.printout = { value: margin(s), at: 0 };
   return s;
+}
+
+/** Steady state at power `n`, keeping pressure, flow and xenon. @param {State} s @param {number} n */
+function setSteady(s, n) {
+  const p = s.params;
+  s.n = n;
+  s.C = n;
+  s.alpha = alphaEq(p, n, s.P, s.flow);
+  s.Tf = fuelEq(p, n, s.P, s.alpha);
 }
 
 /** Operational reactivity margin, in rods (the true figure, not the printout). @param {State} s */

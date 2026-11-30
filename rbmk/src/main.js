@@ -2,6 +2,7 @@
 // the reactor changes only through shift.js's tick(), whose input goes to
 // setControls and scram. Floats and Math.random are fine here.
 //
+// Settings (CHOICES, as the other toys) are kept in localStorage.
 // URL: ?seed=N plays a given shift. ?debug shows hidden state, and with it
 // &speed=N runs N ticks per tick's worth of real time (same ticks, so the
 // same game; for tests).
@@ -14,6 +15,36 @@ const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.get
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
 const speed = debug ? Math.max(1, Math.min(200, Number(params.get('speed')) || 1)) : 1;
+/** ?debug&handover=H: the night ends at H:00 instead of 08:00 (for tests). */
+const handover = debug ? Math.max(0, Math.min(8, Math.round(Number(params.get('handover')) || 0))) : 0;
+
+// The settings players see: two choices, each a preset. The tuning parameters
+// live in sim.js, orders.js, upsets.js and script.js and aren't exposed.
+// shift: the night plan (script.js, 00:00 to the 08:00 handover) or open-ended.
+// level: the pace, as game seconds per physics second (xenonScale). Kinetics,
+// rods and pump surges run in physics time, so they're as fast at every level;
+// xenon, orders and the clock run in game time, so Easy gives twice the real
+// time to see a pit coming. Hard is the tuning the headless results use.
+const CHOICES = {
+  shift: { night: 1, open: 0 },
+  level: { easy: 60, normal: 96, hard: 120 },
+};
+const SHIFT_NAMES = { night: 'Night', open: 'Open' };
+const LEVEL_NAMES = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+const SETTINGS_KEY = 'prompt-critical-settings-v1';
+const defaultSettings = { shift: 'night', level: 'easy' };
+/** @param {any} raw @returns {{ shift: keyof typeof CHOICES.shift, level: keyof typeof CHOICES.level }} */
+function sanitize(raw) {
+  const out = /** @type {any} */ ({ ...defaultSettings });
+  if (raw && typeof raw === 'object') {
+    for (const k of /** @type {const} */ (['shift', 'level'])) {
+      if (typeof raw[k] === 'string' && Object.hasOwn(CHOICES[k], raw[k])) out[k] = raw[k];
+    }
+  }
+  return out;
+}
+let settings = sanitize(null);
+try { settings = sanitize(JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null')); } catch { /* storage unavailable: use defaults */ }
 
 /** @type {ReturnType<typeof createGame>} */
 let game;
@@ -77,8 +108,11 @@ function teletype(text, cls = '') {
 
 /** @param {import('./orders.js').Order} o */
 function orderLine(o) {
+  const endAt = game.shift.endAt;
+  const end = endAt && o.end >= endAt ? 'HANDOVER' : hhmm(o.end);
+  if (o.kind === 'test') return `DISPATCH: TURBINE TEST. HOLD ${o.target} MWe ±${o.tol} TO ${end}.`;
   const why = o.kind === 'low' ? (Math.random() < 0.5 ? 'GRID SURPLUS. ' : 'MAINTENANCE. ') : o.kind === 'urgent' ? 'URGENT. ' : '';
-  return `DISPATCH: ${why}${o.target} MWe ±${o.tol} BY ${hhmm(o.deadline)}, HOLD TO ${hhmm(o.end)}.`;
+  return `DISPATCH: ${why}${o.target} MWe ±${o.tol} BY ${hhmm(o.deadline)}, HOLD TO ${end}.`;
 }
 
 /** Pump numbers for the teletype (flavour only). @param {number} k */
@@ -92,6 +126,7 @@ function report(ev) {
   for (const e of ev.sim) {
     if (e.type === 'upset') {
       if (e.kind === 'pump') teletype(`${pumps(1)} TRIPPED. STANDBY STARTING.`, 'bad');
+      else if (e.kind === 'coast') teletype('TURBINE 8 RUNDOWN STARTED. MCP-5,6,7,8 COASTING DOWN.', 'bad');
       else teletype(`6 kV BUS ${1 + Math.floor(Math.random() * 4)} LOST. ${pumps(3)} TRIPPED.`, 'bad');
     } else if (e.type === 'upsetEnd') teletype('MAIN CIRCULATION FLOW RESTORED.');
     else if (e.type === 'relief') teletype(e.open ? 'RELIEF VALVES OPEN.' : 'RELIEF VALVES SHUT.', e.open ? 'bad' : '');
@@ -107,6 +142,11 @@ function report(ev) {
       const r = e.report;
       teletype(`INSPECTOR VISITED ${hhmm(r.visit)}. MARGIN ${Math.round(r.margin)} RODS. ${r.reprimand ? 'REPRIMAND.' : 'NO REMARKS.'}`, r.reprimand ? 'bad' : '');
     } else if (e.type === 'sacked') teletype('YOU ARE RELIEVED OF DUTY.', 'bad');
+    else if (e.type === 'note') {
+      const n = e.note;
+      teletype(n.what === 'scheduled' ? `TURBINE 8 RUNDOWN TEST SCHEDULED FOR ${hhmm(n.test)}.`
+        : n.what === 'postponed' ? `TURBINE TEST POSTPONED TO ${hhmm(n.test)}.` : 'TURBINE TEST CANCELLED.');
+    } else if (e.type === 'handover') teletype('HANDED OVER TO THE MORNING SHIFT.', 'good');
   }
 }
 
@@ -164,7 +204,7 @@ function draw() {
     bandTile(inBand ? 'In band' : side, inBand ? 'in' : 'out');
     $('tl-left').textContent = 'holding';
   }
-  $('tl-right').textContent = `next order ${hhmm(o.end)}`;
+  $('tl-right').textContent = sh.endAt && o.end >= sh.endAt ? `handover ${hhmm(sh.endAt)}` : `next order ${hhmm(o.end)}`;
   $('rating').textContent = String(Math.round(sh.rating));
   $('rating-bar').style.width = `${Math.max(0, sh.rating)}%`;
   $('rating-bar').classList.toggle('low', sh.rating < 30);
@@ -351,14 +391,15 @@ function newGame(s) {
   const q = new URLSearchParams(location.search);
   q.set('seed', String(seed));
   history.replaceState(null, '', `?${q.toString().replace(/=(&|$)/g, '$1')}`);
-  game = createGame(seed);
+  const night = CHOICES.shift[settings.shift];
+  game = createGame(seed, { script: night, xenonScale: CHOICES.level[settings.level], ...(night && handover ? { shiftHours: handover } : {}) });
   over = false;
   scramPending = false;
   scramPressed = false;
   verdict = '';
   $('teletype').replaceChildren();
   ratingHist = [];
-  $('start-seed').textContent = `#${seed}`;
+  $('start-seed').textContent = `#${seed} · ${SHIFT_NAMES[settings.shift]} · ${LEVEL_NAMES[settings.level]}`;
   syncControls();
   unlockControls();
   draw();
@@ -368,7 +409,10 @@ function start() {
   /** @type {HTMLDialogElement} */ ($('start')).close();
   /** @type {HTMLDialogElement} */ ($('end')).close();
   started = true;
-  teletype(`SHIFT ${seed} BEGINS. UNIT AT FULL POWER, ${Math.round(readouts(game.reactor).rods)} RODS IN.`);
+  if (game.dayHours) {
+    // The clue: how long the unit has held half power says how much xenon is coming.
+    teletype(`SHIFT ${seed} BEGINS. UNIT AT HALF POWER SINCE ${String(24 - game.dayHours).padStart(2, '0')}:00, ${rodsText(readouts(game.reactor).rods)} RODS IN.`);
+  } else teletype(`SHIFT ${seed} BEGINS. UNIT AT FULL POWER, ${Math.round(readouts(game.reactor).rods)} RODS IN.`);
   teletype(orderLine(game.shift.order), 'order');
   resume();
 }
@@ -398,6 +442,9 @@ function finish() {
       ? (scramPressed ? 'AZ-5 drove every rod in at once, and their graphite tips pushed the reactor past prompt critical before the absorbers arrived.'
         : 'Power ran away faster than delayed neutrons could hold it.')
       : 'The fuel overheated and melted. Inserting rods steadily would have brought power down.';
+  } else if (sh.status === 'done') {
+    title = 'SHIFT HANDED OVER';
+    why = `You made it to ${hhmm(sh.endAt)} and handed the unit over in one piece. Your score is your rating at handover.`;
   } else if (sh.status === 'sacked') {
     title = 'SACKED';
     why = 'Your rating reached zero. The dispatcher has found someone else.';
@@ -415,16 +462,20 @@ function finish() {
     title = 'PUT ON TRIAL FOR SABOTAGE';
     why = 'Nothing was wrong when you pressed AZ-5. Shutting down a healthy reactor looks deliberate.';
   }
+  // The night scores the rating at handover, or at a heroic AZ-5; anything else
+  // scores 0. Open-ended shifts score the hours, unless they melted.
+  const night = sh.endAt > 0;
+  const nightScore = s.status !== 'meltdown' && (sh.status === 'done' || verdict === 'heroic') ? Math.round(sh.rating) : 0;
   const score = s.status === 'meltdown' ? 0 : hours;
   $('end-title').textContent = title;
   $('end-title').classList.toggle('bad', s.status === 'meltdown');
-  $('end-title').classList.toggle('good', title === 'DECORATED FOR HEROISM');
+  $('end-title').classList.toggle('good', title === 'DECORATED FOR HEROISM' || title === 'SHIFT HANDED OVER');
   $('end-why').textContent = why;
   const stats = [
-    ['Score', `${score.toFixed(1)} h`],
+    ['Score', night ? String(nightScore) : `${score.toFixed(1)} h`],
     ['On shift', `${hours.toFixed(1)} h (${hhmm(s.clock)})`],
     ['Orders', `${sh.met} met, ${sh.missed} missed`],
-    ['Rating', String(Math.round(sh.rating))],
+    ...(night ? [] : [['Rating', String(Math.round(sh.rating))]]),
     ['Where it went', ratingLedger(sh)],
     ['Shift', `#${seed}`],
   ];
@@ -538,6 +589,28 @@ $('btn-rules').addEventListener('click', () => { resumeAfterRules = running; pau
 $('start-rules').addEventListener('click', () => { resumeAfterRules = false; openRules(); });
 rules.addEventListener('close', () => { if (resumeAfterRules) resume(); });
 $('start-go').addEventListener('click', start);
+
+// Settings open over the start or end screen and take effect from the next
+// shift: a new game is set up behind the start screen at once (same seed).
+const settingsDialog = /** @type {HTMLDialogElement} */ ($('settings'));
+const settingsForm = /** @type {HTMLFormElement} */ ($('settings-form'));
+function openSettings() {
+  for (const [k, v] of Object.entries(settings)) {
+    const el = /** @type {RadioNodeList | null} */ (settingsForm.elements.namedItem(k));
+    if (el) el.value = v;
+  }
+  settingsDialog.showModal();
+}
+settingsForm.addEventListener('submit', (e) => {
+  const submitter = /** @type {HTMLButtonElement | null} */ (/** @type {SubmitEvent} */ (e).submitter);
+  if (submitter?.value === 'reset') settings = sanitize(null);
+  else if (submitter?.value === 'apply') settings = sanitize(Object.fromEntries(new FormData(settingsForm)));
+  else return;
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* ignore */ }
+  if (!started) newGame(seed);
+});
+$('start-settings').addEventListener('click', openSettings);
+$('end-settings').addEventListener('click', openSettings);
 $('end-same').addEventListener('click', () => { newGame(seed); start(); });
 $('end-new').addEventListener('click', () => { newGame(1 + Math.floor(Math.random() * 999999)); start(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
@@ -551,7 +624,7 @@ newGame(Number(params.get('seed')) || 1 + Math.floor(Math.random() * 999999));
 /** For browser tests: the state the page is showing. */
 // @ts-ignore
 window.promptCriticalDebug = () => ({
-  seed, started, running, over, ticks: game.ticks, want: { ...want }, verdict, byTheBook: byTheBook(game),
-  reactor: { status: game.reactor.status, cause: game.reactor.cause, rodsTarget: game.reactor.rodsTarget * 60, pTarget: game.reactor.pTarget, slow: game.reactor.slow, clock: game.reactor.clock },
-  shift: { status: game.shift.status, rating: game.shift.rating, order: { ...game.shift.order } },
+  seed, settings: { ...settings }, started, running, over, ticks: game.ticks, want: { ...want }, verdict, byTheBook: byTheBook(game),
+  reactor: { status: game.reactor.status, cause: game.reactor.cause, rodsTarget: game.reactor.rodsTarget * 60, pTarget: game.reactor.pTarget, slow: game.reactor.slow, clock: game.reactor.clock, xenonScale: game.reactor.params.xenonScale },
+  shift: { status: game.shift.status, endAt: game.shift.endAt, rating: game.shift.rating, order: { ...game.shift.order } },
 });

@@ -128,8 +128,36 @@
     <p class="hint">Shift <span id="start-seed"></span></p>
     <menu>
       <button id="start-rules" type="button">How to play</button>
+      <button id="start-settings" type="button">Settings</button>
       <button id="start-go" type="button" class="primary" autofocus>Start shift</button>
     </menu>
+  </dialog>
+
+  <dialog id="settings">
+    <form id="settings-form" method="dialog">
+      <h2>Prompt Critical</h2>
+      <div class="row">
+        <div class="row-name" id="lbl-shift">Shift</div>
+        <div class="opts" role="radiogroup" aria-labelledby="lbl-shift">
+          <label><input type="radio" name="shift" value="night"><span>Night</span></label>
+          <label><input type="radio" name="shift" value="open"><span>Open</span></label>
+        </div>
+      </div>
+      <div class="row">
+        <div class="row-name" id="lbl-level">Difficulty</div>
+        <div class="opts" role="radiogroup" aria-labelledby="lbl-level">
+          <label><input type="radio" name="level" value="easy"><span>Easy</span></label>
+          <label><input type="radio" name="level" value="normal"><span>Normal</span></label>
+          <label><input type="radio" name="level" value="hard"><span>Hard</span></label>
+        </div>
+      </div>
+      <p class="hint"><b>Night:</b> eight hours to the 08:00 handover. <b>Open:</b> the shift lasts until you're sacked, press AZ-5 or melt down. <b>Difficulty:</b> mostly how fast the clock runs. The night takes about 8, 5 or 4 minutes.</p>
+      <menu>
+        <button value="reset" formnovalidate>Defaults</button>
+        <button value="cancel" formnovalidate>Cancel</button>
+        <button value="apply" class="primary">Save</button>
+      </menu>
+    </form>
   </dialog>
 
   <dialog id="rules">
@@ -139,7 +167,7 @@
           <h2 tabindex="-1" autofocus>The shift</h2>
           <ul class="rules">
             <li><b>Meet the dispatcher's orders.</b> Each order is an output in MWe, plus or minus a tolerance, to reach by a deadline and hold until the next order. The bar under the order shows the ramp, then the hold. Your rating climbs while you hold in band and falls while you're out; at zero you're sacked. Early in the shift it climbs fast. Later the dispatcher stops being impressed, and tolerances tighten.</li>
-            <li><b>Score</b> is the hours you last. A meltdown scores nothing.</li>
+            <li><b>Score.</b> On the night shift, your rating at the 08:00 handover. Anything that ends the night early scores nothing, unless you're decorated for heroism. On an open shift, the hours you last; a meltdown scores nothing.</li>
           </ul>
         </section>
         <section class="page" hidden>
@@ -188,6 +216,7 @@
     <p id="end-why"></p>
     <dl id="end-stats"></dl>
     <menu>
+      <button id="end-settings" type="button">Settings</button>
       <button id="end-same" type="button">Same shift again</button>
       <button id="end-new" type="button" class="primary">New shift</button>
     </menu>

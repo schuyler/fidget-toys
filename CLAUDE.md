@@ -145,7 +145,9 @@ the headless tool. Settings the player sees are the five presets in
   `shift.test.js`, `script.test.js`. Balance: `node rbmk/tools/headless.js 40` (and
   `100 seed=101`) must pass its checks.
 - The browser panel (`index.html`, `src/main.js`) is presentation. It
-  sends input only through `tick()`. Slow motion is `advance` in
+  sends input only through `tick()`. Its player settings are `CHOICES` in
+  `main.js` (Shift: the night or open-ended; Difficulty: the pace, as
+  `xenonScale`). Slow motion is `advance` in
   `sim.js`, never the interface. `rbmk/tools/e2e.cjs` plays it (static
   server on 8765, no relay).
 

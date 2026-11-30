@@ -628,13 +628,67 @@ runaway: a 0.13 s doubling time. 0.98 was the other candidate (greedy
 19/40, gentle 17/40); 0.985 was picked as the smaller change, with
 gentle still clearly behind cautious.
 
+## The night in the browser
+
+- **Start**: the teletype opens with the day shift's history, the clue to
+  how much xenon is coming: "SHIFT 7 BEGINS. UNIT AT HALF POWER SINCE
+  16:00, 23.5 RODS IN." (the hour is 24 − `dayHours`).
+- **Teletype**: the plan's notes (test scheduled, postponed, cancelled),
+  the test order ("DISPATCH: TURBINE TEST. HOLD 180 MWe ±40 TO 04:10."),
+  the coastdown ("TURBINE 8 RUNDOWN STARTED. MCP-5,6,7,8 COASTING DOWN.")
+  and handover. An order that runs past 08:00 says "HOLD TO HANDOVER", and
+  on the last order the timeline reads "handover 08:00".
+- **End**: at 08:00, SHIFT HANDED OVER, scored by the rating. A heroic AZ-5
+  scores the rating at the scram; anything else, 0. The open-ended shift
+  still scores hours.
+- Refusal stays off (it wasn't a real decision; below).
+- `?debug&handover=H` ends the night at H:00, for the e2e.
+
+## The night: design intent
+
+Decided after the night plan experiment, for the night as the main game:
+
+- **Unpredictable, for replay value.** Telling which events only need
+  rebalancing and which lead to an excursion should take a real
+  understanding of the reactor's state (xenon, rod margin, power level,
+  flow), not of event names. The same event should be harmless in one
+  state and deadly in another, and the order of events should mislead,
+  not just vary.
+- **Every night guarantees the 1986 conditions** at some point: low power,
+  a xenon pit, and the temptation to pull rods below the 15-rod minimum.
+  What happens in or around them must not be predictable.
+- **No fixed shape.** The first plan always runs load following, one pit,
+  then a trigger at the end of the pit, so a player learns that danger
+  comes when the pit ends. Triggers should land mid-pit or later too; the
+  same events should come at harmless moments (a test or an urgent rise
+  from a healthy state, a bus loss at full power with plenty of margin);
+  quiet stretches can come right before danger.
+- **Red herrings**: scary but harmless events (big surges at full power
+  with margin, relief valves, short power surges you can catch). Scramming
+  at every alarm should lose, and so should ignoring every alarm.
+- **Clues, not labels.** A skilled player should have things to read, such
+  as the day shift's history on the teletype (how long the unit has held
+  half power). Clues inform; they never give it away.
+- **Difficulty is a setting** (above, "Settings"): with a fixed 8 game
+  hours, shift length is pace, plus possibly tolerances, pit depth and
+  trigger danger.
+
+Plan of work, in order: (1) settings, *built*; (2) the night playable in
+the browser, *built*; (3) earn heroism (the first open question); (4) variety and
+deception, with headless checks that every event type, red herrings
+included, sometimes ends harmlessly and sometimes doesn't, that a bot
+scramming on event names does worse than cautious, that cautious never
+melts, and that where danger arrives varies; (5) difficulty and pacing,
+each level with its own checks, and the rating retuned for 8-hour nights
+(`holdFade` is 18 game hours, which a night never reaches).
+
 ## The night plan (experiment, off by default)
 
 A fixed 8-hour shift (00:00–08:00) that guarantees the 1986 conditions
 at some point, and keeps what happens there unpredictable. It's
 `src/script.js`, switched on with `script: 1` (`createGame` parameters;
-`node rbmk/tools/headless.js 200 script=1`). The browser doesn't use it
-yet.
+`node rbmk/tools/headless.js 200 script=1`). In the browser it's the Night
+shift (the default setting).
 
 - **Start**: the day shift's half power, held 2–10 hours (the seed's
   pick) after full power, so iodine and xenon start high and the pit
@@ -651,13 +705,27 @@ yet.
   45–90 minutes (longer in the pit), then held; or a 6 kV bus lost in
   the pit. Half the nights without a test announce one anyway and then
   cancel it.
+- **A postponement is news, not a plan.** The pit order ends at the time
+  the test was announced for; the postponement reaches the teletype then,
+  with a fresh order to hold the same target to the new time. (At first
+  the pit order itself ran to the postponed time, so its HOLD TO, and the
+  timeline's "next order", gave the postponement away when the test was
+  announced.)
+- **The start** is exactly critical with the rods on a quarter-rod mark,
+  as the controls set them (`createReactor`'s `rodStep`). Solving for the
+  rods alone left them at, say, 23.13, so the first key press jumped
+  further than a quarter. Power moves instead: at half power the power
+  coefficient is small, so the night starts anywhere from 461 to 527 MWe,
+  always inside the first order's band.
 - **Refusing** (`refuse: 1`, `refuseCost`): an urgent rise or a test can
   be turned down for rating; the order becomes a hold at the last target
   and a test's coastdown is called off.
 - The plan is seed-only, on its own RNG stream, and draws the same numbers
   whatever the trigger.
 
-**Results** (200 nights each, seeds 1–200, checked on 1001–1200). New
+**Results** (200 nights each, seeds 1–200, checked on 1001–1200; measured
+before the postponement and start fixes above, which moved them by a
+few nights: cautious 194 handovers, greedy 56 meltdowns, gentle 49). New
 headless operators: *quitter* (cautious, but AZ-5 at the first warning),
 *refuser* / *always* (cautious, refusing in a pit / always), and
 *greedy+r* / *greedy+a* (greedy, refusing below the rule / always).
@@ -708,11 +776,30 @@ headless operators: *quitter* (cautious, but AZ-5 at the first warning),
   night, so those parts of each score are untested by bots: heroism
   needs a runaway inside the rules, which cautious never has.
 
-## Settings (presets, as in the other toys) (open)
+## Settings (presets, as in the other toys)
 
-Maybe three: **Pace** (relaxed / standard / brisk: the time scales),
-**Dispatcher** (calm / demanding: order frequency and tolerances), and
-**Instruments** (full / 1986: whether the margin printout exists at all).
+Two settings on the start screen (and the end screen), `CHOICES` in
+`main.js`, kept in localStorage (`prompt-critical-settings-v1`):
+
+| Setting | Choices | Default | What it sets |
+|---|---|---|---|
+| Shift | Night, Open-ended | Night | `script` 1 or 0: the night plan (00:00 to the 08:00 handover) or the shift that lasts until it ends badly |
+| Difficulty | Easy, Normal, Hard | Easy | `xenonScale` 60, 96, 120: a game hour takes 60, 37.5 or 30 real s, so the night takes about 8, 5 or 4 minutes before slow motion |
+
+- **Difficulty is pace.** Xenon, the orders, the rating and the clock run
+  in game time; kinetics, rods, steam and pump surges in physics time. So
+  a slower clock gives a player more real time to see a pit coming and to
+  follow xenon burning off, while a pump surge is the same reflex test at
+  every level. Hard is the tuning every headless result in this file was
+  measured at. Tolerances, pit depth and trigger danger don't vary by
+  level yet (step 5 of the night's plan of work, below).
+- **The bots can't see pace.** They look every half physics second, which
+  pace doesn't change, so at `script=1` cautious's handover score is
+  81.9 / 85.2 / 86.1 at Hard / Normal / Easy and the meltdown counts
+  barely move. Checking each level headless needs a bot whose reaction
+  delay counts in real time (ticks), as a person's does.
+- Earlier ideas, not built: Dispatcher (calm / demanding) and Instruments
+  (full / 1986: whether the margin printout exists).
 
 ## Two-player co-op (later)
 
@@ -792,9 +879,8 @@ pressure needs a reason not to sit at maximum.
   handover (or at a heroic AZ-5), anything else 0; refusal dropped (it
   wasn't a real decision); the sabotage trial stays as flavour (easy to
   judge, but under handover scoring it scores the same 0 as a sacking).
-  Still to do: the night plan in the browser (start line from
-  `dayHours`, teletype for tests, coastdowns and postponements, an 08:00
-  handover end screen), and difficulty as pace.
+  The night plan is in the browser, and difficulty is pace (Settings);
+  per-level tuning is still to do.
 
 - Visual details of the comic style, once there's something to look at.
 - Settings presets (see above).

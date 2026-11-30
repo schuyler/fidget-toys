@@ -5,7 +5,8 @@
 // urgent rise, a turbine test (a pump coastdown), the test postponed (a
 // longer stay at low power, then the test), or a bus lost in the pit. Some
 // shifts announce a test that is then cancelled, so an announcement alone
-// doesn't say what's coming.
+// doesn't say what's coming. A postponement comes as news when the test was
+// due (and a fresh order to hold the pit's target), never in the pit order.
 //
 // Pure and seed-only, like the dispatcher: the plan never depends on what the
 // operator does (refusing an order changes the order in force, not the plan).
@@ -121,18 +122,22 @@ export function planShift(seed, p, sp, orderRng) {
   const notes = [];
   const testAt = pitEnd;
   if (trigger === 'test' || trigger === 'postpone' || announce) notes.push({ at: pitStart, what: 'scheduled', test: testAt });
+  let last = pit;
   if (trigger === 'postpone') {
+    // The pit order ends when the test was due, so nothing gives the
+    // postponement away beforehand. Then a fresh order holds the same target
+    // until the new time.
     pitEnd += postpone;
-    pit.end = pitEnd;
     notes.push({ at: testAt, what: 'postponed', test: pitEnd });
+    last = { index: pit.index + 1, kind: 'hold', target: pitTarget, tol: tolerance(p, testAt), start: testAt, deadline: testAt, end: pitEnd };
+    orders.push(last);
   } else if (trigger !== 'test' && announce) notes.push({ at: testAt, what: 'cancelled', test: testAt });
 
-  let last = pit;
   if (trigger === 'urgent') {
-    last = { index: pit.index + 1, kind: 'urgent', target: urgentTarget, tol: tolerance(p, pitEnd), start: pitEnd, deadline: pitEnd + p.urgentRamp, end: pitEnd + p.urgentRamp + urgentHold };
+    last = { index: last.index + 1, kind: 'urgent', target: urgentTarget, tol: tolerance(p, pitEnd), start: pitEnd, deadline: pitEnd + p.urgentRamp, end: pitEnd + p.urgentRamp + urgentHold };
     orders.push(last);
   } else if (trigger === 'test' || trigger === 'postpone') {
-    last = { index: pit.index + 1, kind: 'test', target: pitTarget, tol: tolerance(p, pitEnd), start: pitEnd, deadline: pitEnd, end: pitEnd + testHold };
+    last = { index: last.index + 1, kind: 'test', target: pitTarget, tol: tolerance(p, pitEnd), start: pitEnd, deadline: pitEnd, end: pitEnd + testHold };
     orders.push(last);
     upsets.push({ kind: 'coast', at: pitEnd + testDelay, loss: coast.loss, hold: coast.hold, order: last.index });
   } else if (trigger === 'bus') {

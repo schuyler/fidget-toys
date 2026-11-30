@@ -368,22 +368,17 @@ for (const breaker of ['greedy', 'gentle']) {
 /** @param {any} r */
 const isScram = (r) => r.outcome === 'scram' || r.outcome === 'upset scram';
 /**
- * Candidate scores for a fixed-length shift (the scoring experiment). r.rating
- * is the rating when the shift ended; a rating sacking leaves it at 0.
+ * Scores for a fixed-length shift. r.rating is the rating when the shift
+ * ended; a rating sacking leaves it at 0.
  * @type {Record<string, (r: any) => number>}
  */
 const SCHEMES = {
-  // Hours on shift, 0 for a meltdown: what the open-ended game uses.
-  hours: (r) => (r.outcome === 'meltdown' ? 0 : r.hours),
-  // The rating at handover, or at a heroic AZ-5. Anything else scores nothing.
-  handover: (r) => (r.outcome === 'handover' || (isScram(r) && r.verdict === 'heroic') ? r.rating : 0),
-  // The rating, scaled by the share of the shift worked (a heroic AZ-5 counts as the whole shift).
-  'rating×time': (r) => (r.outcome === 'meltdown' || (isScram(r) && r.verdict === 'sabotage') ? 0
+  // The night's score, as the browser shows it: the rating at handover or at a
+  // heroic AZ-5; any other safe AZ-5, the rating times the share of the night
+  // worked; a sabotage AZ-5, a sacking or a meltdown, 0. (Hours, handover-only
+  // and tiered scores were compared and dropped: DESIGN.md, the night plan.)
+  night: (r) => (r.outcome === 'meltdown' || (isScram(r) && r.verdict === 'sabotage') ? 0
     : isScram(r) && r.verdict === 'heroic' ? r.rating : r.rating * Math.min(1, r.hours / 8)),
-  // Handover: the rating. Heroic: rating + 25. A sacking AZ-5: half of rating×time.
-  // Sabotage: −25. Meltdown: −50. Sacked by rating: 0.
-  tiered: (r) => (r.outcome === 'meltdown' ? -50 : r.outcome === 'handover' ? r.rating : r.outcome === 'sacked' ? 0
-    : r.verdict === 'heroic' ? r.rating + 25 : r.verdict === 'sacked' ? 0.5 * r.rating * r.hours / 8 : -25),
 };
 
 function scriptReport() {

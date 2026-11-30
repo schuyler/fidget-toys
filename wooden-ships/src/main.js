@@ -404,6 +404,7 @@ function tick() {
   }
   if (net && net.ls && net.ls.desyncAt >= 0) {
     phase = 'over';
+    overAt = performance.now();
     net.status = 'desync';
     return;
   }
@@ -448,10 +449,27 @@ const sideName = (/** @type {number} */ s) => (s === BLUE ? 'blue' : 'red');
 /** The WAITING overlay is showing: the other device has stalled for more than 600 ms. */
 const waitingShown = () => !!net && phase === 'play' && !!net.waitingSince && performance.now() - net.waitingSince > 600;
 
+/** A new GitHub issue for OUT OF SYNC, filled in with what it takes to replay the game. */
+function issueUrl() {
+  const p = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (game.params));
+  const tick = net?.ls?.desyncAt ?? -1;
+  const title = `Wooden Ships: out of sync at tick ${tick}`;
+  const body = [
+    `The two devices disagreed at tick ${tick}.`, '',
+    ...['seed', 'islands', 'wind', 'shadow', 'crewPerGun'].map((k) => `- ${k}: ${p[k]}`), '',
+    'What happened just before:', '',
+  ].join('\n');
+  return `https://github.com/schuyler/fidget-toys/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+}
+// Opened on click, not pointerdown: iOS Safari only lets a tap open a tab from a click.
+canvas.addEventListener('click', () => {
+  if (net?.status === 'desync' && performance.now() - overAt > 900) window.open(issueUrl(), '_blank', 'noopener');
+});
+
 function overlay() {
   if (net) {
     if (net.status === 'version') return { lines: ['UPDATE NEEDED'], sub: 'the two devices are running different versions · reload both' };
-    if (net.status === 'desync') return { lines: ['OUT OF SYNC'], sub: `the two devices disagree at tick ${net.ls?.desyncAt} · please report this` };
+    if (net.status === 'desync') return { lines: ['OUT OF SYNC'], sub: `the two devices disagree at tick ${net.ls?.desyncAt} · tap to report it on GitHub · ☰ to leave` };
     const err = NET_ERRORS[net.status];
     if (err) return { lines: err, sub: 'tap for the menu' };
     if (net.status === 'lobby') {
@@ -769,6 +787,7 @@ function attachLockstep(delay) {
 
 if (debug) {
   /** @type {any} */ (window).woodenShipsDebug = () => ({
+    issueUrl: net?.status === 'desync' ? issueUrl() : null,
     phase, tick: game.tick, winner: game.winner, lastHit: game.lastHit, timedOut: game.timedOut, paused, leftIsStarboard,
     hash: stateHash(game), delay: net?.ls?.delay ?? null, hashes: Object.fromEntries(hashAt), status: net?.status, desync: net?.ls?.desyncAt ?? -1, net: net?.transport.stats() ?? null,
     overlay: (() => { const o = overlay(); return o ? { lines: o.lines, sub: o.sub, score: o.score ?? null } : null; })(),

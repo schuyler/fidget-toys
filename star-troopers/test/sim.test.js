@@ -1000,7 +1000,7 @@ test('CPU style for the Vell (stayUp and margin): a Vell with no points left sta
   assert.ok(landings({ style: false, stayUp: 6 }) > 0);
   assert.equal(landings({ style: false, stayUp: 6, margin: 1 }), 0);
   assert.equal(landings({}), 0);   // the Vell's style
-  assert.deepEqual(STYLES.vell, { keep: 2, stayUp: 6, margin: 1 });
+  assert.deepEqual(STYLES.vell, { keep: 2, stayUp: 6 });
 });
 
 test('swarms share a cell only at one height', () => {

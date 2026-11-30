@@ -44,6 +44,8 @@ export const TUNING = {
   lossCost: 25,    // per fleet, weighed by the chance of losing the jump
   keepRest: 2,     // most other settlements without relics keep back (a third of the threat)
   press: 1.5,      // weight on raids on relic settlements when the rival is one relic short
+  stick: 0,        // 0: goals are handed out afresh each action; above 0, last turn's are preferred (stacks keep
+                   // their goal, a campaign weighs 1 + stick more, a scout's old target pulls 1.3 + stick)
 };
 // Not in TUNING because a sweep found they rarely bind (DESIGN.md, "Tuning the CPU"): Hard's least
 // chance of winning a fight it starts (fights are nearly always ruled in or out by what they're
@@ -119,6 +121,8 @@ export function createAI(civ, seed, opts = {}) {
   let doing = new Map();
   /** the settlement a campaign is gathering at, -1 for none (research and growing leave its fleets alone) */
   let gathering = -1;
+  /** the goal the campaign is after, this turn and last (for stick) */
+  let campaign = '', lastCampaign = '';
   /** @type {Uint8Array | null} hexes near enough a landing of ours that a relic there would have been found */
   let searched = null;
   /** @type {Uint8Array | null} hexes already counted into searched */
@@ -137,7 +141,7 @@ export function createAI(civ, seed, opts = {}) {
   function next(game) {
     if (game.turn !== turn) {
       turn = game.turn; chained = new Set(); left = new Set(); cameBefore = cameFrom; cameFrom = new Map(); vetoed = new Set(); actions = 0;
-      remembered = doing; doing = new Map();
+      remembered = doing; doing = new Map(); lastCampaign = campaign; campaign = '';
     }
     if (game.winner >= 0 || game.current !== civ || ++actions > 80) return { kind: 'end' };
     const v = look(game);
@@ -585,6 +589,9 @@ export function createAI(civ, seed, opts = {}) {
       if (left <= 0) free.delete(cell); else free.set(cell, left);
     };
 
+    /** Did the stack in this hex work on this goal last turn? (only with stick) @param {number} cell @param {string} key */
+    const kept = (cell, key) => (T.stick > 0 && remembered.get(cell) === key ? 1 : 0);
+
     // goals that need force, best first
     const gs = goals(game, v).filter((x) => !vetoed.has(x.task.key)).map((x) => {
       let soonest = INF;
@@ -599,7 +606,7 @@ export function createAI(civ, seed, opts = {}) {
       const exact = task.kind === 'pickup' || task.kind === 'anchor';
       // stacks that can arrive this turn, nearest first (stacks already on it count)
       const close = [...free].map(([cell, n]) => ({ cell, n, t: hexDist(game.grid, cell, task.target) }))
-        .filter((c) => oneJump(game, v, c.cell, task.target)).sort((a, b) => a.t - b.t || b.n - a.n);
+        .filter((c) => oneJump(game, v, c.cell, task.target)).sort((a, b) => kept(b.cell, task.key) - kept(a.cell, task.key) || a.t - b.t || b.n - a.n);
       const here = close.reduce((t, c) => t + c.n, 0);
       if (here >= need) {
         let sent = 0;
@@ -616,7 +623,7 @@ export function createAI(civ, seed, opts = {}) {
       } else if (exact) {
         // the nearest stack big enough heads that way (a pickup with too few fleets near still goes, and holds what it can)
         const go = [...free].map(([cell, n]) => ({ cell, n, t: turnsGuess(game, cell, task.target) }))
-          .filter((c) => c.n >= need || task.kind === 'pickup').sort((a, b) => a.t - b.t || b.n - a.n)[0];
+          .filter((c) => c.n >= need || task.kind === 'pickup').sort((a, b) => kept(b.cell, task.key) - kept(a.cell, task.key) || a.t - b.t || b.n - a.n)[0];
         if (go && go.t < 8) {
           const n = Math.min(go.n, need);
           orders.push({ cell: go.cell, n, task });
@@ -633,7 +640,8 @@ export function createAI(civ, seed, opts = {}) {
     const pressed = v.desperate || v.theirHeld >= v.toWin - 1; // the rival is one relic short, or about to win
     if (hard && (v.own.length >= 4 || pressed || room === 0)) {
       const army = game.stacks.reduce((t, st) => t + (st.owner === civ ? st.fleets : 0), 0);
-      for (const x of waiting.sort((a, b) => b.task.value / b.need - a.task.value / a.need)) {
+      const weigh = (/** @type {{task: Task, need: number}} */ x) => (x.task.value / x.need) * (T.stick > 0 && x.task.key === lastCampaign ? 1 + T.stick : 1);
+      for (const x of waiting.sort((a, b) => weigh(b) - weigh(a))) {
         const { task, need } = x;
         if (task.kind === 'neutral' && army < need + 3) continue;
         if (task.kind !== 'neutral' && v.own.length < 4 && !pressed) continue;
@@ -646,6 +654,7 @@ export function createAI(civ, seed, opts = {}) {
         }
         if (rally < 0) continue;
         gathering = rally;
+        campaign = task.key;
         const there = free.get(rally) ?? 0;
         if (!oneJump(game, v, rally, task.target)) {
           // too far to strike from any settlement: found a forward base within a long jump of the target,
@@ -728,7 +737,7 @@ export function createAI(civ, seed, opts = {}) {
       const i = frame(game.grid.N, k);
       if (!v.cover[i] || f[i] === INF || vetoed.has(`f${i}`)) continue;
       let s = v.cover[i] / Math.pow(1 + f[i] / 2, 1.5) - (isCore(game, i) ? 3 : 0);
-      if (keyed === `f${i}`) s *= 1.3;
+      if (keyed === `f${i}`) s *= 1.3 + T.stick;
       if (s > bs) { bs = s; best = i; }
     }
     return best < 0 ? null : /** @type {Task} */ ({ kind: 'search', target: best, value: 10 * v.cover[best], key: `f${best}` });
@@ -861,7 +870,7 @@ export function createAI(civ, seed, opts = {}) {
         const a = best.a;
         if (v.mine[a.to]) { chained.add(a.to); chained.add(a.from); }
         left.add(a.from);
-    cameFrom.set(a.to, a.from);
+        cameFrom.set(a.to, a.from);
         doing.set(a.to, best.task.key);
         return a;
       }

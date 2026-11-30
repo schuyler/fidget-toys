@@ -217,11 +217,19 @@ export function createAI(civ, seed, opts = {}) {
       } else if (r.cell < 0) accounted++; // carried: every carrier is visible
       else if (seenBy(r, civ)) { accounted++; loose.set(r.cell, (loose.get(r.cell) ?? 0) + 1); }
     }
+    // our settlements within 1 and within safe range of each hex
+    const own1 = new Uint8Array(N), ownR = new Uint8Array(N), r0 = safeRange(game, civ);
+    for (const o of own) {
+      for (const i of near(game, o, 1)) own1[i]++;
+      for (const i of near(game, o, r0)) ownR[i]++;
+    }
     // rival fleets that could reach each hex on their next turn (long jumps from their settlements too)
     const rr = safeRange(game, rival) + 1;
     /** @type {Stack[]} */ const carriers = [];
+    /** @type {Map<number, Stack>} the rival stack in each hex */ const rivalAt = new Map();
     for (const s of [...game.stacks].sort((a, b) => byFrame(a.cell, b.cell))) {
       if (s.owner === civ) continue;
+      rivalAt.set(s.cell, s);
       if (s.relic >= 0) carriers.push(s);
       const reach = working(game, rival, s.cell) ? rr + 2 : rr;
       const est = bandGuess(s.fleets);
@@ -251,7 +259,7 @@ export function createAI(civ, seed, opts = {}) {
     const key = `${game.turn}:${game.neutrals.filter((n) => seenBy(n, civ)).length}:${level(game, civ, REACH)}`;
     if (key !== fieldsKey) { fields = new Map(); fieldsKey = key; }
     return {
-      mine, works, own, theirs, heldAt, landCost, threat, sight, loose, carriers, cover, coverMax, unfound,
+      mine, works, own, theirs, heldAt, own1, ownR, rivalAt, landCost, threat, sight, loose, carriers, cover, coverMax, unfound,
       myHeld, theirHeld, toWin: p.relicsToWin, fa: level(game, civ, FORCE),
       closing: myHeld >= p.relicsToWin, // four held: hold them through the rival's turn
       stalled: stalled(game, `${myHeld}:${theirHeld}:${unfound}:${loose.size}:${carriers.length}`),
@@ -460,7 +468,7 @@ export function createAI(civ, seed, opts = {}) {
     // relics lying loose that we've found: hold the hex through the rival's turn
     for (const [cell, k] of v.loose) {
       if (isCore(game, cell) && !v.own.some((o) => hexDist(game.grid, o, cell) <= safeRange(game, civ) + 2)) continue;
-      const foe = game.stacks.find((s) => s.owner === rival && s.cell === cell);
+      const foe = v.rivalAt.get(cell);
       const t = Math.ceil(v.threat[cell]);
       const onSettleable = settleable(game, cell) && game.civs[civ].known[cell];
       let need = Math.max(1, Math.min(8, t + 1), onSettleable ? game.params.foundCost + 1 : 1);
@@ -497,7 +505,7 @@ export function createAI(civ, seed, opts = {}) {
       let value = 20 + 8 * game.value[cell] + (last ? 200 : 0);
       if (k) value += k * (relicWorth(v.theirHeld) + 0.6 * relicWorth(v.myHeld)) * (v.desperate ? 3 : v.theirHeld >= v.toWin - 1 ? 1.5 : 1);
       if (!k && !last) continue; // only relics or a knockout are worth a campaign
-      const foe = game.stacks.find((s) => s.owner === rival && s.cell === cell);
+      const foe = v.rivalAt.get(cell);
       const est = foe ? bandGuess(foe.fleets) : 0;
       out.push({ task: { kind: 'raid', target: cell, value, key: `s${cell}` }, need: forceNeeded(game, v, est, rf + 1, game.value[cell]) });
     }
@@ -721,7 +729,7 @@ export function createAI(civ, seed, opts = {}) {
     if (isCore(game, cell)) s -= n;
     const terr = foundNeutral(territoryOf(game, cell));
     if (terr && terr.cell !== cell && !v.mine[cell]) s -= raidLoss(game, terr, n);
-    const foe = game.stacks.find((x) => x.owner === rival && x.cell === cell);
+    const foe = v.rivalAt.get(cell);
     if (foe && !staying) {
       const est = bandGuess(foe.fleets);
       const fd = level(game, rival, FORCE) + (game.owner[cell] === rival ? 1 : 0);
@@ -764,12 +772,12 @@ export function createAI(civ, seed, opts = {}) {
     if (task.kind === 'expand' && !v.mine[cell] && !isCore(game, cell)) {
       // somewhere to settle: better land, near relics or ground still to search
       if (n >= game.params.foundCost && settleable(game, cell)) {
-        const crowd = ownNear(game, v, cell, 1);
+        const crowd = v.own1[cell];
         let anchor = 0;
         for (const [c] of v.loose) if (hexDist(game.grid, c, cell) <= 2) anchor += 10;
         s += (3 * worth(game, cell) + anchor + 0.3 * v.cover[cell]) * (crowd ? 0.4 : 1);
       }
-      if (ownNear(game, v, cell, safeRange(game, civ)) === 0) s -= 4; // out on a limb
+      if (!v.ownR[cell]) s -= 4; // out on a limb
     }
     return s;
   }
@@ -861,8 +869,8 @@ export function createAI(civ, seed, opts = {}) {
       }
       let anchor = remembered.get(s.cell) === `a${s.cell}` || doing.get(s.cell) === `a${s.cell}`;
       for (const [c] of v.loose) if (hexDist(game.grid, c, s.cell) <= 2) anchor = true;
-      const alone = ownNear(game, v, s.cell, safeRange(game, civ)) === 0;
-      const crowd = ownNear(game, v, s.cell, 1);
+      const alone = !v.ownR[s.cell];
+      const crowd = v.own1[s.cell];
       if (anchor && !crowd) return { kind: 'found', cell: s.cell };
       if (crowd) continue;
       if (pot >= 3 || (pot >= 2 && (alone || v.cover[s.cell] >= 3))) return { kind: 'found', cell: s.cell };

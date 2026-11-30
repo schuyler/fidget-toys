@@ -811,6 +811,82 @@ values points kept back only by the fire they'd dodge in stage 2
 (`dodgeSaving`), not the bombs they'd make scatter, and bombs are most of
 what the Vell take in stage 2.
 
+### 14. Kept points, bombs, and holding from the air
+
+Issue #103, step 3, trying two CPU changes against the current CPU (both
+CPU options, off by default), and one rule.
+
+- **A, `bombReserve`:** the value of points kept back from stage 1 also
+  counts the bombs they'd make scatter in stage 2, not only the fire
+  they'd dodge (Measurements 13's guess). A foe's stage-2 bomb is taken
+  as what it has left after a full first stage; the likeliest launcher is
+  the one aiming best, weighted by how many could launch, as
+  `threatNextTurn` weighs bombs. For every faction.
+- **B, `keep`** for the Vell only: always hold 1 or 2 points back from
+  stage 1 (never measured alone with the Vell starting in the air).
+- **`airHold`** (a rule): 1 lets any flyer take and hold a hex, 2 only
+  the Vell.
+
+**Against the current CPU** (`versus.js 400 seed=180000`, B's margin in
+games; one standard error is about 20 on a pairing, 49 on the total).
+`versus.js` now takes options for one faction (`b.vell=keep:2`).
+
+| | T mirror | O mirror | V mirror | T v O | T v V | O v V | All |
+|---|---|---|---|---|---|---|---|
+| A, Hard, Lighter | +37 | +1 | −29 | −14 | +88 | +5 | +88 |
+| A, Hard, Standard | −6 | −18 | −53 | +20 | +86 | +38 | +67 |
+| A, Easy, Lighter | +22 | −12 | +30 | +2 | +45 | −3 | +84 |
+| A, Easy, Standard | +24 | −13 | +25 | +1 | +72 | −2 | +107 |
+| `keep:1`, Hard, Lighter | | | −138 | | +39 | +36 | |
+| `keep:1`, Hard, Standard | | | −86 | | +74 | +76 | |
+| `keep:1`, Easy, Lighter | | | −82 | | −12 | +45 | |
+| `keep:1`, Easy, Standard | | | −145 | | +47 | +30 | |
+| `keep:2`, Hard, Lighter | | | −107 | | +49 | +72 | |
+| `keep:2`, Hard, Standard | | | −12 | | +82 | +112 | |
+| `keep:2`, Easy, Lighter | | | −127 | | −96 | +15 | |
+| `keep:2`, Easy, Standard | | | −172 | | −50 | +16 | |
+
+(`keep` changes only the Vell, so the pairings without them are the same
+CPU on both sides and are left out.)
+
+- **A is better play** at all four settings: +346 over 9,568 decisive
+  games, about 3.5 standard errors. Its gains are against the Vell; in
+  the other pairings it moves a few games either way.
+- **A fixed `keep` isn't.** It helps the Vell against the Orrin, and
+  against the Terrans on Hard, but loses their mirror heavily: kept
+  points are wasted against an enemy that has nothing in stage 2 either.
+
+**Balance** (`measure.js 400 seed=110000`, the same seeds as
+Measurements 13's baseline). Vell's share v Terrans / v Orrin:
+
+| | Hard, Lighter | Hard, Standard | Easy, Lighter | Easy, Standard |
+|---|---|---|---|---|
+| Current CPU | 40 / 34 | 48 / 42 | 53 / 41 | 61 / 46 |
+| A | 56 / 36 | 68 / 53 | 54 / 40 | 72 / 48 |
+| `keep:2` | 49 / 51 | 66 / 69 | 27 / 38 | 53 / 48 |
+| `airHold:1` | 39 / 35 | 49 / 44 | 60 / 42 | 68 / 54 |
+| `airHold:2` | 41 / 34 | 49 / 44 | 62 / 45 | 73 / 59 |
+
+Orrin v Terrans and the mirrors stay within 43–55 throughout.
+
+- **A closes the gap between Hard and Easy:** Hard and Easy are within
+  2–5 points of each other in every Vell pairing (it was 8–13). All of
+  it is the Vell's own play: with A for the Terrans or the Orrin only,
+  the Vell pairings come out exactly as before, since against the Vell
+  nobody expects a stage-2 bomb (a Vell has nothing left after a full
+  stage). It leaves the Vell too strong against the Terrans on Standard
+  (68–72%) and still short against the Orrin on Lighter (36–40%).
+- **How A does it isn't settled.** On Standard against the Terrans (Hard,
+  200 games) the Vell keep 0.9 points for stage 2 instead of 0.5, and
+  their stage-2 blast damage falls from 55 to 38 a game, 36 of it
+  standing still (was 54), though the Terrans' bombs still land 97% of
+  the time. Guess, not measured: they end stage 1 in places bombs reach
+  less, and move out of a few.
+- **`keep:2` swings the other way:** much better on Hard than on Easy.
+- **`airHold` does nothing on Hard** and helps the Vell 7–13 points on
+  Easy, widening the gap. Holding from the air isn't the lever, at least
+  with this CPU.
+
 ## After this
 
 **A terrain layout that's fair without mirroring** (8 shows that growing

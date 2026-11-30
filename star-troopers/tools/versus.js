@@ -8,6 +8,7 @@
 // Usage: node star-troopers/tools/versus.js [gamesPerPairing] [a=opt:v,opt:v] [b=...] [key=value ...]
 //   a=, b=   CPU options (createAI's opts): e.g. b=fly:0 for a CPU that walks,
 //            a=airDanger:0 for one that ignores halved dodge in its danger estimates
+//   a.vell=, b.orrin=, ...   CPU options for that side only when it plays that faction, over a= or b=
 //   cpu=easy|hard, forces=lighter|standard, swarms=off|on, terrain=open|some|dense: browser settings
 //   seed=N   first seed (default 50000)
 //   p=key:v,...   sim parameters over the browser settings (tuning, e.g. p=airHold:2)
@@ -38,10 +39,10 @@ function parseOpts(/** @type {string} */ s) {
  * @returns {{ winner: 'a'|'b'|'draw', turns: number }}
  */
 function play(/** @type {any} */ job) {
-  const { settings, seed, aSide, fa, fb, a, b, over } = job;
+  const { settings, seed, aSide, fa, fb, a, b, over, byA, byB } = job;
   const s = { ...settings, you: aSide === 0 ? fa : fb, enemy: aSide === 0 ? fb : fa };
   const game = createGame({ ...paramsFor(s, seed), ...over });
-  const ais = [0, 1].map((side) => createAI(side, (seed * 31 + side * 7 + 1) >>> 0, { level: settings.cpu, ...(side === aSide ? a : b) }));
+  const ais = [0, 1].map((side) => createAI(side, (seed * 31 + side * 7 + 1) >>> 0, { level: settings.cpu, ...(side === aSide ? { ...a, ...(byA[fa] ?? {}) } : { ...b, ...(byB[fb] ?? {}) }) }));
   while (game.winner < 0) {
     const x = ais[0].plan(game), y = ais[1].plan(game);
     resolveTurn(game, game.troopers.map((t) => (t.side ? y : x)[t.id]));
@@ -59,11 +60,14 @@ if (!isMainThread) {
   let a = {}, b = {}, first = 50000;
   /** @type {Record<string, any>} */
   let over = {};
+  /** @type {Record<string, Record<string, any>>} */
+  const byA = {}, byB = {};
   const settings = { ...DEFAULT_SETTINGS, cpu: 'hard' };
   for (const kv of args.slice(1)) {
     const [k, v] = kv.split('=');
     if (k === 'a') a = parseOpts(v);
     else if (k === 'b') b = parseOpts(v);
+    else if (/^[ab]\.(terrans|orrin|vell)$/.test(k)) (k[0] === 'a' ? byA : byB)[k.slice(2)] = parseOpts(v);
     else if (k === 'seed') first = Number(v);
     else if (k === 'p') over = Object.fromEntries(v.split(',').map((x) => { const [m, n] = x.split(':'); return [m, Number.isNaN(Number(n)) ? n : Number(n)]; }));
     else /** @type {any} */ (settings)[k] = v;
@@ -73,7 +77,7 @@ if (!isMainThread) {
   for (const [x, y] of PAIRS) {
     for (let n = 0; n < per; n++) {
       const aSide = n % 2, swap = (n >> 1) % 2;
-      jobs.push({ key: `${x}/${y}`, settings, seed: first + n, aSide, fa: swap ? y : x, fb: swap ? x : y, a, b, over });
+      jobs.push({ key: `${x}/${y}`, settings, seed: first + n, aSide, fa: swap ? y : x, fb: swap ? x : y, a, b, over, byA, byB });
     }
   }
   const threads = Math.min(availableParallelism(), 8);
@@ -94,7 +98,7 @@ if (!isMainThread) {
     rows[`${x} v ${y}`] = { 'A wins': t.a, 'B wins': t.b, draws: t.draw, turns: +(t.turns / r.length).toFixed(1) };
   }
   rows.all = { 'A wins': total.a, 'B wins': total.b, draws: total.draw, turns: '' };
-  console.log(`A: ${JSON.stringify(a)}  B: ${JSON.stringify(b)}  settings: ${JSON.stringify({ ...settings, you: undefined, enemy: undefined, clock: undefined })}${Object.keys(over).length ? `  p: ${JSON.stringify(over)}` : ''}`);
+  console.log(`A: ${JSON.stringify({ ...a, ...byA })}  B: ${JSON.stringify({ ...b, ...byB })}  settings: ${JSON.stringify({ ...settings, you: undefined, enemy: undefined, clock: undefined })}${Object.keys(over).length ? `  p: ${JSON.stringify(over)}` : ''}`);
   console.table(rows);
   const n = total.a + total.b;
   const se = Math.sqrt(n) / 2;

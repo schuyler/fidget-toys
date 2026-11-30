@@ -247,8 +247,11 @@ export function reactivity(s) {
  * At half power the power coefficient is negative but small, so an eighth of
  * a rod moves power several percent (the night starts at 461–527 MWe for
  * 500); reactivity still falls as power rises, which the bisection needs.
+ * Below about 30% power the power coefficient is near zero or positive, so
+ * there `balance: 'pressure'` moves the pressure instead (under half a bar
+ * for an eighth of a rod; reactivity always falls as pressure rises).
  * @param {Partial<Params>} [params]
- * @param {{ power?: number, pressure?: number, X?: number, I?: number, rodStep?: number }} [start]
+ * @param {{ power?: number, pressure?: number, X?: number, I?: number, rodStep?: number, balance?: 'power'|'pressure' }} [start]
  * @returns {State}
  */
 export function createReactor(params = {}, start = {}) {
@@ -276,12 +279,24 @@ export function createReactor(params = {}, start = {}) {
   if (start.rodStep) {
     const step = start.rodStep / p.rodCount;
     s.rods = Math.round(s.rods / step) * step;
-    let a = n * 0.5, b = n * 1.5;
-    for (let i = 0; i < 60; i++) {
+    if (start.balance === 'pressure') {
+      let a = p.pMin, b = p.pMax;
+      for (let i = 0; i < 60; i++) {
+        s.P = (a + b) / 2;
+        setSteady(s, n);
+        if (reactivity(s) > 0) a = s.P; else b = s.P;
+      }
+      s.P = (a + b) / 2;
+      s.pTarget = s.P;
+      setSteady(s, n);
+    } else {
+      let a = n * 0.5, b = n * 1.5;
+      for (let i = 0; i < 60; i++) {
+        setSteady(s, (a + b) / 2);
+        if (reactivity(s) > 0) a = s.n; else b = s.n;
+      }
       setSteady(s, (a + b) / 2);
-      if (reactivity(s) > 0) a = s.n; else b = s.n;
     }
-    setSteady(s, (a + b) / 2);
   }
   s.rodsTarget = s.rods;
   s.r = reactivity(s);

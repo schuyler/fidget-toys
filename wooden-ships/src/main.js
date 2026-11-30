@@ -875,6 +875,7 @@ if (debug) {
     ships: game.ships.map((s) => ({ x: s.x, y: s.y, heading: s.heading, rudder: s.rudder, crew: s.crew, struck: s.struck, reload: s.batteries.map((b) => b.reloadLeft), aim: s.batteries.map((b) => ({ aiming: b.aiming, charge: b.charge, range: b.range })) })),
     fired: [...game.stats.fired], rockCrew: [...game.stats.rockCrew], rocks: game.rocks, sea: [game.seaW, game.seaH], view: renderer.view(),
     screen: game.ships.map((s) => renderer.toScreen(s.x, s.y)), size: [innerWidth, innerHeight], motion: renderer.motion(),
+    aimShown: renderer.aim(),
   });
   /** For browser tests: set game fields, e.g. { lastHit } to run the draw clock down. */
   /** @type {any} */ (window).woodenShipsDebugGame = (/** @type {Record<string, number>} */ fields) => { Object.assign(game, fields); };

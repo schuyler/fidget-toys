@@ -390,19 +390,21 @@ You're blue, and you have the whole screen.
     under a quarter of a second) is a level 150 m shot. Letting go fires the side you pressed, even if the
     buttons have swapped sides meanwhile, and even if your finger has
     slid off the button.
-  - While you hold one, a faint ring per gun sits on the water where
-    that broadside would land if you let go now, as wide as the ±3°
-    spread, so you can see long shots are looser. The rings slide out
-    from tap range as the guns rise (fainter until she's loaded); there's
-    no charge gauge.
+  - Once the guns start to rise, a faint ring per gun fades in on the
+    water where that broadside would land if you let go now, as wide as
+    the ±3° spread, so you can see long shots are looser. The rings
+    slide out from tap range as the guns rise; there's no charge gauge.
   - A dashed grey arc runs from your guns to the rings, drawn the same
     way as the balls, so it shows the shape they'll fly. This breaks the
     nautical look IDEAS.md asks for, on purpose: the arc teaches you to
     read a ball's height against its shadow. `?arc=0` turns it off for a
     playtest without it; it isn't a setting. **(open: whether it stays
     once the shadows read well on their own)**
-  - Through the level window the rings sit still at tap range, so they
-    never promise a raised shot the guns won't fire.
+  - Nothing shows during a tap or the level window, or while she's
+    loading, so the rings appearing is the cue that the guns are rising,
+    and they never promise a raised shot the guns won't fire. **(open:
+    whether a press during reload needs showing, on the button rather
+    than the water)**
   - The rings take the guesswork out of range, but not the skill. They
     show where the broadside lands on the enemy as she is now, and she
     keeps sailing for the up to 2 seconds the balls take to arrive. So a

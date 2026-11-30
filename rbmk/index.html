@@ -22,7 +22,6 @@
     <div class="watch-row">
       <span id="clock" class="digits" title="Shift clock">00:00</span>
       <span class="order-box"><small>order</small> <span class="digits" id="order">—</span></span>
-      <span id="order-status" class="chip">—</span>
     </div>
     <div class="timeline" id="timeline" title="This order: the ramp, then the hold">
       <span class="ramp" id="tl-ramp"></span><span class="hold" id="tl-hold"></span><span class="now" id="tl-now"></span>
@@ -30,7 +29,7 @@
     <div class="timeline-labels"><small id="tl-left">—</small><small id="tl-right">—</small></div>
     <div class="watch-row">
       <span class="label">Rating</span>
-      <span class="rating"><span id="rating-bar" class="bar"></span><span id="rating">80</span></span>
+      <span class="rating"><span id="rating-bar" class="bar"></span><span class="rating-num"><span id="rating-trend" class="rating-trend" title="Which way your rating is moving"></span><span id="rating">80</span></span></span>
     </div>
     <div class="power">
       <div class="power-head">
@@ -46,6 +45,7 @@
       <div class="meter-scale"><small>0</small><small>◆ in 15 s</small><small>1200</small></div>
     </div>
     <div class="watch-row ticker">
+      <span id="s-band" class="lamp band">—</span>
       <span id="s-last">—</span>
       <span id="s-lamps"></span>
     </div>
@@ -61,16 +61,22 @@
         <div class="label">Steam <span class="digits"><span id="g-steam">0</span> %</span></div>
         <div class="bar-gauge" title="Dryout above 58%"><span class="zone" style="left: 82.9%"></span><span class="fill" id="b-steam"></span></div>
       </div>
+      <div class="gauge">
+        <div class="label">Coolant flow <span class="digits"><span id="g-flow">100</span> %</span></div>
+        <div class="bar-gauge" title="Main circulation flow. A pump trip drops it"><span class="fill" id="b-flow"></span></div>
+      </div>
     </section>
 
-    <section class="lamps" aria-label="Lamps">
-      <span class="lamp" id="l-period">Short period</span>
-      <span class="lamp" id="l-pump">Pump trip</span>
-      <span class="lamp" id="l-dry">Dryout</span>
-      <span class="lamp" id="l-relief">Relief valves</span>
-      <span class="lamp" id="l-damage">Fuel damage</span>
-      <span class="lamp" id="l-slow">Slow motion</span>
-      <span class="lamp" id="l-az5">AZ-5</span>
+    <!-- An annunciator panel: fixed tiles that light, never change size. -->
+    <section class="lamps" aria-label="Warning lamps">
+      <span class="lamp" id="l-period" title="Power is doubling in under 15 seconds. Insert rods">Short period</span>
+      <span class="lamp" id="l-pump" title="A main circulation pump has tripped. Flow is down and steam is surging">Pump trip</span>
+      <span class="lamp" id="l-dry" title="Too much steam in the channels: the fuel is losing its cooling">Dryout</span>
+      <span class="lamp" id="l-relief" title="Pressure is above 78 bar and the relief valves are open. It costs rating">Relief valves</span>
+      <span class="lamp" id="l-damage" title="The fuel has been above 1200 °C">Fuel damage</span>
+      <span class="lamp" id="l-slow" title="Near the edge, time slows down to give you a few more seconds">Slow motion</span>
+      <span class="lamp" id="l-az5" title="AZ-5 was pressed: every rod is going in">Scram</span>
+      <span class="lamp band" id="order-status" title="Output against the order: amber while you ramp to it, green in band, red out of band once the deadline passes">—</span>
     </section>
 
     <section class="teletype" aria-label="Teletype">
@@ -84,31 +90,32 @@
   <!-- Phones: pinned below the instruments. -->
   <section id="dock" class="controls" aria-label="Controls">
     <div class="ctl">
-      <span class="label">Rods in <b id="c-rods">30</b> <small class="keys">(↑ out, ↓ in)</small></span>
+      <span class="label">Control rods <b id="c-rods">30</b> in <small class="keys">(↑ out, ↓ in)</small></span>
       <span class="row">
         <button type="button" id="rods-out" class="step" title="Withdraw a quarter rod (hold to repeat)">− out</button>
         <span class="slider">
-          <input type="range" id="rods" min="0" max="60" step="0.25" value="30" aria-label="Rods in">
+          <input type="range" id="rods" min="0" max="60" step="0.25" value="30" aria-label="Control rods in">
           <span class="track" title="Red: below the 15-rod minimum. ▲: where the rods are now"><span class="zone" style="left: 0; width: 25%"></span><span class="mark" id="m-rods"></span></span>
         </span>
         <button type="button" id="rods-in" class="step" title="Insert a quarter rod (hold to repeat)">+ in</button>
       </span>
     </div>
     <div class="ctl">
-      <span class="label">Pressure <b id="c-p">70.0</b> bar <small class="keys">(← →)</small></span>
+      <span class="label">Coolant pressure <b id="c-p">70.0</b> bar <small class="keys">(← →)</small></span>
       <span class="row">
         <button type="button" id="p-down" class="step" title="Lower pressure (hold to repeat)">−</button>
         <span class="slider">
-          <input type="range" id="pressure" min="55" max="80" step="0.5" value="70" aria-label="Pressure">
+          <input type="range" id="pressure" min="55" max="80" step="0.5" value="70" aria-label="Coolant pressure">
           <span class="track" title="Red: relief valves lift. ▲: the pressure now"><span class="zone" style="left: 92%; width: 8%"></span><span class="mark" id="m-p"></span></span>
         </span>
         <button type="button" id="p-up" class="step" title="Raise pressure (hold to repeat)">+</button>
       </span>
     </div>
     <div class="ctl switches">
-      <span class="az5">
-        <label class="switch"><input type="checkbox" id="cover"> Lift cover</label>
+      <!-- AZ-5 under a hinged cover: tap the cover to lift it, then press. -->
+      <span class="az5" id="az5-guard">
         <button type="button" id="az5" disabled>AZ-5</button>
+        <button type="button" id="cover" aria-pressed="false" title="Lift the cover to arm AZ-5"><span class="cover-face">LIFT</span></button>
       </span>
     </div>
   </section>
@@ -130,13 +137,14 @@
       <h2>How to play</h2>
       <ul class="rules">
         <li><b>Meet the dispatcher's orders.</b> Each order is an output in MWe, plus or minus a tolerance, to reach by a deadline and hold until the next order. The bar under the order shows the ramp, then the hold. Your rating climbs while you hold in band and falls while you're out; at zero you're sacked. Early in the shift it climbs fast. Later the dispatcher stops being impressed, and tolerances tighten.</li>
-        <li><b>Rods</b> set the power. Withdraw them (↑) for more, insert them (↓) for less, a quarter rod at a time. Ask a little and wait.</li>
+        <li><b>Control rods</b> set the power. Withdraw them (↑) for more, insert them (↓) for less, a quarter rod at a time. Ask a little and wait.</li>
         <li><b>Watch the diamond.</b> On the output bar, ◆ is where output is heading in 15 seconds. It moves the moment you touch the rods, before output does. Keep it in the green band. If it turns red, power is running away.</li>
-        <li><b>Pressure</b> is quick. Lower it for more steam and more power, raise it for less. Steam adds reactivity in this reactor, so it's also what runs away. Above 78 bar the relief valves lift, which costs rating.</li>
+        <li><b>Coolant pressure</b> is quick. Lower it for more steam and more power, raise it for less. Steam adds reactivity in this reactor, so it's also what runs away. Above 78 bar the relief valves lift, which costs rating.</li>
         <li><b>Xenon.</b> After power comes down, a poison builds up for hours and power sags. You'll pull rods to hold the order. Bring power back up and the poison burns off, so power climbs on its own.</li>
-        <li><b>Keep at least 15 rods in</b> (the red end of the rods slider). An inspector checks now and then. With fewer in, steam surges hit harder.</li>
-        <li><b>Nothing presses AZ-5 for you.</b> To bring a runaway down, insert rods steadily: they go in one at a time, and that's always safe. <b>AZ-5</b> (lift the cover first) drives every rod in at once and ends the shift. With plenty of rods in it's safe. With few in, their graphite tips push power up before the absorber arrives, and in a xenon pit that goes prompt critical.</li>
+        <li><b>Keep at least 15 rods in</b> (the red end of the control rods slider). An inspector checks now and then. With fewer in, steam surges hit harder.</li>
+        <li><b>Nothing presses AZ-5 for you.</b> To bring a runaway down, insert rods steadily: they go in one at a time, and that's always safe. <b>AZ-5</b> (tap its cover to lift it, then press) drives every rod in at once and ends the shift. With plenty of rods in it's safe. With few in, their graphite tips push power up before the absorber arrives, and in a xenon pit that goes prompt critical.</li>
         <li><b>Pumps trip</b> without warning. Flow falls, steam surges, and power climbs. Catch it with rods.</li>
+        <li><b>Warning lamps</b> light when something needs you: <i>short period</i> (power doubling in under 15 s: insert rods), <i>pump trip</i>, <i>dryout</i> (too much steam), <i>relief valves</i> (pressure too high), <i>fuel damage</i> (fuel above 1200 °C) and <i>slow motion</i> (time slows near the edge). <i>Scram</i> means AZ-5 was pressed. Hover a lamp for more. On a good shift most of them stay dark.</li>
         <li><b>Score</b> is the hours you last. A meltdown scores nothing. Space pauses.</li>
       </ul>
       <menu><button value="close" class="primary">OK</button></menu>

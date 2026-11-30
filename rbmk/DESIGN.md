@@ -649,7 +649,12 @@ built for it yet, but steps 2 and 4 should keep it cheap.
    scaling, slow motion. Check the feel in a browser. *Built* (the
    panel, slow motion, `tools/e2e.cjs`). First playtest: the panel was
    cut down to what says what to do, the automatic AZ-5 removed, and the
-   rating made to climb as well as fall.
+   rating made to climb as well as fall. Second playtest: the lamps
+   became a fixed annunciator grid (amber for getting close, red for act
+   now; the pump-trip lamp's changing text was resizing the panel), the
+   band status moved into that grid as its eighth tile, AZ-5 got a
+   hinged cover instead of a checkbox, the rating got a trend arrow, and
+   the end screen says where the rating went (`shift.ledger`).
 5. The control-panel look: gauges, core map, teletype, printer.
 6. The cutaway mimic board.
 7. End screen: replay chart and point of no return.

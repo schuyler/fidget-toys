@@ -63,12 +63,12 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     // Yank 10 rods: the warning lights and the diamond turns red, but nothing
     // presses AZ-5. Putting the rods back in brings it down.
     await p.locator('#rods').fill(String(r0 - 10));
-    await p.waitForSelector('#l-period.on', { timeout: 5000 });
+    await p.waitForSelector('#l-period.on:not(.amber)', { timeout: 5000 });
     check((await p.getAttribute('#p-ghost', 'class')).includes('bad'), 'a short period lights the warning and turns the diamond red');
     s = await dbg(p);
     check(s.reactor.status === 'running', 'nothing presses AZ-5 for you');
     await p.locator('#rods').fill(String(r0 + 5));
-    await p.waitForSelector('#l-period:not(.on)', { timeout: 10000 });
+    await p.waitForSelector('#l-period:not(.on), #l-period.amber', { timeout: 10000 });
     s = await dbg(p);
     check(s.reactor.status === 'running', 'inserting rods brings the runaway down');
 
@@ -80,9 +80,27 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.keyboard.press(' ');
     await until(p, (x) => x.ticks > t2 + 5, 'space resumes');
 
+    // The annunciator tiles never change size, whatever is lit.
+    const tiles = await p.evaluate(() => {
+      const box = () => document.querySelector('.lamps').getBoundingClientRect().height;
+      const before = box();
+      document.querySelectorAll('.lamps .lamp').forEach((l) => l.classList.add('on'));
+      document.getElementById('l-pump').textContent = 'Pump trip: flow 63% and a long line';
+      const after = box();
+      document.getElementById('l-pump').textContent = 'Pump trip';
+      return [before, after];
+    });
+    check(tiles[0] === tiles[1], `the lamp grid keeps its size when lamps light (${tiles.join(' → ')})`);
+
     check(await p.isDisabled('#az5'), 'AZ-5 is behind its cover');
-    await p.check('#cover');
+    await p.click('#cover');
+    check(await p.isDisabled('#az5'), 'a double tap on the cover can\'t reach AZ-5');
+    await p.waitForTimeout(500);
     check(!(await p.isDisabled('#az5')), 'lifting the cover arms AZ-5');
+    await p.click('#cover');
+    check(await p.isDisabled('#az5'), 'closing the cover disarms AZ-5');
+    await p.click('#cover');
+    await p.waitForTimeout(500);
     await p.click('#az5');
     s = await until(p, (x) => x.reactor.status !== 'running', 'AZ-5 scrams');
     check(s.reactor.status === 'scramming' || s.reactor.status === 'shutdown', `AZ-5: ${s.reactor.status}`);
@@ -115,7 +133,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   // 3. Phones: what you watch and what you press stay on screen without
   // scrolling. Heights are what a browser tab leaves after its bars: a small
   // phone (iPhone SE, 375 × 548) and a common one (390 × 664).
-  const PINNED = ['#clock', '#order', '#order-status', '#rating', '#mwe', '#power-meter', '#trend', '#s-last', '#rods-out', '#rods', '#rods-in',
+  const PINNED = ['#clock', '#order', '#s-band', '#rating', '#mwe', '#power-meter', '#trend', '#s-last', '#rods-out', '#rods', '#rods-in',
     '#p-down', '#pressure', '#p-up', '#cover', '#az5'];
   for (const [w, h] of [[375, 548], [390, 664]]) {
     const { p, ctx } = await open({ width: w, height: h }, 'seed=3');
@@ -153,7 +171,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check((await dbg(p)).want.rodsTarget === s.want.rodsTarget, `${w}×${h}: and stops on release`);
     // The label text no longer presses a button.
     await p.click('#dock .ctl .label >> nth=0');
-    check((await dbg(p)).want.rodsTarget === s.want.rodsTarget, `${w}×${h}: tapping the "Rods in" label moves nothing`);
+    check((await dbg(p)).want.rodsTarget === s.want.rodsTarget, `${w}×${h}: tapping the "Control rods" label moves nothing`);
     if (shots) await p.screenshot({ path: `${shots}/phone-${w}x${h}.png` });
     await ctx.close();
   }

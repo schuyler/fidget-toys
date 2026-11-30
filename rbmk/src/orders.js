@@ -47,6 +47,14 @@ import { margin } from './sim.js';
  * @property {number} reliefSeen   the reactor's reliefTime already charged for
  * @property {number} met
  * @property {number} missed
+ * @property {Ledger} ledger       where the rating went: each source's net points
+ *
+ * @typedef {Object} Ledger
+ * @property {number} hold       gained holding in band (after any cap)
+ * @property {number} out        lost out of band (negative)
+ * @property {number} met        order-met bonuses (after any cap)
+ * @property {number} reprimand  inspectors' reprimands (negative)
+ * @property {number} relief     relief valves (negative)
  *
  * @typedef {{ type: 'order', order: Order }
  *   | { type: 'met', order: Order }
@@ -194,7 +202,18 @@ export function createShift(seed, params = {}) {
     order: nextOrder(p, orderRng, null), inBand: 0,
     orderRng, inspectRng, nextVisit: range(inspectRng, p.visitGap[0], p.visitGap[1]) * MIN,
     reports: [], reliefSeen: 0, met: 0, missed: 0,
+    ledger: { hold: 0, out: 0, met: 0, reprimand: 0, relief: 0 },
   };
+}
+
+/**
+ * Change the rating (capped at 100) and book what actually changed to `key`.
+ * @param {Shift} sh @param {keyof Ledger} key @param {number} d
+ */
+function charge(sh, key, d) {
+  const before = sh.rating;
+  sh.rating = Math.min(100, sh.rating + d);
+  sh.ledger[key] += sh.rating - before;
 }
 
 /** Electrical output, MWe. @param {Reactor} s */
@@ -221,13 +240,13 @@ export function updateShift(sh, s) {
     const o = sh.order;
     const to = Math.min(s.clock, o.end, sh.nextVisit);
     const held = Math.max(0, to - Math.max(sh.clock, o.deadline));
-    if (Math.abs(mwe - o.target) > o.tol) sh.rating -= p.missRate * held / HOUR;
-    else { sh.inBand += held; sh.rating = Math.min(100, sh.rating + holdGain(p, sh.clock) * held / HOUR); }
+    if (Math.abs(mwe - o.target) > o.tol) charge(sh, 'out', -p.missRate * held / HOUR);
+    else { sh.inBand += held; charge(sh, 'hold', holdGain(p, sh.clock) * held / HOUR); }
     sh.clock = to;
 
     if (sh.clock >= o.end) {
       const met = sh.inBand >= p.metShare * (o.end - o.deadline);
-      if (met) { sh.met++; sh.rating = Math.min(100, sh.rating + p.metBonus); }
+      if (met) { sh.met++; charge(sh, 'met', p.metBonus); }
       else sh.missed++;
       events.push({ type: met ? 'met' : 'missed', order: o });
       sh.order = nextOrder(p, sh.orderRng, o);
@@ -248,11 +267,11 @@ export function updateShift(sh, s) {
   // Reports reach the teletype late; the reprimand lands with the news.
   while (sh.reports.length && sh.reports[0].at <= sh.clock) {
     const report = /** @type {Report} */ (sh.reports.shift());
-    if (report.reprimand) sh.rating -= p.reprimand;
+    if (report.reprimand) charge(sh, 'reprimand', -p.reprimand);
     events.push({ type: 'inspection', report });
   }
 
-  sh.rating -= p.reliefRate * (s.reliefTime - sh.reliefSeen) / HOUR;
+  if (s.reliefTime > sh.reliefSeen) charge(sh, 'relief', -p.reliefRate * (s.reliefTime - sh.reliefSeen) / HOUR);
   sh.reliefSeen = s.reliefTime;
 
   if (sh.rating <= 0) {
@@ -267,6 +286,6 @@ export function updateShift(sh, s) {
 export function snapshotShift(sh) {
   return {
     ...sh, order: { ...sh.order }, orderRng: { ...sh.orderRng }, inspectRng: { ...sh.inspectRng },
-    reports: sh.reports.map((r) => ({ ...r })),
+    reports: sh.reports.map((r) => ({ ...r })), ledger: { ...sh.ledger },
   };
 }

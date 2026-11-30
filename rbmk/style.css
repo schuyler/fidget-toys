@@ -72,9 +72,6 @@ header .home { color: var(--dim); text-decoration: none; font-size: 20px; }
 #clock { font-size: 24px; line-height: 1; }
 .order-box { white-space: nowrap; }
 #order { font-size: 20px; }
-.chip { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--edge); white-space: nowrap; margin-left: auto; }
-.chip.in { background: #2f5a2a; color: #d8f5d0; }
-.chip.out { background: var(--bad); color: #fff; }
 .ticker { display: none; }
 
 .timeline { position: relative; display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: #151815; }
@@ -86,7 +83,9 @@ header .home { color: var(--dim); text-decoration: none; font-size: 20px; }
 .rating { position: relative; flex: 1; height: 18px; background: #151815; border-radius: 4px; overflow: hidden; }
 .rating .bar { display: block; height: 100%; width: 80%; background: var(--ok); transition: width 0.2s; }
 .rating .bar.low { background: var(--bad); }
-.rating span:not(.bar) { position: absolute; right: 6px; top: 0; font-size: 12px; line-height: 18px; }
+.rating .rating-num { position: absolute; right: 6px; top: 0; font-size: 12px; line-height: 18px; display: flex; gap: 4px; }
+.rating-trend { color: #d8f5d0; font-size: 10px; }
+.rating-trend.down { color: #ffd0c8; }
 
 .power { display: grid; gap: 4px; }
 .power-head { display: flex; align-items: baseline; justify-content: space-between; }
@@ -105,27 +104,39 @@ header .home { color: var(--dim); text-decoration: none; font-size: 20px; }
 
 @keyframes flash { 50% { opacity: 0.45; } }
 
-.gauges { grid-area: gauges; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.gauges { grid-area: gauges; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .gauge { min-width: 0; display: grid; gap: 4px; }
-.gauge .label { display: flex; justify-content: space-between; }
+.gauge .label { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 6px; }
 .gauge .label .digits { font-size: 14px; text-transform: none; letter-spacing: 0; }
 .bar-gauge { position: relative; height: 10px; background: #151815; border-radius: 3px; overflow: hidden; }
 .bar-gauge .zone { position: absolute; top: 0; bottom: 0; right: 0; background: #4a1f1a; }
 .bar-gauge .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--dim); transition: width 0.15s; }
 .bar-gauge .fill.bad { background: var(--bad); }
 
-.lamps { grid-area: lamps; display: flex; flex-wrap: wrap; gap: 6px; }
+/* The annunciator: eight tiles of one size, dark until lit amber (getting
+   close) or red (act now). The band tile is always lit. */
+.lamps { grid-area: lamps; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .lamp {
-  font-size: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 3px 8px;
-  border-radius: 4px;
+  border-radius: 6px;
   background: #1f241f;
   color: #555d55;
   border: 1px solid var(--edge);
 }
+.lamps .lamp { display: flex; align-items: center; justify-content: center; text-align: center; height: 34px; padding: 0 4px; white-space: normal; line-height: 1.15; }
 .lamp.on { background: var(--bad); color: #fff; border-color: var(--bad); }
-#l-period.on { animation: flash 0.5s steps(2) infinite; }
+#l-period.on:not(.amber) { animation: flash 0.5s steps(2) infinite; }
 .lamp.on.amber { background: var(--warn); color: #222; border-color: var(--warn); }
+.lamp.band.in { background: #2f5a2a; color: #d8f5d0; border-color: #4b8a42; }
+.lamp.band.out { animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 50% { background: #7a2a20; border-color: #7a2a20; } }
 
 .controls { grid-area: controls; display: grid; gap: 12px; }
 .ctl { display: grid; gap: 4px; }
@@ -139,8 +150,23 @@ header .home { color: var(--dim); text-decoration: none; font-size: 20px; }
 .track .mark { position: absolute; top: 0; width: 0; height: 0; margin-left: -5px; border: 5px solid transparent; border-top: 0; border-bottom: 8px solid var(--ink); }
 .ctl b { color: var(--digits); font-family: ui-monospace, Menlo, Consolas, monospace; }
 .switches { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; }
-.switch { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
-.az5 { display: inline-flex; gap: 10px; align-items: center; }
+/* AZ-5 under a hinged plastic cover. Closed, the cover sits over the button
+   and takes the tap; lifted, it swings open on its left hinge, into the
+   empty space beside the button (never over another control). */
+.az5 { position: relative; display: inline-block; perspective: 300px; }
+#cover {
+  position: absolute; inset: -5px;
+  padding: 0;
+  border-radius: 8px;
+  border: 2px solid #c9c2a0;
+  background: repeating-linear-gradient(135deg, rgb(230 225 200 / 0.28) 0 6px, rgb(230 225 200 / 0.14) 6px 12px);
+  transform-origin: left center;
+  transition: transform 0.25s ease-out;
+  display: flex; align-items: flex-end; justify-content: center;
+}
+#cover .cover-face { font-size: 9px; letter-spacing: 0.1em; color: #e6e1c8; padding-bottom: 1px; }
+#cover.open { transform: rotateY(-120deg); }
+#cover.open .cover-face { visibility: hidden; }
 #az5 { background: #8a1e14; border-color: #c03526; font-weight: 700; letter-spacing: 0.08em; padding: 10px 18px; }
 button.step { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 
@@ -208,7 +234,8 @@ dialog menu button { min-height: 44px; }
   #s-last.good { color: var(--ok); }
   #s-last.order { color: var(--digits); }
   #s-lamps { display: flex; gap: 4px; flex: none; }
-  #s-lamps .lamp { font-size: 10px; padding: 1px 5px; }
+  #s-lamps .lamp, #s-band { font-size: 10px; padding: 1px 5px; flex: none; }
+  #s-band { min-width: 7.5em; text-align: center; }
 
   #panel {
     display: grid;
@@ -223,6 +250,7 @@ dialog menu button { min-height: 44px; }
     -webkit-overflow-scrolling: touch;
   }
   #teletype { max-height: none; }
+  .gauge .label { flex-direction: column; }
 
   #dock {
     flex: none;
@@ -236,7 +264,5 @@ dialog menu button { min-height: 44px; }
   #dock button.step { min-width: 56px; min-height: 44px; font-size: 17px; }
   #dock .ctl input[type=range] { height: 36px; }
   #dock .switches { gap: 6px; flex-wrap: nowrap; }
-  #dock .switch { min-height: 44px; }
-  #dock .switch input { width: 20px; height: 20px; }
   #az5 { min-height: 44px; }
 }

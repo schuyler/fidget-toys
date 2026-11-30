@@ -14,7 +14,7 @@ import { createRng } from './rng.js';
 import { hexDist, reflect } from './hex.js';
 import {
   living, usable, spendable, enterCost, blastCells, meanBlastShock, landChance, dodgeValue, BLAST, los, defenceOf, meanFireShock, held, isCover, coverValue,
-  inZone, idle, occupants, canShare, flyCost, halfDodge, holdsFromAir, FACTIONS, swarmsOf, orderMoveCost,
+  inZone, idle, occupants, canShare, flyCost, halfDodge, holdsFromAir, FACTIONS, swarmsOf, swarmDodge, blastCM, orderMoveCost,
 } from './sim.js';
 
 // The CPU judges cover, defence and damage with the same functions the
@@ -863,7 +863,9 @@ function planLaunch(game, t, budget, foes, friendPlans, allocated) {
   let best = null;
   for (const target of foes) {
     const reach = blastCells(game, target.cell);
-    let value = 0, cm = 0;
+    let value = 0;
+    /** @type {Trooper[]} */
+    const hitFoes = [];
     /** @type {{fi: number, amount: number}[]} */
     const alloc = [];
     for (const { cell, dist } of reach) {
@@ -871,7 +873,7 @@ function planLaunch(game, t, budget, foes, friendPlans, allocated) {
       const shock = meanBlastShock(game, BLAST[dist], cell, f ? f.air : false);
       if (friendEnds.has(cell)) value -= 1.5 * meanBlastShock(game, BLAST[dist], cell);
       if (!f) continue;
-      cm += dodgeValue(game, f, Math.floor(spendable(game, f) / 3), halfDodge(f, null));
+      hitFoes.push(f);
       const fi = foes.indexOf(f);
       const remaining = Math.max(0, usable(f) - allocated[fi]);
       const stay = hexes.has(cell) ? 0.85 : 0.5;
@@ -880,6 +882,8 @@ function planLaunch(game, t, budget, foes, friendPlans, allocated) {
       alloc.push({ fi, amount: stay * useful });
     }
     if (value <= 0) continue;
+    // Their countermeasures (rule 10.14), swarms counted whole (#100).
+    const cm = blastCM(game, hitFoes, (m) => ownGuess(game, m));
     // Fewest points that should land it; otherwise everything it has.
     const rangeRating = Math.ceil(hexDist(game.grid, t.cell, target.cell) / 5);
     let points = budget;
@@ -923,8 +927,23 @@ function splitsFor(left, canFire, maxShot) {
  */
 function expectedShock(game, t, f, points) {
   const guess = { path: [], target: -1, fire: 0, dodge: Math.floor(spendable(game, f) / 3), overwatch: 0 };
-  const s = meanFireShock(game.params, points * t.aim, defenceOf(game, f, t.cell, guess));
+  // In a swarm, it defends with its mates' (guessed) dodge too (#100).
+  const mates = guessedDodge(game, f) - guessedDodge(game, f, false);
+  const s = meanFireShock(game.params, points * t.aim, defenceOf(game, f, t.cell, guess) + mates);
   return Math.max(0, s);
+}
+
+/** A trooper's own dodge value, guessing it dodges with a third of its points. */
+const ownGuess = (/** @type {Game} */ game, /** @type {Trooper} */ m) => dodgeValue(game, m, Math.floor(spendable(game, m) / 3), halfDodge(m, null));
+
+/**
+ * The dodge a foe should defend with against fire, guessing everyone
+ * dodges with a third of their points: its swarm's, if it's in one (and
+ * `swarm`), else its own.
+ * @param {Game} game @param {Trooper} f
+ */
+function guessedDodge(game, f, swarm = true) {
+  return swarm ? swarmDodge(game, f, (m) => ownGuess(game, m)) : ownGuess(game, f);
 }
 
 /**

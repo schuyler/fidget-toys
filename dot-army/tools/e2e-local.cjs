@@ -1,5 +1,5 @@
 // Checks Dot Army's local (vs CPU) play after the removal of the shared-screen
-// two-player mode.
+// two-player mode, and the end screen's Settings button.
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1)
 // and Playwright (preinstalled in Claude Code cloud sessions).
@@ -100,6 +100,45 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const fits = !!b && b.w <= cw - 20 + 0.01 && b.h <= ch - 56 + 0.01 && (near(b.w, cw - 20) || near(b.h, ch - 56));
     const placed = !!b && near(b.x, (cw - b.w) / 2) && near(b.y, 38 + (ch - 38 - b.h) / 2);
     check(fits && placed, `landscape: board placed as before (${JSON.stringify(b)})`);
+  }
+
+  // 6. The end screen's Settings button, in portrait and on a phone on its
+  // side: it waits until a tap would count, sits under the stats (never
+  // beside them) and off the spawn bar, opens Settings without leaving the end screen, and New game
+  // there starts a game and hides it.
+  for (const vp of [{ width: 390, height: 780 }, { width: 844, height: 390 }]) {
+    const tag = `${vp.width}x${vp.height}`;
+    const p = await page(vp);
+    await p.click('#start-new');
+    await p.waitForFunction(() => dotArmyDebug().phase === 'play', null, { timeout: 6000 });
+    check(await p.isHidden('#over-settings'), `${tag}: no Settings button during play`);
+    await p.evaluate(() => dotArmyDebugEnd(0));
+    await p.waitForFunction(() => dotArmyDebug().phase === 'over', null, { timeout: 3000 });
+    check(await p.isHidden('#over-settings'), `${tag}: Settings button waits before showing`);
+    await p.waitForTimeout(500);
+    check(await p.isHidden('#over-settings'), `${tag}: Settings button still hidden 500 ms in`);
+    await p.waitForSelector('#over-settings', { state: 'visible', timeout: 3000 });
+    const box = await p.locator('#over-settings').boundingBox();
+    const st = (await p.evaluate(() => dotArmyDebug())).overlayBox;
+    check(!!st && box.y >= st.bottom, `${tag}: Settings button is under the stats (button top ${Math.round(box.y)}; stats end at y ${Math.round(st?.bottom)})`);
+    check(Math.abs(box.x + box.width / 2 - vp.width / 2) <= 2, `${tag}: Settings button is centred (centre x ${Math.round(box.x + box.width / 2)} of ${vp.width})`);
+    check(box.x >= 0 && box.y >= 0 && box.x + box.width <= vp.width && box.y + box.height <= vp.height, `${tag}: Settings button is on screen`);
+    // The spawn bar (render.js hudBar): 10 px tall, centred at y = ch - 20 in portrait, 22 in landscape.
+    const barY = vp.height > vp.width ? vp.height - 20 : 22;
+    check(box.y >= barY + 5 || box.y + box.height <= barY - 5, `${tag}: Settings button is off the spawn bar (button y ${Math.round(box.y)}–${Math.round(box.y + box.height)}, bar at ${barY})`);
+    await p.screenshot({ path: `/tmp/dot-army-end-${tag}.png` });
+
+    await p.click('#over-settings');
+    check(await p.isVisible('#settings[open]'), `${tag}: Settings button opens Settings`);
+    check((await p.evaluate(() => dotArmyDebug())).phase === 'over', `${tag}: opening Settings didn't start a game`);
+    await p.click('#settings-form button[value=cancel]');
+    check(!(await p.isVisible('#settings[open]')) && (await p.evaluate(() => dotArmyDebug())).phase === 'over', `${tag}: Cancel goes back to the end screen`);
+
+    await p.click('#over-settings');
+    await p.click('#settings-form button[value=apply]');
+    await p.waitForFunction(() => ['countdown', 'play'].includes(dotArmyDebug().phase), null, { timeout: 3000 });
+    const hid = await p.waitForSelector('#over-settings', { state: 'hidden', timeout: 1000 }).then(() => true, () => false);
+    check(hid, `${tag}: New game from Settings starts a game and hides the button`);
   }
 
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join('; ') : ''}`);

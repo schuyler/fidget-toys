@@ -208,6 +208,7 @@ export function createSynth(ctx, out) {
     const at = Math.min(MAX_DELAY, dist / SOUND_SPEED);
     const near = 1 / (1 + dist / 220);
     const dark = 1 / (1 + dist / 400); // high end falls off faster than level
+    const sharp = 1 / (1 + dist / 1000); // but the crack carries: it's what tells you it's a gun
     duckBed(at, 1 - 0.82 * near); // your own: about −15 dB; far guns duck it less
     const pitch = rand(0.9, 1.1);
     const p = panner(pan);
@@ -219,9 +220,9 @@ export function createSynth(ctx, out) {
     // swelling over 30–50 ms, under a crack centred at 200–600 Hz.
     // the crack: instant, low-mid, a thump with body rather than a click
     noise({ type: 'bandpass', f0: 200 + 200 * dark, f1: 120, q: 0.6, attack: 0.001, dur: 0.15, vol: 1.6 * near, at, dest: p });
-    noise({ f0: 1000 + 2000 * dark, f1: 300, attack: 0.001, dur: 0.04, vol: 0.7 * near * dark, at, dest: p });
+    noise({ f0: 1000 + 2000 * sharp, f1: 300, attack: 0.001, dur: 0.04, vol: 0.7 * near * sharp, at, dest: p });
     // a bright edge at 1–3 kHz: the part of the crack a phone speaker plays
-    noise({ type: 'bandpass', f0: 1200 + 1300 * dark, q: 0.5, attack: 0.001, dur: 0.05, vol: 0.6 * near * dark, at, dest: p });
+    noise({ type: 'bandpass', f0: 1200 + 1300 * sharp, q: 0.5, attack: 0.001, dur: 0.05, vol: 0.9 * near * sharp, at, dest: p });
     // the original gun sound: slowed white noise under a closing low-pass
     noise({ f0: 300 + 600 * dark, f1: 120, attack: 0.001, dur: 0.5, vol: 0.9 * near, at, dest: p, rate: rand(0.5, 0.8) });
     // the rumble swells in over ~35 ms: deep brown noise, and a band at 150–400 Hz

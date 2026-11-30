@@ -156,6 +156,7 @@ export function createRenderer(canvas) {
     sprites.clear();
     sightLayer = reachLayer = planLayer = null;
     fx = []; hits = new Map(); turns = new Map(); calls = new Map();
+    glider = null;
   }
 
   /** Resize the canvas; keep the board where it was, clamped. */
@@ -192,9 +193,70 @@ export function createRenderer(canvas) {
   /** Keep the board on screen: centred if it's smaller than the view, else no gaps at the edges. */
   function clamp() {
     if (!L) return;
+    ({ ox, oy } = clamped(ox, oy));
+  }
+  /** Where the board's corner may sit, nearest to (x, y). */
+  function clamped(/** @type {number} */ x, /** @type {number} */ y) {
+    if (!L) return { ox: x, oy: y };
     const bw = L.W * scale(), bh = L.H * scale(), vh = viewH();
-    ox = bw <= cw ? (cw - bw) / 2 : Math.min(0, Math.max(cw - bw, ox));
-    oy = bh <= vh ? area.top + (vh - bh) / 2 : Math.min(area.top, Math.max(area.top + vh - bh, oy));
+    return {
+      ox: bw <= cw ? (cw - bw) / 2 : Math.min(0, Math.max(cw - bw, x)),
+      oy: bh <= vh ? area.top + (vh - bh) / 2 : Math.min(area.top, Math.max(area.top + vh - bh, y)),
+    };
+  }
+
+  // ---- Following the action in playback ----
+
+  /** A glide of the view from one place to another. @type {null | { from: { ox: number, oy: number } | null, to: { ox: number, oy: number }, t0: number, dur: number }} */
+  let glider = null;
+  /**
+   * The part of the screen playback keeps its action in, in CSS px: in from
+   * the edges by about a hex, and further below the top, for the caption and
+   * the callouts that rise above a figure.
+   */
+  function actionBox() {
+    const r = (HW / Math.sqrt(3)) * scale();
+    return { x0: 1.2 * r, x1: cw - 1.2 * r, y0: area.top + 2.4 * r + 20, y1: ch - area.bottom - 1.2 * r };
+  }
+  /** Screen bounds of some cells' centres with the board's corner at `v`. */
+  function bounds(/** @type {number[]} */ cells, /** @type {{ ox: number, oy: number }} */ v) {
+    const s = scale(), xs = cells.map((c) => v.ox + (centres[c][0] + 0.5) * s), ys = cells.map((c) => v.oy + (centres[c][1] + 0.5) * s);
+    return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), d: Math.max(...ys) };
+  }
+  /** Whether these cells fit in the action box together, wherever the view is. */
+  function fits(/** @type {number[]} */ cells) {
+    const a = actionBox(), b = bounds(cells, { ox: 0, oy: 0 });
+    return b.r - b.l <= a.x1 - a.x0 && b.d - b.t <= a.y1 - a.y0;
+  }
+  /**
+   * The view that brings these cells into the action box with the least
+   * move from `from` (if they don't fit, the last one centred), kept on the
+   * board. Zoomed out, where the board fits on screen, it never moves.
+   * @param {number[]} cells @param {{ ox: number, oy: number }} from
+   */
+  function viewFor(cells, from) {
+    const a = actionBox(), b = bounds(cells, from);
+    let dx, dy;
+    if (b.r - b.l > a.x1 - a.x0 || b.d - b.t > a.y1 - a.y0) {
+      const c = bounds(cells.slice(-1), from);
+      dx = (a.x0 + a.x1) / 2 - c.l; dy = (a.y0 + a.y1) / 2 - c.t;
+    } else {
+      dx = b.l < a.x0 ? a.x0 - b.l : b.r > a.x1 ? a.x1 - b.r : 0;
+      dy = b.t < a.y0 ? a.y0 - b.t : b.d > a.y1 ? a.y1 - b.d : 0;
+    }
+    return clamped(from.ox + dx, from.oy + dy);
+  }
+  /** Glide the view to `to`, starting at t0 (from wherever it is then) and easing over `dur` ms. */
+  function glide(/** @type {{ ox: number, oy: number }} */ to, /** @type {number} */ t0, /** @type {number} */ dur) { glider = { from: null, to, t0, dur }; }
+  /** Move the view along its glide, at the start of a frame. */
+  function stepGlide(/** @type {number} */ now) {
+    if (!glider || now < glider.t0) return;
+    if (!glider.from) glider.from = { ox, oy };
+    const u = Math.min(1, (now - glider.t0) / glider.dur), e = u * u * (3 - 2 * u);
+    ox = glider.from.ox + (glider.to.ox - glider.from.ox) * e;
+    oy = glider.from.oy + (glider.to.oy - glider.from.oy) * e;
+    clamp();
+    if (u >= 1) glider = null;
   }
 
   /**
@@ -212,10 +274,12 @@ export function createRenderer(canvas) {
     clamp();
   }
 
-  function pan(/** @type {number} */ dx, /** @type {number} */ dy) { ox += dx; oy += dy; clamp(); }
+  /** The player moving the view: this also stops any glide. */
+  function pan(/** @type {number} */ dx, /** @type {number} */ dy) { glider = null; ox += dx; oy += dy; clamp(); }
 
   /** Zoom by factor f about a screen point; the view steps when the asked-for zoom passes halfway to the next step. */
   function zoom(/** @type {number} */ f, /** @type {number} */ px, /** @type {number} */ py) {
+    glider = null;
     const lo = minK(), hi = maxK();
     zf = Math.max(lo - 0.45, Math.min(hi + 0.45, zf * f));
     const nk = Math.max(lo, Math.min(hi, Math.round(zf)));
@@ -675,6 +739,7 @@ export function createRenderer(canvas) {
 
   /** @param {Scene} scene @param {number} now */
   function draw(scene, now) {
+    stepGlide(now);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (!game || !L || !back) { ctx.fillStyle = COLORS.bg; ctx.fillRect(0, 0, canvas.width, canvas.height); return; }
     drawBackground();
@@ -868,7 +933,9 @@ export function createRenderer(canvas) {
   };
 
   return {
-    setGame, layout, home, pan, zoom, reveal, toScreen, cellAtPoint, draw, effects,
+    setGame, layout, home, pan, zoom, reveal, toScreen, cellAtPoint, draw, effects, fits, viewFor, glide,
+    /** Where the board's corner is on screen, in CSS px: to plan glides from and come back to. */
+    view: () => ({ ox, oy }),
     /** The hex radius on screen, in CSS px. */
     get size() { return (HW / Math.sqrt(3)) * scale(); },
     get centres() { return centres; },

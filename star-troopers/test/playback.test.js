@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createGame, resolveTurn, inCommand, living, idle, cellAt, DEFAULTS } from '../src/sim.js';
 import { createGrid } from '../src/hex.js';
 import { createAI } from '../src/ai.js';
-import { buildTimeline, stateAfter, bodiesAfter, beatTimes, beatDuration, shotDelay, DURATION, SHOT_GAP, SHOT_SPREAD } from '../src/playback.js';
+import { buildTimeline, stateAfter, bodiesAfter, beatTimes, beatDuration, shotDelay, DURATION, SHOT_GAP, SHOT_SPREAD,
+  beatItems, clusterItems, beatPlan, GLIDE_MS, NEXT_GROUP_MS } from '../src/playback.js';
 
 const C = (col, row) => cellAt(createGrid(DEFAULTS.width, DEFAULTS.height), col, row);
 
@@ -256,4 +257,72 @@ test('over CPU games, a beat\'s falls are exactly its downed, each between the f
     });
   }
   assert.ok(checked > 0, 'some troopers were downed');
+});
+
+// Following the action: groups that fit on screen, played one after another (#113)
+
+test('the camera follows shots (shooter and target), bombs (where they land and whom they hit) and captures, nothing else', () => {
+  const { before, beats } = volley([[0, 2, 3], [1, 3, 0]]);
+  assert.deepEqual(beatItems(before, beats, 0), [{ cells: [10, 12], index: 0 }, { cells: [11, 13], index: 1 }]);
+  const blast = { kind: 'blast', launches: [{ from: 0, aimed: 40, landed: 41 }, { from: 1, aimed: 50, landed: -1 }], shots: [{ kind: 'blast', from: 0, to: 3, shock: 2 }] };
+  assert.deepEqual(beatItems(before, [blast], 0), [{ cells: [41, 13], index: 0 }, { cells: [50], index: 1 }]);
+  assert.deepEqual(beatItems(before, [{ kind: 'end', recovered: [{ id: 0, amount: 1 }], captures: [{ cell: 60, to: 0 }] }], 0), [{ cells: [60], index: 0 }]);
+  assert.deepEqual(beatItems(before, [{ kind: 'step', index: 0, moves: [{ id: 0, from: 10, to: 20 }], shots: [], blocked: [], pinned: [] }], 0), []);
+  assert.deepEqual(beatItems(before, [{ kind: 'takeoff', ids: [0] }], 0), []);
+});
+
+test('items are grouped greedily in order: each group takes every later item that still fits with it', () => {
+  // cells are positions on a line; a group fits if it spans 10 or less
+  const fits = (cells) => Math.max(...cells) - Math.min(...cells) <= 10;
+  const items = [[0, 4], [30, 32], [2, 9], [35, 40], [60, 61], [8, 1]].map((cells) => ({ cells }));
+  assert.deepEqual(clusterItems(items, fits), [[0, 2, 5], [1, 3], [4]]);
+  assert.deepEqual(clusterItems(items.slice(0, 1), fits), [[0]]);
+  assert.deepEqual(clusterItems([], fits), []);
+});
+
+test('with one group and no camera move, a beat plays as it always did', () => {
+  const five = volley([[0, 2, 3], [1, 2, 3], [0, 3, 3], [1, 3, 3], [2, 0, 3]]);
+  const items = beatItems(five.before, five.beats, 0);
+  const p = beatPlan(five.beats[0], items, [[0, 1, 2, 3, 4]], [false]);
+  assert.deepEqual(p.shot, [0, 1, 2, 3, 4].map((i) => shotDelay(i, 5)));
+  assert.equal(p.length, beatDuration(five.beats[0]));
+  assert.equal(p.hold, false);
+  assert.deepEqual(p.glides, []);
+  const none = beatPlan(five.beats[0], items, [items.map((_, i) => i)], []);
+  assert.deepEqual(none.shot, p.shot);
+});
+
+test('a later group plays after the one before has landed, after a glide if the camera moves; a move to the first is before the beat', () => {
+  const { before, beats } = volley([[0, 2, 3], [1, 3, 3], [2, 0, 3], [3, 1, 3]]);
+  const items = beatItems(before, beats, 0);
+  const p = beatPlan(beats[0], items, [[0, 2], [1], [3]], [true, true, false]);
+  const second = SHOT_GAP + NEXT_GROUP_MS + GLIDE_MS, third = second + NEXT_GROUP_MS;
+  assert.deepEqual(p.shot, [0, second, SHOT_GAP, third]);
+  assert.equal(p.hold, true);
+  assert.deepEqual(p.glides, [{ at: -GLIDE_MS, group: 0 }, { at: SHOT_GAP + NEXT_GROUP_MS, group: 1 }]);
+  assert.equal(p.length, DURATION.fire + third);
+  // falls follow the plan's own timing
+  const t = beatTimes(before, beats, 0, HIT, p.shot);
+  assert.deepEqual(t.shots.map((x) => x.start), p.shot);
+});
+
+test('a bomb\'s hits land with its group, and captures play by group', () => {
+  const { before } = volley([]);
+  const blast = { kind: 'blast', launches: [{ from: 0, aimed: 40, landed: 41 }, { from: 1, aimed: 70, landed: 70 }],
+    shots: [{ kind: 'blast', from: 0, to: 3, shock: 2 }, { kind: 'blast', from: 1, to: 2, shock: 1 }, { kind: 'blast', from: 0, to: 1, shock: 1 }] };
+  const items = beatItems(before, [blast], 0);
+  const p = beatPlan(blast, items, [[0], [1]], [false, true]);
+  assert.deepEqual(p.launch, [0, NEXT_GROUP_MS + GLIDE_MS]);
+  assert.deepEqual(p.shot, [0, NEXT_GROUP_MS + GLIDE_MS, 0]);
+  assert.equal(p.length, DURATION.blast + NEXT_GROUP_MS + GLIDE_MS);
+  const end = { kind: 'end', recovered: [], captures: [{ cell: 60, to: 0 }, { cell: 90, to: 1 }] };
+  assert.deepEqual(beatPlan(end, beatItems(before, [end], 0), [[0], [1]], [false, false]).capture, [0, NEXT_GROUP_MS]);
+});
+
+test('beats the camera doesn\'t follow keep their length', () => {
+  for (const b of [{ kind: 'takeoff', ids: [0] }, { kind: 'launch', launches: [] }, { kind: 'settle', heights: [] }]) {
+    const p = beatPlan(b, [], [], []);
+    assert.equal(p.length, beatDuration(b));
+    assert.equal(p.hold, false);
+  }
 });

@@ -107,7 +107,7 @@ function cautious() {
       if (r.dryout || r.damageLamp || r.growthRate > LN2 / c.scramDoubling) return { scram: true };
       const atFloor = r.rodsTarget <= floor + 1;
       const aim = atFloor ? o.target + c.aimHigh * o.tol : o.target;
-      let target = r.rodsTarget + rodMove(r, o, c, aim);
+      let target = r.rods + rodMove(r, o, c, aim);
       // The printout is late: stop withdrawing if even it says the margin is near the rule.
       if (r.printout.value < floor + 1) target = Math.max(target, Math.min(r.rodsTarget, r.rods));
       if (atFloor && r.electricMW < aim) p = Math.max(c.pLow, p - 0.25);
@@ -129,7 +129,7 @@ function greedy(c = OPS.greedy) {
     think({ panel: r, order: o }) {
       const runaway = r.periodAlarm && r.electricMW > o.target + o.tol;
       if (r.damageLamp || runaway || r.growthRate > LN2 / c.panicDoubling) return { scram: true };
-      const target = Math.max(0, r.rodsTarget + rodMove(r, o, c));
+      const target = Math.max(0, r.rods + rodMove(r, o, c));
       const short = o.target - r.electricMW > o.tol / 2, over = r.electricMW - o.target > o.tol / 2;
       if (target <= 0.5 && short) p = Math.max(55, p - 0.25);       // out of rods: more steam
       else if (over || target > 3) p = Math.min(70, p + 0.25);      // put it back when it can

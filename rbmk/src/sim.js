@@ -82,6 +82,7 @@ export const DEFAULTS = {
   // (1 + voidLowGain) times as much with the bank fully out.
   voidLowRods: 15,
   voidLowGain: 4,
+  voidXenon: 0,          // EXPERIMENT: void worth × (1 + this × (X − 1)) above equilibrium xenon
   dopplerWorth: 1.5,     // per 600 °C of fuel above T_ref
   tipWorth: 0.06,        // graphite displacer effect, per rod, as a fraction of its worth
   tipXenon: 3,           // ...multiplied by 1 + this × (X − 1) when xenon is above equilibrium:
@@ -230,7 +231,7 @@ export function voidWorth(s) {
   const p = s.params;
   const inserted = s.status === 'running' ? s.rods : s.scramFrom;
   const low = Math.max(0, 1 - inserted * p.rodCount / p.voidLowRods);
-  return p.voidWorth * (1 + p.voidLowGain * low);
+  return p.voidWorth * (1 + p.voidLowGain * low) * (1 + p.voidXenon * Math.max(0, s.X - 1));
 }
 
 /** Total reactivity, dollars. @param {State} s */

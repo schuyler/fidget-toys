@@ -37,6 +37,17 @@ const SCENES = {
       ...[0, 1, 2, 3].map((i) => [4 + i * 0.1, 'gun', 0, 0]),
     ],
   },
+  // broadsides with the guns further apart than the game's 0.1 s: 0.33, 0.4
+  // and 0.5 s (1.0, 1.2 and 1.5 s first gun to last), for choosing a ripple
+  'cannon-spaced': {
+    secs: 13,
+    bed: () => ({ wind: 10, speed: 6, luff: 0, shore: Infinity, level: 0.6 }),
+    events: [
+      ...[0, 1, 2, 3].map((i) => [0.5 + i * 0.33, 'gun', 0, 0]),
+      ...[0, 1, 2, 3].map((i) => [4.5 + i * 0.4, 'gun', 0, 0]),
+      ...[0, 1, 2, 3].map((i) => [8.5 + i * 0.5, 'gun', 0, 0]),
+    ],
+  },
   // the wind rising from 8 to 20 knots, your ship gathering way with it
   wind: {
     secs: 24,

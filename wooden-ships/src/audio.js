@@ -122,6 +122,9 @@ export function createSynth(ctx, out) {
     for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; curve[i] = Math.tanh(3 * x) / Math.tanh(3); }
     shaper.curve = curve;
   }
+  const bedShaper = ctx.createWaveShaper();
+  bedShaper.curve = shaper.curve;
+  bedShaper.connect(bedBus);
   const bodyBus = gain(0.9);
   shaper.connect(bodyBus).connect(sfx);
   bodyBus.connect(echoIn);
@@ -213,8 +216,13 @@ export function createSynth(ctx, out) {
    * @param {number} vol @param {number} [at] @param {AudioNode} [dest]
    */
   function flap(vol, at = 0, dest = sfx) {
-    noise({ type: 'bandpass', f0: rand(600, 1600), f1: rand(300, 600), q: 0.6, attack: 0.003, dur: rand(0.04, 0.09), vol: vol * 3, at, dest });
-    noise({ buf: brown, f0: 400, dur: 0.08, vol: vol * 1.2, at, dest });
+    // big canvas is mostly a low whup: a thump of air, a slap, and only a
+    // little rustle on top; the thump goes through a soft clipper so it
+    // still reads as deep on a phone speaker
+    noise({ buf: brown, f0: rand(250, 450), f1: 110, attack: 0.006, dur: rand(0.09, 0.16), vol: vol * 2.5, at, dest });
+    noise({ type: 'bandpass', f0: rand(150, 450), f1: 120, q: 0.8, attack: 0.004, dur: rand(0.06, 0.1), vol: vol * 2, at, dest });
+    noise({ type: 'bandpass', f0: rand(1200, 2000), q: 0.7, attack: 0.002, dur: 0.04, vol: vol * 0.3, at, dest });
+    tone('sine', rand(65, 110), 45, 0.12, vol * 0.6, at, dest === bedBus ? bedShaper : shaper);
   }
   /** The sail filling: a soft whump. @param {number} vol @param {number} [at] */
   function fill(vol, at = 0) {
@@ -389,7 +397,7 @@ export function createSynth(ctx, out) {
       if (nextFlap < now) nextFlap = now + rand(0, 0.1);
       while (nextFlap < now + 0.1) {
         flap((0.2 + 0.4 * s.luff) * (0.5 + 0.5 * w) * rand(0.6, 1), nextFlap - now, bedBus);
-        nextFlap += rand(0.08, 0.3) / (0.4 + s.luff * (0.6 + w));
+        nextFlap += rand(0.18, 0.5) / (0.5 + s.luff * (0.5 + w)); // big sails flap slowly: ~2–5 a second
       }
     }
   }
@@ -419,7 +427,7 @@ export function createSynth(ctx, out) {
     /** Sail set at the start: canvas shaken out, a few snaps, then it fills. */
     setSail() {
       noise({ type: 'bandpass', f0: 2500, f1: 1200, q: 0.6, attack: 0.15, dur: 0.5, vol: 0.06 });
-      for (let i = 0; i < 5; i++) flap(rand(0.15, 0.3) * (1 - i * 0.12), 0.1 + i * rand(0.07, 0.11));
+      for (let i = 0; i < 5; i++) flap(rand(0.15, 0.3) * (1 - i * 0.12), 0.1 + i * rand(0.1, 0.15));
       fill(0.5, 0.75);
     },
     /** A wind shift: the canvas flogs, dying away, and fills again on the new wind. */
@@ -427,7 +435,7 @@ export function createSynth(ctx, out) {
       let at = 0;
       while (at < 1.1) {
         flap(0.35 * (1 - at / 1.3) * rand(0.6, 1), at);
-        at += rand(0.06, 0.11);
+        at += rand(0.1, 0.16);
       }
       fill(0.4, 1.15);
     },

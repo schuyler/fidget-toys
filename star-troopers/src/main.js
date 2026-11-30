@@ -474,10 +474,10 @@ function updateUI() {
   } else if (phase !== 'plot') {
     sel.textContent = phase === 'playback' ? 'Watching… tap the board to skip.' : '';
   } else if (aiming) {
-    sel.innerHTML = '<b>Tap a cell to bomb.</b> No line of sight needed. <button id="aim-cancel" class="chip-btn">Cancel</button>';
+    sel.innerHTML = '<b>Tap a cell to target the bomb.</b> <button id="aim-cancel" class="chip-btn">Cancel</button>';
   } else if (!u) {
     const done = units.filter((x) => drafts.has(x.lead)).length;
-    sel.innerHTML = `Tap a trooper to give it orders. <b>${done} of ${units.length}</b> plotted.`;
+    sel.innerHTML = `Tap a trooper to give them orders. <b>${done} of ${units.length}</b> ready.`;
   } else {
     sel.innerHTML = `<b>${unitName(u)}</b>${game.troopers[u.lead].leader ? ' ★' : ''}${game.params.command && !inCommand(game, game.troopers[u.lead]) ? ' (out of command)' : ''} ${pips(u)}`;
   }
@@ -506,10 +506,12 @@ function pips(/** @type {Unit} */ u) {
     return Math.max(0, Math.min(m.pool - Math.max(0, m.shock - m.recovery) - m.spent - spend, game.params.stageCap));
   }));
   const after = game.params.stages === 2 && game.stage === 1
-    ? `stage 2: ${next} if not hit`
-    : (free > 0 ? `${free} unspent (wasted)` : '');
+    ? `stage 2: ${next}`
+    : (free > 0 ? `${free} unspent` : '');
+  // Task Points left after hits, as the ring on the board shows them.
+  const tp = t.shock ? `${Math.max(0, t.pool - t.shock)} of ${t.pool} TP` : '';
   return `<span class="pips">${cells.map((c) => `<span class="pip ${c}"></span>`).join('')}</span>
-    <span>${t.shock ? `shock ${t.shock}/${t.pool}` : ''} ${after}</span>`;
+    <span>${[tp, after].filter(Boolean).join(' · ')}</span>`;
 }
 
 $('sel').addEventListener('click', (e) => {

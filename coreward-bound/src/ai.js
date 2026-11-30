@@ -69,11 +69,11 @@ export function createAI(civ, seed, opts = {}) {
   /** Loose relics in a hex that this civ has found (the only ones it may use). @param {Game} game @param {number} cell */
   const foundAt = (game, cell) => relicsAt(game, cell).filter((id) => seenBy(/** @type {import('./sim.js').Relic} */ (game.relics[id]), civ)).length;
 
-  /** A revealed neutral's garrison as the CPU guesses it from its band (an empty one is known to be empty). @param {import('./sim.js').Neutral} n */
+  /** A found neutral's garrison as the CPU guesses it from its band (an empty one is known to be empty). @param {import('./sim.js').Neutral} n */
   const garrisonGuess = (n) => (n.fleets > 0 ? bandGuess(n.fleets) : 0);
 
   /**
-   * What a stack of n fleets is expected to lose to a revealed neutral's raid:
+   * What a stack of n fleets is expected to lose to a found neutral's raid:
    * priced like the foe term in landValue, nothing if it is too small to raid.
    * @param {Game} game @param {import('./sim.js').Neutral} nb @param {number} n
    */
@@ -137,7 +137,7 @@ export function createAI(civ, seed, opts = {}) {
     let v = 0;
     const foe = enemyAt(game, civ, cell);
     const enemyTown = game.owner[cell] >= 0 && game.owner[cell] !== civ;
-    // neutrals the CPU may use: revealed ones only
+    // neutrals the CPU may use: ones its civ has found
     const nb0 = neutralAt(game, cell), terr0 = territoryOf(game, cell);
     const nb = nb0 && seenBy(nb0, civ) ? nb0 : null;
     const terr = terr0 && seenBy(terr0, civ) ? terr0 : null;

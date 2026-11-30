@@ -243,7 +243,7 @@ never goes back to neutral, so at least one player always owns a spawn.
 - A spawn you own that's being drained by the enemy throbs: its meter
   ring swells and glows until the attack stops.
 - The win screen shows each side's totals: dots made, kills,
-  dots thrown at spawns, spawns captured and biggest army.
+  dots thrown at spawns, spawns captured and biggest swarm.
 
 ## Settings
 

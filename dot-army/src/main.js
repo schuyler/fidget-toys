@@ -403,7 +403,7 @@ function overlay() {
   if (phase === 'over') {
     const again = !net ? 'tap to play again' : net.role === 'host' ? 'tap for a rematch' : 'waiting for the host to start a rematch';
     return {
-      lines: [game.winner === me() ? 'YOU WIN' : net ? 'YOU LOSE' : 'CPU WINS'],
+      lines: [game.winner === me() ? 'YOU WIN' : 'YOU LOSE'],
       color: COLORS.players[game.winner],
       sub: `${Math.round(game.tick / game.params.tickRate)}s · ${again}`,
       stats: statRows(),
@@ -423,7 +423,7 @@ function statRows() {
       ['Kills', st.kills[0], st.kills[1]],
       ['Thrown at spawns', st.spent[0], st.spent[1]],
       ['Spawns captured', st.captures[0], st.captures[1]],
-      ['Biggest army', st.peak[0], st.peak[1]],
+      ['Biggest swarm', st.peak[0], st.peak[1]],
     ]),
   };
 }

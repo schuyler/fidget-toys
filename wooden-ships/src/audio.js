@@ -9,6 +9,8 @@
 
 /** Speed of sound, metres per second: the other ship's guns are heard after their flash. */
 const SOUND_SPEED = 343;
+/** The bed's share of the mix: well under the guns, so they carry on a small speaker too. */
+const BED_LEVEL = 0.6;
 /** Longest delay before a far gun is heard, seconds. */
 const MAX_DELAY = 1.5;
 
@@ -82,18 +84,31 @@ export function createSynth(ctx, out) {
   // echo (a generated room: a few seconds of decaying, darkening noise) gives
   // the guns their roll across open water.
   const comp = ctx.createDynamicsCompressor();
-  comp.threshold.value = -14;
-  comp.knee.value = 10;
-  comp.ratio.value = 4;
-  comp.attack.value = 0.004;
-  comp.release.value = 0.25;
+  // a safety limiter, not a leveller: compressing harder turned a whole
+  // broadside's mix down ~8 dB (mostly on the guns' sub-bass), cancelling
+  // the ducking and burying the part of the boom a small speaker plays
+  comp.threshold.value = -6;
+  comp.knee.value = 4;
+  comp.ratio.value = 12;
+  comp.attack.value = 0.003;
+  comp.release.value = 0.2;
   comp.connect(out);
   const sfx = gain(1);
   sfx.connect(comp);
   const bedBus = gain(0);
   // the bed's rumble below ~60 Hz is felt more than heard, and muddies the guns
   const bedHp = filter('highpass', 60);
-  bedBus.connect(bedHp).connect(comp);
+  // ducking: a gun drops the bed for a moment, so the blast sits on top of
+  // the wind, sea and surf even on a small speaker that can't play its bass
+  const duck = gain(1);
+  bedBus.connect(duck).connect(bedHp).connect(comp);
+  /** Duck the bed at `at` seconds from now, to `floor` (0–1) of its level. @param {number} at @param {number} floor */
+  function duckBed(at, floor) {
+    const t = ctx.currentTime + at;
+    duck.gain.cancelScheduledValues(t);
+    duck.gain.setTargetAtTime(floor, t, 0.008);
+    duck.gain.setTargetAtTime(1, t + 0.12, 0.18); // back over ~half a second
+  }
   const echo = ctx.createConvolver();
   {
     const len = Math.round(sr * 1.8);
@@ -182,6 +197,7 @@ export function createSynth(ctx, out) {
     const at = Math.min(MAX_DELAY, dist / SOUND_SPEED);
     const near = 1 / (1 + dist / 220);
     const dark = 1 / (1 + dist / 400); // high end falls off faster than level
+    duckBed(at, 1 - 0.7 * near); // your own: about −10 dB; far guns duck it less
     const pitch = rand(0.9, 1.1);
     const p = panner(pan);
     p.connect(sfx);
@@ -198,8 +214,10 @@ export function createSynth(ctx, out) {
     // the original gun sound: slowed white noise under a closing low-pass
     noise({ f0: 300 + 600 * dark, f1: 120, attack: 0.001, dur: 0.5, vol: 0.9 * near, at, dest: p, rate: rand(0.5, 0.8) });
     // the rumble swells in over ~35 ms: deep brown noise, and a band at 150–400 Hz
-    noise({ buf: brown, f0: 250 + 250 * dark, f1: 70, q: 0.5, attack: 0.035, dur: 1.6, vol: 1.2 * near, at, dest: p, rate: pitch });
-    noise({ buf: brown, type: 'bandpass', f0: 260 * pitch, f1: 140, q: 0.7, attack: 0.02, dur: 0.9, vol: 2.5 * near, at, dest: p });
+    noise({ buf: brown, f0: 250 + 250 * dark, f1: 70, q: 0.5, attack: 0.035, dur: 1.6, vol: 0.8 * near, at, dest: p, rate: pitch });
+    noise({ buf: brown, type: 'bandpass', f0: 260 * pitch, f1: 140, q: 0.7, attack: 0.02, dur: 0.9, vol: 4.5 * near, at, dest: p });
+    // low-mid body at 300–600 Hz: what a small speaker plays of the boom
+    noise({ type: 'bandpass', f0: (300 + 300 * dark) * pitch, f1: 180, q: 0.7, attack: 0.01, dur: 0.4, vol: 0.9 * near, at, dest: p });
     // a little falling tone through the soft clipper, so a phone speaker
     // still hears the depth as overtones; kept low so it doesn't sound tonal
     {
@@ -380,7 +398,7 @@ export function createSynth(ctx, out) {
     const now = ctx.currentTime;
     const dt = bedTime < 0 ? 0 : Math.min(0.25, now - bedTime);
     bedTime = now;
-    glide(bedBus.gain, s.level, 0.4);
+    glide(bedBus.gain, s.level * BED_LEVEL, 0.4);
     if (s.level <= 0.001 && bedBus.gain.value < 0.002) return;
 
     const w = clamp01((s.wind - 6) / 16); // 0 at 6 kts … 1 at 22

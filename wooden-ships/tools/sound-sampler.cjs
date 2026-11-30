@@ -17,15 +17,17 @@ const [dir = 'sound-samples', ...only] = process.argv.slice(2);
 
 // Each scene: seconds long, the bed at time t, and one-off events.
 // bed: { wind, speed, luff, shore, level }; events: [t, name, ...args].
+// Broadsides here fire 0.4 s a gun: the slower ripple the sound is designed
+// for (the game's ripple is still 0.1 s until that gameplay change lands).
 const SCENES = {
   // your broadside, then the other ship's at 300 m and at 700 m, over a quiet sea
   cannon: {
     secs: 14,
     bed: () => ({ wind: 10, speed: 6, luff: 0, shore: Infinity, level: 0.6 }),
     events: [
-      ...[0, 1, 2, 3].map((i) => [0.5 + i * 0.1, 'gun', 0, 0]),
-      ...[0, 1, 2, 3].map((i) => [4.5 + i * 0.1, 'gun', 300, 0.4]),
-      ...[0, 1, 2, 3].map((i) => [9 + i * 0.1, 'gun', 700, -0.5]),
+      ...[0, 1, 2, 3].map((i) => [0.5 + i * 0.4, 'gun', 0, 0]),
+      ...[0, 1, 2, 3].map((i) => [4.5 + i * 0.4, 'gun', 300, 0.4]),
+      ...[0, 1, 2, 3].map((i) => [9 + i * 0.4, 'gun', 700, -0.5]),
     ],
   },
   // the old gun (before this change) and then the new one, a broadside each
@@ -85,8 +87,8 @@ const SCENES = {
     bed: (t) => ({ wind: 15, speed: 8, luff: t > 21 && t < 25 ? 0.7 : 0, shore: 120 + 100 * Math.sin(t / 5), level: 1 }),
     events: [
       [0.3, 'setSail'],
-      ...[0, 1, 2, 3].map((i) => [6 + i * 0.1, 'gun', 0, 0]),
-      ...[0, 1, 2, 3].map((i) => [10 + i * 0.1, 'gun', 400, 0.3]),
+      ...[0, 1, 2, 3].map((i) => [6 + i * 0.4, 'gun', 0, 0]),
+      ...[0, 1, 2, 3].map((i) => [10 + i * 0.4, 'gun', 400, 0.3]),
       [10.5, 'splash'], [11.2, 'hit'], [11.3, 'hit'],
       [16, 'shift'],
     ],

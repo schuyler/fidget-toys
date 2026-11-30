@@ -336,6 +336,22 @@ function stepper(label, key, value, cls = '') {
     <button class="step" data-adj="${key}" data-d="1" aria-label="more ${label}">+</button></div>`;
 }
 
+/**
+ * The lead trooper's whole pool as pills: allocated this stage (player colour),
+ * unspent (lighter), spent earlier this turn (light grey), lost to hits (dark grey).
+ * @param {Unit} u @param {Order} d @param {number} free
+ */
+function tpPills(u, d, free) {
+  const t = game.troopers[u.lead];
+  const shock = Math.min(t.shock, t.pool);
+  const spent = Math.min(t.spent, t.pool - shock);
+  const allocated = Math.min(plot.used(game, u, d), t.pool - shock - spent);
+  const unspent = t.pool - shock - spent - allocated;
+  const kinds = [[allocated, 'alloc'], [unspent, 'free'], [spent, 'spent'], [shock, 'shock']];
+  const pills = kinds.flatMap(([n, k]) => Array(n).fill(`<span class="tp-pill ${k}"></span>`)).join('');
+  return `<span class="tp-pills" role="img" aria-label="${free} of ${plot.budget(game, u)} TP free">${pills}</span>`;
+}
+
 function renderPopover() {
   const u = unitByLead(selected);
   if (!pop || !u || phase !== 'plot') { closePopover(); return; }
@@ -343,7 +359,7 @@ function renderPopover() {
   const free = plot.free(game, u, d);
   let html = '';
   if (pop.kind === 'unit') {
-    html = `<h3>${unitName(u)} · ${free} of ${plot.budget(game, u)} TP free</h3>
+    html = `<h3>${unitName(u)} ${tpPills(u, d, free)}</h3>
       ${stepper('Dodge', 'dodge', d.dodge)}
       ${stepper('Overwatch', 'overwatch', d.overwatch)}
       ${(d.launch ?? 0) > 0 ? stepper('Bomb', 'launch', d.launch ?? 0) : ''}
@@ -375,6 +391,7 @@ function renderPopover() {
       ${bp.friendly ? '<p class="note warn">⚠ One of yours ends up in the blast.</p>' : ''}
       <div class="presets"><button data-act="bomb">Re-aim</button><button data-act="nobomb">Cancel bomb</button><button data-act="done">Done</button></div>`;
   }
+  popEl.style.setProperty('--you', COLORS.sides[me]);
   popEl.innerHTML = html;
   popEl.hidden = false;
   placePopover();

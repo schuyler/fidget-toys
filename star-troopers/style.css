@@ -138,6 +138,12 @@ button:disabled { opacity: 0.4; cursor: default; }
   font-size: 14px;
 }
 #popover h3 { margin: 0 0 6px; font-size: 14px; }
+#popover .tp-pills { display: inline-flex; flex-wrap: wrap; gap: 2px; margin-left: 6px; vertical-align: middle; }
+.tp-pill { width: 8px; height: 14px; border-radius: 4px; }
+.tp-pill.alloc { background: var(--you); }
+.tp-pill.free { background: color-mix(in srgb, var(--you) 35%, transparent); }
+.tp-pill.spent { background: #9aa0b4; }
+.tp-pill.shock { background: #3a3f55; }
 #popover .line { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
 #popover .line .name { width: 76px; color: var(--muted); }
 #popover .line .val { min-width: 20px; text-align: center; font-weight: 600; }

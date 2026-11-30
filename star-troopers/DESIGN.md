@@ -580,6 +580,80 @@ forest, mountains or buildings, and a direct hit over a building is 5 to
 
 
 
+### 11. The Vell against equal CPUs, and the opening race
+
+`margin` is now Hard's default for every faction (Measurements 10 showed
+it's better play and leaves Orrin v Terrans alone), and the Vell's style
+is `keep:2, stayUp:6`. From here every faction plays with it, so these
+measure the factions, not a skill gap. Hard, Lighter, 300 games a
+pairing, the Vell's pairings only, first-named faction's share.
+
+**Swarms.** Knobs tried with swarms on:
+
+| | Terrans v Vell | Orrin v Vell |
+|---|---|---|
+| Swarms off | 59% | 70% |
+| Swarms on | 98% | 96% |
+| `swarmBombs` (the CPU counts a bomb's damage for every member) | 98% | 97% |
+| Stacks of 2 (`swarmStack:2`) | 96% | 91% |
+| Stacks of 2 and `swarmBombs` | 94% | 92% |
+| Deploy spread out (`swarmStack:1`) | 62% | 76% |
+
+Swarms lose to the stacking itself; spread out, the CPU never stacks up,
+and it's swarms off again. In the games they lose on hexes: two stacks
+can't be near three hexes, and 86% of Terrans v swarmed Vell end on all
+three. **Nothing in the sim stops a stack splitting**: every member has
+its own order. Only the interface and the CPU give a stack one order. A
+CPU that split would have something a player can't do; a split control
+in the interface comes first.
+
+**Hovering over held hexes** (`hoverHeld`: guard a hex it already holds
+from the air rather than standing on it; a hex stays yours, and a
+building is cover 6 in the air too). The Vell's time in the air goes from
+69% to 84%, and the balance doesn't move: 59% and 70%. A stronger
+`stayUp` (10) doesn't either; `keep:3` is much worse (95%, 88%).
+
+**The opening race.** Watching who takes hexes (150 games against each,
+Hard, Lighter):
+
+| | Against Terrans | Against Orrin |
+|---|---|---|
+| First hex taken by the opponent | 133 of 150 | 145 of 150 |
+| Hexes held after turn 3, Vell / opponent | 0.83 / 1.11 | 0.66 / 1.62 |
+| Vell win | 41% | 29% |
+
+The Terrans and Orrin take hexes at the end of turn 1: 6 points take off
+and fly 6 cells in the first stage, and the rest flies them on to land.
+A Vell turn is 6 points: take-off 3 leaves 6 cells for the whole turn.
+They can't get there first, and the bases are buildings, where their
+bombs are at their weakest (5 to 1). No CPU change shortens that.
+Keeping nothing back on the first turn (`keepFrom:2`), or only with an
+enemy near (`keepNear:10` or `14`), makes it worse: they win 13–21%,
+since they fly no further in a turn and arrive with nothing to dodge
+with when the first bombs land.
+
+**Starting in the air** (`startAir:1`) gives a Vell the Terrans' 12
+cells on turn 1. With equal CPUs it's no longer too strong (Measurements
+10's 10–16% had `margin` on the Vell's side only):
+
+| | Hard, Lighter | Hard, Standard | Easy, Lighter | Easy, Standard |
+|---|---|---|---|---|
+| No rule change, the Vell's style | T 59, O 70 | T 60, O 85 | T 48, O 59 | T 42, O 75 |
+| Start in the air, the Vell's style | T 18, O 13 | T 14, O 20 | | |
+| Start in the air, `stayUp:6` only | T 33, O 41 | T 31, O 52 | | |
+| Start in the air, `stayUp:2` only | T 35, O 42 | T 36, O 54 | T 22, O 37 | |
+| Start in the air, plain play | T 41, O 51 | T 47, O 65 | T 30, O 40 | T 28, O 58 |
+
+(T: Terrans v Vell; O: Orrin v Vell. Vell mirrors 42–54%.)
+
+- **The opening race was most of the Vell's problem.** Starting in the
+  air with plain play is the closest to even: on average 11 points off
+  50% over those eight, against 15 without it.
+- **On Easy it overshoots against the Terrans** (28–30%).
+- **The Orrin always do 10–20 points better against the Vell than the
+  Terrans do,** with or without it. No rule for the Vell alone fixes
+  both pairings; that's for the forces table.
+
 ## After this
 
 **A terrain layout that's fair without mirroring** (8 shows that growing

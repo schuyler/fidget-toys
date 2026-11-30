@@ -172,10 +172,12 @@ export function scramVerdict(g, horizon = SAVE_HORIZON) {
  * then 'none' (still nothing), 'insert' (drive every rod in, one after
  * another, at the normal speed) or 'scram' (AZ-5). Plays on for `horizon`
  * physics seconds from now (upsets still arriving) and says whether the
- * reactor melted down.
+ * reactor melted down. `out`, if given, gets how many physics seconds after
+ * now it melted (`at`) and why (`cause`).
  * @param {Game} g @param {'none'|'insert'|'scram'} how @param {number} delay @param {number} horizon
+ * @param {{ at?: number, cause?: string | null }} [out]
  */
-export function tryResponse(g, how, delay, horizon) {
+export function tryResponse(g, how, delay, horizon, out) {
   const c = snapshotGame(g), s = c.reactor, xs = s.params.xenonScale;
   if (s.status === 'running') { s.rodsTarget = s.rods; s.pTarget = s.P; }
   const act = s.clock + delay * xs, until = s.clock + horizon * xs;
@@ -190,5 +192,6 @@ export function tryResponse(g, how, delay, horizon) {
     }
     tick(c, input);
   }
+  if (out && s.status === 'meltdown') { out.at = (s.clock - g.reactor.clock) / xs; out.cause = s.cause; }
   return s.status === 'meltdown';
 }

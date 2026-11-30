@@ -194,9 +194,11 @@ const probes = [];
 /** @param {import('../src/shift.js').Game} g @param {string} kind @param {string} op */
 function probeUpset(g, kind, op) {
   const s = g.reactor;
+  /** @type {{ at?: number, cause?: string | null }} */
+  const melt = {};
   return {
-    op, kind, n: s.n, rods: margin(s), X: s.X,
-    none: tryResponse(g, 'none', 0, PROBE_HORIZON),
+    op, kind, n: s.n, rods: margin(s), X: s.X, melt,
+    none: tryResponse(g, 'none', 0, PROBE_HORIZON, melt),
     now: tryResponse(g, 'insert', 0, PROBE_HORIZON),
     insert: tryResponse(g, 'insert', delay, PROBE_HORIZON),
     scram: tryResponse(g, 'scram', delay, PROBE_HORIZON),
@@ -213,7 +215,11 @@ function probeReport() {
         const rows = probes.filter((p) => p.kind === k && f(p) && fm(p));
         if (!rows.length) continue;
         const c = (/** @type {(p: any) => boolean} */ q) => rows.filter(q).length;
-        console.log(`  ${k.padEnd(5)} ${band.padEnd(12)} ${mg.padEnd(10)} ${String(rows.length).padStart(5)}:  ${c((p) => p.none)} / ${c((p) => p.now)} / ${c((p) => p.insert)} / ${c((p) => p.scram)} / ${c((p) => p.insert && !p.scram)}`);
+        const at = rows.filter((p) => p.none).map((p) => p.melt.at).sort((a, b) => a - b);
+        const q = (/** @type {number} */ f) => (at.length ? at[Math.min(at.length - 1, Math.floor(f * at.length))].toFixed(0) : '-');
+        const causes = [...new Set(rows.filter((p) => p.none).map((p) => p.melt.cause))].join('+');
+        console.log(`  ${k.padEnd(5)} ${band.padEnd(12)} ${mg.padEnd(10)} ${String(rows.length).padStart(5)}:  ${c((p) => p.none)} / ${c((p) => p.now)} / ${c((p) => p.insert)} / ${c((p) => p.scram)} / ${c((p) => p.insert && !p.scram)}`
+          + `   hands-off melt at ${q(0)}/${q(0.5)}/${q(0.9)} s (min/median/90%) ${causes}`);
       }
     }
   }

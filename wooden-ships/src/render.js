@@ -393,11 +393,11 @@ export function createRenderer(canvas, assets) {
    * that wide, that colour).
    */
   const BEACH_RIM_WIDTH = 0.8, BEACH_RIM = 'rgb(230, 208, 166)';
-  const BEACH_SHADE = 1.4, BEACH_SHADE_COLOR = 'rgb(194, 163, 114)';
+  const BEACH_SHADE = 1.6, BEACH_SHADE_COLOR = 'rgb(184, 151, 102)';
   const BEACH_LIT_INSET = 0.6, BEACH_LIT = 1.4, BEACH_LIT_COLOR = 'rgba(255, 253, 245, 0.85)';
   /** The grass the same way: a light green rim all round, darker on its shadow side; and the colour of the shadow it casts. */
   const GRASS_RIM_WIDTH = 0.9, GRASS_RIM_LIGHT = 'rgb(112, 188, 122)';
-  const GRASS_SHADE_EDGE = 1.6, GRASS_RIM = 'rgb(74, 144, 84)', GRASS_SHADE = 'rgb(150, 110, 50)';
+  const GRASS_SHADE_EDGE = 1.6, GRASS_RIM = 'rgb(66, 134, 76)', GRASS_SHADE = 'rgb(150, 110, 50)';
   /**
    * What's drawn round one tile piece, made once per piece, size and scale
    * and kept. For a beach piece: (a) its surf, a band 1.8–3.8 m out from its

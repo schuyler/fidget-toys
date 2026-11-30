@@ -99,9 +99,12 @@ the headless tool. Settings the player sees are the five presets in
   Drafting orders is `src/plot.js` and playback is `src/playback.js`: pure,
   `// @ts-check`, no DOM, tested (`test/plot.test.js`, `playback.test.js`,
   `settings.test.js`). `render.js`, `geom.js` (pixel geometry), `main.js`,
-  `index.html` and `style.css` are presentation.
+  `index.html` and `style.css` are presentation. The board's background
+  (ground, terrain regions, buildings, grid) is `backdrop.js`, drawn once
+  into an offscreen canvas; `regions.js` traces terrain outlines (pure,
+  `test/regions.test.js`).
 - `// @ts-check` files: `sim.js`, `hex.js`, `rng.js`, `ai.js`, `plot.js`,
-  `playback.js`, `settings.js`, `net.js`.
+  `playback.js`, `settings.js`, `net.js`, `regions.js`.
 - Online, each side's orders go through `src/net.js` (packed, then
   checked with `checkOrder` on arrival) and both devices run
   `resolveTurn` on the same orders (`test/net.test.js`).

@@ -832,7 +832,7 @@ Each is a sketch, not a rule yet.
     white line of surf 1.8–3.8 m off the beach; and a faint grain on the
     sand. The beach has a thin rim all round, light on the sides facing
     the sun and a darker sand on the sides facing away (its own shape
-    moved 1.2 m down-sun), with a lighter band just inside its sunny
+    moved 1.4 m down-sun), with a lighter band just inside its sunny
     edges, so it reads as raised; an even, heavier rim all round read as
     an outline. The grass is done the same way (a light green rim,
     darker on its shadow side) and casts a soft shadow onto the sand.

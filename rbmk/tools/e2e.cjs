@@ -16,8 +16,13 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 (async () => {
   const browser = await chromium.launch();
   const errors = [];
-  const open = async (viewport, query) => {
+  // Settings are stored in localStorage. The scenarios below were written for
+  // the open-ended shift at today's tuning (Hard), so they pin it; pass null
+  // for a fresh browser (the defaults).
+  const OPEN_HARD = { shift: 'open', level: 'hard' };
+  const open = async (viewport, query, settings = OPEN_HARD) => {
     const ctx = await browser.newContext({ viewport });
+    if (settings) await ctx.addInitScript((v) => { if (!localStorage.getItem('prompt-critical-settings-v1')) localStorage.setItem('prompt-critical-settings-v1', v); }, JSON.stringify(settings));
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errors.push(e.message));
     p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -36,7 +41,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   {
     const { p, ctx } = await open({ width: 1200, height: 860 }, 'seed=7');
     check(await p.isVisible('#start'), 'start dialog shows');
-    check((await p.textContent('#start-seed')) === '#7', 'it names the shift from ?seed');
+    check((await p.textContent('#start-seed')) === '#7 · Open-ended · Hard', 'it names the shift from ?seed, and the settings');
     let s = await dbg(p);
     check(!s.started && s.ticks === 0, 'nothing runs before Start');
     await p.click('#start-go');
@@ -145,6 +150,48 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.waitForSelector('#end[open]');
     const title = await p.textContent('#end-title');
     check(s.shift.status === 'sacked' && title === 'SACKED', `untended: ${title} after ${(s.reactor.clock / 3600).toFixed(1)} game h`);
+    await ctx.close();
+  }
+
+  // 2b. Settings: the defaults in a fresh browser, changing them from the start
+  // screen, Cancel and Defaults, and that they're kept.
+  {
+    const { p, ctx } = await open({ width: 375, height: 548 }, 'seed=5', null);
+    let s = await dbg(p);
+    check(s.settings.shift === 'night' && s.settings.level === 'easy', `defaults: ${s.settings.shift}, ${s.settings.level}`);
+    check((await p.textContent('#start-seed')) === '#5 · Night · Easy', 'the start screen names the settings');
+    check(s.shift.endAt === 8 * 3600 && s.reactor.xenonScale === 60, `Night, Easy: handover at 08:00, xenonScale ${s.reactor.xenonScale}`);
+    await p.click('#start-settings');
+    await p.waitForSelector('#settings[open]');
+    check(await p.isChecked('#settings input[name=shift][value=night]') && await p.isChecked('#settings input[name=level][value=easy]'), 'the dialog shows the settings in force');
+    const fits = await p.evaluate(() => { const d = document.getElementById('settings'); return d.scrollHeight <= d.clientHeight && d.getBoundingClientRect().bottom <= innerHeight; });
+    check(fits, '375×548: the settings dialog fits without scrolling');
+    if (shots) await p.screenshot({ path: `${shots}/settings.png` });
+    await p.click('#settings label:has(input[value=open])');
+    await p.click('#settings label:has(input[value=hard])');
+    await p.click('#settings button[value=cancel]');
+    s = await dbg(p);
+    check(s.settings.shift === 'night' && s.settings.level === 'easy', 'Cancel changes nothing');
+    await p.click('#start-settings');
+    await p.click('#settings label:has(input[value=open])');
+    await p.click('#settings label:has(input[value=normal])');
+    await p.click('#settings button[value=apply]');
+    s = await dbg(p);
+    check(!(await p.isVisible('#settings')) && await p.isVisible('#start'), 'Save goes back to the start screen');
+    check(s.settings.shift === 'open' && s.settings.level === 'normal' && s.seed === 5, 'Save keeps the shift number and applies the settings');
+    check(s.shift.endAt === 0 && s.reactor.xenonScale === 96, `Open-ended, Normal: no handover, xenonScale ${s.reactor.xenonScale}`);
+    check((await p.textContent('#start-seed')) === '#5 · Open-ended · Normal', 'the start screen shows the new settings');
+    await p.reload();
+    s = await dbg(p);
+    check(s.settings.shift === 'open' && s.settings.level === 'normal', 'settings are kept after a reload');
+    await p.click('#start-settings');
+    await p.click('#settings button[value=reset]');
+    s = await dbg(p);
+    check(s.settings.shift === 'night' && s.settings.level === 'easy' && s.shift.endAt === 8 * 3600, 'Defaults puts back Night and Easy');
+    await p.evaluate(() => localStorage.setItem('prompt-critical-settings-v1', '{"shift":"x","level":"toString"}'));
+    await p.reload();
+    s = await dbg(p);
+    check(s.settings.shift === 'night' && s.settings.level === 'easy', 'unknown stored values fall back to the defaults');
     await ctx.close();
   }
 

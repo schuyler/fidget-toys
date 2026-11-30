@@ -198,8 +198,8 @@ dialog {
 }
 dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 dialog h2 { margin: 0 0 8px; }
-dialog menu { display: flex; gap: 10px; justify-content: flex-end; padding: 0; margin: 16px 0 0; }
-dialog menu button { min-height: 44px; }
+dialog menu { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; padding: 0; margin: 16px 0 0; }
+dialog menu button { min-height: 44px; white-space: nowrap; }
 .tagline { color: var(--digits); margin-top: 0; }
 .hint { color: var(--dim); font-size: 13px; }
 .rules { padding-left: 18px; margin: 0; font-size: 14px; line-height: 1.4; }
@@ -215,6 +215,17 @@ dialog menu button { min-height: 44px; }
 .rules-foot menu { margin: 0; }
 .pager { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--dim); }
 .pager button { width: 44px; min-height: 44px; padding: 0; }
+/* Settings: one row of options per setting (as Wooden Ships). */
+#settings .row { margin: 12px 0; }
+.row-name { font-size: 13px; color: var(--dim); margin-bottom: 5px; }
+.opts { display: flex; border: 1px solid var(--edge); border-radius: 9px; overflow: hidden; background: var(--bg); }
+.opts label { flex: 1; position: relative; cursor: pointer; }
+.opts label + label { border-left: 1px solid var(--edge); }
+.opts input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; } /* hidden but focusable */
+.opts span { display: block; padding: 10px 4px; text-align: center; font-size: 14px; white-space: nowrap; }
+.opts input:checked + span { background: var(--digits); color: var(--bg); font-weight: 600; }
+.opts input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: -3px; }
+#settings .hint { line-height: 1.45; }
 #end-title.bad { color: var(--bad); }
 #end-title.good { color: var(--ok); }
 #end-stats { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; }

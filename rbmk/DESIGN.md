@@ -628,13 +628,52 @@ runaway: a 0.13 s doubling time. 0.98 was the other candidate (greedy
 19/40, gentle 17/40); 0.985 was picked as the smaller change, with
 gentle still clearly behind cautious.
 
+## The night: design intent
+
+Decided after the night plan experiment, for the night as the main game:
+
+- **Unpredictable, for replay value.** Telling which events only need
+  rebalancing and which lead to an excursion should take a real
+  understanding of the reactor's state (xenon, rod margin, power level,
+  flow), not of event names. The same event should be harmless in one
+  state and deadly in another, and the order of events should mislead,
+  not just vary.
+- **Every night guarantees the 1986 conditions** at some point: low power,
+  a xenon pit, and the temptation to pull rods below the 15-rod minimum.
+  What happens in or around them must not be predictable.
+- **No fixed shape.** The first plan always runs load following, one pit,
+  then a trigger at the end of the pit, so a player learns that danger
+  comes when the pit ends. Triggers should land mid-pit or later too; the
+  same events should come at harmless moments (a test or an urgent rise
+  from a healthy state, a bus loss at full power with plenty of margin);
+  quiet stretches can come right before danger.
+- **Red herrings**: scary but harmless events (big surges at full power
+  with margin, relief valves, short power surges you can catch). Scramming
+  at every alarm should lose, and so should ignoring every alarm.
+- **Clues, not labels.** A skilled player should have things to read, such
+  as the day shift's history on the teletype (how long the unit has held
+  half power). Clues inform; they never give it away.
+- **Difficulty is a setting** (above, "Settings"): with a fixed 8 game
+  hours, shift length is pace, plus possibly tolerances, pit depth and
+  trigger danger.
+
+Plan of work, in order: (1) settings, *built*; (2) the night playable in
+the browser; (3) earn heroism (the first open question); (4) variety and
+deception, with headless checks that every event type, red herrings
+included, sometimes ends harmlessly and sometimes doesn't, that a bot
+scramming on event names does worse than cautious, that cautious never
+melts, and that where danger arrives varies; (5) difficulty and pacing,
+each level with its own checks, and the rating retuned for 8-hour nights
+(`holdFade` is 18 game hours, which a night never reaches).
+
 ## The night plan (experiment, off by default)
 
 A fixed 8-hour shift (00:00–08:00) that guarantees the 1986 conditions
 at some point, and keeps what happens there unpredictable. It's
 `src/script.js`, switched on with `script: 1` (`createGame` parameters;
-`node rbmk/tools/headless.js 200 script=1`). The browser doesn't use it
-yet.
+`node rbmk/tools/headless.js 200 script=1`). The browser offers it as the
+Night shift (the default), though its start line, teletype notes and
+handover screen are still to do.
 
 - **Start**: the day shift's half power, held 2–10 hours (the seed's
   pick) after full power, so iodine and xenon start high and the pit
@@ -708,11 +747,30 @@ headless operators: *quitter* (cautious, but AZ-5 at the first warning),
   night, so those parts of each score are untested by bots: heroism
   needs a runaway inside the rules, which cautious never has.
 
-## Settings (presets, as in the other toys) (open)
+## Settings (presets, as in the other toys)
 
-Maybe three: **Pace** (relaxed / standard / brisk: the time scales),
-**Dispatcher** (calm / demanding: order frequency and tolerances), and
-**Instruments** (full / 1986: whether the margin printout exists at all).
+Two settings on the start screen (and the end screen), `CHOICES` in
+`main.js`, kept in localStorage (`prompt-critical-settings-v1`):
+
+| Setting | Choices | Default | What it sets |
+|---|---|---|---|
+| Shift | Night, Open-ended | Night | `script` 1 or 0: the night plan (00:00 to the 08:00 handover) or the shift that lasts until it ends badly |
+| Difficulty | Easy, Normal, Hard | Easy | `xenonScale` 60, 96, 120: a game hour takes 60, 37.5 or 30 real s, so the night takes about 8, 5 or 4 minutes before slow motion |
+
+- **Difficulty is pace.** Xenon, the orders, the rating and the clock run
+  in game time; kinetics, rods, steam and pump surges in physics time. So
+  a slower clock gives a player more real time to see a pit coming and to
+  follow xenon burning off, while a pump surge is the same reflex test at
+  every level. Hard is the tuning every headless result in this file was
+  measured at. Tolerances, pit depth and trigger danger don't vary by
+  level yet (step 5 of the night's plan of work, below).
+- **The bots can't see pace.** They look every half physics second, which
+  pace doesn't change, so at `script=1` cautious's handover score is
+  81.9 / 85.2 / 86.1 at Hard / Normal / Easy and the meltdown counts
+  barely move. Checking each level headless needs a bot whose reaction
+  delay counts in real time (ticks), as a person's does.
+- Earlier ideas, not built: Dispatcher (calm / demanding) and Instruments
+  (full / 1986: whether the margin printout exists).
 
 ## Two-player co-op (later)
 

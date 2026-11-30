@@ -2,6 +2,7 @@
 // the reactor changes only through shift.js's tick(), whose input goes to
 // setControls and scram. Floats and Math.random are fine here.
 //
+// Settings (CHOICES, as the other toys) are kept in localStorage.
 // URL: ?seed=N plays a given shift. ?debug shows hidden state, and with it
 // &speed=N runs N ticks per tick's worth of real time (same ticks, so the
 // same game; for tests).
@@ -14,6 +15,34 @@ const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.get
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
 const speed = debug ? Math.max(1, Math.min(200, Number(params.get('speed')) || 1)) : 1;
+
+// The settings players see: two choices, each a preset. The tuning parameters
+// live in sim.js, orders.js, upsets.js and script.js and aren't exposed.
+// shift: the night plan (script.js, 00:00 to the 08:00 handover) or open-ended.
+// level: the pace, as game seconds per physics second (xenonScale). Kinetics,
+// rods and pump surges run in physics time, so they're as fast at every level;
+// xenon, orders and the clock run in game time, so Easy gives twice the real
+// time to see a pit coming. Hard is the tuning the headless results use.
+const CHOICES = {
+  shift: { night: 1, open: 0 },
+  level: { easy: 60, normal: 96, hard: 120 },
+};
+const SHIFT_NAMES = { night: 'Night', open: 'Open-ended' };
+const LEVEL_NAMES = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+const SETTINGS_KEY = 'prompt-critical-settings-v1';
+const defaultSettings = { shift: 'night', level: 'easy' };
+/** @param {any} raw @returns {{ shift: keyof typeof CHOICES.shift, level: keyof typeof CHOICES.level }} */
+function sanitize(raw) {
+  const out = /** @type {any} */ ({ ...defaultSettings });
+  if (raw && typeof raw === 'object') {
+    for (const k of /** @type {const} */ (['shift', 'level'])) {
+      if (typeof raw[k] === 'string' && Object.hasOwn(CHOICES[k], raw[k])) out[k] = raw[k];
+    }
+  }
+  return out;
+}
+let settings = sanitize(null);
+try { settings = sanitize(JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null')); } catch { /* storage unavailable: use defaults */ }
 
 /** @type {ReturnType<typeof createGame>} */
 let game;
@@ -351,14 +380,14 @@ function newGame(s) {
   const q = new URLSearchParams(location.search);
   q.set('seed', String(seed));
   history.replaceState(null, '', `?${q.toString().replace(/=(&|$)/g, '$1')}`);
-  game = createGame(seed);
+  game = createGame(seed, { script: CHOICES.shift[settings.shift], xenonScale: CHOICES.level[settings.level] });
   over = false;
   scramPending = false;
   scramPressed = false;
   verdict = '';
   $('teletype').replaceChildren();
   ratingHist = [];
-  $('start-seed').textContent = `#${seed}`;
+  $('start-seed').textContent = `#${seed} · ${SHIFT_NAMES[settings.shift]} · ${LEVEL_NAMES[settings.level]}`;
   syncControls();
   unlockControls();
   draw();
@@ -538,6 +567,28 @@ $('btn-rules').addEventListener('click', () => { resumeAfterRules = running; pau
 $('start-rules').addEventListener('click', () => { resumeAfterRules = false; openRules(); });
 rules.addEventListener('close', () => { if (resumeAfterRules) resume(); });
 $('start-go').addEventListener('click', start);
+
+// Settings open over the start or end screen and take effect from the next
+// shift: a new game is set up behind the start screen at once (same seed).
+const settingsDialog = /** @type {HTMLDialogElement} */ ($('settings'));
+const settingsForm = /** @type {HTMLFormElement} */ ($('settings-form'));
+function openSettings() {
+  for (const [k, v] of Object.entries(settings)) {
+    const el = /** @type {RadioNodeList | null} */ (settingsForm.elements.namedItem(k));
+    if (el) el.value = v;
+  }
+  settingsDialog.showModal();
+}
+settingsForm.addEventListener('submit', (e) => {
+  const submitter = /** @type {HTMLButtonElement | null} */ (/** @type {SubmitEvent} */ (e).submitter);
+  if (submitter?.value === 'reset') settings = sanitize(null);
+  else if (submitter?.value === 'apply') settings = sanitize(Object.fromEntries(new FormData(settingsForm)));
+  else return;
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* ignore */ }
+  if (!started) newGame(seed);
+});
+$('start-settings').addEventListener('click', openSettings);
+$('end-settings').addEventListener('click', openSettings);
 $('end-same').addEventListener('click', () => { newGame(seed); start(); });
 $('end-new').addEventListener('click', () => { newGame(1 + Math.floor(Math.random() * 999999)); start(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
@@ -551,7 +602,7 @@ newGame(Number(params.get('seed')) || 1 + Math.floor(Math.random() * 999999));
 /** For browser tests: the state the page is showing. */
 // @ts-ignore
 window.promptCriticalDebug = () => ({
-  seed, started, running, over, ticks: game.ticks, want: { ...want }, verdict, byTheBook: byTheBook(game),
-  reactor: { status: game.reactor.status, cause: game.reactor.cause, rodsTarget: game.reactor.rodsTarget * 60, pTarget: game.reactor.pTarget, slow: game.reactor.slow, clock: game.reactor.clock },
-  shift: { status: game.shift.status, rating: game.shift.rating, order: { ...game.shift.order } },
+  seed, settings: { ...settings }, started, running, over, ticks: game.ticks, want: { ...want }, verdict, byTheBook: byTheBook(game),
+  reactor: { status: game.reactor.status, cause: game.reactor.cause, rodsTarget: game.reactor.rodsTarget * 60, pTarget: game.reactor.pTarget, slow: game.reactor.slow, clock: game.reactor.clock, xenonScale: game.reactor.params.xenonScale },
+  shift: { status: game.shift.status, endAt: game.shift.endAt, rating: game.shift.rating, order: { ...game.shift.order } },
 });

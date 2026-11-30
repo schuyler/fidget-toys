@@ -499,12 +499,20 @@ Measured (`tools/headless.js 100`, Hard against Hard):
 
 | Galaxy | First mover wins | At the 60-round limit | Rounds | Relics captured per game | Fourth relic taken back |
 |---|---|---|---|---|---|
-| small | 48% | 3% | 25.7 | 1.6 | ~25% |
-| medium | 49% | 2% | 24.2 | 1.7 | ~50% |
-| large | 47% | 1% | 25.0 | 1.1 | ~25% |
+| small | 39% | 4% | 25.1 | 1.2 | ~25% |
+| medium | 42% | 2% | 23.5 | 0.8 | ~50% |
+| large | 44% | 2% | 26.4 | 1.2 | ~25% |
 
-The first deliverer wins 57–60% (60 games a size). The fourth-relic
-column comes from 40 games a size with a scratch script, not headless.
+Captures swing by about ±0.4 between runs of 100. The first deliverer
+wins 57–60% (60 games a size). The fourth-relic column comes from 40
+games a size with a scratch script, not headless.
+
+The second seat still leans ahead. With civ 1 moving first instead
+(same galaxies), civ 1 wins 52% / 51% / 57%, so over 600 games civ 1's
+seat wins about 56% and moving second adds 2–3 points. The CPU's own
+tie-breaks are mirrored, so what's left is in the rules (for instance a
+raid picks between equally weak stacks by cell index) or noise. Step 4's
+first-mover measurement should settle which.
 
 Rough edges: stacks sometimes go back and forth between neighbouring
 hexes when two goals pull about evenly (5–9% of jumps go straight back);

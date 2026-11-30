@@ -974,6 +974,20 @@ const settingsDialog = /** @type {HTMLDialogElement} */ ($('settings'));
 const form = /** @type {HTMLFormElement} */ ($('settings-form'));
 /** @type {HTMLDialogElement|null} */ let returnTo = null;
 
+// How to play is two pages; it always opens on the first.
+const pages = [...document.querySelectorAll('#rules .page')];
+let page = 0;
+function showPage(/** @type {number} */ n) {
+  page = Math.max(0, Math.min(pages.length - 1, n));
+  pages.forEach((el, i) => { /** @type {HTMLElement} */ (el).hidden = i !== page; });
+  $('page-num').textContent = `${page + 1} / ${pages.length}`;
+  /** @type {HTMLButtonElement} */ ($('page-prev')).disabled = page === 0;
+  /** @type {HTMLButtonElement} */ ($('page-next')).disabled = page === pages.length - 1;
+}
+$('page-prev').addEventListener('click', () => showPage(page - 1));
+$('page-next').addEventListener('click', () => showPage(page + 1));
+function openRules() { showPage(0); rulesDialog.showModal(); }
+
 function detour(/** @type {HTMLDialogElement} */ from, /** @type {() => void} */ open) {
   returnTo = from;
   from.close();
@@ -1010,7 +1024,7 @@ $('start-new').addEventListener('click', () => { startDialog.close(); newGame();
 $('start-online').addEventListener('click', () => { startDialog.close(); online.host(); });
 $('start-join').addEventListener('click', () => { startDialog.close(); online.join(); });
 $('start-settings').addEventListener('click', () => detour(startDialog, openSettings));
-$('start-rules').addEventListener('click', () => detour(startDialog, () => rulesDialog.showModal()));
+$('start-rules').addEventListener('click', () => detour(startDialog, openRules));
 startDialog.addEventListener('cancel', (e) => { e.preventDefault(); $('start-new').click(); });
 
 $('btn-menu').addEventListener('click', () => {
@@ -1026,7 +1040,7 @@ $('pause-leave').addEventListener('click', () => { pauseDialog.close(); online.l
 $('pause-resume').addEventListener('click', () => pauseDialog.close());
 $('pause-new').addEventListener('click', () => { pauseDialog.close(); newGame(); });
 $('pause-settings').addEventListener('click', () => detour(pauseDialog, openSettings));
-$('pause-rules').addEventListener('click', () => detour(pauseDialog, () => rulesDialog.showModal()));
+$('pause-rules').addEventListener('click', () => detour(pauseDialog, openRules));
 
 // ---------------------------------------------------------------------------
 // Network play. The host (side 0, blue, at the bottom) deals: a seed and

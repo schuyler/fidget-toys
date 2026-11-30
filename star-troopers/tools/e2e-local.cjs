@@ -303,7 +303,11 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.goto(`${BASE}?debug&seed=5`);
     await p.click('#start-rules');
     await p.waitForTimeout(150);
-    check(await p.$eval('#rules', (d) => d.scrollTop === 0 && d.scrollHeight > d.clientHeight), 'How to play opens at the top');
+    check(await p.$eval('#rules', (d) => d.scrollTop === 0), 'How to play opens at the top');
+    const pagesShown = () => p.$$eval('#rules .page', (els) => els.map((e) => !e.hidden));
+    check(JSON.stringify(await pagesShown()) === '[true,false]' && await p.$eval('#page-prev', (b) => b.disabled), 'How to play opens on page 1 of 2');
+    await p.click('#page-next');
+    check(JSON.stringify(await pagesShown()) === '[false,true]' && (await p.textContent('#page-num')) === '2 / 2' && await p.$eval('#page-next', (b) => b.disabled), 'the arrow turns to page 2');
     await p.keyboard.press('Escape');
     await p.click('#start-new');
     await p.waitForTimeout(200);

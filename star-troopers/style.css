@@ -300,6 +300,11 @@ dialog.menu h1 { margin: 0 0 18px; font-size: 30px; letter-spacing: 0.5px; }
 ul.rules { padding-left: 18px; margin: 0 0 8px; font-size: 14px; line-height: 1.45; }
 ul.rules li { margin: 8px 0; color: var(--muted); }
 ul.rules b { color: var(--text); }
+.page h3 { margin: 4px 0 0; font-size: 15px; }
+.page[hidden] { display: none; }
+.pager { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 4px 0; font-size: 14px; color: var(--muted); }
+.pager button { width: 40px; height: 32px; border-radius: 8px; border: 1px solid var(--edge); background: var(--bg); color: var(--text); font: inherit; }
+.pager button:disabled { opacity: 0.4; cursor: default; }
 
 /* A dialog's heading takes focus when it opens, so a long one opens at the top. */
 h2[tabindex="-1"]:focus { outline: none; }

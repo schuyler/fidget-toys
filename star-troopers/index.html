@@ -62,17 +62,30 @@
   <dialog id="rules">
     <form method="dialog">
       <h2 tabindex="-1" autofocus>How to play</h2>
-      <ul class="rules">
-        <li><b>You have 12 turns</b> to capture all three planetary bases or wipe out the opposition. If time runs out, whoever holds more bases wins. To capture a base, stand a trooper on it with no enemy nearby. It's yours until the enemy takes it back.</li>
-        <li><b>Troopers spend Task Points to take action:</b> moving, shooting, dodging. Getting hit limits a trooper's Task Points; they recover only while nobody's hitting them. When their Task Points hit zero, they're down for the count.</li>
-        <li><b>Each turn has two stages.</b> Both sides give their orders in secret, then everything happens at once. Task Points refill each turn, and a trooper can spend up to 6 each stage. Unspent points are wasted.</li>
-        <li><b>Giving orders:</b> tap a trooper, then tap a shaded cell to move, or tap an enemy to shoot. Tap your trooper again for dodge, overwatch and bombs. Press <b>Commit</b> when you're done.</li>
-        <li><b>Shots are taken before movement.</b> Spending points improves aim. Terrain, range, movement, and dodging can make a target harder to hit.</li>
-        <li><b>Overwatch</b> holds points back for firing at the first enemy that moves within range. Hitting an enemy pins them in place.</li>
-        <li><b>Bombs</b> can be lobbed over obstacles and go off after a short delay. Dodging troopers can throw the bomb off target. The blast hits every trooper nearby, friend or foe.</li>
-        <li><b>Leaders (★)</b> command nearby troopers, and troopers under command fire first. Their hits take effect right away. The telepathic Vell are always in command.</li>
-        <li><b>Factions:</b> Terrans bounce back fast. Orrin are stronger and faster, but slower to recover. The Vell have deadly aim and better dodging, but are weaker and slower than the others.</li>
-      </ul>
+      <section class="page">
+        <h3>The basics</h3>
+        <ul class="rules">
+          <li><b>You have 12 turns</b> to capture all three planetary bases or wipe out the opposition. If time runs out, whoever holds more bases wins. To capture a base, stand a trooper on it with no enemy nearby. It's yours until the enemy takes it back.</li>
+          <li><b>Troopers spend Task Points to take action:</b> moving, shooting, dodging. Getting hit limits a trooper's Task Points; they recover only while nobody's hitting them. When their Task Points hit zero, they're down for the count.</li>
+          <li><b>Each turn has two stages.</b> Both sides give their orders in secret, then everything happens at once. Task Points refill each turn, and a trooper can spend up to 6 each stage. Unspent points are wasted.</li>
+          <li><b>Giving orders:</b> tap a trooper, then tap a shaded cell to move, or tap an enemy to shoot. Tap your trooper again for dodge, overwatch and bombs. Press <b>Commit</b> when you're done.</li>
+        </ul>
+      </section>
+      <section class="page" hidden>
+        <h3>Combat</h3>
+        <ul class="rules">
+          <li><b>Shots are taken before movement.</b> Spending points improves aim. Terrain, range, movement, and dodging can make a target harder to hit.</li>
+          <li><b>Overwatch</b> holds points back for firing at the first enemy that moves within range. Hitting an enemy pins them in place.</li>
+          <li><b>Bombs</b> can be lobbed over obstacles and go off after a short delay. Dodging troopers can throw the bomb off target. The blast hits every trooper nearby, friend or foe.</li>
+          <li><b>Leaders (★)</b> command nearby troopers, and troopers under command fire first. Their hits take effect right away. The telepathic Vell are always in command.</li>
+          <li><b>Factions:</b> Terrans bounce back fast. Orrin are stronger and faster, but slower to recover. The Vell have deadly aim and better dodging, but are weaker and slower than the others.</li>
+        </ul>
+      </section>
+      <div class="pager">
+        <button type="button" id="page-prev" aria-label="Previous page">←</button>
+        <span id="page-num">1 / 2</span>
+        <button type="button" id="page-next" aria-label="Next page">→</button>
+      </div>
       <p class="hint">Learn more about the game from the full <a href="https://github.com/schuyler/fidget-toys/blob/main/star-troopers/RULES.md" target="_blank" rel="noopener">rule set</a>. An homage to Tom Walczyk's <i>StarSoldier</i> (SPI, 1977).</p>
       <menu>
         <button value="back" class="primary">Back</button>

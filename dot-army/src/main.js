@@ -40,7 +40,7 @@ const SQRT3 = Math.sqrt(3);
 // v2: only the six simple choices are stored, so values from the old
 // advanced fields can't linger invisibly.
 const SETTINGS_KEY = 'dot-army-settings-v2';
-const defaultSettings = { mode: 'cpu-easy', size: 'medium', speed: 'average', spawns: 'some', targets: '3', obstacles: 'none' };
+const defaultSettings = { mode: 'cpu-easy', size: 'medium', speed: 'average', spawns: 'some', targets: '1', obstacles: 'none' };
 /** @param {any} raw */
 function sanitize(raw) {
   const out = { ...defaultSettings };

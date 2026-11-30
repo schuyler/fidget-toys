@@ -25,9 +25,15 @@ const handover = debug ? Math.max(0, Math.min(8, Math.round(Number(params.get('h
 // rods and pump surges run in physics time, so they're as fast at every level;
 // xenon, orders and the clock run in game time, so Easy gives twice the real
 // time to see a pit coming. Hard is the tuning the headless results use.
+// Easy also never starts the night in the pit (startPit: a first night
+// shouldn't open on a poisoned reactor); headless.js LEVELS matches these.
 const CHOICES = {
   shift: { night: 1, open: 0 },
-  level: { easy: 60, normal: 96, hard: 120 },
+  level: {
+    easy: { xenonScale: 60, startPit: 0 },
+    normal: { xenonScale: 96, startPit: 0.33 },
+    hard: { xenonScale: 120, startPit: 0.33 },
+  },
 };
 const SHIFT_NAMES = { night: 'Night', open: 'Open' };
 const LEVEL_NAMES = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
@@ -395,7 +401,7 @@ function newGame(s) {
   q.set('seed', String(seed));
   history.replaceState(null, '', `?${q.toString().replace(/=(&|$)/g, '$1')}`);
   const night = CHOICES.shift[settings.shift];
-  game = createGame(seed, { script: night, xenonScale: CHOICES.level[settings.level], ...(night && handover ? { shiftHours: handover } : {}) });
+  game = createGame(seed, { script: night, ...CHOICES.level[settings.level], ...(night && handover ? { shiftHours: handover } : {}) });
   over = false;
   scramPending = false;
   scramPressed = false;

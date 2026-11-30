@@ -801,7 +801,13 @@ shift (the default setting).
   rule-breakers' meltdowns by hour are 00h 8, 01h 2, 02h 1, 03h 4, 04h 8,
   05h 9, 06h 4, 07h 6 (18–24% before 03:00 on three seed sets), and the
   human bot's floors were lowered (Easy 80 / 88% handovers, Normal 75 /
-  87%, Hard 72 / 85%). Starting in the pit is on at every level.
+  87%, Hard 72 / 85%). Starting in the pit is on at Normal and Hard only
+  (`startPit` in main.js `CHOICES.level`): Easy is the default, so it's
+  most people's first night, and opening a first game on a poisoned
+  reactor near the rule teaches nothing; the predictability it fixes is a
+  skilled player's problem. Easy keeps its floors (80 / 90%), and its
+  danger bunches late again (the busiest hour up to 38% of meltdowns; the
+  timing check allows 40% without pit starts, 35% with).
 - **Red herrings**: 1–3 a night, the same events at harmless moments, in
   load following an hour clear of the pit and its trigger and at 500 MWe
   or more: a bus loss, a turbine test at the power the unit is at

@@ -56,11 +56,12 @@ const OPS = {
  * on its share of handovers. levels=1 runs all three and checks they're in order.
  */
 const LEVELS = {
-  // Lowered when a third of nights began starting in the pit (taking over a
-  // poisoned reactor sacks a person more often, the faster the clock).
-  easy: { xenonScale: 60, humanFloor: 80, handovers: 0.88 },
-  normal: { xenonScale: 96, humanFloor: 75, handovers: 0.87 },
-  hard: { xenonScale: 120, humanFloor: 72, handovers: 0.85 },
+  // Normal and Hard start a third of nights in the pit (startPit, as main.js
+  // CHOICES), so their floors are lower: taking over a poisoned reactor sacks
+  // a person more often, the faster the clock. Easy never does.
+  easy: { xenonScale: 60, startPit: 0, humanFloor: 80, handovers: 0.9 },
+  normal: { xenonScale: 96, startPit: 0.33, humanFloor: 75, handovers: 0.87 },
+  hard: { xenonScale: 120, startPit: 0.33, humanFloor: 72, handovers: 0.85 },
 };
 let levelsMode = false;
 
@@ -77,7 +78,11 @@ for (const kv of args.slice(1)) {
   else if (k === 'seed') firstSeed = Number(v);
   else if (k === 'trace') trace = Number(v);
   else if (k === 'glance') glance = v;
-  else if (k === 'level') overrides.xenonScale = LEVELS[/** @type {keyof typeof LEVELS} */ (v)].xenonScale; // the browser's Difficulty
+  else if (k === 'level') { // the browser's Difficulty
+    const L = LEVELS[/** @type {keyof typeof LEVELS} */ (v)];
+    overrides.xenonScale = L.xenonScale;
+    overrides.startPit = L.startPit;
+  }
   else if (k === 'levels') levelsMode = true;
   else if (k === 'probe') probe = Number(v);   // 1: at every upset, try the responses (below)
   else if (k === 'delay') delay = Number(v);   // physics s of reaction before a response, for probe
@@ -414,7 +419,7 @@ function runLevels() {
     let minutes = 0;
     for (const name of names) {
       const rows = [];
-      for (let i = 0; i < count; i++) rows.push(runShift(name, firstSeed + i, { ...overrides, script: 1, xenonScale: L.xenonScale }));
+      for (let i = 0; i < count; i++) rows.push(runShift(name, firstSeed + i, { ...overrides, script: 1, xenonScale: L.xenonScale, startPit: L.startPit }));
       const m = rows.reduce((a, r) => a + SCHEMES.night(r), 0) / count;
       const hand = rows.filter((r) => r.outcome === 'handover'), melt = rows.filter((r) => r.outcome === 'meltdown').length;
       mean[lv][name] = m;
@@ -581,10 +586,12 @@ function scriptReport() {
   for (const r of melts) hours[Math.min(7, Math.floor(r.meltAt / HOUR))]++;
   console.log(`\nRule-breakers' meltdowns by hour of the night: ${hours.map((h, i) => `${String(i).padStart(2, '0')}h ${h}`).join('  ')}`);
   const share = melts.length ? Math.max(...hours) / melts.length : 1;
-  checks.push([`danger arrives at different times: meltdowns in ${hours.filter((h) => h > 0).length} of 8 hours, the busiest ${Math.round(100 * share)}%`, hours.filter((h) => h > 0).length >= 5 && share <= 0.35]);
+  // Without pit starts (Easy) danger bunches in the late pit hours: a looser cap.
+  const cap = overrides.startPit === 0 ? 0.4 : 0.35;
+  checks.push([`danger arrives at different times: meltdowns in ${hours.filter((h) => h > 0).length} of 8 hours, the busiest ${Math.round(100 * share)}% (≤ ${100 * cap}%)`, hours.filter((h) => h > 0).length >= 5 && share <= cap]);
   // ...including early: the first three hours aren't safe (nights that start in the pit).
   const early = hours[0] + hours[1] + hours[2];
-  checks.push([`danger can come early: ${early} of ${melts.length} meltdowns before 03:00`, early >= 0.1 * melts.length]);
+  if (overrides.startPit !== 0) checks.push([`danger can come early: ${early} of ${melts.length} meltdowns before 03:00`, early >= 0.1 * melts.length]);
 
   // Boredom: how much of a careful night asks something of the operator.
   if (all.cautious) {

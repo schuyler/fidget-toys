@@ -6,7 +6,7 @@
 
 import {
   living, spendable, pathCost, enterCost, los, occupants, canShare, idle, defenceOf, meanFireShock, cancelDodge,
-  dodgeValue, blastCells, meanBlastShock, landChance, coverValue, BLAST, ROCK, OPEN, COVER,
+  dodgeValue, blastCells, meanBlastShock, landChance, BLAST, ROCK,
 } from './sim.js';
 import { hexDist } from './hex.js';
 
@@ -186,8 +186,6 @@ export function adjust(game, u, d, key, delta) {
   return { ...d, [key]: Math.max(0, Math.min(cur + room, cur + delta)) };
 }
 
-const openCover = (/** @type {Game} */ game) => COVER[OPEN] * game.params.coverScale;
-
 /**
  * What a shot would do if the target stood still and didn't dodge. A swarm
  * of three fires one pooled shot at three times the attack; a pair fires
@@ -243,63 +241,6 @@ export function bombPreview(game, u, cell, points, drafts) {
     .filter((f) => dist.has(f.cell))
     .map((f) => ({ id: f.id, shock: meanBlastShock(game, BLAST[/** @type {number} */ (dist.get(f.cell))], f.cell) }));
   return { cells, land: landChance(sd), hits, friendly };
-}
-
-// ---- Quick orders ----
-
-/** Hold + watch: stay put, a third into dodge, the rest into overwatch. */
-export function holdWatch(/** @type {Game} */ game, /** @type {Unit} */ u) {
-  const b = budget(game, u);
-  const dodge = Math.floor(b / 3);
-  return { ...idle(), dodge, overwatch: b - dodge };
-}
-
-/** A move to `end`, with every point left over in dodge. */
-function moveAndDodge(/** @type {Game} */ game, /** @type {Unit} */ u, /** @type {number} */ end) {
-  const path = /** @type {number[]} */ (route(game, u, end));
-  return { ...idle(), path, dodge: budget(game, u) - pathCost(game, u.cell, path) };
-}
-
-/**
- * To cover: the cover in reach nearest a victory hex this side doesn't
- * hold (any hex, if it holds them all), then the best cover, then the
- * cheapest; the rest into dodge. null if there's no cover in reach.
- * @param {Game} game @param {Unit} u
- */
-export function toCover(game, u) {
-  const side = game.troopers[u.lead].side;
-  const cost = reachable(game, u, budget(game, u));
-  let hexes = game.victory.filter((v) => v.owner !== side).map((v) => v.cell);
-  if (!hexes.length) hexes = game.victory.map((v) => v.cell);
-  const near = (/** @type {number} */ c) => (hexes.length ? Math.min(...hexes.map((h) => hexDist(game.grid, c, h))) : 0);
-  let best = -1;
-  for (let c = 0; c < game.grid.N; c++) {
-    if (cost[c] < 0 || coverValue(game, c) <= openCover(game)) continue;
-    if (best < 0 || near(c) < near(best) || (near(c) === near(best)
-      && (coverValue(game, c) > coverValue(game, best) || (coverValue(game, c) === coverValue(game, best) && cost[c] < cost[best])))) best = c;
-  }
-  return best < 0 ? null : moveAndDodge(game, u, best);
-}
-
-/**
- * Fall back: a cell in reach out of every enemy's sight, with the best
- * cover, then the cheapest, then the farthest from them; the rest into
- * dodge. A trooper nobody hits recovers. null if there's nowhere hidden.
- * @param {Game} game @param {Unit} u
- */
-export function fallBack(game, u) {
-  const side = game.troopers[u.lead].side;
-  const foes = living(game, 1 - side);
-  const cost = reachable(game, u, budget(game, u));
-  const away = (/** @type {number} */ c) => Math.min(...foes.map((f) => hexDist(game.grid, c, f.cell)));
-  let best = -1;
-  for (let c = 0; c < game.grid.N; c++) {
-    if (cost[c] < 0 || foes.some((f) => los(game, f.cell, c))) continue;
-    if (best < 0) { best = c; continue; }
-    const dc = coverValue(game, c) - coverValue(game, best);
-    if (dc > 0 || (dc === 0 && (cost[c] < cost[best] || (cost[c] === cost[best] && away(c) > away(best))))) best = c;
-  }
-  return best < 0 ? null : moveAndDodge(game, u, best);
 }
 
 /**

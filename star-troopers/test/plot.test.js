@@ -7,7 +7,7 @@ import {
 import { createGrid, hexDist } from '../src/hex.js';
 import {
   unitsFor, budget, used, free, reachable, route, visibleEnemies, setDestination, setFire, adjust,
-  shotPreview, bombPreview, repeatLast, holdWatch, toCover, fallBack, bombAt, ordersFor, lastFor,
+  shotPreview, bombPreview, repeatLast, bombAt, ordersFor, lastFor,
 } from '../src/plot.js';
 
 // The playtest rules (R2), two stages a turn.
@@ -301,42 +301,7 @@ test('R9: the bomb preview shows the blast footprint, the landing chance countin
   assert.ok(p2.land < 1);
 });
 
-// ---- Presets (R10) ----
-
-test('R10: Hold + watch: no move, a third into dodge, the rest into overwatch', () => {
-  const g = make([{ side: 0, cell: C(6, 14) }, { side: 1, cell: C(6, 3) }]);
-  const u = unitOf(g, 0);
-  const d = /** @type {any} */ (holdWatch(g, u));
-  assert.deepEqual([d.path.length, d.dodge, d.overwatch, d.fire, d.launch], [0, 2, 4, 0, 0]);
-  legal(g, u, d);
-});
-
-test('R10: To cover: moves to cover in reach nearest a victory hex we don\'t hold, the rest into dodge', () => {
-  const g = make([{ side: 0, cell: C(6, 14) }, { side: 1, cell: C(6, 3) }], {
-    terrain: [[C(2, 13), BRUSH], [C(6, 12), BRUSH], [C(6, 6), BUILDING]],
-    victory: [{ cell: C(6, 6), owner: -1 }],
-  });
-  const u = unitOf(g, 0);
-  const d = /** @type {any} */ (toCover(g, u));
-  assert.equal(d.path[d.path.length - 1], C(6, 12)); // brush nearer the hex than (2,13)
-  assert.equal(d.dodge, budget(g, u) - pathCost(g, C(6, 14), d.path));
-  legal(g, u, d);
-  // nothing in reach: no preset
-  const bare = make([{ side: 0, cell: C(6, 14) }, { side: 1, cell: C(6, 3) }], { victory: [{ cell: C(6, 6), owner: -1 }] });
-  assert.equal(toCover(bare, unitOf(bare, 0)), null);
-});
-
-test('R10: Fall back: moves out of every enemy\'s sight, the rest into dodge', () => {
-  const g = make([{ side: 0, cell: C(6, 14) }, { side: 1, cell: C(6, 8) }], {
-    terrain: [[C(4, 13), ROCK], [C(4, 12), ROCK], [C(5, 12), ROCK]],
-  });
-  const u = unitOf(g, 0);
-  const d = /** @type {any} */ (fallBack(g, u));
-  const end = d.path.length ? d.path[d.path.length - 1] : C(6, 14);
-  assert.equal(los(g, C(6, 8), end), false);
-  assert.equal(d.dodge, budget(g, u) - pathCost(g, C(6, 14), d.path));
-  legal(g, u, d);
-});
+// ---- Bomb at and Repeat last (R10) ----
 
 test('R10: Bomb at: the fewest points that land it if nobody dodges, the rest into dodge; none with under 3 points', () => {
   const g = make([{ side: 0, cell: C(6, 14) }, { side: 1, cell: C(6, 8) }]);
@@ -374,12 +339,12 @@ test('R10: Repeat last: same target, fire, dodge and watch, no move, launch poin
   assert.deepEqual([gone.target, gone.fire, gone.dodge, gone.overwatch], [-1, 0, 4, 1]);
 });
 
-test('R9: every preset and adjustment produces legal orders, in a busy random position', () => {
+test('R9: every helper and adjustment produces legal orders, in a busy random position', () => {
   for (let seed = 1; seed <= 15; seed++) {
     const g = createGame({ ...RULES, seed, faction0: 'vell', faction1: 'orrin', squad0: 6, squad1: 4, swarm: seed % 2 });
     for (const u of unitsFor(g, 0)) {
       const foes = visibleEnemies(g, u);
-      const ds = [holdWatch(g, u), toCover(g, u), fallBack(g, u), bombAt(g, u, draft(), g.troopers[unitsFor(g, 1)[0].lead].cell)];
+      const ds = [draft({ dodge: 2, overwatch: 2 }), bombAt(g, u, draft(), g.troopers[unitsFor(g, 1)[0].lead].cell)];
       if (foes.length) ds.push(setFire(g, u, draft(), foes[0], 99));
       for (const d of ds.filter(Boolean)) {
         legal(g, u, d);

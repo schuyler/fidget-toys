@@ -384,16 +384,7 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
   tap one of your troopers to change your mind; it puts in the
   fewest points that land the bomb if nobody dodges near it and the rest
   into dodge, and shows the blast, the chance it lands, and a warning if
-  one of yours will be in it), and quick orders:
-  - **⟳ Last:** last stage's shot (if the target is still in sight),
-    dodge and overwatch, without the move. Points that went into a bomb,
-    or a shot at a target that's gone, go into dodge.
-  - **Hold + watch:** stay put, a third of the points into dodge, the rest
-    into overwatch.
-  - **To cover:** the cover in reach nearest a victory hex you don't hold,
-    the rest into dodge.
-  - **Fall back:** somewhere in reach no enemy can see, the rest into
-    dodge, so it can recover.
+  one of yours will be in it), and Clear.
 - **Swarms** (with the setting on) are one counter with one plot, which
   every member carries out.
 - **Committing:** the bar shows the selected trooper's points for this

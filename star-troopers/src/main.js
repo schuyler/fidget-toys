@@ -343,21 +343,12 @@ function renderPopover() {
   const free = plot.free(game, u, d);
   let html = '';
   if (pop.kind === 'unit') {
-    const lastD = plot.lastFor(last, u);
-    const presets = [
-      ['last', '⟳ Last', lastD ? plot.repeatLast(game, u, lastD) : null],
-      ['hold', 'Hold + watch', plot.holdWatch(game, u)],
-      ['cover', 'To cover', plot.toCover(game, u)],
-      ['back', 'Fall back', plot.fallBack(game, u)],
-    ];
-    presetCache = new Map(presets.map(([k, , v]) => [/** @type {string} */ (k), /** @type {Order|null} */ (v)]));
     html = `<h3>${unitName(u)} · ${free} of ${plot.budget(game, u)} free</h3>
       ${stepper('Dodge', 'dodge', d.dodge)}
       ${stepper('Watch', 'overwatch', d.overwatch)}
       ${(d.launch ?? 0) > 0 ? stepper('Bomb', 'launch', d.launch ?? 0) : ''}
       <div class="presets">
         <button data-act="bomb" ${plot.bombAt(game, u, d, u.cell) ? '' : 'disabled'}>${(d.launch ?? 0) > 0 ? 'Re-aim bomb' : 'Bomb…'}</button>
-        ${presets.map(([k, label, v]) => `<button data-preset="${k}" ${v ? '' : 'disabled'}>${label}</button>`).join('')}
         <button data-act="clear">Clear</button>
       </div>
       <p class="note">Dodge makes every shot at it harder this stage. Watch shoots the nearest enemy that moves within 6 cells in sight.</p>`;
@@ -390,7 +381,6 @@ function renderPopover() {
   placePopover();
 }
 
-/** @type {Map<string, Order|null>} */ let presetCache = new Map();
 
 const fmt = (/** @type {number} */ x) => (Math.round(x * 10) / 10).toString();
 
@@ -433,12 +423,9 @@ popEl.addEventListener('click', (e) => {
   if (b.dataset.adj) {
     setDraft(u, plot.adjust(game, u, d, /** @type {'fire'|'dodge'|'overwatch'|'launch'} */ (b.dataset.adj), Number(b.dataset.d)));
     if (pop?.kind === 'bomb' && !(draftOf(u).launch ?? 0)) pop = { kind: 'unit' };
-  } else if (b.dataset.preset) {
-    const p = presetCache.get(b.dataset.preset);
-    if (p) { setDraft(u, p); closePopover(); return; }
   } else {
     const act = b.dataset.act;
-    if (act === 'bomb') { aiming = true; hoverCell = -1; closePopover(); toast('Tap a cell to bomb'); updateUI(); return; }
+    if (act === 'bomb') { aiming = true; hoverCell = -1; closePopover(); toast('Tap a cell to target the bomb'); updateUI(); return; }
     if (act === 'clear') { drafts.delete(u.lead); refreshReach(); updateUI(); }
     if (act === 'nofire') setDraft(u, { ...d, target: -1, fire: 0 });
     if (act === 'nobomb') { setDraft(u, { ...d, launch: 0, launchAt: -1 }); pop = { kind: 'unit' }; }

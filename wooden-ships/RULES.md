@@ -216,8 +216,12 @@ Getting upwind of your rival lets you steal their wind. **(open)**
     of one length don't work: a 200 m tap would need 100 m windows to
     cover its whole flight, and on a 300 m shot that would be a third of
     it.) **(open: the window at full range, and the tap range)**
-  - A ball still stops on land however high it is. **(open: lofted
-    shots clearing low islands, and later chain shot reaching rigging)**
+  - Land stops a ball by the same test: only where it's low enough to
+    hit a hull. A tap stops on any island in its way. A lofted ball
+    passes over an island in the middle of its flight, but not land near
+    the gun or where it comes down, so a long shot can reach a ship
+    sheltering behind an island and a tap can't. **(open: later, chain
+    shot reaching rigging)**
   - Pressing and letting go are separate inputs (`aim` and `fire`), and
     the sim counts the ticks between them, so it stays deterministic
     online. A `fire` with no `aim` before it is a tap.
@@ -258,8 +262,9 @@ Getting upwind of your rival lets you steal their wind. **(open)**
 - **Islands:** a ship that touches an island stops dead and is pushed clear: her move that tick is undone (her
   turn isn't, so she can't get pinned) and she's left drifting away
   from where she touched at `bounce` (1 m/s). It loses no crew. The cost is the speed it lost and the time it
-  takes to get going again. Balls hit islands and
-  stop.
+  takes to get going again. A ball that meets an island
+  while it's low stops there; a lofted ball can pass over one (see
+  Charged shots).
 - **Rocks:** a ship whose hull touches a rock strikes it. As with an
   island, her move that tick is undone (her turn isn't). She loses all her
   way toward the rock and 40% of her way along it, and is pushed off at
@@ -623,8 +628,7 @@ Each is a sketch, not a rule yet.
 - **Charged shots** are built: see Gunnery and Controls. Still to do from
   the sketch: the other player seeing your guns rise, as a cue to turn
   away (the sim knows, as a battery's `aiming`, but nothing shows on
-  her screen yet), and lofted shots clearing low islands or carrying
-  chain shot to the rigging.
+  her screen yet), and chain shot carried to the rigging.
 - **Magazine explosions** (optional): a hit that kills the last of a
   ship's crew has a small chance of blowing her up instead of making her
   strike. That brings back a dramatic sinking without a second damage
@@ -689,7 +693,9 @@ Each is a sketch, not a rule yet.
   reach, and two CPUs closing on each other rarely leave it the gap, so
   changing `tapRange` (150 or 250 m), `landWindow` (25 or 60 m) or the
   hold error (0 to 6 ticks) barely moves length or accuracy. What
-  charging is worth shows against a person who stands off.
+  charging is worth shows against a person who stands off. Letting
+  lofted balls pass over islands changed little either: defaults 76 s,
+  many islands 81 s (58% / 41% over 100 games), easy vs hard 63 s.
 
   | Settings | Finished in 6 min | Mean length | Blue / red wins |
   |---|---|---|---|

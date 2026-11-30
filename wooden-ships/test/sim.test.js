@@ -201,6 +201,36 @@ test('charged shots: a long shot sails over a ship in between; a tap at her hits
   assert.equal(close.ships[1].crew, 24 - 4);
 });
 
+test('charged shots: a tap stops on an island in the way; a lofted ball passes over it, but not over land where it comes down', () => {
+  /** Land across the line of fire, from `near` to `far` metres south of ship 0 (her starboard beam). */
+  const island = (g, near, far) => {
+    const s = g.ships[0], t = g.params.tile;
+    for (let j = Math.ceil((s.y + near) / t); j <= Math.floor((s.y + far) / t); j++) {
+      for (let i = Math.round(s.x / t) - 4; i <= Math.round(s.x / t) + 4; i++) g.corners[j * g.W + i] = LAND;
+    }
+    assert.equal(terrainAt(g, s.x, s.y + (near + far) / 2), LAND);
+  };
+  const landed = (g, ticks) => {
+    let n = 0;
+    for (let i = 0; i < ticks; i++) n += step(g).splashes.filter((x) => x.land).length;
+    return n;
+  };
+  const tap = gunnery(0, 180, 0);
+  island(tap, 90, 140);
+  applyInput(tap, 0, { type: 'fire', battery: STARBOARD });
+  assert.equal(landed(tap, 90), 4, 'every ball of the tap hits the island');
+  assert.equal(tap.ships[1].crew, 24);
+  const lob = gunnery(0, 285, 0);
+  island(lob, 90, 140);
+  charge(lob, 0, STARBOARD, 30);
+  assert.equal(landed(lob, 90), 0, 'over the top of it');
+  assert.equal(lob.ships[1].crew, 24 - 4);
+  const beach = gunnery(0, 400, 0);
+  island(beach, 260, 320);
+  charge(beach, 0, STARBOARD, 30);
+  assert.equal(landed(beach, 90), 4, 'it comes down on the beach');
+});
+
 test('charged shots: the guns rise only once loaded; letting go while loading fires nothing', () => {
   const g = gunnery(0, 150, 0);
   applyInput(g, 0, { type: 'fire', battery: STARBOARD });

@@ -1187,7 +1187,7 @@ function moveBalls(game, ev) {
     // Two samples per tick (a tick is 5 m of flight, a hull 12 m wide).
     for (const f of [0.5, 1]) {
       const x = ball.x + ball.vx * f, y = ball.y + ball.vy * f;
-      // Too high to hit a hull here: it sails over (or hasn't come down yet).
+      // Too high to hit a hull or land here: it sails over (or hasn't come down yet).
       const low = ball.peak <= 1 || ballHeight(ball.peak, (ball.flight - ball.life + f) / ball.flight) <= 1;
       for (const ship of game.ships) {
         if (!low) break;
@@ -1205,7 +1205,9 @@ function moveBalls(game, ev) {
         ev.hits.push({ ship: ship.id, by: ball.owner, x, y });
         break;
       }
-      if (!gone && terrainAt(game, x, y) === LAND) {
+      // Land stops a ball only where it's as low as a hull: a tap anywhere,
+      // a lofted ball only near the gun and where it comes down.
+      if (!gone && low && terrainAt(game, x, y) === LAND) {
         ev.splashes.push({ x, y, land: true });
         gone = true;
       }

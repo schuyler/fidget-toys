@@ -312,7 +312,7 @@ export function createAI(shipId, seed, opts = {}) {
       for (let k = 1; k <= life; k++) {
         const t = k0 + k;
         const bx = bx0 + vx * k, by = by0 + vy * k;
-        if (peak > 1 && ballHeight(peak, k / life) > 1) continue; // overhead: sails on
+        if (peak > 1 && ballHeight(peak, k / life) > 1) continue; // overhead: sails over ships and land
         const fx = fx0 + foe.vx * dt * t + ox, fy = fy0 + foe.vy * dt * t + oy;
         if (hullDistance2({ ...foe, x: fx, y: fy }, bx, by) <= r * r) { hits++; break; }
         if (terrainAt(game, bx, by) === LAND) break;

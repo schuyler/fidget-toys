@@ -30,8 +30,23 @@ import { hexDist, within } from './hex.js';
 /** @typedef {import('./sim.js').Neutral} Neutral */
 
 const INF = 0xffff;
-/** Rounds without any change in relics held, found or left to find before the CPU takes more risks. */
-const STALL_ROUNDS = 6;
+/**
+ * The CPU's hand-set values, exported so tools/headless.js can sweep them
+ * (createAI's `tune` option overrides any of them). Easy has its own
+ * relic worth, fight and campaign odds, and uses the rest as they are.
+ */
+export const TUNING = {
+  worthBase: 120,  // what a relic is worth...
+  worthStep: 40,   // ...plus this per relic already held (up to 3)
+  decay: 0.88,     // a goal's value, per turn of travel away
+  stall: 6,        // rounds without any change in relics held, found or left to find before taking more risks
+  fightMin: 0.4,   // the least chance of winning a fight it starts (5% when the rival is about to win)
+  forceWant: 0.7,  // the chance of winning a campaign gathers fleets for
+  lossCost: 25,    // per fleet, weighed by the chance of losing the jump
+  keepHome: 4,     // most fleets home keeps back (half the threat)
+  keepRest: 2,     // most other settlements without relics keep back (a third of the threat)
+  press: 1.5,      // weight on raids on relic settlements when the rival is one relic short
+};
 
 /** Exact odds of the attacker winning a fight to the finish, by the dice (see battle in sim.js). */
 const oddsMemo = new Map();
@@ -74,11 +89,12 @@ function winChance(a, fa, d, fd) {
 /**
  * @param {number} civ
  * @param {number} seed
- * @param {{ level?: 'easy' | 'hard' }} [opts]
+ * @param {{ level?: 'easy' | 'hard', tune?: Partial<typeof TUNING> }} [opts]
  */
 export function createAI(civ, seed, opts = {}) {
   const rng = createRng(seed);
   const hard = (opts.level ?? 'hard') === 'hard';
+  const T = { ...TUNING, ...opts.tune };
   let turn = -1;
   let actions = 0;
   /** settlements a chaining stack has already passed through this turn */
@@ -279,7 +295,7 @@ export function createAI(civ, seed, opts = {}) {
    */
   function stalled(game, sig) {
     if (sig !== lastSig) { lastSig = sig; sigSince = game.turn; }
-    return game.turn - sigSince >= 2 * STALL_ROUNDS;
+    return game.turn - sigSince >= 2 * T.stall;
   }
 
   /**
@@ -392,7 +408,7 @@ export function createAI(civ, seed, opts = {}) {
   const turnsGuess = (game, from, to) => Math.ceil(hexDist(game.grid, from, to) / safeRange(game, civ));
 
   /** What a relic is worth to whoever is about to hold this many. @param {number} held */
-  const relicWorth = (held) => (hard ? 120 : 80) + 40 * Math.min(held, 3);
+  const relicWorth = (held) => (hard ? T.worthBase : 80) + T.worthStep * Math.min(held, 3);
 
   /**
    * What a stack of n fleets is expected to lose to a found neutral's raid,
@@ -424,8 +440,8 @@ export function createAI(civ, seed, opts = {}) {
     if (!v.mine[cell] || v.desperate) return 0; // nothing to keep back when the rival wins as its turn starts
     const t = v.threat[cell];
     if (v.heldAt[cell]) return Math.min(hard ? 10 : 8, Math.max(Math.ceil(v.stalled ? t / 2 : t) + 1, v.closing ? 3 : 1));
-    if (cell === game.civs[civ].home) return Math.min(4, Math.ceil(t / 2));
-    return Math.min(2, Math.ceil(t / 3));
+    if (cell === game.civs[civ].home) return Math.min(T.keepHome, Math.ceil(t / 2));
+    return Math.min(T.keepRest, Math.ceil(t / 3));
   }
 
   /** What a hex is likely worth, from what this civ knows. @param {Game} game @param {number} cell */
@@ -455,7 +471,7 @@ export function createAI(civ, seed, opts = {}) {
    * @param {Game} game @param {View} v @param {number} est @param {number} fd @param {number} value  -1: no settlement to take
    */
   function forceNeeded(game, v, est, fd, value) {
-    const want = v.desperate ? 0.3 : hard ? 0.7 : 0.8;
+    const want = v.desperate ? 0.3 : hard ? T.forceWant : 0.8;
     for (let n = 1; n <= 24; n++) {
       if (winChance(n, v.fa, est, fd) < want) continue;
       const left = n - Math.ceil(0.6 * est);
@@ -507,7 +523,7 @@ export function createAI(civ, seed, opts = {}) {
       const k = v.heldAt[cell];
       const last = v.theirs.length === 1;
       let value = 20 + 8 * game.value[cell] + (last ? 200 : 0);
-      if (k) value += k * (relicWorth(v.theirHeld) + 0.6 * relicWorth(v.myHeld)) * (v.desperate ? 3 : v.theirHeld >= v.toWin - 1 ? 1.5 : 1);
+      if (k) value += k * (relicWorth(v.theirHeld) + 0.6 * relicWorth(v.myHeld)) * (v.desperate ? 3 : v.theirHeld >= v.toWin - 1 ? T.press : 1);
       if (!k && !last) continue; // only relics or a knockout are worth a campaign
       const foe = v.rivalAt.get(cell);
       const est = foe ? bandGuess(foe.fleets) : 0;
@@ -728,7 +744,7 @@ export function createAI(civ, seed, opts = {}) {
     let s = 0;
     // how near the goal: staying anywhere but the goal itself costs a turn
     // (when the rival wins as its turn starts there is no next turn: only what happens now counts)
-    if (f && f[cell] !== INF && !v.desperate) s += task.value * Math.pow(0.88, f[cell] / 2 + (staying && f[cell] > 0 ? 1 : 0));
+    if (f && f[cell] !== INF && !v.desperate) s += task.value * Math.pow(T.decay, f[cell] / 2 + (staying && f[cell] > 0 ? 1 : 0));
     if (task.kind === 'search') s += 3 * v.cover[cell];
     if (isCore(game, cell)) s -= n;
     const terr = foundNeutral(territoryOf(game, cell));
@@ -740,7 +756,7 @@ export function createAI(civ, seed, opts = {}) {
       const p = winChance(n, v.fa, est, fd);
       const stakes = (foe.relic >= 0 ? relicWorth(v.theirHeld) : 0) + (v.loose.get(cell) ?? 0) * 60 + (game.owner[cell] === rival ? 20 + v.heldAt[cell] * 80 : 0);
       const ev = p * (6 * est + stakes) - (v.desperate ? 0 : (1 - p) * 8 * n);
-      if (p < (v.desperate ? 0.05 : hard ? 0.4 : 0.55) || ev <= 0) return s - 60;
+      if (p < (v.desperate ? 0.05 : hard ? T.fightMin : 0.55) || ev <= 0) return s - 60;
       // the goal's value at the target is only got by winning
       if (f && f[cell] === 0) s = s * p;
       return s + ev;
@@ -750,7 +766,7 @@ export function createAI(civ, seed, opts = {}) {
       const est = garrisonGuess(nb);
       const p = winChance(n, v.fa, est, 1);
       const ev = p * 6 * est - (1 - p) * 8 * n;
-      if (p < (hard ? 0.4 : 0.55) || ev <= 0) return s - 60;
+      if (p < (hard ? T.fightMin : 0.55) || ev <= 0) return s - 60;
       if (f && f[cell] === 0) s = s * p;
       s += ev;
     }
@@ -830,7 +846,7 @@ export function createAI(civ, seed, opts = {}) {
           }
           const lose = pv.loseChance / 36;
           if (v.desperate) lossCost = 0; // the game is lost unless this works: fleets lost on the way cost nothing
-          let s = hit * there + (1 - hit) * (Math.min(missValue, there) - lossCost) - (v.desperate ? 0 : lose * (25 * pv.n + (carrying ? relicWorth(v.myHeld) : 0))) - stay;
+          let s = hit * there + (1 - hit) * (Math.min(missValue, there) - lossCost) - (v.desperate ? 0 : lose * (T.lossCost * pv.n + (carrying ? relicWorth(v.myHeld) : 0))) - stay;
           if (!hard) s -= rng.int(40);
           if (doing.get(o.cell) === o.task.key || remembered.get(o.cell) === o.task.key) s += 1;
           if (cameBefore.get(o.cell) === to && !v.mine[to]) s -= 4;

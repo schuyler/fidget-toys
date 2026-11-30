@@ -7,27 +7,39 @@
 // combination of the listed values gets its own row. `level=easy|hard`
 // sets both CPUs; `level0=` and `level1=` set one each. `first=1` makes
 // civ 1 move first (the second mover's extra RP goes to civ 0), to tell the
-// seat apart from the move order. Games run over worker threads; each is
-// fixed by its seed, so the numbers don't depend on how many. For example:
+// seat apart from the move order. `galaxy=mix` cycles small, medium and
+// large by game.
+//
+// The CPU's values (TUNING in src/ai.js) are set with `tune=key:v+key:v`
+// for both sides. `try=key:v+key:v` plays that variant against the
+// default instead, in civ 0's seat in even games and civ 1's in odd ones,
+// and the `try` column is the variant's win rate. Games run over worker
+// threads; each is fixed by its seed, so the numbers don't depend on how
+// many. For example:
 //
 //   node coreward-bound/tools/headless.js 40 galaxy=small,medium,large
 //   node coreward-bound/tools/headless.js 40 level0=hard level1=easy
 //   node coreward-bound/tools/headless.js 1000 galaxy=small,medium,large first=0,1
+//   node coreward-bound/tools/headless.js 1000 galaxy=mix try=decay:0.84,decay:0.92
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createGame, act, DRAW, score, NEUTRAL, relicsHeld } from '../src/sim.js';
 import { ring, hexDist } from '../src/hex.js';
-import { createAI } from '../src/ai.js';
+import { createAI, TUNING } from '../src/ai.js';
 
 /** A relic counts as between the civs when its advantage is within this (as in hunt-sim.js). */
 const BETWEEN = 3;
 
+/** `key:v+key:v` as an object of numbers. @param {string|number|undefined} spec */
+const parseTune = (spec) => Object.fromEntries(String(spec ?? '').split('+').filter(Boolean)
+  .map((kv) => kv.split(':')).map(([k, v]) => { if (!(k in TUNING)) throw new Error(`no such CPU value: ${k}`); return [k, Number(v)]; }));
+
 /**
- * One game, measured.
- * @param {{params: Record<string, any>, level0: string, level1: string, first: number, seed: number}} job
+ * One game, measured. trySeat: the seat the `try` variant plays, -1 for none.
+ * @param {{params: Record<string, any>, level0: string, level1: string, first: number, seed: number, tunes: Record<string, number>[], trySeat: number}} job
  */
-function playGame({ params, level0, level1, first, seed }) {
+function playGame({ params, level0, level1, first, seed, tunes, trySeat }) {
   const started = Date.now();
   const game = createGame({ ...params, seed });
   const g = game.grid, toWin = game.params.relicsToWin;
@@ -36,8 +48,8 @@ function playGame({ params, level0, level1, first, seed }) {
     game.civs[1].rp -= game.params.secondRp;
     game.civs[0].rp += game.params.secondRp;
   }
-  const ais = [createAI(0, seed * 3 + 1, { level: /** @type {any} */ (level0) }),
-    createAI(1, seed * 7 + 2, { level: /** @type {any} */ (level1) })];
+  const ais = [createAI(0, seed * 3 + 1, { level: /** @type {any} */ (level0), tune: tunes[0] }),
+    createAI(1, seed * 7 + 2, { level: /** @type {any} */ (level1), tune: tunes[1] })];
   // a relic's side, as seen by civ c: 0 its own, 1 between, 2 the rival's
   const homes = game.civs.map((c) => c.home);
   const side = (/** @type {{start: number}} */ r, /** @type {number} */ c) => {
@@ -46,7 +58,7 @@ function playGame({ params, level0, level1, first, seed }) {
   };
   const zone = (/** @type {number} */ cell) => (ring(g, cell) * 3 <= g.R ? 0 : ring(g, cell) * 3 <= 2 * g.R ? 1 : 2);
   const o = {
-    seed, winner: -1, winBy: '', first, rounds: 0, firstRelic: 0, firstDeliverer: -1,
+    seed, winner: -1, winBy: '', first, trySeat, rounds: 0, firstRelic: 0, firstDeliverer: -1,
     jumps: 0, scatters: 0, lost: 0, combats: 0, flips: 0, raids: 0, attacks: 0, taken: 0,
     finds: 0, pickups: 0, pickSide: [0, 0, 0], capC: 0, capS: 0, fights: [0, 0, 0],
     leads: 0, visited: 0, fourths: 0, fourthsBack: 0, towns: [0, 0], techs: 0, ms: 0,
@@ -130,9 +142,16 @@ if (!isMainThread) {
   };
 
   const rowsOf = combos(axes).map((combo) => {
-    const { level = 'hard', level0, level1, first = 0, ...params } = combo;
+    const { level = 'hard', level0, level1, first = 0, tune, try: variant, ...params } = combo;
+    const both = parseTune(tune), alt = parseTune(variant);
+    const sizes = ['small', 'medium', 'large'];
     return { label: Object.entries(combo).map(([k, v]) => `${k}=${v}`).join(' ') || 'defaults',
-      jobs: Array.from({ length: games }, (_, n) => ({ params, level0: String(level0 ?? level), level1: String(level1 ?? level), first: Number(first), seed: 1000 + n })) };
+      jobs: Array.from({ length: games }, (_, n) => {
+        const trySeat = variant === undefined ? -1 : n % 2;
+        const tunes = [0, 1].map((c) => (c === trySeat ? { ...both, ...alt } : both));
+        const p = params.galaxy === 'mix' ? { ...params, galaxy: sizes[n % 3] } : params;
+        return { params: p, level0: String(level0 ?? level), level1: String(level1 ?? level), first: Number(first), seed: 1000 + n, tunes, trySeat };
+      }) };
   });
   const jobs = rowsOf.flatMap((r, k) => r.jobs.map((j) => ({ ...j, row: k })));
   const threads = Math.max(1, Math.min(availableParallelism(), 8, jobs.length));
@@ -164,7 +183,9 @@ if (!isMainThread) {
     play.push({
       config: r.label,
       win0: pct(gs.filter((o) => o.winner === 0).length, n), win1: pct(gs.filter((o) => o.winner === 1).length, n),
-      draw: pct(n - decided.length, n), mover: pct(gs.filter((o) => o.winner === o.first).length, n), '±': se,
+      draw: pct(n - decided.length, n),
+      try: gs[0]?.trySeat >= 0 ? +((100 * sum(gs, (o) => (o.winner === o.trySeat ? 1 : o.winner === DRAW ? 0.5 : 0))) / n).toFixed(1) : '-',
+      mover: pct(gs.filter((o) => o.winner === o.first).length, n), '±': se,
       relic: pct(gs.filter((o) => o.winBy === 'relics').length, n), elim: pct(gs.filter((o) => o.winBy === 'elimination').length, n),
       limit: pct(gs.filter((o) => o.winBy === 'score').length, n),
       rounds: per(sum(gs, (o) => o.rounds), n), relic1: delivered.length ? per(sum(delivered, (o) => o.firstRelic), delivered.length) : '-',
@@ -191,7 +212,7 @@ if (!isMainThread) {
   }
   console.table(play);
   console.log(`${games} games per row, ${threads} threads, ${((Date.now() - t0) / 1000).toFixed(0)} s.
-win0/win1/draw = % of games by seat; mover = % won by whoever moved first (± = one standard error, in points);
+win0/win1/draw = % of games by seat; try = % won by the try= variant (a draw counts half); mover = % won by whoever moved first (± = one standard error, in points);
 relic/elim/limit = how games ended (limit: on score at the turn limit); rounds = game length; relic1 = round
 of the first delivery; deliverer = % of those games won by the civ that delivered first; scatter/lost = % of
 jumps; towns (at the end) and techs per game; ms per game.`);

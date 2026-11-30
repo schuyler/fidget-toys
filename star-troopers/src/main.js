@@ -360,7 +360,7 @@ function renderPopover() {
     html = `<h3>Fire at ${nameOf(target)}${victims}</h3>
       ${stepper('Fire', 'fire', d.fire)}
       <p class="note">${d.fire === 0 && free === 0
-        ? '<b>No TP free:</b> lower their dodge, overwatch or move first.'
+        ? '<b>~0 damage</b> (no TP left)'
         : `<b>~${fmt(pv.shock)} damage</b>${how ? `, ${how}` : ''}`}</p>
       <div class="presets"><button data-act="nofire">Cancel shot</button><button data-act="done">Done</button></div>`;
   } else if (pop.kind === 'bomb') {

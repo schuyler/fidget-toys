@@ -105,7 +105,7 @@ export function createSynth(ctx, out) {
         const t = i / sr;
         // a gap, then a wash of reflections that fades and loses its top
         const env = t < 0.04 ? 0 : Math.exp(-t * 3.2);
-        const k = 0.5 * Math.exp(-t * 1.5) + 0.05;
+        const k = 0.7 * Math.exp(-t * 1.5) + 0.1; // brighter early, as real tails keep some 150 Hz–1 kHz
         lp += k * (Math.random() * 2 - 1 - lp);
         d[i] = lp * env;
       }
@@ -191,32 +191,33 @@ export function createSynth(ctx, out) {
     p.connect(sfx);
     const wet = gain(0.25 + 0.75 * (1 - near));
     p.connect(wet).connect(echoIn);
-    // the crack of the charge: short and low-passed, so it thuds rather than clicks
-    noise({ f0: 1400 + 2600 * dark, f1: 300, dur: 0.06, vol: 0.35 * near * dark, at, dest: p });
-    // the body: a falling sine, driven into the shaper
+    // Measured against recordings (tools/sound-sampler.cjs isolated): a real
+    // boom is broadband rumble centred ~50–70 Hz with plenty at 150–400 Hz,
+    // swelling over 30–50 ms, under a crack centred at 200–600 Hz.
+    // the crack: instant, low-mid, a thump with body rather than a click
+    noise({ type: 'bandpass', f0: 200 + 200 * dark, f1: 120, q: 0.6, attack: 0.001, dur: 0.15, vol: 1.6 * near, at, dest: p });
+    noise({ f0: 600 + 1200 * dark, f1: 200, attack: 0.001, dur: 0.035, vol: 0.4 * near * dark, at, dest: p });
+    // the original gun sound: slowed white noise under a closing low-pass
+    noise({ f0: 300 + 600 * dark, f1: 120, attack: 0.001, dur: 0.5, vol: 0.9 * near, at, dest: p, rate: rand(0.5, 0.8) });
+    // the rumble swells in over ~35 ms: deep brown noise, and a band at 150–400 Hz
+    noise({ buf: brown, f0: 250 + 250 * dark, f1: 70, q: 0.5, attack: 0.035, dur: 1.6, vol: 1.2 * near, at, dest: p, rate: pitch });
+    noise({ buf: brown, type: 'bandpass', f0: 260 * pitch, f1: 140, q: 0.7, attack: 0.02, dur: 0.9, vol: 2.5 * near, at, dest: p });
+    // a little falling tone through the soft clipper, so a phone speaker
+    // still hears the depth as overtones; kept low so it doesn't sound tonal
     {
       const t = ctx.currentTime + at;
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(115 * pitch, t);
-      osc.frequency.exponentialRampToValueAtTime(42 * pitch, t + 0.45);
+      osc.frequency.setValueAtTime(65 * pitch, t);
+      osc.frequency.exponentialRampToValueAtTime(38 * pitch, t + 0.35);
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.9 * near, t + 0.004);
-      g.gain.exponentialRampToValueAtTime(0.25 * near, t + 0.12);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
-      const pg = panner(pan);
-      osc.connect(g).connect(pg).connect(shaper);
+      g.gain.exponentialRampToValueAtTime(0.3 * near, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+      osc.connect(g).connect(panner(pan)).connect(shaper);
       osc.start(t);
-      osc.stop(t + 0.7);
+      osc.stop(t + 0.55);
     }
-    // the rumble: brown noise, opening then closing, rolling on for seconds
-    noise({ buf: brown, f0: 900 * dark + 150, f1: 90, q: 0.5, attack: 0.008, dur: 1.1, vol: 0.9 * near, at, dest: p, rate: pitch });
-    noise({ f0: 700 * dark + 200, f1: 120, attack: 0.01, dur: 0.7, vol: 0.12 * near, at, dest: p });
-    // the original gun sound on top, for the snap of each shot: slowed white
-    // noise under a closing low-pass, and a short falling sine
-    noise({ f0: 300 + 600 * dark, f1: 120, attack: 0.001, dur: 0.5, vol: 0.5 * near, at, dest: p, rate: rand(0.5, 0.8) });
-    tone('sine', 90 * pitch, 40, 0.25, 0.25 * near, at, p);
   }
 
   // --- Canvas ------------------------------------------------------------
@@ -225,13 +226,13 @@ export function createSynth(ctx, out) {
    * @param {number} vol @param {number} [at] @param {AudioNode} [dest]
    */
   function flap(vol, at = 0, dest = sfx) {
-    // canvas snapping taut cracks like a whip: a very short bright burst,
-    // which is what's heard on small speakers; under it a deep thump of
-    // air, driven hard into a soft clipper so its overtones carry the depth
-    noise({ type: 'bandpass', f0: rand(1500, 3000), q: 0.5, attack: 0.001, dur: rand(0.012, 0.025), vol: vol * 2.5, at, dest });
-    noise({ type: 'highpass', f0: 700, attack: 0.001, dur: 0.01, vol: vol * 0.8, at, dest });
-    noise({ buf: brown, f0: rand(150, 300), f1: 70, attack: 0.005, dur: rand(0.12, 0.2), vol: vol * 3, at, dest });
-    tone('sine', rand(50, 75), 35, 0.15, vol * 1.2, at, dest === bedBus ? bedShaper : shaper);
+    // Measured against recordings: canvas snaps are sudden (crest factor
+    // 20–26 dB) and their energy sits mostly at 150 Hz–1 kHz, ~100 ms long;
+    // very little is above 1 kHz. A quieter deep thump goes under it.
+    noise({ type: 'bandpass', f0: rand(200, 500), f1: rand(120, 250), q: 0.6, attack: 0.001, dur: rand(0.4, 0.55), vol: vol * 5, at, dest });
+    noise({ f0: 1000, f1: 300, attack: 0.001, dur: 0.025, vol: vol * 1.5, at, dest });
+    noise({ buf: brown, f0: 200, attack: 0.003, dur: 0.2, vol: vol * 0.6, at, dest });
+    tone('sine', rand(55, 75), 40, 0.1, vol * 0.15, at, dest === bedBus ? bedShaper : shaper);
   }
   /** The sail filling: a soft whump. @param {number} vol @param {number} [at] */
   function fill(vol, at = 0) {

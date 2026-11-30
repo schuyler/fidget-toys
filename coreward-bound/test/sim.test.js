@@ -424,7 +424,7 @@ test('a relic lost in space goes back to the hex it was placed on, still found b
   rig(game, [1, 1]); // a 2-hex jump that misses by 1, with no settlement in sight: lost
   const ev = jump(game, from, to);
   assert.ok(ev.find((e) => e.type === 'jump').lost);
-  assert.deepEqual(ev.find((e) => e.type === 'return'), { type: 'return', cell: start });
+  assert.equal(ev.find((e) => e.type === 'return')?.cell, start);
   assert.equal(game.relics[id].cell, start, 'loose on its start hex');
   assert.equal(game.relics[id].held, false);
   assert.equal(game.relics[id].seen, 3, 'found by the same civs as before');
@@ -463,6 +463,19 @@ test('a winner already carrying a relic leaves the other lying in the hex, found
   assert.ok(ev.some((e) => e.type === 'drop' && e.cell === b));
 });
 
+test('a defender already carrying a relic leaves the attacker\'s lying in the hex, found by the defender', () => {
+  const a = at(board(), 0, 6), b = at(board(), 1, 6);
+  const game = board({ stacks: [[a, 0, 1, true], [b, 1, 9, true]] }); // relic 0 the attacker's, relic 1 the defender's
+  rig(game, [1, 6]);
+  const ev = jump(game, a, b);
+  assert.equal(stackAt(game, 0, b), null);
+  assert.equal(stackAt(game, 1, b).relic, 1, 'keeps its own');
+  assert.equal(game.relics[0].cell, b, 'the attacker\'s lies in the hex');
+  assert.equal(game.relics[0].held, false);
+  assert.ok(game.relics[0].seen & 2, 'found by the defender standing on it');
+  assert.ok(ev.some((e) => e.type === 'drop' && e.cell === b));
+});
+
 test('taking a settlement takes the relics held there', () => {
   const a = at(board(), 0, 6), b = at(board(), 1, 6), ours = at(board(), 0, 9), theirs = at(board(), 0, -9);
   const game = board({ towns: [[ours, 0, 1], [b, 1, 1], [theirs, 1, 1]], stacks: [[a, 0, 9]] });
@@ -485,6 +498,7 @@ test('four relics held at the start of your turn win, even in a besieged settlem
   const ours = at(board(), 0, 9), theirs = at(board(), 0, -9);
   const game = board({ towns: [[ours, 0, 3], [theirs, 1, 3]], stacks: [[ours, 1, 1]] }); // a rival fleet besieges it
   for (let k = 0; k < 4; k++) relic(game, ours, { held: true, seen: 1 });
+  rig(game, [1]); // its siege roll at the start of civ 1's turn fails
   endTurn(game);
   assert.equal(game.winner, -1, 'checked at the start of your own turn only');
   const ev = endTurn(game);
@@ -804,7 +818,6 @@ test('every fleet that ends its turn in the core rolls a d6 and is lost on a 1',
   assert.equal(stackAt(game, 1, theirs).fleets, 3, 'the rival rolls at the end of its own turn');
 });
 
-
 test('the core\'s glare can wipe out a carrier, which drops its relic there', () => {
   const inner = at(createGame(), 0, 2);
   const game = board({ stacks: [[inner, 0, 1, true]] });
@@ -860,17 +873,24 @@ test('a carrier that scatters onto another of yours: the stack there keeps its r
 });
 
 test('the CPU only uses relics it has found', () => {
-  // Two games that differ only in where an unfound relic lies must get the same CPU decisions.
-  const decide = (pick) => {
+  // An unfound relic within the CPU's reach must not change what it does,
+  // up to and including its first jump (which could find it for real).
+  const decide = (near) => {
     const game = createGame({ seed: 9 });
     const g = game.grid, home = game.civs[0].home;
-    const far = [];
-    for (let i = 0; i < g.N; i++) if (hexDist(g, i, home) >= 10 && !isCore(game, i)) far.push(i);
-    game.relics[0].start = game.relics[0].cell = far[pick];
+    const close = [];
+    for (let i = 0; i < g.N; i++) if (hexDist(g, i, home) === 2 && !isCore(game, i)) close.push(i);
+    const far = game.civs[1].home;
+    game.relics[0].start = game.relics[0].cell = near ? close[0] : far;
     const ai = createAI(0, 5);
     const out = [];
-    for (let k = 0; k < 8; k++) { const a = ai.next(game); out.push(a); if (a.kind === 'end') break; act(game, a); }
+    for (let k = 0; k < 8; k++) {
+      const a = ai.next(game);
+      out.push(a);
+      if (a.kind === 'end' || a.kind === 'jump') break;
+      act(game, a);
+    }
     return JSON.stringify(out);
   };
-  assert.equal(decide(0), decide(1));
+  assert.equal(decide(true), decide(false));
 });

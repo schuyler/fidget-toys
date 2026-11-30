@@ -51,8 +51,13 @@ test('unpackOrders refuses orders that are malformed, for the wrong side, or ill
   const game = createGame(paramsFor(DEFAULT_SETTINGS, 5));
   const mine = game.troopers.find((t) => t.side === 1);
   const theirs = game.troopers.find((t) => t.side === 0);
-  const ok = { path: [], target: -1, fire: 0, dodge: 2, overwatch: 0, launch: 0, launchAt: -1 };
+  const ok = { path: [], target: -1, fire: 0, dodge: 2, overwatch: 0, launch: 0, launchAt: -1, air: false };
   assert.ok(unpackOrders(game, 1, { [mine.id]: ok }));
+  assert.ok(unpackOrders(game, 1, { [mine.id]: { ...ok, dodge: 0, air: true } }), 'taking off in place');
+  assert.equal(unpackOrders(game, 1, { [mine.id]: { ...ok, dodge: 4, air: true } }), null, 'no points left to take off');
+  const { air, ...noHeight } = ok;
+  assert.equal(unpackOrders(game, 1, { [mine.id]: noHeight }), null, 'the height is always sent');
+  assert.equal(air, false);
   assert.equal(unpackOrders(game, 1, { [theirs.id]: ok }), null, 'the other side\'s trooper');
   assert.equal(unpackOrders(game, 1, { [mine.id]: { ...ok, dodge: 99 } }), null, 'more points than it has');
   assert.equal(unpackOrders(game, 1, { [mine.id]: { ...ok, dodge: '2' } }), null, 'a string');

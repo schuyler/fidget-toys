@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createGame, cellAt, idle, checkOrder, pathCost, preview, blastCells, landChance, meanBlastShock, los, spendable,
-  COVER, coverValue, BLAST, ROCK, BRUSH, BUILDING, RUINS, DEFAULTS,
+  coverValue, BLAST, FOREST, URBAN, BROKEN, MOUNTAIN, LAKE, DEFAULTS,
 } from '../src/sim.js';
 import { createGrid, hexDist } from '../src/hex.js';
 import {
   unitsFor, budget, used, free, reachable, route, visibleEnemies, setDestination, setFire, adjust,
-  shotPreview, bombPreview, repeatLast, bombAt, ordersFor, lastFor,
+  shotPreview, bombPreview, repeatLast, bombAt, ordersFor, lastFor, setHeight, moveOf, endHeight,
 } from '../src/plot.js';
 
 // The playtest rules (R2), two stages a turn.
@@ -22,7 +22,7 @@ function legal(game, unit, d) {
   for (const id of unit.ids) assert.equal(checkOrder(game, game.troopers[id], d), null, `trooper ${id}: ${JSON.stringify(d)}`);
 }
 
-/** Every simple path from `start` of up to `n` steps, avoiding rock (brute force, for checking route()). */
+/** Every simple path from `start` of up to `n` steps (brute force, for checking route()). */
 function allPaths(game, start, n) {
   const out = [];
   const walk = (at, acc) => {
@@ -30,7 +30,7 @@ function allPaths(game, start, n) {
     if (acc.length === n) return;
     for (let d = 0; d < 6; d++) {
       const c = game.grid.nbr[at * 6 + d];
-      if (c < 0 || c === start || acc.includes(c) || game.terrain[c] === ROCK) continue;
+      if (c < 0 || c === start || acc.includes(c)) continue;
       acc.push(c); walk(c, acc); acc.pop();
     }
   };
@@ -48,9 +48,9 @@ test('R12: each trooper is its own unit; a Vell swarm sharing a cell is one unit
   ], {}, { swarm: 1, faction0: 'vell' });
   const units = unitsFor(g, 0);
   assert.equal(units.length, 2);
-  assert.deepEqual(units[0], { lead: 0, ids: [0, 1, 2], cell: C(3, 15) });
-  assert.deepEqual(units[1], { lead: 3, ids: [3], cell: C(8, 15) });
-  assert.deepEqual(unitsFor(g, 1), [{ lead: 4, ids: [4], cell: C(6, 3) }]);
+  assert.deepEqual(units[0], { lead: 0, ids: [0, 1, 2], cell: C(3, 15), air: false });
+  assert.deepEqual(units[1], { lead: 3, ids: [3], cell: C(8, 15), air: false });
+  assert.deepEqual(unitsFor(g, 1), [{ lead: 4, ids: [4], cell: C(6, 3), air: false }]);
 });
 
 test('R12: a unit\'s budget is its most-hurt member\'s spendable points', () => {
@@ -92,17 +92,37 @@ test('lastFor finds a swarm\'s last orders by any member, so they survive the le
 
 // ---- Selection: move range and sight (R5) ----
 
-test('R5: reachable costs open 1, brush 2; rock, other troopers\' cells and cells beyond the budget are out', () => {
+test('R5: walking costs each cell\'s terrain value; other troopers\' cells and cells beyond the budget are out', () => {
   const g = make([{ side: 0, cell: C(6, 14) }, { side: 0, cell: C(7, 14) }, { side: 1, cell: C(6, 3) }],
-    { terrain: [[C(5, 14), BRUSH], [C(6, 13), ROCK]] });
-  const cost = reachable(g, unitOf(g, 0), 3);
+    { terrain: [[C(5, 14), FOREST], [C(6, 13), MOUNTAIN]] });
+  const cost = reachable(g, unitOf(g, 0), 6);
   assert.equal(cost[C(6, 14)], 0);
-  assert.equal(cost[C(5, 14)], 2);   // brush
-  assert.equal(cost[C(6, 13)], -1);  // rock
+  assert.equal(cost[C(5, 14)], 3);   // forest
+  assert.equal(cost[C(6, 13)], 6);   // mountain
   assert.equal(cost[C(7, 14)], -1);  // a friend stands there
-  assert.equal(cost[C(4, 14)], 3);   // through brush (2) then open (1)
-  assert.equal(cost[C(6, 10)], -1);  // four steps away: beyond 3
-  for (let c = 0; c < g.grid.N; c++) if (cost[c] > 3) assert.fail(`cell ${c} costs ${cost[c]}`);
+  assert.equal(cost[C(4, 14)], 3);   // round the forest, three clear cells
+  assert.equal(cost[C(6, 7)], -1);   // seven steps away: beyond 6
+  for (let c = 0; c < g.grid.N; c++) if (cost[c] > 6) assert.fail(`cell ${c} costs ${cost[c]}`);
+});
+
+test('R5: flying reach: 3 to take off, then half a point a cell over anything; from the air, landing is free', () => {
+  const g = make([{ side: 0, cell: C(6, 14) }, { side: 0, cell: C(7, 14) }, { side: 1, cell: C(6, 3) }],
+    { terrain: [[C(6, 13), MOUNTAIN], [C(6, 12), URBAN]] });
+  const u = unitOf(g, 0);
+  const up = reachable(g, u, 6, true);
+  assert.equal(up[C(6, 14)], 3);     // take off in place
+  assert.equal(up[C(6, 13)], 4);     // over the mountain
+  assert.equal(up[C(6, 11)], 5);
+  assert.equal(up[C(6, 8)], 6);      // six cells
+  assert.equal(up[C(6, 7)], -1);
+  assert.equal(up[C(7, 14)], -1);    // a friend: can't fly over or into it
+  g.troopers[0].air = true;
+  const flyer = unitOf(g, 0);
+  assert.equal(flyer.air, true);
+  const land = reachable(g, flyer, 6, false), stay = reachable(g, flyer, 6, true);
+  assert.equal(land[C(6, 2)], 6);    // twelve cells, then down
+  assert.equal(stay[C(6, 2)], 6);
+  assert.equal(land[C(6, 14)], 0);   // land in place
 });
 
 test('R5: with swarms on, a lone Vell may join two others, but a pair may not (four can\'t share)', () => {
@@ -118,7 +138,7 @@ test('R5: with swarms on, a lone Vell may join two others, but a pair may not (f
 
 test('R5: visibleEnemies are the foes in line of sight from where the unit stands', () => {
   const g = make([{ side: 0, cell: C(6, 14) }, { side: 1, cell: C(6, 8) }, { side: 1, cell: C(2, 14) }],
-    { terrain: [[C(4, 14), ROCK]] });
+    { terrain: [[C(4, 14), MOUNTAIN]] });
   assert.deepEqual(visibleEnemies(g, unitOf(g, 0)), [1]);
 });
 
@@ -126,7 +146,7 @@ test('R5: visibleEnemies are the foes in line of sight from where the unit stand
 
 test('R6: route is the cheapest path, and among the cheapest the one least in enemy sight', () => {
   const g = make([{ side: 0, cell: C(6, 14) }, { side: 1, cell: C(9, 8) }],
-    { terrain: [[C(7, 11), BUILDING], [C(8, 11), BUILDING], [C(7, 12), BUILDING]] });
+    { terrain: [[C(7, 11), MOUNTAIN], [C(8, 11), MOUNTAIN], [C(7, 12), MOUNTAIN]] });
   const u = unitOf(g, 0);
   const foes = [g.troopers[1]];
   const cost = reachable(g, u, 6);
@@ -186,7 +206,7 @@ test('R7: a destination costing more than the points not in fire or launch is re
 
 test('R8: setFire aims at a visible enemy, within the free points', () => {
   const g = make([{ side: 0, cell: C(6, 14) }, { side: 1, cell: C(6, 8) }, { side: 1, cell: C(2, 14) }],
-    { terrain: [[C(4, 14), ROCK]] });
+    { terrain: [[C(4, 14), MOUNTAIN]] });
   const u = unitOf(g, 0);
   const d = /** @type {any} */ (setFire(g, u, draft({ dodge: 2 }), 1, 9));
   assert.deepEqual([d.target, d.fire, d.dodge], [1, 4, 2]);
@@ -230,16 +250,17 @@ test('R9: launch points can\'t be added before a cell is aimed at, and step betw
   assert.equal(adjust(g, u, draft(), 'fire', 1).fire, 0);
 });
 
-test('cover is the original\'s terrain value: open 1, brush 3, building 6, ruins 2', () => {
-  const g = make([], { terrain: [[C(1, 1), BRUSH], [C(2, 1), BUILDING], [C(3, 1), RUINS]] });
-  assert.deepEqual([C(0, 1), C(1, 1), C(2, 1), C(3, 1)].map((c) => coverValue(g, c)), [1, 3, 6, 2]);
-  assert.deepEqual([COVER[0], COVER[1], COVER[5], COVER[2]], [1, 3, 6, 2]);
+test('cover is the original\'s terrain value: clear 1, forest 3, urban 6, broken 2, mountain 6, lake 2 (1 flying)', () => {
+  const g = make([], { terrain: [[C(1, 1), FOREST], [C(2, 1), URBAN], [C(3, 1), BROKEN], [C(4, 1), MOUNTAIN], [C(5, 1), LAKE]] });
+  const cells = [C(0, 1), C(1, 1), C(2, 1), C(3, 1), C(4, 1), C(5, 1)];
+  assert.deepEqual(cells.map((c) => coverValue(g, c)), [1, 3, 6, 2, 6, 2]);
+  assert.deepEqual(cells.map((c) => coverValue(g, c, true)), [1, 3, 6, 2, 6, 1]);
 });
 
 // ---- Previews (R8, R9) ----
 
 test('R8: a single trooper\'s shot preview is the sim\'s preview', () => {
-  const g = make([{ side: 0, cell: C(6, 14) }, { side: 1, cell: C(6, 8) }], { terrain: [[C(6, 8), BRUSH]] });
+  const g = make([{ side: 0, cell: C(6, 14) }, { side: 1, cell: C(6, 8) }], { terrain: [[C(6, 8), FOREST]] });
   const p = shotPreview(g, unitOf(g, 0), 1, 5);
   const s = preview(g, g.troopers[0], g.troopers[1], 5);
   assert.deepEqual({ attack: p.attack, defence: p.defence, shock: p.shock, cancel: p.cancel }, s);
@@ -354,4 +375,50 @@ test('R9: every helper and adjustment produces legal orders, in a busy random po
       }
     }
   }
+});
+
+// ---- Height ----
+
+test('setHeight: taking off keeps the destination if it can be flown to, and takes points from dodge first', () => {
+  const g = make([{ side: 0, cell: C(6, 14) }, { side: 1, cell: C(6, 3) }], { terrain: [[C(6, 12), URBAN]] });
+  const u = unitOf(g, 0);
+  const walk = /** @type {any} */ (setDestination(g, u, draft({ dodge: 2 }), C(6, 11)));
+  assert.equal(moveOf(g, u, walk), 3);                    // round the town, not through it
+  const up = /** @type {any} */ (setHeight(g, u, draft({ dodge: 4 }), true));
+  assert.equal(endHeight(u, up), true);
+  assert.deepEqual([up.path.length, up.dodge], [0, 3]);   // take off in place: 3 of the 6
+  legal(g, u, up);
+  const there = /** @type {any} */ (setDestination(g, u, up, C(6, 8)));
+  assert.equal(moveOf(g, u, there), 3 + 3);                // six cells, flying
+  assert.equal(there.dodge, 0);
+  legal(g, u, there);
+  // back to walking: rerouted on foot, or dropped if that's too far
+  const down = /** @type {any} */ (setHeight(g, u, there, false));
+  assert.equal(down.air, undefined);
+  assert.ok(moveOf(g, u, down) <= 6);
+  legal(g, u, down);
+  const far = /** @type {any} */ (setDestination(g, u, up, C(6, 9)));
+  for (let col = 0; col < g.grid.W; col++) g.terrain[C(col, 11)] = URBAN;   // a town right across the way
+  assert.deepEqual(/** @type {any} */ (setHeight(g, u, far, false)).path, []);
+});
+
+test('setHeight: a flyer lands where it was going, for nothing more; refused if points are in a shot', () => {
+  const g = make([{ side: 0, cell: C(6, 14), air: true }, { side: 1, cell: C(6, 10) }]);
+  const u = unitOf(g, 0);
+  const fly = /** @type {any} */ (setDestination(g, u, draft(), C(6, 12)));
+  const land = /** @type {any} */ (setHeight(g, u, fly, false));
+  assert.equal(land.air, false);
+  assert.deepEqual(land.path, fly.path);
+  assert.equal(moveOf(g, u, land), 1);
+  legal(g, u, land);
+  const onGround = make([{ side: 0, cell: C(6, 14) }, { side: 1, cell: C(6, 10) }]);
+  const gu = unitOf(onGround, 0);
+  const shot = /** @type {any} */ (setFire(onGround, gu, draft(), 1, 6));
+  assert.equal(setHeight(onGround, gu, shot, true), null);  // no points left to take off with
+});
+
+test('a flyer sees and shoots over forest at another flyer, not at someone under the trees', () => {
+  const g = make([{ side: 0, cell: C(6, 14), air: true }, { side: 1, cell: C(6, 10) }, { side: 1, cell: C(8, 10), air: true }],
+    { terrain: [[C(6, 12), FOREST], [C(7, 12), FOREST], [C(7, 13), FOREST], [C(6, 13), FOREST]] });
+  assert.deepEqual(visibleEnemies(g, unitOf(g, 0)), [2]);
 });

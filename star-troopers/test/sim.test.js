@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import {
   createGame, resolveTurn, checkOrder, squadSizes, los, preview, stateHash, idle, spendable, blastCells,
   fireLoss, meanFireShock, blastLoss, landChance, defenceOf, FIRE_CRT, LW_CRT, inCommand, canShare,
-  cellAt, startRow, VICTORY_BAND, VICTORY_SPACING, ROCK, RUINS, HIGH, BRUSH, BUILDING, DRAW, DEFAULTS,
+  cellAt, startRow, VICTORY_BAND, VICTORY_SPACING, CLEAR, BROKEN, FOREST, MOUNTAIN, URBAN, LAKE, DRAW, DEFAULTS,
+  pathCost, moveCost, flyCost, halfDodge, dodgeValue, coverValue, TERRAIN_MIX, TERRAIN_NAMES,
 } from '../src/sim.js';
 import { createGrid, reflect, axialToIndex, linePairs, rowOf, hexDist } from '../src/hex.js';
 import { createAI } from '../src/ai.js';
 
 /**
- * Open 13×19 board with the given troopers (and optional terrain, hexes).
+ * Open 17×25 board with the given troopers (and optional terrain, hexes).
  * One-stage turns unless asked, so each resolveTurn is a whole turn, and
  * the tables' averages instead of dice unless asked, so losses are exact.
  */
@@ -35,31 +36,34 @@ test('reflecting across the centre row is a symmetry of the grid', () => {
   }
 });
 
-test('line of sight: rock between blocks, cells at either end do not', () => {
-  const game = board([], { terrain: [[C(5, 9), ROCK], [C(9, 9), ROCK]] });
+test('line of sight: a mountain between blocks, cells at either end do not', () => {
+  const game = board([], { terrain: [[C(5, 9), MOUNTAIN], [C(9, 9), MOUNTAIN]] });
   assert.equal(los(game, C(3, 9), C(7, 9)), false);
-  assert.equal(los(game, C(6, 9), C(9, 9)), true);   // rock is the far end
+  assert.equal(los(game, C(3, 9), C(7, 9), true, true), false); // even flying
+  assert.equal(los(game, C(6, 9), C(9, 9)), true);   // the mountain is the far end
   assert.equal(los(game, C(3, 7), C(7, 7)), true);
 });
 
-test('line of sight: ruins block, except to or from high ground', () => {
-  const game = board([], { terrain: [[C(5, 9), RUINS], [C(7, 9), HIGH]] });
-  assert.equal(los(game, C(3, 9), C(6, 9)), false);
-  assert.equal(los(game, C(3, 9), C(7, 9)), true);
-  const brush = board([], { terrain: [[C(5, 9), BRUSH]] });
-  assert.equal(los(brush, C(3, 9), C(7, 9)), true);
+test('line of sight: forest blocks unless both ends are flying; broken ground and lakes never block', () => {
+  const game = board([], { terrain: [[C(5, 9), FOREST], [C(5, 7), BROKEN], [C(5, 5), LAKE]] });
+  assert.equal(los(game, C(3, 9), C(7, 9)), false);
+  assert.equal(los(game, C(3, 9), C(7, 9), true, false), false);  // flying over trees, at someone under them
+  assert.equal(los(game, C(3, 9), C(7, 9), false, true), false);  // the same, the other way round
+  assert.equal(los(game, C(3, 9), C(7, 9), true, true), true);
+  assert.equal(los(game, C(3, 7), C(7, 7)), true);
+  assert.equal(los(game, C(3, 5), C(7, 5)), true);
 });
 
-test('buildings block line of sight even from high ground, and give cover 6', () => {
+test('towns block line of sight even between flyers, and give cover 6', () => {
   const game = board([{ side: 0, cell: C(8, 9) }, { side: 1, cell: C(5, 9) }],
-    { terrain: [[C(4, 9), BUILDING], [C(7, 9), HIGH], [C(5, 9), BUILDING]] });
-  assert.equal(los(game, C(3, 9), C(7, 9)), false); // seen from high ground, still blocked
-  assert.equal(los(game, C(8, 9), C(5, 9)), true);  // the target's own building doesn't block
+    { terrain: [[C(4, 9), URBAN], [C(5, 9), URBAN]] });
+  assert.equal(los(game, C(3, 9), C(7, 9), true, true), false);
+  assert.equal(los(game, C(8, 9), C(5, 9)), true);  // the target's own town cell doesn't block
   assert.equal(preview(game, game.troopers[0], game.troopers[1], 1).defence, 6 + 1);
 });
 
 test('cover is the original\'s terrain value, and range adds 1 per ten cells or part of ten', () => {
-  const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }], { terrain: [[C(6, 8), BUILDING]] });
+  const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }], { terrain: [[C(6, 8), URBAN]] });
   // target in the open at range 4: cover 1 + range 1
   assert.equal(preview(game, game.troopers[0], game.troopers[1], 1).defence, 1 + 1);
   game.troopers[1].cell = C(6, 8);
@@ -72,25 +76,75 @@ test('cover is the original\'s terrain value, and range adds 1 per ten cells or 
   assert.equal(preview(game, game.troopers[0], game.troopers[1], 1).defence, 1 + 2);
 });
 
-test('victory hexes are buildings by default', () => {
-  const game = createGame({ seed: 5 });
-  assert.ok(game.victory.every((v) => game.terrain[v.cell] === BUILDING));
+test('victory hexes are buildings (urban) by default, and buildings stand alone', () => {
+  for (let seed = 1; seed <= 30; seed++) {
+    const game = createGame({ seed });
+    for (const v of game.victory) assert.equal(game.terrain[v.cell], URBAN);
+    for (let c = 0; c < game.grid.N; c++) {
+      if (game.terrain[c] !== URBAN) continue;
+      const nbrs = [0, 1, 2, 3, 4, 5].map((d) => game.grid.nbr[c * 6 + d]).filter((n) => n >= 0);
+      assert.ok(nbrs.every((n) => game.terrain[n] !== URBAN), `seed ${seed}: building ${c} has another next to it`);
+    }
+  }
+});
+
+test('generated terrain comes in the original map\'s mix, in clumps', () => {
+  for (const density of ['open', 'some', 'dense']) {
+    const n = [0, 0, 0, 0, 0, 0];
+    let total = 0, clumpy = 0, typed = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const game = createGame({ seed, terrain: density });
+      const g = game.grid;
+      for (let c = 0; c < g.N; c++) {
+        const t = game.terrain[c];
+        n[t]++;
+        total++;
+        if (t === CLEAR || t === URBAN) continue;   // buildings stand alone
+        typed++;
+        // in a clump: at least two neighbours of the same type
+        let same = 0;
+        for (let d = 0; d < 6; d++) { const x = g.nbr[c * 6 + d]; if (x >= 0 && game.terrain[x] === t) same++; }
+        if (same >= 2) clumpy++;
+      }
+    }
+    const mix = TERRAIN_MIX[density];
+    for (const [name, want] of Object.entries(mix)) {
+      const got = (1000 * n[TERRAIN_NAMES.indexOf(name)]) / total;
+      assert.ok(Math.abs(got - want) <= Math.max(10, want * 0.3), `${density} ${name}: ${got.toFixed(0)} per 1000, wanted ${want}`);
+    }
+    assert.ok(clumpy / typed > 0.7, `${density}: ${(100 * clumpy / typed).toFixed(0)}% of forest, broken ground, mountains and lakes in clumps`);
+  }
+});
+
+test('the deployment rows are clear', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const game = createGame({ seed, terrain: 'dense' });
+    const g = game.grid;
+    for (let c = 0; c < g.N; c++) {
+      const r = rowOf(g, c);
+      if (r <= 2 || r >= g.H - 3) assert.equal(game.terrain[c], CLEAR);
+    }
+  }
 });
 
 test('line of sight along an edge is blocked only if both cells block', () => {
-  const g = createGrid(13, 19);
+  const g = createGrid(DEFAULTS.width, DEFAULTS.height);
   const a = C(4, 8);
   const b = axialToIndex(g, g.q[a] + 1, g.r[a] + 1); // two steps, straight down an edge
   const [c1, c2] = linePairs(g, a, b)[1];
   assert.notEqual(c1, c2);
-  assert.equal(los(board([], { terrain: [[c1, ROCK]] }), a, b), true);
-  assert.equal(los(board([], { terrain: [[c1, ROCK], [c2, ROCK]] }), a, b), false);
+  assert.equal(los(board([], { terrain: [[c1, MOUNTAIN]] }), a, b), true);
+  assert.equal(los(board([], { terrain: [[c1, MOUNTAIN], [c2, MOUNTAIN]] }), a, b), false);
 });
 
 test('line of sight is the same in both directions', () => {
   const game = createGame({ seed: 7, terrain: 'dense' });
   for (let i = 0; i < game.grid.N; i += 7) {
-    for (let j = 0; j < game.grid.N; j += 11) assert.equal(los(game, i, j), los(game, j, i));
+    for (let j = 0; j < game.grid.N; j += 11) {
+      assert.equal(los(game, i, j), los(game, j, i));
+      assert.equal(los(game, i, j, true, false), los(game, j, i, false, true));
+      assert.equal(los(game, i, j, true, true), los(game, j, i, true, true));
+    }
   }
 });
 
@@ -106,7 +160,7 @@ test('a shot: attack is points x Aim, defence is cover + range + dodge x Aim, th
 });
 
 test('a shot misses when attack is below defence, and the preview says so', () => {
-  const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }], { terrain: [[C(6, 9), RUINS]] });
+  const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }], { terrain: [[C(6, 9), BROKEN]] });
   // attack 2 against cover 2 + range 1 = 3
   assert.deepEqual(preview(game, game.troopers[0], game.troopers[1], 1), { attack: 2, defence: 3, shock: 0, cancel: 0 });
   const ev = resolveTurn(game, orders(game, { 0: { target: 1, fire: 1 } }));
@@ -139,10 +193,10 @@ test('swapping is blocked, following right behind is not', () => {
 });
 
 test('overwatch shoots the first enemy to move into view, and pins it', () => {
-  // Rock hides the runner until it steps out at (6, 9).
+  // A mountain hides the runner until it steps out at (6, 9).
   const game = board(
     [{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 7) }],
-    { terrain: [[C(4, 8), ROCK], [C(5, 8), ROCK], [C(4, 7), ROCK], [C(3, 8), ROCK]] },
+    { terrain: [[C(4, 8), MOUNTAIN], [C(5, 8), MOUNTAIN], [C(4, 7), MOUNTAIN], [C(3, 8), MOUNTAIN]] },
   );
   assert.equal(los(game, C(2, 9), C(6, 7)), false);
   const path = [C(6, 8), C(6, 9), C(6, 10), C(6, 11)];
@@ -255,14 +309,17 @@ test('Assault: the attacker wins on holding two hexes, the defender at the limit
   assert.equal(held.winner, 1);
 });
 
-test('orders are checked: points, paths, sight and the shot cap', () => {
+test('orders are checked: points, paths, heights, sight and the shot cap', () => {
   const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }],
-    { terrain: [[C(3, 10), ROCK], [C(4, 9), ROCK]] }, { maxShot: 6 });
+    { terrain: [[C(3, 10), URBAN], [C(4, 9), MOUNTAIN]] }, { maxShot: 6 });
   const t = game.troopers[0];
   assert.equal(checkOrder(game, t, { ...idle(), dodge: 9 }), null);
   assert.equal(checkOrder(game, t, { ...idle(), dodge: 10 }), 'not enough points');
-  assert.equal(checkOrder(game, t, { ...idle(), path: [C(3, 10)] }), 'illegal path');
+  assert.equal(checkOrder(game, t, { ...idle(), path: [C(3, 10)], dodge: 3 }), null);  // walking into town: 6
+  assert.equal(checkOrder(game, t, { ...idle(), path: [C(3, 10)], dodge: 4 }), 'not enough points');
   assert.equal(checkOrder(game, t, { ...idle(), path: [C(4, 7)] }), 'illegal path'); // not adjacent
+  assert.equal(checkOrder(game, t, { ...idle(), path: [C(4, 7)], air: true }), 'illegal path');
+  assert.equal(checkOrder(game, t, /** @type {any} */ ({ ...idle(), air: 1 })), 'bad height');
   assert.equal(checkOrder(game, t, { ...idle(), target: 1, fire: 2 }), 'no line of sight');
   const open = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }], {}, { maxShot: 6 });
   assert.equal(checkOrder(open, open.troopers[0], { ...idle(), target: 1, fire: 7 }), 'shot too big');
@@ -326,11 +383,11 @@ test('a direct hit in the open is 30 to 1, the table\'s top column (26 and up)',
   assert.equal(game.troopers[2].shock, 1);   // 5 to 1: the 1-5 column
 });
 
-test('blasts are shielded by woods and buildings, and a direct hit on a building is only 5 to 1', () => {
-  const game = board([], { terrain: [[C(7, 9), BUILDING], [C(5, 9), BRUSH]] });
+test('blasts are shielded by forest and towns, and a direct hit in a town is only 5 to 1', () => {
+  const game = board([], { terrain: [[C(7, 9), URBAN], [C(5, 9), FOREST]] });
   const reach = blastCells(game, C(6, 9)).map((b) => b.cell);
   assert.ok(!reach.includes(C(7, 9)) && !reach.includes(C(5, 9)));
-  const hit = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }], { terrain: [[C(6, 9), BUILDING]] });
+  const hit = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }], { terrain: [[C(6, 9), URBAN]] });
   resolveTurn(hit, orders(hit, { 0: { launch: 5, launchAt: C(6, 9) } }));
   assert.equal(hit.troopers[1].shock, 1);
 });
@@ -375,7 +432,7 @@ test('the 1977 fire table: averages in mean mode, a column value in dice mode, n
 });
 
 test('the 1977 launched weapons table: odds against the terrain value', () => {
-  const g = createGame({ combat: 'mean' }, { troopers: [], terrain: [[C(6, 9), BUILDING]] });
+  const g = createGame({ combat: 'mean' }, { troopers: [], terrain: [[C(6, 9), URBAN]] });
   assert.equal(blastLoss(g, 30, C(2, 9)).shock, 8);   // 30 to 1 in the open: average 8.25
   assert.equal(blastLoss(g, 15, C(2, 9)).shock, 3);   // 15 to 1: average 3.2
   assert.equal(blastLoss(g, 30, C(6, 9)).shock, 1);   // 5 to 1 on a building: average 0.67
@@ -386,7 +443,7 @@ test('dice mode stuns, and a stunned trooper does not recover', () => {
   let stuns = 0;
   for (let seed = 1; seed <= 60; seed++) {
     const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9), shock: 2 }],
-      { terrain: [[C(6, 9), BUILDING]] }, { combat: 'dice', seed });
+      { terrain: [[C(6, 9), URBAN]] }, { combat: 'dice', seed });
     const ev = resolveTurn(game, orders(game, { 0: { launch: 6, launchAt: C(6, 9) } }));
     if (ev.stunned.includes(1)) {
       stuns++;
@@ -410,7 +467,7 @@ test('the 1977 scatter table: landing chances, and scatter of up to three hexes'
 });
 
 test('defence: terrain value, 1 per ten hexes of range, 1 per point spent moving', () => {
-  const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }], { terrain: [[C(6, 9), BRUSH]] }, {});
+  const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }], { terrain: [[C(6, 9), FOREST]] }, {});
   const t = game.troopers[1];
   assert.equal(defenceOf(game, t, C(2, 9), null), 3 + 1);
   assert.equal(defenceOf(game, t, C(2, 9), { ...idle(), path: [C(7, 9)], moveCost: 1, dodge: 2 }), 3 + 1 + 1 + 4);
@@ -429,7 +486,7 @@ test('in command: terrain value plus range rating to a leader, within current po
     { side: 0, cell: C(2, 17), shock: 5 },       // open (1) + 15 cells (3) = 4 <= 4
     { side: 1, cell: C(10, 10) },                // no leader on its side
     { side: 1, cell: C(11, 10), faction: 'vell' },
-  ], { terrain: [[C(6, 18), BUILDING]] });
+  ], { terrain: [[C(6, 18), URBAN]] });
   assert.deepEqual(game.troopers.map((t) => inCommand(game, t)), [true, true, false, true, false, true]);
 });
 
@@ -496,10 +553,10 @@ test('a swarm pools its dodge, and pools a shot when all three plot the same one
   const split = mk();
   ev = resolveTurn(split, orders(split, { 0: { target: 3, fire: 2 }, 1: { target: 3, fire: 2 }, 2: { target: 3, fire: 1 } }));
   assert.deepEqual(ev.shots.map((x) => x.attack), [8, 8, 4]);
-  // the Terrans shoots back at one of them: two of the swarm dodging 1 each (x4) protects all three
+  // the Terrans shoots back at one of them: two of the swarm dodging 1 each (x4, halved on the ground) protects all three
   const dodge = mk();
   ev = resolveTurn(dodge, orders(dodge, { 0: { dodge: 1 }, 1: { dodge: 1 }, 3: { target: 2, fire: 6 } }));
-  assert.ok(ev.shots.every((x) => x.defence === 2 + 8));   // open 1 + range 1 + pooled dodge 8
+  assert.ok(ev.shots.every((x) => x.defence === 2 + 4));   // open 1 + range 1 + pooled dodge 2 + 2
 });
 
 test('fire at a swarm hits every member, each separately', () => {
@@ -562,7 +619,7 @@ test('Meeting victory hexes are random but keep the map a mirror image', () => {
     for (const c of cells) {
       assert.ok(Math.abs(rowOf(g, c) - mid) <= VICTORY_BAND);
       assert.notEqual(Math.abs(rowOf(g, c) - mid), 1);
-      assert.equal(game.terrain[c], BUILDING);
+      assert.equal(game.terrain[c], URBAN);
       for (const d of cells) if (d !== c) assert.ok(hexDist(g, c, d) >= VICTORY_SPACING);
     }
     assert.ok(game.victory.every((v) => v.owner === -1));
@@ -651,8 +708,8 @@ test('R14: no dice, no roll: a miss under dice, and any shot on the averages, re
 test('R14: blast shots record their roll and whether they stunned', () => {
   let stuns = 0;
   for (let seed = 1; seed <= 80; seed++) {
-    // a direct hit on brush (terrain 3): 30 / 3 = 10 to 1, column 6-10
-    const g = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }], { terrain: [[C(6, 9), BRUSH]] }, { combat: 'dice', seed });
+    // a direct hit in forest (terrain 3): 30 / 3 = 10 to 1, column 6-10
+    const g = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }], { terrain: [[C(6, 9), FOREST]] }, { combat: 'dice', seed });
     const ev = resolveTurn(g, orders(g, { 0: { launch: 5, launchAt: C(6, 9) } }));
     const shot = ev.shots.find((s) => s.kind === 'blast' && s.to === 1);
     assert.ok(shot && shot.roll >= 2 && shot.roll <= 12);
@@ -687,7 +744,7 @@ test('R14: recording rolls changes nothing: a seeded CPU game ends in the same s
     for (const ai of ais) ai.plan(g).forEach((x, i) => { if (x) o[i] = x; });
     resolveTurn(g, o);
   }
-  assert.equal(stateHash(g), 1024237143); // recorded before the change (re-recorded when maps got random victory hexes, and when the CPU began judging by the rules)
+  assert.equal(stateHash(g), 2120457220); // recorded before the change (re-recorded when maps got random victory hexes, when the CPU began judging by the rules, and for terrain and flight)
 });
 
 test('the preview\'s cancelling dodge: under the tables a shot needs +1 to hurt', () => {
@@ -697,4 +754,145 @@ test('the preview\'s cancelling dodge: under the tables a shot needs +1 to hurt'
   assert.equal(preview(dice, a, b, 1).cancel, 0);   // 2 against 2: already no loss
   assert.equal(preview(dice, a, b, 3).cancel, 2);   // 6 against 2: dodge 2 makes it 6 against 6
   assert.equal(preview(dice, a, b, 2).cancel, 1);   // 4 against 2: dodge 1 is enough
+});
+
+// ---- Terrain and flight ----
+
+test('walking costs the terrain value of each cell entered (rule 8.11)', () => {
+  const game = board([], { terrain: [[C(3, 9), BROKEN], [C(4, 9), FOREST], [C(5, 9), MOUNTAIN], [C(6, 9), URBAN], [C(7, 9), LAKE]] });
+  assert.equal(pathCost(game, C(2, 9), [C(3, 9), C(4, 9), C(5, 9), C(6, 9), C(7, 9), C(8, 9)]), 2 + 3 + 6 + 6 + 2 + 1);
+});
+
+test('flying: 3 to take off, half a point a cell rounded up whatever the terrain, landing free', () => {
+  const game = board([], { terrain: [[C(3, 9), URBAN], [C(4, 9), MOUNTAIN], [C(5, 9), URBAN]] });
+  const path = [C(3, 9), C(4, 9), C(5, 9)];
+  assert.equal(moveCost(game, C(2, 9), false, path, true), 3 + 2);   // take off and fly 3
+  assert.equal(moveCost(game, C(2, 9), true, path, true), 2);        // fly 3
+  assert.equal(moveCost(game, C(2, 9), true, path, false), 2);       // fly 3 and land
+  assert.equal(moveCost(game, C(2, 9), true, path.slice(0, 2), true), 1);
+  assert.equal(moveCost(game, C(2, 9), false, [], true), 3);         // take off in place
+  assert.equal(moveCost(game, C(2, 9), true, [], false), 0);         // land in place
+  assert.equal(moveCost(game, C(2, 9), false, path, false), 6 + 6 + 6); // walking
+  assert.equal(flyCost(game.params, 12, false), 6);                  // a stage carries a flyer 12 cells
+});
+
+test('a trooper flies, stays up and lands as plotted, and the events say when', () => {
+  const game = board([{ side: 0, cell: C(2, 15) }, { side: 1, cell: C(14, 1) }]);
+  const t = game.troopers[0];
+  let ev = resolveTurn(game, orders(game, { 0: { path: [C(2, 14), C(2, 13)], air: true } }));
+  assert.equal(t.air, true);
+  assert.deepEqual(ev.takeoffs, [0]);
+  assert.deepEqual(ev.heights, []);
+  assert.equal(t.cell, C(2, 13));
+  ev = resolveTurn(game, orders(game, { 0: { path: [C(2, 12), C(2, 11)] } }));   // no height given: stays up
+  assert.equal(t.air, true);
+  assert.equal(t.spent, 0);   // one-stage turns
+  ev = resolveTurn(game, orders(game, { 0: { path: [C(2, 10)], air: false } }));
+  assert.equal(t.air, false);
+  assert.deepEqual(ev.heights, [{ id: 0, air: false }]);
+  ev = resolveTurn(game, orders(game, { 0: { air: true } }));                    // take off in place
+  assert.equal(t.air, true);
+  assert.deepEqual(ev.heights, [{ id: 0, air: true }]);
+});
+
+test('one trooper per cell at either height: a flyer can\'t pass over someone', () => {
+  const game = board([{ side: 0, cell: C(4, 9), air: true }, { side: 1, cell: C(5, 9) }]);
+  resolveTurn(game, orders(game, { 0: { path: [C(5, 9), C(6, 9)] } }));
+  assert.equal(game.troopers[0].cell, C(4, 9));
+});
+
+test('a pinned flyer stays in the air, though it plotted a landing', () => {
+  const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 5), air: true }]);
+  const ev = resolveTurn(game, orders(game, { 0: { overwatch: 6 }, 1: { path: [C(6, 6), C(6, 7), C(6, 8)], air: false } }));
+  assert.deepEqual(ev.pinned, [1]);
+  assert.equal(game.troopers[1].air, true);
+});
+
+test('defence in the air is the cell\'s terrain value, except a lake, which is 1 (rules 8.22, 12.42)', () => {
+  const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }], { terrain: [[C(6, 9), LAKE], [C(6, 8), FOREST]] });
+  const t = game.troopers[1];
+  assert.equal(defenceOf(game, t, C(2, 9), null), 2 + 1);
+  t.air = true;
+  assert.equal(defenceOf(game, t, C(2, 9), null), 1 + 1);
+  t.cell = C(6, 8);
+  assert.equal(coverValue(game, t.cell, true), 3);
+});
+
+test('taking off counts as movement for the movement effect (rule 8.0)', () => {
+  const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9), faction: 'vell' }]);
+  const t = game.troopers[1];
+  // a Vell taking off in place: +3 for the take-off; its dodge in the air is full
+  assert.equal(defenceOf(game, t, C(2, 9), { ...idle(), air: true, dodge: 1 }), 1 + 1 + 3 + 4 / 2);
+  // ...but it spends the fire phase on the ground, so its dodge is halved this stage
+  assert.equal(halfDodge(t, { ...idle(), air: true }), true);
+  t.air = true;
+  assert.equal(halfDodge(t, { ...idle() }), false);
+  assert.equal(defenceOf(game, t, C(2, 9), { ...idle(), path: [C(7, 9)], dodge: 1 }), 1 + 1 + 1 + 4);
+});
+
+test('dodge is halved for Terrans and Orrin in the air, and for the Vell on the ground (rules 8.23, 23.2)', () => {
+  const game = board([{ side: 0, cell: C(2, 9) }, { side: 0, cell: C(2, 11), faction: 'vell' }, { side: 1, cell: C(14, 1) }]);
+  const [c, v] = game.troopers;
+  assert.equal(halfDodge(c, idle()), false);
+  assert.equal(halfDodge(c, { ...idle(), air: true }), true);      // takes off this stage
+  assert.equal(halfDodge(v, idle()), true);
+  c.air = true; v.air = true;
+  assert.equal(halfDodge(c, { ...idle(), air: false }), true);     // lands this stage: still flew
+  assert.equal(halfDodge(v, idle()), false);
+  assert.equal(halfDodge(v, { ...idle(), air: false }), true);     // lands: some of it on the ground
+  assert.equal(dodgeValue(game, c, 3, true), 3);
+  assert.equal(dodgeValue(game, v, 3, true), 6);
+});
+
+test('halved dodge counts in a shot\'s defence and against a bomb\'s accuracy', () => {
+  const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9), air: true }]);
+  // A Terran flying, dodging 2: 2 x 2 / 2 = 2
+  let ev = resolveTurn(game, orders(game, { 0: { target: 1, fire: 4 }, 1: { dodge: 2 } }));
+  assert.equal(ev.shots[0].defence, 1 + 1 + 2);
+  const bomb = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9), air: true }]);
+  // 3 points at Aim 2 = 6, against range 1 + the target's dodge 4 at half = 4: SD +1
+  ev = resolveTurn(bomb, orders(bomb, { 0: { launch: 3, launchAt: C(6, 9) }, 1: { dodge: 4 } }));
+  assert.equal(ev.launches[0].sd, 6 - (1 + 4));
+});
+
+test('a ground-level blast reaches flyers too (rule 10.34), at their height\'s terrain value', () => {
+  const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9), air: true }], { terrain: [[C(6, 9), LAKE]] });
+  const ev = resolveTurn(game, orders(game, { 0: { launch: 5, launchAt: C(6, 9) } }));
+  const shot = ev.shots.find((s) => s.kind === 'blast');
+  assert.equal(shot?.defence, 1);
+  assert.equal(game.troopers[1].shock, 8);   // 30 to 1
+});
+
+test('only a trooper on the ground takes a victory hex; an enemy next to it at either height contests it', () => {
+  const hex = C(8, 12);
+  const hexes = [{ cell: hex, owner: -1 }, { cell: C(0, 0), owner: -1 }, { cell: C(16, 24), owner: -1 }];
+  const up = board([{ side: 0, cell: hex, air: true }, { side: 1, cell: C(2, 2) }], { victory: hexes });
+  resolveTurn(up, orders(up, {}));
+  assert.equal(up.victory[0].owner, -1);
+  resolveTurn(up, orders(up, { 0: { air: false } }));
+  assert.equal(up.victory[0].owner, 0);
+  const contested = board([{ side: 0, cell: hex }, { side: 1, cell: E(hex), air: true }], { victory: hexes });
+  resolveTurn(contested, orders(contested, {}));
+  assert.equal(contested.victory[0].owner, -1);
+});
+
+test('swarms share a cell only at one height', () => {
+  const at = C(4, 9);
+  const game = board([
+    { side: 0, cell: at, faction: 'vell' }, { side: 0, cell: C(5, 9), faction: 'vell', air: true },
+    { side: 1, cell: C(14, 1) },
+  ], {}, { swarm: 1 });
+  const [a, b] = game.troopers;
+  assert.equal(canShare(game, [a, b]), false);
+  resolveTurn(game, orders(game, { 1: { path: [at] } }));   // flying, it can't drop into the walker's cell
+  assert.equal(b.cell, C(5, 9));
+  resolveTurn(game, orders(game, { 1: { path: [at], air: false } }));  // nor land in it
+  assert.equal(b.cell, C(5, 9));
+});
+
+test('forest hides a trooper on the ground from flyers, so it can\'t be shot', () => {
+  const game = board([{ side: 0, cell: C(2, 9), air: true }, { side: 1, cell: C(6, 9) }], { terrain: [[C(4, 9), FOREST]] });
+  assert.equal(checkOrder(game, game.troopers[0], { ...idle(), target: 1, fire: 2 }), 'no line of sight');
+  game.troopers[1].air = true;
+  assert.equal(checkOrder(game, game.troopers[0], { ...idle(), target: 1, fire: 2 }), null);
 });

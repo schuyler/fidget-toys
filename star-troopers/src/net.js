@@ -8,7 +8,7 @@ import { checkOrder, idle } from './sim.js';
 import { sanitize } from './settings.js';
 
 /** Bump when anything that affects the game or the messages changes. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').Order} Order */
@@ -43,7 +43,9 @@ export function packOrders(game, side, orders) {
   for (const t of game.troopers) {
     const o = orders[t.id];
     if (t.side !== side || t.down || !o) continue;
-    out[t.id] = { path: o.path.slice(), target: o.target, fire: o.fire, dodge: o.dodge, overwatch: o.overwatch, launch: o.launch ?? 0, launchAt: o.launchAt ?? -1 };
+    // The height is always sent, so the order means the same on both devices.
+    out[t.id] = { path: o.path.slice(), target: o.target, fire: o.fire, dodge: o.dodge, overwatch: o.overwatch, launch: o.launch ?? 0, launchAt: o.launchAt ?? -1,
+      air: o.air ?? t.air };
   }
   return out;
 }
@@ -67,9 +69,9 @@ export function unpackOrders(game, side, raw) {
     const t = game.troopers[id];
     if (!isInt(id) || !t || t.side !== side || t.down || !o || typeof o !== 'object') return null;
     if (!Array.isArray(o.path) || !o.path.every((/** @type {any} */ c) => isInt(c) && c >= 0 && c < game.grid.N)) return null;
-    if (![o.target, o.fire, o.dodge, o.overwatch, o.launch, o.launchAt].every(isInt)) return null;
+    if (![o.target, o.fire, o.dodge, o.overwatch, o.launch, o.launchAt].every(isInt) || typeof o.air !== 'boolean') return null;
     /** @type {Order} */
-    const order = { ...idle(), path: o.path.slice(), target: o.target, fire: o.fire, dodge: o.dodge, overwatch: o.overwatch, launch: o.launch, launchAt: o.launchAt };
+    const order = { ...idle(), path: o.path.slice(), target: o.target, fire: o.fire, dodge: o.dodge, overwatch: o.overwatch, launch: o.launch, launchAt: o.launchAt, air: o.air };
     if (checkOrder(game, t, order)) return null;
     out[id] = order;
   }

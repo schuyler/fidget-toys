@@ -53,10 +53,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const { p, ctx } = await open(vp, '&seed=11');
     await p.click('#start-new');
     await p.waitForTimeout(200);
-    // the game opens with the board's whole width in view; zoom in so there's somewhere to scroll
-    await p.mouse.move(195, 400);
-    for (let i = 0; i < 5; i++) await p.mouse.wheel(0, -400);
-    await p.waitForTimeout(100);
+    // the game opens zoomed in, at the bottom of the map: there's somewhere to scroll
     const before = await at(p, 0);
     // drag from the middle of the screen (empty ground or not, a press there that moves pans, unless it's on our trooper)
     const from = [195, 300];
@@ -69,7 +66,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     for (let i = 0; i < 20; i++) await p.mouse.wheel(0, 400);
     await p.waitForTimeout(100);
     const s = await dbg(p);
-    const corners = await Promise.all([0, 12, 18 * 13, 18 * 13 + 12].map((c) => at(p, c)));
+    const corners = await Promise.all([0, s.W - 1, (s.H - 1) * s.W, s.H * s.W - 1].map((c) => at(p, c)));
     check(corners.every(([x, y]) => x > 0 && x < vp.width && y > 0 && y < vp.height), `zoomed out (hex ${s.size.toFixed(1)} px), the whole board is on screen`);
     if (shots) await p.screenshot({ path: `${shots}/zoomed-out.png` });
     for (let i = 0; i < 20; i++) await p.mouse.wheel(0, -400);
@@ -124,7 +121,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
       const taken = new Set([...s.units.map((x) => x.cell), ...s.enemies.map((x) => x.cell)]);
       const reach = new Set(s.reach);
       let far = -1;
-      for (let c = 0; c < 13 * 19 && far < 0; c++) {
+      for (let c = 0; c < s.W * s.H && far < 0; c++) {
         if (reach.has(c) || taken.has(c)) continue;
         if (onScreen(vp, await at(p, c))) far = c;
       }
@@ -146,6 +143,11 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const { p, ctx } = await open(vp, '&seed=21');
     await p.click('#start-new');
     await p.waitForTimeout(200);
+    // Zoomed all the way out, so enemies are on screen to be tapped.
+    await p.mouse.move(195, 400);
+    for (let i = 0; i < 20; i++) await p.mouse.wheel(0, 400);
+    await p.waitForTimeout(100);
+    const { W, H } = await dbg(p);
     // A first tap on a trooper (on the board) selects it (R5).
     {
       const s0 = await dbg(p);
@@ -205,7 +207,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
             if (c === u.cell) continue;
             const pos = await at(p, c);
             if (!onScreen(vp, pos)) continue;
-            const score = Math.abs(Math.floor(c / 13) - 9) * 10 + Math.abs((c % 13) - 6);
+            const score = Math.abs(Math.floor(c / W) - (H >> 1)) * 10 + Math.abs((c % W) - (W >> 1));
             if (score < bestScore) { bestScore = score; best = pos; }
           }
           if (best) {
@@ -291,7 +293,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await ctx.close();
   }
 
-  // 4. Touch: the opening view fits the board's width; wobbly taps are taps;
+  // 4. Touch: the opening view is at a comfortable zoom, on your squad; wobbly taps are taps;
   // tapping your own trooper while aiming a bomb selects it; How to play
   // opens at the top. (Touch goes through the DevTools protocol, so the game
   // sees real touch pointers.)
@@ -305,11 +307,11 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.waitForTimeout(150);
     check(await p.$eval('#rules', (d) => d.scrollTop === 0), 'How to play opens at the top');
     const pagesShown = () => p.$$eval('#rules .page', (els) => els.map((e) => !e.hidden));
-    check(JSON.stringify(await pagesShown()) === '[true,false,false,false]' && await p.$eval('#page-prev', (b) => b.disabled), 'How to play opens on page 1 of 4');
+    check(JSON.stringify(await pagesShown()) === '[true,false,false,false,false]' && await p.$eval('#page-prev', (b) => b.disabled), 'How to play opens on page 1 of 5');
     await p.click('#page-next');
-    check(JSON.stringify(await pagesShown()) === '[false,true,false,false]' && (await p.textContent('#page-num')) === '2 / 4', 'the arrow turns to page 2');
-    await p.click('#page-next'); await p.click('#page-next');
-    check((await p.textContent('#page-num')) === '4 / 4' && await p.$eval('#page-next', (b) => b.disabled), 'the last page disables the forward arrow');
+    check(JSON.stringify(await pagesShown()) === '[false,true,false,false,false]' && (await p.textContent('#page-num')) === '2 / 5', 'the arrow turns to page 2');
+    await p.click('#page-next'); await p.click('#page-next'); await p.click('#page-next');
+    check((await p.textContent('#page-num')) === '5 / 5' && await p.$eval('#page-next', (b) => b.disabled), 'the last page disables the forward arrow');
     await p.keyboard.press('Escape');
     await p.click('#start-new');
     await p.waitForTimeout(200);
@@ -322,26 +324,110 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
       await p.waitForTimeout(80);
     };
     let s = await dbg(p);
-    const all = [...s.units.map((u) => u.cell), ...s.enemies.map((e) => e.cell)];
-    const pos = await Promise.all(all.map((c) => at(p, c)));
-    check(pos.every(([x]) => x > 0 && x < vp.width), `the opening view shows both squads across the whole width (hex ${s.size.toFixed(1)} px)`);
-    const [a, b] = s.units;
+    const mine = await Promise.all(s.units.map((u) => at(p, u.cell)));
+    const mid = mine.reduce((x, [px]) => x + px, 0) / mine.length;
+    check(Math.abs(s.size - 24) < 0.01 && Math.abs(mid - vp.width / 2) < 40 && mine.every(([, y]) => y > 40 && y < vp.height - 100),
+      `the opening view is at the comfortable zoom (hex ${(s.size * Math.sqrt(3)).toFixed(0)} px across), on your squad`);
+    const near = s.units.filter((u, i) => mine[i][0] > 30 && mine[i][0] < vp.width - 30);
+    check(near.length >= 2, `at least two of your troopers on screen to tap (${near.length})`);
+    const [a, b] = near;
     const pa = await at(p, a.cell), pb = await at(p, b.cell);
     await tapAt(pa, 12);
     s = await dbg(p);
-    check(s.selected === a.lead && !s.units[0].done, 'a tap that wanders 12 px selects the trooper and gives it no orders');
+    check(s.selected === a.lead && !s.units.find((u) => u.lead === a.lead).done, 'a tap that wanders 12 px selects the trooper and gives it no orders');
     await tapAt(pa, 12);
     check((await dbg(p)).pop === 'unit', 'a second wobbly tap opens its popover');
     await p.click('#popover button[data-act="bomb"]');
     check((await dbg(p)).aiming && !!(await p.$('#aim-cancel')), 'Bomb… starts aiming, with a Cancel button');
     await tapAt(pb);
     s = await dbg(p);
-    check(s.selected === b.lead && !s.aiming && !s.units[0].done, 'tapping another of yours while aiming selects it instead of bombing it');
+    check(s.selected === b.lead && !s.aiming && !s.units.find((u) => u.lead === a.lead).done, 'tapping another of yours while aiming selects it instead of bombing it');
     await tapAt(pb);
     await p.click('#popover button[data-act="bomb"]');
     await p.click('#aim-cancel');
     s = await dbg(p);
-    check(!s.aiming && s.pop === 'unit' && !s.units[1].done, 'Cancel stops aiming and goes back to the popover');
+    check(!s.aiming && s.pop === 'unit' && !s.units.find((u) => u.lead === b.lead).done, 'Cancel stops aiming and goes back to the popover');
+    await ctx.close();
+  }
+
+  // 4b. iPhone SE sizes (2nd/3rd gen and 1st gen): the opening zoom, the
+  // popover fits, and a trooper takes off, flies and lands, all by touch.
+  for (const vp of [{ width: 375, height: 667 }, { width: 320, height: 568 }]) {
+    const tag = `${vp.width}x${vp.height}`;
+    const ctx = await browser.newContext({ viewport: vp, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    const p = await ctx.newPage();
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.goto(`${BASE}?debug&seed=8`);
+    await p.click('#start-new');
+    await p.waitForTimeout(250);
+    const cdp = await ctx.newCDPSession(p);
+    const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) });
+    const tapAt = async ([x, y]) => { await touch('touchStart', [[x, y]]); await touch('touchEnd', []); await p.waitForTimeout(80); };
+    const dragTo = async ([x0, y0], [x1, y1]) => {
+      await touch('touchStart', [[x0, y0]]);
+      for (let k = 1; k <= 8; k++) await touch('touchMove', [[x0 + ((x1 - x0) * k) / 8, y0 + ((y1 - y0) * k) / 8]]);
+      await touch('touchEnd', []);
+      await p.waitForTimeout(80);
+    };
+    let s = await dbg(p);
+    check(Math.abs(s.size - 24) < 0.01, `${tag}: opens with hexes ${(s.size * Math.sqrt(3)).toFixed(0)} px across`);
+    if (shots) await p.screenshot({ path: `${shots}/se-${tag}-open.png` });
+    // select by chip (it scrolls into view), then tap it for the popover
+    const u = s.units[Math.floor(s.units.length / 2)];
+    await p.tap(`.unit-chip[data-lead="${u.lead}"]`);
+    await p.waitForTimeout(60);
+    const walkReach = (await dbg(p)).reach.length;
+    await tapAt(await at(p, u.cell));
+    s = await dbg(p);
+    check(s.pop === 'unit', `${tag}: tapping the selected trooper opens its popover`);
+    const box = await p.$eval('#popover', (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; });
+    check(box[0] >= 0 && box[2] <= vp.width && box[1] >= 0 && box[3] <= vp.height, `${tag}: the popover fits on screen (${box.map((x) => x.toFixed(0)).join(', ')})`);
+    if (shots) await p.screenshot({ path: `${shots}/se-${tag}-popover.png` });
+    await p.tap('#popover button[data-height="1"]');
+    await p.waitForTimeout(60);
+    s = await dbg(p);
+    const me = s.units.find((x) => x.lead === u.lead);
+    check(me.draftAir === true && s.reach.length > 0, `${tag}: Take off makes it end in the air (flying reach ${s.reach.length} cells, walking ${walkReach})`);
+    await tapAt([vp.width / 2, 70]);   // off the board: close the popover, keep the selection? (off-board lets go)
+    await p.tap(`.unit-chip[data-lead="${u.lead}"]`);
+    await p.waitForTimeout(60);
+    s = await dbg(p);
+    // drag it to the reachable cell farthest up the screen that's on screen
+    let best = null;
+    for (const c of s.reach) {
+      const pos = await at(p, c);
+      if (pos[0] < 20 || pos[0] > vp.width - 20 || pos[1] < 60 || pos[1] > vp.height - 150) continue;
+      if (!best || pos[1] < best[1]) best = pos;
+    }
+    check(!!best, `${tag}: a flying destination on screen`);
+    if (best) await dragTo(await at(p, u.cell), best);
+    s = await dbg(p);
+    check(s.units.find((x) => x.lead === u.lead).done, `${tag}: dragging the flyer plots its flight`);
+    if (shots) await p.screenshot({ path: `${shots}/se-${tag}-flight.png` });
+    await p.tap('#btn-commit');
+    await p.waitForTimeout(80);
+    if (await p.$('#confirm[open]')) await p.tap('#confirm button[value="idle"]');
+    for (let i = 0; i < 100 && (await dbg(p)).phase !== 'plot'; i++) await p.waitForTimeout(100);
+    s = await dbg(p);
+    const after = s.units.find((x) => x.ids.includes(u.lead));
+    check(!!after && after.air, `${tag}: after the stage it's in the air`);
+    if (after) {
+      await p.tap(`.unit-chip[data-lead="${after.lead}"]`);
+      await p.waitForTimeout(60);
+      await tapAt(await at(p, after.cell));
+      const landBtn = await p.$('#popover button[data-height="0"]');
+      check(!!landBtn && /Land/.test(await landBtn.textContent()), `${tag}: a flyer's popover offers Land`);
+      if (landBtn) await landBtn.tap();
+      await p.waitForTimeout(60);
+      check((await dbg(p)).units.find((x) => x.lead === after.lead).draftAir === false, `${tag}: Land plots a landing`);
+      if (shots) await p.screenshot({ path: `${shots}/se-${tag}-land.png` });
+      await p.tap('#btn-commit');
+      await p.waitForTimeout(80);
+      if (await p.$('#confirm[open]')) await p.tap('#confirm button[value="idle"]');
+      for (let i = 0; i < 100 && (await dbg(p)).phase !== 'plot' && (await dbg(p)).phase !== 'over'; i++) await p.waitForTimeout(100);
+      const landed = (await dbg(p)).units.find((x) => x.ids.includes(after.lead));
+      check(!landed || !landed.air, `${tag}: and then it's on the ground`);
+    }
     await ctx.close();
   }
 

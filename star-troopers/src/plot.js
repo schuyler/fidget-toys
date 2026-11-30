@@ -5,8 +5,8 @@
 // See RULES.md, Controls.
 
 import {
-  living, spendable, pathCost, enterCost, los, occupants, canShare, idle, defenceOf, meanFireShock, cancelDodge,
-  dodgeValue, blastCells, meanBlastShock, landChance, BLAST, ROCK,
+  living, spendable, moveCost, enterCost, flyCost, los, occupants, canShare, idle, defenceOf, meanFireShock, cancelDodge,
+  dodgeValue, halfDodge, blastCells, meanBlastShock, landChance, BLAST,
 } from './sim.js';
 import { hexDist } from './hex.js';
 
@@ -15,8 +15,9 @@ import { hexDist } from './hex.js';
 /** @typedef {import('./sim.js').Order} Order */
 /**
  * One counter on the board: a trooper, or a Vell swarm sharing a cell, which
- * is plotted once for all its members.
- * @typedef {{ lead: number, ids: number[], cell: number }} Unit
+ * is plotted once for all its members. `air`: it's flying (a swarm's
+ * members are always at one height).
+ * @typedef {{ lead: number, ids: number[], cell: number, air: boolean }} Unit
  */
 
 /** A side's units, in trooper order. A swarm is led by its lowest id. */
@@ -29,7 +30,7 @@ export function unitsFor(/** @type {Game} */ game, /** @type {number} */ side) {
     if (done.has(t.id)) continue;
     const group = game.params.swarm ? mine.filter((m) => m === t || (m.cell === t.cell && canShare(game, [t, m]))) : [t];
     for (const m of group) done.add(m.id);
-    out.push({ lead: t.id, ids: group.map((m) => m.id), cell: t.cell });
+    out.push({ lead: t.id, ids: group.map((m) => m.id), cell: t.cell, air: t.air });
   }
   return out;
 }
@@ -41,9 +42,19 @@ export function budget(/** @type {Game} */ game, /** @type {Unit} */ u) {
   return Math.min(...members(game, u).map((t) => spendable(game, t)));
 }
 
+/** The height a draft ends the stage at. */
+export function endHeight(/** @type {Unit} */ u, /** @type {Order} */ d) {
+  return d.air ?? u.air;
+}
+
+/** Points a draft's move costs, take-off included (Infinity if its path isn't legal). */
+export function moveOf(/** @type {Game} */ game, /** @type {Unit} */ u, /** @type {Order} */ d) {
+  return moveCost(game, u.cell, u.air, d.path, endHeight(u, d));
+}
+
 /** Points a draft spends. */
 export function used(/** @type {Game} */ game, /** @type {Unit} */ u, /** @type {Order} */ d) {
-  return pathCost(game, u.cell, d.path) + d.fire + d.dodge + d.overwatch + (d.launch ?? 0);
+  return moveOf(game, u, d) + d.fire + d.dodge + d.overwatch + (d.launch ?? 0);
 }
 
 /** Points a draft leaves unspent. */
@@ -51,25 +62,50 @@ export function free(/** @type {Game} */ game, /** @type {Unit} */ u, /** @type 
   return budget(game, u) - used(game, u, d);
 }
 
-/** Can the unit step into this cell? Not rock, and not where others stand unless they could all share. */
-function passable(/** @type {Game} */ game, /** @type {Unit} */ u, /** @type {number} */ cell) {
-  if (game.terrain[cell] === ROCK) return false;
+/**
+ * Can the unit move into this cell, at the height it moves at? Not where
+ * others stand, unless they could all share at that height (a swarm).
+ * @param {Game} game @param {Unit} u @param {number} cell @param {boolean} air
+ */
+function passable(game, u, cell, air) {
   const others = occupants(game, cell).filter((o) => !u.ids.includes(o.id));
-  return !others.length || canShare(game, [...members(game, u), ...others]);
+  return !others.length || canShare(game, [...members(game, u).map((m) => ({ ...m, air })), ...others]);
 }
 
 /**
  * Cheapest paths over the unit's passable cells, ordered by points and then
- * by a tie-break cost per cell entered.
+ * by a tie-break cost per cell entered. Walking pays each cell's terrain
+ * value; an airborne move (starting or ending in the air) pays by cells
+ * flown, whatever the terrain. `cost` is in points either way.
  * @param {Game} game @param {Unit} u @param {number} limit  most points to spend
  * @param {(cell: number) => number} tie
+ * @param {boolean} toAir  the height the move ends at
  */
-function search(game, u, limit, tie) {
+function search(game, u, limit, tie, toAir) {
+  const flying = u.air || toAir;
+  const step = flying ? () => 1 : (/** @type {number} */ c, /** @type {number} */ n) => enterCost(game, c, n);
+  // Flying, search by cells flown, then turn those into points.
+  let most = limit;
+  if (flying) {
+    if (flyCost(game.params, 0, !u.air) > limit) most = -1;
+    else { most = 0; while (most < game.grid.N && flyCost(game.params, most + 1, !u.air) <= limit) most++; }
+  }
+  const r = searchBy(game, u, most, tie, step, flying);
+  if (flying) for (let c = 0; c < r.cost.length; c++) if (r.cost[c] >= 0) r.cost[c] = flyCost(game.params, r.cost[c], !u.air);
+  return r;
+}
+
+/**
+ * @param {Game} game @param {Unit} u @param {number} limit @param {(cell: number) => number} tie
+ * @param {(from: number, to: number) => number} step @param {boolean} air  the height it moves at
+ */
+function searchBy(game, u, limit, tie, step, air) {
   const N = game.grid.N;
   const key = new Float64Array(N).fill(Infinity);
   const cost = new Int32Array(N).fill(-1);
   const prev = new Int32Array(N).fill(-1);
   const doneCell = new Uint8Array(N);
+  if (limit < 0) return { cost, prev };
   key[u.cell] = 0;
   cost[u.cell] = 0;
   // Small boards: a linear scan for the next cell is plenty.
@@ -80,8 +116,8 @@ function search(game, u, limit, tie) {
     doneCell[c] = 1;
     for (let d = 0; d < 6; d++) {
       const n = game.grid.nbr[c * 6 + d];
-      if (n < 0 || doneCell[n] || !passable(game, u, n)) continue;
-      const nc = cost[c] + enterCost(game, c, n);
+      if (n < 0 || doneCell[n] || !passable(game, u, n, air)) continue;
+      const nc = cost[c] + step(c, n);
       if (nc > limit) continue;
       // points dominate; the tie-break never adds up to a whole point
       const k = nc * 10000 + (key[c] - cost[c] * 10000) + tie(n);
@@ -91,30 +127,36 @@ function search(game, u, limit, tie) {
   return { cost, prev };
 }
 
-/** Move cost to every cell within `maxCost` points (-1 = out of reach). */
-export function reachable(/** @type {Game} */ game, /** @type {Unit} */ u, /** @type {number} */ maxCost) {
-  return search(game, u, Math.max(0, maxCost), () => 0).cost;
+/**
+ * Move cost to every cell within `maxCost` points, ending at height
+ * `toAir` (the unit's own height if not given); -1 = out of reach.
+ * @param {Game} game @param {Unit} u @param {number} maxCost @param {boolean} [toAir]
+ */
+export function reachable(game, u, maxCost, toAir = u.air) {
+  return search(game, u, Math.max(0, maxCost), () => 0, toAir).cost;
 }
 
-/** Is a cell in sight of any living enemy of this unit? */
-function exposed(/** @type {Game} */ game, /** @type {Unit} */ u, /** @type {number} */ cell) {
+/** Is a cell in sight of any living enemy of this unit, if it's there at this height? */
+function exposed(/** @type {Game} */ game, /** @type {Unit} */ u, /** @type {number} */ cell, /** @type {boolean} */ air) {
   const side = game.troopers[u.lead].side;
-  return living(game, 1 - side).some((f) => los(game, f.cell, cell));
+  return living(game, 1 - side).some((f) => los(game, f.cell, cell, f.air, air));
 }
 
 /**
- * The route to a cell: the cheapest by points, and among those the one
- * that spends the fewest cells in enemy sight. null if it can't get there.
- * @param {Game} game @param {Unit} u @param {number} dest
+ * The route to a cell, ending at height `toAir`: the cheapest by points,
+ * and among those the one that spends the fewest cells in enemy sight.
+ * null if it can't get there.
+ * @param {Game} game @param {Unit} u @param {number} dest @param {boolean} [toAir]
  * @returns {number[] | null}
  */
-export function route(game, u, dest) {
+export function route(game, u, dest, toAir = u.air) {
   if (dest === u.cell) return [];
   const seen = new Map();
+  const moving = u.air || toAir;
   const { cost, prev } = search(game, u, Infinity, (c) => {
-    if (!seen.has(c)) seen.set(c, exposed(game, u, c) ? 1 : 0);
+    if (!seen.has(c)) seen.set(c, exposed(game, u, c, moving) ? 1 : 0);
     return seen.get(c);
-  });
+  }, toAir);
   if (cost[dest] < 0) return null;
   const path = [];
   for (let c = dest; c !== u.cell; c = prev[c]) path.push(c);
@@ -124,29 +166,63 @@ export function route(game, u, dest) {
 /** Enemies the unit can see from where it stands (and so can shoot this stage). */
 export function visibleEnemies(/** @type {Game} */ game, /** @type {Unit} */ u) {
   const side = game.troopers[u.lead].side;
-  return living(game, 1 - side).filter((f) => los(game, u.cell, f.cell)).map((f) => f.id);
+  return living(game, 1 - side).filter((f) => los(game, u.cell, f.cell, u.air, f.air)).map((f) => f.id);
 }
 
 /**
- * Plot a move to `dest` (the unit's own cell clears the move). A move
- * needing more than the free points takes them from dodge, then overwatch;
- * fire and launch points are never touched, so a move that needs them is
- * refused (null).
- * @param {Game} game @param {Unit} u @param {Order} d @param {number} dest
+ * Fit a draft into the unit's points: anything over comes out of dodge,
+ * then overwatch. Fire and launch points are never touched, so a draft
+ * that needs them is refused (null).
+ * @param {Game} game @param {Unit} u @param {Order} d
  * @returns {Order | null}
  */
-export function setDestination(game, u, d, dest) {
-  const path = route(game, u, dest);
-  if (!path) return null;
-  const move = pathCost(game, u.cell, path);
-  if (move > budget(game, u) - d.fire - (d.launch ?? 0)) return null;
-  const nd = { ...d, path };
+function fit(game, u, d) {
+  const move = moveOf(game, u, d);
+  if (move === Infinity || move > budget(game, u) - d.fire - (d.launch ?? 0)) return null;
+  const nd = { ...d };
   let over = Math.max(0, used(game, u, nd) - budget(game, u));
   const fromDodge = Math.min(over, nd.dodge);
   nd.dodge -= fromDodge;
   over -= fromDodge;
   nd.overwatch -= over;
   return nd;
+}
+
+/**
+ * Plot a move to `dest` (the unit's own cell clears the move), ending at
+ * the draft's height. A move needing more than the free points takes them
+ * from dodge, then overwatch; fire and launch points are never touched, so
+ * a move that needs them is refused (null).
+ * @param {Game} game @param {Unit} u @param {Order} d @param {number} dest
+ * @returns {Order | null}
+ */
+export function setDestination(game, u, d, dest) {
+  const path = route(game, u, dest, endHeight(u, d));
+  if (!path) return null;
+  return fit(game, u, { ...d, path });
+}
+
+/**
+ * Change the height the unit ends the stage at: take off or stay down from
+ * the ground, land or stay up from the air. The move keeps its destination,
+ * rerouted for the new way of moving, or is dropped if it can't be afforded
+ * that way. Points come out of dodge, then overwatch, as for a move; null
+ * if even standing still at that height needs points that are in a shot or
+ * a bomb.
+ * @param {Game} game @param {Unit} u @param {Order} d @param {boolean} air
+ * @returns {Order | null}
+ */
+export function setHeight(game, u, d, air) {
+  /** @type {Order} */
+  const base = { ...d, path: [] };
+  if (air === u.air) delete base.air; else base.air = air;
+  if (d.path.length) {
+    const dest = d.path[d.path.length - 1];
+    const path = route(game, u, dest, air);
+    const moved = path ? fit(game, u, { ...base, path }) : null;
+    if (moved) return moved;
+  }
+  return fit(game, u, base);
 }
 
 /**
@@ -209,12 +285,12 @@ export function shotPreview(game, u, targetId, points) {
 
 /** Where each of a side's troopers will end the stage, by its draft (or where it stands). */
 function plannedEnds(/** @type {Game} */ game, /** @type {number} */ side, /** @type {Map<number, Order>} */ drafts) {
-  /** @type {{t: Trooper, end: number, dodge: number}[]} */
+  /** @type {{t: Trooper, end: number, dodge: number, half: boolean}[]} */
   const out = [];
   for (const u of unitsFor(game, side)) {
     const d = drafts.get(u.lead);
     const end = d && d.path.length ? d.path[d.path.length - 1] : u.cell;
-    for (const t of members(game, u)) out.push({ t, end, dodge: d ? d.dodge : 0 });
+    for (const t of members(game, u)) out.push({ t, end, dodge: d ? d.dodge : 0, half: halfDodge(t, d) });
   }
   return out;
 }
@@ -231,15 +307,15 @@ export function bombPreview(game, u, cell, points, drafts) {
   const cells = blastCells(game, cell);
   const dist = new Map(cells.map((c) => [c.cell, c.dist]));
   let cm = 0, friendly = false;
-  for (const { t, end, dodge } of plannedEnds(game, shooter.side, drafts)) {
+  for (const { t, end, dodge, half } of plannedEnds(game, shooter.side, drafts)) {
     if (!dist.has(end)) continue;
     friendly = true;
-    cm += dodgeValue(game, t, dodge);
+    cm += dodgeValue(game, t, dodge, half);
   }
   const sd = shooter.aim * points - (Math.ceil(hexDist(game.grid, u.cell, cell) / 5) + cm);
   const hits = living(game, 1 - shooter.side)
     .filter((f) => dist.has(f.cell))
-    .map((f) => ({ id: f.id, shock: meanBlastShock(game, BLAST[/** @type {number} */ (dist.get(f.cell))], f.cell) }));
+    .map((f) => ({ id: f.id, shock: meanBlastShock(game, BLAST[/** @type {number} */ (dist.get(f.cell))], f.cell, f.air) }));
   return { cells, land: landChance(sd), hits, friendly };
 }
 

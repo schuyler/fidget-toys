@@ -3,7 +3,7 @@
 // here feeds back into the game.
 
 import { cellCenter, boardSize, fitSize, pixelToCell } from './geom.js';
-import { OPEN, BRUSH, RUINS, HIGH, ROCK, BUILDING } from './sim.js';
+import { CLEAR, BROKEN, FOREST, MOUNTAIN, URBAN, LAKE } from './sim.js';
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').Order} Order */
@@ -22,12 +22,12 @@ export const COLORS = {
 };
 
 const TERRAIN = {
-  [OPEN]: '#161b36',
-  [BRUSH]: '#1c3527',
-  [RUINS]: '#3a3328',
-  [HIGH]: '#2b3756',
-  [ROCK]: '#070912',
-  [BUILDING]: '#4b5072',
+  [CLEAR]: '#161b36',
+  [FOREST]: '#1c3527',
+  [BROKEN]: '#3a3328',
+  [MOUNTAIN]: '#2b3756',
+  [URBAN]: '#3d4263',
+  [LAKE]: '#173a5c',
 };
 
 const GLYPH = { terrans: 'C', orrin: 'O', vell: 'V' };
@@ -44,14 +44,15 @@ const ICON = { terrans: 'trooper', orrin: 'trooper', vell: 'vell' };
  * Terrain tiles: three drawings per type, each filling a hex (200 units across
  * is two hex radii). A cell picks one, and whether to mirror it, from its index,
  * so a patch of forest isn't stamped. They are side-view pictures, so they are
- * mirrored but never rotated. Open ground and anything not listed keep the
- * plain fill (and the old marks, if a tile hasn't loaded).
+ * mirrored but never rotated. Clear ground and anything not listed keep the
+ * plain fill and are drawn with marks (towns and lakes have no tiles yet).
+ * Forest uses the old brush drawings, broken ground the ruins, and
+ * mountains the rock and high-ground ones.
  */
 const TILE = {
-  [BRUSH]: { files: ['brush1', 'brush2', 'brush3'], tint: '#4a8a64' },
-  [HIGH]: { files: ['high1', 'high2', 'high3'], tint: '#6676b0' },
-  [ROCK]: { files: ['rock1', 'rock2', 'rock3'], tint: '#5b6491' },
-  [RUINS]: { files: ['ruins1', 'ruins2', 'ruins3'], tint: '#8e7d5f' },
+  [FOREST]: { files: ['brush1', 'brush2', 'brush3'], tint: '#4a8a64' },
+  [MOUNTAIN]: { files: ['rock1', 'rock2', 'rock3', 'high1', 'high2', 'high3'], tint: '#6676b0' },
+  [BROKEN]: { files: ['ruins1', 'ruins2', 'ruins3'], tint: '#8e7d5f' },
 };
 /** @type {Record<string, string>} */ const artText = {};
 /** @type {Record<string, HTMLImageElement>} */ const artImg = {};
@@ -77,8 +78,10 @@ export const BASE_SIZE = 24;
 
 /**
  * A trooper (or a swarm) as drawn. x, y are in board units (hex radius 1).
+ * `air` is how far up it is, 0 (on the ground) to 1 (flying): drawn raised,
+ * with a shadow on the ground under it.
  * @typedef {{ id: number, x: number, y: number, side: number, faction: string, shock: number, pool: number,
- *   leader: boolean, count: number, dim?: boolean, selected?: boolean, done?: boolean }} Piece
+ *   leader: boolean, count: number, air: number, dim?: boolean, selected?: boolean, done?: boolean }} Piece
  */
 
 /**
@@ -87,8 +90,9 @@ export const BASE_SIZE = 24;
  * @property {Piece[]} pieces
  * @property {number[]} owners             victory owner by index
  * @property {Int32Array|null} reach       move cost per cell for the selection, -1 = out of reach
+ * @property {Int32Array|null} [reachAlt]  the same at the other height it could end at (dashed)
  * @property {Uint8Array|null} sight       1 = in sight from the selection's cell
- * @property {{ from: number, d: Order, side: number, selected: boolean }[]} plans  plotted orders to draw
+ * @property {{ from: number, d: Order, side: number, selected: boolean, air?: boolean }[]} plans  plotted orders to draw (air: the unit is flying now)
  * @property {{ cell: number, cells: number[] } | null} aim   bomb footprint under the finger
  * @property {{ x: number, y: number, cell: number, label: string } | null} drag  destination drag ghost
  */
@@ -156,15 +160,18 @@ export function createRenderer(canvas) {
   }
 
   /**
-   * Start a game zoomed to `s`, or less if that's what it takes to fit the
-   * board's width (so a phone shows the whole squad and the whole enemy
-   * line), showing the bottom of the board, where the player starts.
+   * Start a game at a fixed, comfortable zoom (`s`, hexes about 42 px
+   * across: a tap target, not the board's width), at the bottom of the
+   * board where the player starts, centred across on `cells` (its squad).
+   * The map scrolls both ways from there; pinching out shows all of it.
+   * @param {number} [s] @param {number[]} [cells]
    */
-  function home(s = BASE_SIZE) {
+  function home(s = BASE_SIZE, cells = []) {
     if (!game) return;
-    size = Math.max(minSize(), Math.min(maxSize(), s, fitSize(game.grid, cw - 8, Infinity)));
+    size = Math.max(minSize(), Math.min(maxSize(), s));
     const b = boardSize(game.grid, size);
-    ox = (cw - b.w) / 2;
+    const mx = cells.length ? cells.reduce((sum, c) => sum + centres[c][0], 0) / cells.length : b.w / size / 2;
+    ox = cw / 2 - mx * size;
     oy = area.top + viewH() - b.h;
     clamp();
   }
@@ -252,18 +259,18 @@ export function createRenderer(canvas) {
       const x = sx(centres[i][0]), y = sy(centres[i][1]);
       if (x < -size || x > cw + size || y < -size || y > ch + size) continue;
       const t = g.terrain[i];
-      hexPath(x, y, size * (t === ROCK ? 1.0 : 0.94));
+      hexPath(x, y, size * 0.94);
       ctx.fillStyle = TERRAIN[t];
       ctx.fill();
       // Terrain art: a victory hex is the base, anything else its tile. Until the art
       // has loaded (or if it fails to), the plain marks below are drawn instead.
       if (!(vic.has(i) && drawArt('base', BASE_MARK, x, y, size * 1.1)) && !drawTile(t, i, x, y)) drawTerrainMark(t, x, y);
-      if (scene.sight && !scene.sight[i] && t !== ROCK) {
+      if (scene.sight && !scene.sight[i]) {
         hexPath(x, y, size * 0.94);
         ctx.fillStyle = 'rgba(5,7,16,0.45)';
         ctx.fill();
       }
-      if (scene.sight && scene.sight[i] && t !== ROCK) {
+      if (scene.sight && scene.sight[i]) {
         hexPath(x, y, size * 0.94);
         ctx.fillStyle = 'rgba(120,170,255,0.26)'; // lighter, not just bluer, than plain ground
         ctx.fill();
@@ -281,6 +288,7 @@ export function createRenderer(canvas) {
         ctx.fillText('◆', x, y - size * 0.55);
       }
     }
+    if (scene.reachAlt) drawReachOutline(scene.reachAlt, true);
     if (scene.reach) drawReachOutline(scene.reach);
   }
 
@@ -288,9 +296,9 @@ export function createRenderer(canvas) {
    * One line around the selection's move range: every edge of a reachable cell
    * whose neighbour across it is out of reach or off the board. Drawn after all
    * the fills so no cell paints over it, at full radius so it sits on the seam.
-   * @param {Int32Array} reach
+   * @param {Int32Array} reach @param {boolean} [alt] the other height's range: dashed and fainter
    */
-  function drawReachOutline(reach) {
+  function drawReachOutline(reach, alt = false) {
     if (!game) return;
     const g = game;
     const N = g.grid.N, nbr = g.grid.nbr;
@@ -335,49 +343,60 @@ export function createRenderer(canvas) {
     }
     ctx.lineCap = 'round';
     ctx.lineWidth = Math.max(1.5, size * 0.07);
-    ctx.strokeStyle = 'rgba(158,195,255,0.8)'; // pale blue, softer than the white of a plotted move
+    ctx.strokeStyle = alt ? 'rgba(158,195,255,0.45)' : 'rgba(158,195,255,0.8)'; // pale blue, softer than the white of a plotted move
+    if (alt) ctx.setLineDash([size * 0.18, size * 0.16]);
     ctx.stroke();
+    ctx.setLineDash([]);
   }
 
-  /** Small marks so terrain reads without colour alone. */
+  /** Small marks so terrain reads without colour alone (and before the tiles load). */
   function drawTerrainMark(/** @type {number} */ t, /** @type {number} */ x, /** @type {number} */ y) {
     const r = size;
     ctx.lineWidth = Math.max(1, r * 0.07);
-    if (t === BRUSH) {
+    if (t === FOREST) {
       ctx.fillStyle = '#2f5a41';
       for (const [dx, dy] of [[-0.35, -0.2], [0.3, -0.3], [0, 0.25], [-0.3, 0.35], [0.38, 0.2]]) {
         ctx.beginPath(); ctx.arc(x + dx * r, y + dy * r, r * 0.09, 0, Math.PI * 2); ctx.fill();
       }
-    } else if (t === RUINS) {
+    } else if (t === BROKEN) {
       ctx.strokeStyle = '#5c5240';
       ctx.beginPath();
       ctx.moveTo(x - 0.45 * r, y + 0.2 * r); ctx.lineTo(x - 0.15 * r, y + 0.2 * r); ctx.lineTo(x - 0.15 * r, y - 0.2 * r);
       ctx.moveTo(x + 0.1 * r, y - 0.35 * r); ctx.lineTo(x + 0.45 * r, y - 0.35 * r); ctx.lineTo(x + 0.45 * r, y);
       ctx.stroke();
-    } else if (t === HIGH) {
-      // broken ground: a few stones
-      ctx.strokeStyle = '#41517c';
-      for (const [dx, dy, s] of [[-0.3, 0.1, 0.16], [0.1, -0.2, 0.12], [0.25, 0.25, 0.14]]) {
-        ctx.beginPath(); ctx.arc(x + dx * r, y + dy * r, r * s, 0, Math.PI * 2); ctx.stroke();
-      }
-    } else if (t === ROCK) {
-      // impassable: peaks
-      ctx.strokeStyle = '#2a3150';
+    } else if (t === MOUNTAIN) {
+      ctx.strokeStyle = '#4a5884';
       ctx.beginPath();
       ctx.moveTo(x - 0.4 * r, y + 0.15 * r); ctx.lineTo(x - 0.1 * r, y - 0.2 * r); ctx.lineTo(x + 0.2 * r, y + 0.15 * r);
       ctx.moveTo(x, y + 0.35 * r); ctx.lineTo(x + 0.25 * r, y + 0.05 * r); ctx.lineTo(x + 0.5 * r, y + 0.35 * r);
       ctx.stroke();
-    } else if (t === BUILDING) {
-      ctx.fillStyle = '#62688f';
-      ctx.fillRect(x - 0.35 * r, y - 0.3 * r, 0.7 * r, 0.6 * r);
-      ctx.fillStyle = TERRAIN[BUILDING];
-      ctx.fillRect(x - 0.2 * r, y - 0.15 * r, 0.15 * r, 0.15 * r);
-      ctx.fillRect(x + 0.05 * r, y - 0.15 * r, 0.15 * r, 0.15 * r);
+    } else if (t === URBAN) {
+      // a few blocks of buildings, laid out from the cell's position so the town isn't stamped
+      const h = Math.imul(Math.round(x * 7 + y * 13) + 1, 2654435761) >>> 0;
+      const blocks = [[-0.42, -0.36, 0.36, 0.3], [0.04, -0.4, 0.4, 0.34], [-0.38, 0.04, 0.3, 0.36], [0.0, 0.02, 0.42, 0.38]];
+      for (let k = 0; k < blocks.length; k++) {
+        const [bx, by, bw, bh] = blocks[k];
+        const shrink = ((h >>> (k * 3)) & 3) * 0.03;
+        ctx.fillStyle = (h >>> (k + 12)) & 1 ? '#5d6390' : '#535883';
+        ctx.fillRect(x + (bx + shrink) * r, y + (by + shrink) * r, (bw - shrink) * r, (bh - shrink) * r);
+      }
+      ctx.fillStyle = '#2a2e47';
+      for (const [dx, dy] of [[-0.3, -0.25], [0.15, -0.3], [-0.25, 0.15], [0.12, 0.12], [0.28, 0.12]]) ctx.fillRect(x + dx * r, y + dy * r, 0.07 * r, 0.07 * r);
+    } else if (t === LAKE) {
+      ctx.strokeStyle = '#3c6f9e';
+      ctx.beginPath();
+      for (const [dx, dy] of [[-0.35, -0.2], [0.05, 0.05], [-0.2, 0.3]]) {
+        const sx0 = x + dx * r, sy0 = y + dy * r;
+        ctx.moveTo(sx0, sy0);
+        ctx.quadraticCurveTo(sx0 + 0.12 * r, sy0 - 0.1 * r, sx0 + 0.24 * r, sy0);
+        ctx.quadraticCurveTo(sx0 + 0.36 * r, sy0 + 0.1 * r, sx0 + 0.48 * r, sy0);
+      }
+      ctx.stroke();
     }
   }
 
   function drawPlans(/** @type {Scene} */ scene) {
-    for (const { from, d, side, selected } of scene.plans) {
+    for (const { from, d, side, selected, air = false } of scene.plans) {
       const alpha = selected ? 1 : 0.55;
       ctx.globalAlpha = alpha;
       const col = COLORS.sides[side];
@@ -399,6 +418,9 @@ export function createRenderer(canvas) {
         ctx.stroke();
         ctx.setLineDash([]);
       }
+      // a change of height: ▲ taking off, ▼ landing
+      const endAir = d.air ?? air;
+      if (endAir !== air) label(x - size * 0.6, y + size * 0.55, endAir ? '▲' : '▼', COLORS.dodge);
       // overwatch: a ring at the end; dodge: a badge
       if (d.overwatch > 0) {
         ctx.strokeStyle = COLORS.watch;
@@ -458,8 +480,14 @@ export function createRenderer(canvas) {
 
   function drawPieces(/** @type {Piece[]} */ pieces) {
     for (const p of pieces) {
-      const x = sx(p.x), y = sy(p.y), r = size * 0.56;
+      const r = size * 0.56;
+      const x = sx(p.x), ground = sy(p.y), y = ground - p.air * size * 0.5;
       ctx.globalAlpha = p.dim ? 0.4 : 1;
+      if (p.air > 0) {
+        // the shadow on the ground under a flyer, peeking out below it
+        ctx.fillStyle = `rgba(0,0,0,${0.6 * p.air})`;
+        ctx.beginPath(); ctx.ellipse(x, ground + size * 0.3, r * 0.8, r * 0.32, 0, 0, Math.PI * 2); ctx.fill();
+      }
       if (p.selected) {
         ctx.beginPath(); ctx.arc(x, y, r + size * 0.2, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fill();

@@ -85,11 +85,16 @@ the headless tool. Settings the player sees are the five presets in
 
 ## Rules for star-troopers code
 
-- The next change (the original's terrain, a bigger map, flight at Nap
-  of Earth, and a CPU that flies) is planned in `star-troopers/DESIGN.md`.
+- Terrain, the 17×25 map and flight at Nap of Earth are in `RULES.md`;
+  `star-troopers/DESIGN.md` keeps the reasoning and the measurements.
+  `tools/versus.js` plays one CPU against another (e.g. `b=fly:0`, a
+  walker) and `tools/measure.js` reports balance, flying, range and sight;
+  both run on the browser settings, over worker threads.
 - The same determinism rule: `src/sim.js` (and `hex.js`, `rng.js`) use
   integers and the seeded RNG only: no `Math.random`, no `Date`, no floats
-  that affect state. `src/ai.js` only produces orders.
+  that affect state. `src/ai.js` only produces orders. A trooper's height
+  is `t.air`; an order's `air` is the height to end the stage at (missing
+  means stay), and `net.js` always sends it.
 - The interface never changes the game except through `resolveTurn`.
   Drafting orders is `src/plot.js` and playback is `src/playback.js`: pure,
   `// @ts-check`, no DOM, tested (`test/plot.test.js`, `playback.test.js`,

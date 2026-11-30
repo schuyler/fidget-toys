@@ -11,23 +11,33 @@ import { createGrid, hexDist, reflect, rowOf, colOf, cellAt, linePairs } from '.
 
 export const DRAW = 2;
 
-/** Terrain types. */
-export const OPEN = 0, BRUSH = 1, RUINS = 2, HIGH = 3, ROCK = 4, BUILDING = 5;
 /**
- * Cover by terrain type: the original's terrain values (rule 12.6), mapped
- * onto ours: Clear 1 (open), Broken 2 (ruins), Organic 3 (brush), Urban 6
- * (buildings). High ground (ours) is 3. Rock can't hold a trooper.
+ * Terrain types: the original's (rule 12.6). Every type can be entered,
+ * walking or flying.
  */
-export const COVER = [1, 3, 2, 3, 0, 6];
+export const CLEAR = 0, BROKEN = 1, FOREST = 2, MOUNTAIN = 3, URBAN = 4, LAKE = 5;
+export const TERRAIN_NAMES = ['clear', 'broken', 'forest', 'mountain', 'urban', 'lake'];
+/**
+ * Terrain value on the ground (rule 12.6): the cell's defence, the cost of
+ * walking into it (rule 8.11), and what a blast's strength is divided by.
+ */
+export const TERRAIN_VALUE = [1, 2, 3, 6, 6, 2];
+/** Terrain value in the air, at Nap of Earth (rule 8.22): the same, except a lake is 1 (rule 12.42). */
+export const AIR_VALUE = [1, 2, 3, 6, 6, 1];
 
-/** Cover value of a cell: its terrain value, times the coverScale tuning knob. */
-export function coverValue(/** @type {Game} */ game, /** @type {number} */ cell) {
-  return COVER[game.terrain[cell]] * game.params.coverScale;
+/** A cell's terrain value at a height. */
+export function terrainValue(/** @type {Game} */ game, /** @type {number} */ cell, air = false) {
+  return (air ? AIR_VALUE : TERRAIN_VALUE)[game.terrain[cell]];
 }
 
-/** Does a cell give more cover than open ground? */
-export function isCover(/** @type {Game} */ game, /** @type {number} */ cell) {
-  return COVER[game.terrain[cell]] > COVER[OPEN];
+/** Cover value of a cell at a height: its terrain value, times the coverScale tuning knob. */
+export function coverValue(/** @type {Game} */ game, /** @type {number} */ cell, air = false) {
+  return terrainValue(game, cell, air) * game.params.coverScale;
+}
+
+/** Does a cell give more cover than clear ground, at this height? */
+export function isCover(/** @type {Game} */ game, /** @type {number} */ cell, air = false) {
+  return terrainValue(game, cell, air) > TERRAIN_VALUE[CLEAR];
 }
 
 /**
@@ -38,9 +48,11 @@ export const FACTIONS = /** @type {const} */ ({
   // leaders: share of a squad that are leaders, from the original's unit
   // chart (a Human squad of 10 has 2; a L'Chal Dah squad of 7 has 3). The
   // Rame have none: as a joint mind, they're always in command.
-  terrans: { name: 'Terrans', pool: 9, aim: 2, recovery: 3, leaders: 2 / 10, alwaysInCommand: false },
-  orrin: { name: 'Orrin', pool: 12, aim: 2, recovery: 1, leaders: 3 / 7, alwaysInCommand: false },
-  vell: { name: 'Vell', pool: 6, aim: 4, recovery: 2, leaders: 0, alwaysInCommand: true },
+  // airDodge: countermeasures work fully in the air and are halved on the
+  // ground, as for the Rame (rule 23.2); everyone else is the reverse (rule 8.23).
+  terrans: { name: 'Terrans', pool: 9, aim: 2, recovery: 3, leaders: 2 / 10, alwaysInCommand: false, airDodge: false },
+  orrin: { name: 'Orrin', pool: 12, aim: 2, recovery: 1, leaders: 3 / 7, alwaysInCommand: false, airDodge: false },
+  vell: { name: 'Vell', pool: 6, aim: 4, recovery: 2, leaders: 0, alwaysInCommand: true, airDodge: true },
 });
 
 /** @typedef {keyof typeof FACTIONS} FactionKey */
@@ -52,8 +64,8 @@ export function factionValue(/** @type {FactionKey} */ f) {
 }
 
 export const DEFAULTS = {
-  width: 13,
-  height: 19,
+  width: 17,
+  height: 25,
   terrain: 'some',          // 'open' | 'some' | 'dense'
   scenario: 'meeting',      // 'meeting' | 'assault'
   faction0: 'terrans',      // side 0 starts at the bottom
@@ -70,10 +82,11 @@ export const DEFAULTS = {
   overwatchRange: 6,
   launched: 1,              // launched weapons (guided bombs) on or off
   minLaunch: 3,             // fewest points a launch takes (rule 10.1)
+  takeoff: 3,               // points to take off (rules 8.13, 8.25); landing is free
   surplusPct: 120,
   holdToWin: 2,
   turnLimit: 12,
-  hexTerrain: 'building',   // what victory hexes stand on: 'building' | 'ruins' | 'brush' | 'open'
+  hexTerrain: 'urban',      // tuning: what victory hexes stand on: 'urban' | 'broken' | 'forest' | 'clear'
   combat: 'dice',           // damage on the 1977 tables: 'dice' (two dice) or 'mean' (each column's average, rounded; for tests)
   swarm: 0,                 // Killer Swarm (rule 23.1): 1 = up to 3 Vell share a cell, pooling dodge and fire
   command: 0,               // Command Communication (rule 16): 1 = troopers in command fire and launch first
@@ -93,6 +106,7 @@ export const DEFAULTS = {
  * @property {number} aim
  * @property {number} recovery
  * @property {number} cell
+ * @property {boolean} air     flying at Nap of Earth, rather than on the ground
  * @property {number} shock
  * @property {boolean} down
  * @property {boolean} dugIn    Assault defenders until they leave their zone
@@ -110,7 +124,9 @@ export const DEFAULTS = {
  * @property {number} overwatch
  * @property {number} [launch]    points put into launching a guided bomb (0 = none)
  * @property {number} [launchAt]  the cell it's aimed at, or -1
- * @property {number} [moveCost]  set while resolving: points the path costs (for the movement defence)
+ * @property {boolean} [air]     the height to end the stage at: true = in the air (missing = where it is now)
+ * @property {number} [moveCost]  set while resolving: points the move costs, take-off included (for the movement defence)
+ * @property {boolean} [halfDodge]  set while resolving: its dodge counts half this stage
  */
 
 /**
@@ -142,6 +158,8 @@ export const DEFAULTS = {
  * @property {{cell: number, from: number, to: number}[]} captures
  * @property {{from: number, aimed: number, landed: number, sd: number, die: number}[]} launches  landed -1 = off the map; die = the scatter roll, 1-6, or 0 if it needed none
  * @property {number[]} stunned   troopers stunned by a blast (no recovery this stage)
+ * @property {number[]} takeoffs  troopers that left the ground as movement began (to fly a path)
+ * @property {{id: number, air: boolean}[]} heights  heights changed as movement ended: landings, and take-offs in place
  */
 
 /**
@@ -169,7 +187,7 @@ export const DEFAULTS = {
  * Explicit layout, for tests and hand-made maps. Terrain defaults to open.
  * @typedef {Object} Layout
  * @property {[number, number][]} [terrain]   [cell, type] pairs
- * @property {{side: number, cell: number, faction?: FactionKey, shock?: number, dugIn?: boolean, leader?: boolean}[]} troopers
+ * @property {{side: number, cell: number, faction?: FactionKey, shock?: number, dugIn?: boolean, leader?: boolean, air?: boolean}[]} troopers
  * @property {Victory[]} [victory]
  */
 
@@ -206,6 +224,7 @@ export function createGame(overrides = {}, layout) {
       tr.shock = t.shock ?? 0;
       tr.dugIn = t.dugIn ?? false;
       tr.leader = t.leader ?? false;
+      tr.air = t.air ?? false;
     }
     game.victory = (layout.victory ?? []).map((v) => ({ ...v }));
   } else {
@@ -228,7 +247,7 @@ function addTrooper(game, side, faction, cell) {
   const t = {
     id: game.troopers.length, side, faction,
     pool: f.pool, aim: f.aim, recovery: f.recovery,
-    cell, shock: 0, down: false, dugIn: false, spent: 0, leader: false,
+    cell, air: false, shock: 0, down: false, dugIn: false, spent: 0, leader: false,
   };
   game.troopers.push(t);
   return t;
@@ -258,42 +277,27 @@ export function squadSizes(/** @type {Params} */ p) {
 
 // ---- Map generation ----
 
+/**
+ * How much of the map each terrain covers, in thousandths, by the Terrain
+ * setting. "Some" is the original map's mix, measured from the map by the
+ * terrain chart's colours: about 76% clear, 11% forest, 9% broken, 4.5%
+ * mountain and 2% lake, with buildings (urban) on about 1.5%. Urban
+ * includes the victory hexes, which are always buildings.
+ */
+export const TERRAIN_MIX = {
+  open: { forest: 55, broken: 45, mountain: 20, lake: 10, urban: 10 },
+  some: { forest: 110, broken: 90, mountain: 45, lake: 20, urban: 15 },
+  dense: { forest: 170, broken: 135, mountain: 70, lake: 25, urban: 20 },
+};
+
 /** @param {Game} game */
 function generate(game) {
   const { grid, params } = game;
-  const mid = (grid.H - 1) >> 1;
-  const counts = { open: 3, some: 11, dense: 16 };
-  const features = counts[/** @type {keyof typeof counts} */ (params.terrain)] ?? 7;
   const vcols = [Math.round((grid.W - 1) / 6), (grid.W - 1) >> 1, grid.W - 1 - Math.round((grid.W - 1) / 6)];
   const vcells = params.scenario === 'assault'
     ? vcols.map((c) => cellAt(grid, c, game.defender === 1 ? 4 : grid.H - 5))
     : placeVictory(game);
-
-  for (let attempt = 0; attempt < 30; attempt++) {
-    game.terrain.fill(OPEN);
-    // Features are grown in the top half (centre row included) and then
-    // mirrored, so the whole map is symmetric top-to-bottom.
-    for (let f = 0; f < features; f++) {
-      const roll = game.rng.int(20);
-      const type = roll < 8 ? BRUSH : roll < 14 ? RUINS : roll < 17 ? HIGH : ROCK;
-      const size = 2 + game.rng.int(4);
-      let cell = cellAt(grid, game.rng.int(grid.W), 3 + game.rng.int(mid - 2));
-      for (let k = 0; k < size; k++) {
-        const row = rowOf(grid, cell);
-        if (row >= 3 && row <= mid) game.terrain[cell] = type;
-        const next = grid.nbr[cell * 6 + game.rng.int(6)];
-        if (next >= 0) cell = next;
-      }
-    }
-    for (let i = 0; i < grid.N; i++) {
-      if (rowOf(grid, i) > mid) game.terrain[i] = game.terrain[reflect(grid, i)];
-    }
-    const ht = { open: OPEN, brush: BRUSH, ruins: RUINS, building: BUILDING }[/** @type {'open'|'brush'|'ruins'|'building'} */ (params.hexTerrain)] ?? BUILDING;
-    for (const v of vcells) game.terrain[v] = ht;
-    if (connected(game, vcells)) break;
-    if (attempt === 29) for (let i = 0; i < grid.N; i++) if (game.terrain[i] === ROCK) game.terrain[i] = OPEN;
-  }
-
+  growTerrain(game, vcells);
   game.victory = vcells.map((cell) => ({ cell, owner: game.defender }));
 
   const sizes = squadSizes(params);
@@ -363,25 +367,114 @@ function placeVictory(game) {
   }
 }
 
-/** Can every victory hex and both deployment zones reach each other? */
-function connected(/** @type {Game} */ game, /** @type {number[]} */ vcells) {
-  const { grid } = game;
-  const start = cellAt(grid, grid.W >> 1, grid.H - 1);
-  const seen = new Uint8Array(grid.N);
-  const queue = [start];
-  seen[start] = 1;
-  while (queue.length) {
-    const c = /** @type {number} */ (queue.pop());
-    for (let d = 0; d < 6; d++) {
-      const n = grid.nbr[c * 6 + d];
-      if (n >= 0 && !seen[n] && game.terrain[n] !== ROCK) { seen[n] = 1; queue.push(n); }
+/**
+ * Terrain as on the original map: a few large forests, medium patches of
+ * broken ground with mountains in them or against them, zero to two lakes,
+ * and buildings standing alone, one hex each, never next to another. Each
+ * victory hex is a building (a base), wherever it falls. Everything is
+ * grown in the top half (centre row included, deployment rows left clear)
+ * and then mirrored, so the map is symmetric top to bottom.
+ * @param {Game} game @param {number[]} vcells
+ */
+function growTerrain(game, vcells) {
+  const { grid, params, rng, terrain } = game;
+  const mid = (grid.H - 1) >> 1;
+  const mix = TERRAIN_MIX[/** @type {keyof typeof TERRAIN_MIX} */ (params.terrain)] ?? TERRAIN_MIX.some;
+  // Cells of each type in the top half, so the whole map comes out at the mix.
+  const want = (/** @type {number} */ k) => Math.round((k * grid.N) / 2000);
+  const inHalf = (/** @type {number} */ c) => { const r = rowOf(grid, c); return r >= 3 && r <= mid; };
+  const nbrs = (/** @type {number} */ c) => {
+    const out = [];
+    for (let d = 0; d < 6; d++) { const n = grid.nbr[c * 6 + d]; if (n >= 0) out.push(n); }
+    return out;
+  };
+  const touches = (/** @type {number} */ c, /** @type {number[]} */ types) => nbrs(c).some((n) => types.includes(terrain[n]));
+  /** A random cell in the top half of one of the `from` types meeting a test, or -1. */
+  const pick = (/** @type {(c: number) => boolean} */ ok, from = [CLEAR]) => {
+    const cands = [];
+    for (let c = 0; c < grid.N; c++) if (inHalf(c) && from.includes(terrain[c]) && ok(c)) cands.push(c);
+    return cands.length ? cands[rng.int(cands.length)] : -1;
+  };
+  /**
+   * Grow a clump of `type` from `seed` over cells of the `over` types,
+   * `size` cells big, preferring cells with more of the clump round them,
+   * so it comes out round rather than stringy. Returns how many cells it took.
+   */
+  const grow = (/** @type {number} */ seed, /** @type {number} */ type, /** @type {number} */ size, over = [CLEAR]) => {
+    if (seed < 0) return 0;
+    const mine = new Uint8Array(grid.N);
+    terrain[seed] = type;
+    mine[seed] = 1;
+    let n = 1;
+    while (n < size) {
+      /** @type {number[]} */
+      const frontier = [];
+      const weights = [];
+      let total = 0;
+      for (let c = 0; c < grid.N; c++) {
+        if (!inHalf(c) || !over.includes(terrain[c]) || mine[c]) continue;
+        let k = 0;
+        for (const x of nbrs(c)) k += mine[x];
+        if (!k) continue;
+        // only cells next to this clump; k*k keeps it compact
+        frontier.push(c);
+        weights.push(k * k);
+        total += k * k;
+      }
+      if (!frontier.length) break;
+      let roll = rng.int(total);
+      let i = 0;
+      while (roll >= weights[i]) roll -= weights[i++];
+      terrain[frontier[i]] = type;
+      mine[frontier[i]] = 1;
+      n++;
     }
+    return n;
+  };
+  /** Split `total` cells into `parts` random clumps of at least `min`. */
+  const split = (/** @type {number} */ total, /** @type {number} */ parts, min = 2) => {
+    if (parts <= 0 || total <= 0) return [];
+    const cuts = Array.from({ length: parts }, () => 1 + rng.int(3));
+    const sum = cuts.reduce((x, y) => x + y, 0);
+    return cuts.map((c) => Math.max(min, Math.round((total * c) / sum)));
+  };
+
+  terrain.fill(CLEAR);
+  // The bases first, so nothing grows over them.
+  const ht = { clear: CLEAR, broken: BROKEN, forest: FOREST, urban: URBAN }[/** @type {'clear'|'broken'|'forest'|'urban'} */ (params.hexTerrain)] ?? URBAN;
+  const bases = [...new Set(vcells.map((c) => (rowOf(grid, c) > mid ? reflect(grid, c) : c)))];
+  for (const c of bases) terrain[c] = ht;
+  // A few large forests.
+  for (const size of split(want(mix.forest), 2 + rng.int(2), 4)) grow(pick(() => true), FOREST, size);
+  // Medium patches of broken ground (with extra for the mountains that grow over some of it)...
+  for (const size of split(want(mix.broken + mix.mountain / 2), 3 + rng.int(2), 3)) grow(pick(() => true), BROKEN, size);
+  // ...with mountains in them or against them, over broken ground or clear.
+  for (const size of split(want(mix.mountain), 1 + rng.int(2))) {
+    grow(pick((x) => terrain[x] === BROKEN || touches(x, [BROKEN]), [CLEAR, BROKEN]), MOUNTAIN, size, [CLEAR, BROKEN]);
   }
-  for (const v of vcells) if (!seen[v]) return false;
-  for (let col = 0; col < grid.W; col++) {
-    if (!seen[cellAt(grid, col, 0)] || !seen[cellAt(grid, col, 2)]) return false;
+  // Zero to two lakes, in open ground: one on the centre row (its own
+  // mirror image) or a mirrored pair. A quarter of maps have none, so the
+  // others' lakes are bigger to make up the mix, and a centre lake bigger again.
+  const lakes = rng.int(4);
+  if (lakes > 0) {
+    const centre = lakes === 1;
+    const open = (/** @type {number} */ x) => !touches(x, [URBAN, BROKEN, MOUNTAIN, FOREST]) && (!centre || rowOf(grid, x) === mid);
+    grow(pick(open), LAKE, Math.max(2, Math.round(want(mix.lake) * (centre ? 2 : 1.4))));
   }
-  return true;
+  // Buildings, one hex each, never next to another (the bases count), on
+  // clear or broken ground. A building on the centre row is its own mirror
+  // image and counts once.
+  let urban = want(mix.urban) - bases.length;
+  for (let tries = 0; urban > 0 && tries < 200; tries++) {
+    const c = pick((x) => !touches(x, [URBAN]), [CLEAR, BROKEN]);
+    if (c < 0) break;
+    terrain[c] = URBAN;
+    urban--;
+  }
+  for (let i = 0; i < grid.N; i++) {
+    if (rowOf(grid, i) > mid) terrain[i] = terrain[reflect(grid, i)];
+  }
+  for (const v of vcells) terrain[v] = ht;
 }
 
 // ---- Queries ----
@@ -420,13 +513,13 @@ export function occupants(/** @type {Game} */ game, /** @type {number} */ cell) 
 
 /**
  * Can these troopers share one cell? One trooper always can; with swarms
- * on, so can up to three Vell of the same side (rule 23.1).
+ * on, so can up to three Vell of the same side at the same height (rule 23.1).
  * @param {Game} game @param {Trooper[]} group
  */
 export function canShare(game, group) {
   if (group.length <= 1) return true;
   if (!game.params.swarm || group.length > 3) return false;
-  return group.every((t) => FACTIONS[t.faction].alwaysInCommand && t.side === group[0].side);
+  return group.every((t) => FACTIONS[t.faction].alwaysInCommand && t.side === group[0].side && t.air === group[0].air);
 }
 
 /** The living trooper in a cell, or null. */
@@ -435,15 +528,12 @@ export function occupant(/** @type {Game} */ game, /** @type {number} */ cell) {
   return null;
 }
 
-/** Cost to step from one cell into a neighbouring one (Infinity for rock). */
+/** Cost to walk from one cell into a neighbouring one: the terrain value of the cell entered (rule 8.11). */
 export function enterCost(/** @type {Game} */ game, /** @type {number} */ from, /** @type {number} */ to) {
-  const t = game.terrain[to];
-  if (t === ROCK) return Infinity;
-  if (t === HIGH) return game.terrain[from] === HIGH ? 1 : 2;
-  return t === OPEN ? 1 : 2; // brush, ruins and buildings
+  return TERRAIN_VALUE[game.terrain[to]];
 }
 
-/** Total cost of a path starting from `start`; Infinity if it's not a legal path. */
+/** Walking cost of a path starting from `start`; Infinity if it's not a path of neighbouring cells. */
 export function pathCost(/** @type {Game} */ game, /** @type {number} */ start, /** @type {number[]} */ path) {
   let cost = 0, at = start;
   for (const c of path) {
@@ -454,16 +544,68 @@ export function pathCost(/** @type {Game} */ game, /** @type {number} */ start, 
   return cost;
 }
 
+/** Points to fly `cells` cells: half a point a cell, rounded up, whatever the terrain (rule 8.21), plus a take-off from the ground. */
+export function flyCost(/** @type {Params} */ p, /** @type {number} */ cells, /** @type {boolean} */ takeoff) {
+  return (takeoff ? p.takeoff : 0) + ((cells + 1) >> 1);
+}
+
+/**
+ * Points a move costs: starting at `start` at height `fromAir`, along
+ * `path`, ending at height `toAir`. A move is airborne if it starts or ends
+ * in the air (take off and fly, fly, or fly and land); otherwise it's a
+ * walk. Infinity if the path isn't a path of neighbouring cells.
+ * @param {Game} game @param {number} start @param {boolean} fromAir @param {number[]} path @param {boolean} toAir
+ */
+export function moveCost(game, start, fromAir, path, toAir) {
+  if (!fromAir && !toAir) return pathCost(game, start, path);
+  let at = start;
+  for (const c of path) {
+    if (c < 0 || c >= game.grid.N || !isNeighbour(game, at, c)) return Infinity;
+    at = c;
+  }
+  return flyCost(game.params, path.length, !fromAir);
+}
+
+/** The height a trooper ends the stage at under these orders. */
+export function endAir(/** @type {Trooper} */ t, /** @type {Order|null|undefined} */ order) {
+  return order?.air ?? t.air;
+}
+
+/** What a trooper's orders cost to move, take-off included. */
+export function orderMoveCost(/** @type {Game} */ game, /** @type {Trooper} */ t, /** @type {Order} */ order) {
+  return moveCost(game, t.cell, t.air, order.path, endAir(t, order));
+}
+
+/**
+ * Does a trooper's dodge count half this stage? Terrans and Orrin dodge at
+ * half strength if they spend any of the stage in the air (rule 8.23); the
+ * Vell, the reverse, if they spend any of it on the ground (rule 23.2).
+ * @param {Trooper} t @param {Order|null|undefined} order
+ */
+export function halfDodge(t, order) {
+  const end = endAir(t, order);
+  return FACTIONS[t.faction].airDodge ? !t.air || !end : t.air || end;
+}
+
 function isNeighbour(/** @type {Game} */ game, /** @type {number} */ a, /** @type {number} */ b) {
   for (let d = 0; d < 6; d++) if (game.grid.nbr[a * 6 + d] === b) return true;
   return false;
 }
 
-/** Line of sight between two cells (see RULES.md, "Line of sight"). */
-export function los(/** @type {Game} */ game, /** @type {number} */ a, /** @type {number} */ b) {
-  const high = game.terrain[a] === HIGH || game.terrain[b] === HIGH;
+/**
+ * Line of sight between two cells, with the height of whoever is at each
+ * end (see RULES.md, "Line of sight"). Mountains and towns block it always;
+ * forest blocks it unless both ends are in the air. It's the same both ways.
+ * @param {Game} game @param {number} a @param {number} b
+ */
+export function los(game, a, b, airA = false, airB = false) {
+  const high = airA && airB;
   /** @param {number} c */
-  const blocks = (c) => c >= 0 && (game.terrain[c] === ROCK || game.terrain[c] === BUILDING || (game.terrain[c] === RUINS && !high));
+  const blocks = (c) => {
+    if (c < 0) return false;
+    const t = game.terrain[c];
+    return t === MOUNTAIN || t === URBAN || (t === FOREST && !high);
+  };
   const pairs = linePairs(game.grid, a, b);
   for (let i = 1; i < pairs.length - 1; i++) {
     const [c1, c2] = pairs[i];
@@ -480,11 +622,17 @@ export function los(/** @type {Game} */ game, /** @type {number} */ a, /** @type
 export function defenceOf(game, target, fromCell, order) {
   const dist = hexDist(game.grid, fromCell, target.cell);
   // Rule 9.62: range attenuation is 1 for every ten hexes or part of ten,
-  // and the movement effect is 1 per point plotted to be spent moving.
-  return coverValue(game, target.cell)
+  // and the movement effect is 1 per point plotted to be spent moving
+  // (taking off counts: rule 8.0 counts changing height as movement).
+  let move = 0;
+  if (order) {
+    move = order.moveCost ?? orderMoveCost(game, target, order);
+    if (move === Infinity) move = order.path.length;
+  }
+  return coverValue(game, target.cell, target.air)
     + Math.ceil(dist / 10)
-    + (order?.moveCost ?? order?.path.length ?? 0)
-    + dodgeValue(game, target, order?.dodge ?? 0)
+    + move
+    + dodgeValue(game, target, order?.dodge ?? 0, order?.halfDodge ?? halfDodge(target, order))
     + (target.dugIn ? 1 : 0);
 }
 
@@ -627,7 +775,7 @@ export function inCommand(game, t) {
     if (l.down || !l.leader || l.side !== t.side) continue;
     best = Math.min(best, Math.ceil(hexDist(game.grid, t.cell, l.cell) / 5));
   }
-  return TERRAIN_VALUE[game.terrain[t.cell]] + best <= usable(t);
+  return terrainValue(game, t.cell, t.air) + best <= usable(t);
 }
 
 // ---- Launched weapons ----
@@ -636,16 +784,10 @@ export function inCommand(game, t) {
 export const BLAST = [30, 15, 5];
 
 /**
- * The original's terrain values (clear 1, broken 2, woods 3, urban 6),
- * used for blasts whatever the cover setting, as in rule 12.3. Rock can't
- * hold a trooper; it's listed as impassable.
- */
-export const TERRAIN_VALUE = [1, 3, 2, 3, Infinity, 6];
-
-/**
  * The cells a blast reaches: where it explodes, plus every cell within two
- * points of movement at the terrain's cost (rule 10.3), so it spreads into
- * open ground but not into woods or buildings next door.
+ * points of movement at the terrain's walking cost (rule 10.3), so it
+ * spreads into clear and broken ground but not into forest or towns next
+ * door. A ground-level blast reaches both heights (rule 10.34).
  * @param {Game} game @param {number} at
  * @returns {{cell: number, dist: number}[]}
  */
@@ -675,17 +817,17 @@ function lwColumn(/** @type {number} */ odds) {
 }
 
 /**
- * Points a blast of the given strength takes from a trooper in `cell`, and
- * whether it's stunned, by the game's combat setting. The odds are the
- * strength over the original's terrain value (rule 10.3).
+ * Points a blast of the given strength takes from a trooper in `cell` at
+ * height `air`, and whether it's stunned, by the game's combat setting. The
+ * odds are the strength over the cell's terrain value (rule 10.3).
  * - dice: the 1977 table, two dice.
  * - mean: the table column's average, rounded; no stuns.
- * @param {Game} game @param {number} blast @param {number} cell
+ * @param {Game} game @param {number} blast @param {number} cell @param {boolean} [air]
  * @returns {{shock: number, stun: boolean, roll: number}}  roll: the two dice, or 0 if none were rolled
  */
-export function blastLoss(game, blast, cell) {
+export function blastLoss(game, blast, cell, air = false) {
   const p = game.params;
-  const odds = blast / TERRAIN_VALUE[game.terrain[cell]];
+  const odds = blast / terrainValue(game, cell, air);
   const col = lwColumn(odds);
   if (col < 0) return { shock: 0, stun: false, roll: 0 };
   if (p.combat === 'mean') return { shock: Math.round(LW_MEAN[col]), stun: false, roll: 0 };
@@ -695,9 +837,9 @@ export function blastLoss(game, blast, cell) {
 }
 
 /** The shock a blast can be expected to take, before any dice. */
-export function meanBlastShock(/** @type {Game} */ game, /** @type {number} */ blast, /** @type {number} */ cell) {
+export function meanBlastShock(/** @type {Game} */ game, /** @type {number} */ blast, /** @type {number} */ cell, air = false) {
   const p = game.params;
-  const col = lwColumn(blast / TERRAIN_VALUE[game.terrain[cell]]);
+  const col = lwColumn(blast / terrainValue(game, cell, air));
   if (col < 0) return 0;
   return p.combat === 'mean' ? Math.round(LW_MEAN[col]) : LW_MEAN[col];
 }
@@ -709,10 +851,11 @@ export function landChance(/** @type {number} */ sd) {
   return SCATTER_TABLE.filter((row) => row[col] === 0).length / 6;
 }
 
-/** A trooper's dodge (countermeasures) value for the points given. */
-export function dodgeValue(/** @type {Game} */ game, /** @type {Trooper} */ t, /** @type {number} */ points) {
+/** A trooper's dodge (countermeasures) value for the points given, halved (rounded down) if `half`. */
+export function dodgeValue(/** @type {Game} */ game, /** @type {Trooper} */ t, /** @type {number} */ points, half = false) {
   const cap = game.params.dodgeAimCap;
-  return points * (cap > 0 ? Math.min(t.aim, cap) : t.aim);
+  const v = points * (cap > 0 ? Math.min(t.aim, cap) : t.aim);
+  return half ? Math.floor(v / 2) : v;
 }
 
 // ---- Orders ----
@@ -728,13 +871,14 @@ export function checkOrder(game, t, order) {
   for (const k of /** @type {const} */ (['fire', 'dodge', 'overwatch', 'launch'])) {
     if (!Number.isInteger(o[k]) || /** @type {number} */ (o[k]) < 0) return `bad ${k}`;
   }
-  const move = pathCost(game, t.cell, o.path);
+  if (o.air !== undefined && typeof o.air !== 'boolean') return 'bad height';
+  const move = orderMoveCost(game, t, o);
   if (move === Infinity) return 'illegal path';
   if (move + o.fire + o.dodge + o.overwatch + o.launch > spendable(game, t)) return 'not enough points';
   if (o.fire > 0) {
     const target = game.troopers[o.target];
     if (!target || target.down || target.side === t.side) return 'bad target';
-    if (!los(game, t.cell, target.cell)) return 'no line of sight';
+    if (!los(game, t.cell, target.cell, t.air, target.air)) return 'no line of sight';
     if (game.params.maxShot > 0 && o.fire > game.params.maxShot) return 'shot too big';
   }
   if (o.launch > 0) {
@@ -745,9 +889,9 @@ export function checkOrder(game, t, order) {
   return null;
 }
 
-/** An order that does nothing. */
+/** An order that does nothing (and stays at the height it's at). */
 export function idle() {
-  return { path: [], target: -1, fire: 0, dodge: 0, overwatch: 0, launch: 0, launchAt: -1, moveCost: 0 };
+  return { path: [], target: -1, fire: 0, dodge: 0, overwatch: 0, launch: 0, launchAt: -1 };
 }
 
 // ---- The turn ----
@@ -763,16 +907,20 @@ export function resolveTurn(game, orders) {
   if (game.winner >= 0) throw new Error('game is over');
   const p = game.params;
   /** @type {Required<Order>[]} */
-  const ord = game.troopers.map((t) => ({ ...idle(), ...(orders[t.id] ?? {}) }));
+  const ord = game.troopers.map((t) => {
+    const o = { ...idle(), ...(orders[t.id] ?? {}) };
+    return { ...o, air: endAir(t, o), moveCost: 0, halfDodge: false };
+  });
   for (const t of living(game)) {
     const why = checkOrder(game, t, ord[t.id]);
     if (why) throw new Error(`trooper ${t.id}: ${why}`);
   }
   /** @type {TurnEvents} */
-  const ev = { turn: game.turn, stage: game.stage, shots: [], steps: [], blocked: [], pinned: [], downs: [], recovered: [], captures: [], launches: [], stunned: [] };
+  const ev = { turn: game.turn, stage: game.stage, shots: [], steps: [], blocked: [], pinned: [], downs: [], recovered: [], captures: [], launches: [], stunned: [], takeoffs: [], heights: [] };
   for (const t of living(game)) {
     const o = ord[t.id];
-    o.moveCost = pathCost(game, t.cell, o.path);
+    o.moveCost = orderMoveCost(game, t, o);
+    o.halfDodge = halfDodge(t, o);
     t.spent += o.moveCost + o.fire + o.dodge + o.overwatch + o.launch;
   }
   const shockBefore = game.troopers.map((t) => t.shock);
@@ -789,7 +937,7 @@ export function resolveTurn(game, orders) {
     let defence = defenceOf(game, to, from.cell, ord[to.id]);
     if (p.swarm) {
       for (const m of occupants(game, to.cell)) {
-        if (m.id !== to.id && canShare(game, [m, to])) defence += dodgeValue(game, m, ord[m.id].dodge);
+        if (m.id !== to.id && canShare(game, [m, to])) defence += dodgeValue(game, m, ord[m.id].dodge, ord[m.id].halfDodge);
       }
     }
     const { shock, miss, roll } = fireLoss(game, attack, defence);
@@ -866,7 +1014,14 @@ export function resolveTurn(game, orders) {
   }
 
   // 3. Move: one cell per step, all at once, with overwatch after each step.
+  // A trooper with an airborne move to make is in the air for all of it:
+  // it takes off as movement begins and lands, if it's landing, as it ends.
   {
+    for (const t of living(game)) {
+      const o = ord[t.id];
+      if (o.path.length && !t.air && o.air) { t.air = true; ev.takeoffs.push(t.id); }
+      // flying and landing: still in the air until the end of the move
+    }
     const stopped = new Uint8Array(game.troopers.length);
     const watched = new Uint8Array(game.troopers.length); // overwatch already fired
     const longest = Math.max(0, ...living(game).map((t) => ord[t.id].path.length));
@@ -920,7 +1075,7 @@ export function resolveTurn(game, orders) {
           const e = game.troopers[m.id];
           if (e.side === w.side) continue;
           const d = hexDist(game.grid, w.cell, e.cell);
-          if (d > p.overwatchRange || d >= bestD || !los(game, w.cell, e.cell)) continue;
+          if (d > p.overwatchRange || d >= bestD || !los(game, w.cell, e.cell, w.air, e.air)) continue;
           best = e; bestD = d;
         }
         if (best) {
@@ -933,6 +1088,14 @@ export function resolveTurn(game, orders) {
       }
       applyShock(pending, s);
     }
+    // Movement ends: troopers settle at the height they plotted (landing, or
+    // taking off in place). One stopped short (blocked or pinned) stays in
+    // the air.
+    for (const t of living(game)) {
+      const o = ord[t.id];
+      if (stopped[t.id] && t.air) continue;
+      if (t.air !== o.air) { t.air = o.air; ev.heights.push({ id: t.id, air: o.air }); }
+    }
   }
 
   // 3b. Projectiles: each bomb checks whether it scatters, then explodes.
@@ -944,7 +1107,7 @@ export function resolveTurn(game, orders) {
       const rangeRating = Math.ceil(range / 5);
       let cm = 0;
       for (const { cell } of blastCells(game, L.aimed)) {
-        for (const occ of occupants(game, cell)) cm += dodgeValue(game, occ, ord[occ.id].dodge);
+        for (const occ of occupants(game, cell)) cm += dodgeValue(game, occ, ord[occ.id].dodge, ord[occ.id].halfDodge);
       }
       const sd = L.t.aim * L.points - (rangeRating + cm);
       let landed = L.aimed, die = 0;
@@ -960,10 +1123,10 @@ export function resolveTurn(game, orders) {
       if (landed < 0) continue;
       for (const { cell, dist } of blastCells(game, landed)) for (const occ of occupants(game, cell)) {
         const blast = BLAST[dist];
-        const { shock, stun, roll } = blastLoss(game, blast, cell);
+        const { shock, stun, roll } = blastLoss(game, blast, cell, occ.air);
         pending[occ.id] += shock;
         if (stun) { hit[occ.id] = 1; ev.stunned.push(occ.id); }
-        ev.shots.push({ kind: 'blast', from: L.t.id, to: occ.id, attack: blast, defence: TERRAIN_VALUE[game.terrain[cell]],
+        ev.shots.push({ kind: 'blast', from: L.t.id, to: occ.id, attack: blast, defence: terrainValue(game, cell, occ.air),
           shock, miss: false, shockBefore: shockBefore[occ.id], step: -2, roll, stun });
       }
     }
@@ -978,15 +1141,15 @@ export function resolveTurn(game, orders) {
     ev.recovered.push({ id: t.id, amount });
   }
 
-  // 5. Control: a victory hex goes to the side on it, unless an enemy is next to it.
+  // 5. Control: a victory hex goes to the side on the ground on it, unless
+  // an enemy is next to it, at either height.
   for (const v of game.victory) {
-    const occ = occupant(game, v.cell);
+    const occ = occupants(game, v.cell).find((t) => !t.air);
     if (!occ) continue;
     let contested = false;
     for (let d = 0; d < 6; d++) {
       const n = game.grid.nbr[v.cell * 6 + d];
-      const o = n >= 0 ? occupant(game, n) : null;
-      if (o && o.side !== occ.side) contested = true;
+      if (n >= 0 && occupants(game, n).some((o) => o.side !== occ.side)) contested = true;
     }
     if (!contested && v.owner !== occ.side) {
       ev.captures.push({ cell: v.cell, from: v.owner, to: occ.side });
@@ -1043,7 +1206,7 @@ export function stateHash(/** @type {Game} */ game) {
   /** @param {number} x */
   const mix = (x) => { h = Math.imul(h ^ (x & 0xffff), 16777619) >>> 0; h = Math.imul(h ^ (x >>> 16), 16777619) >>> 0; };
   mix(game.turn); mix(game.stage); mix(game.winner + 1); mix(game.rng.state());
-  for (const t of game.troopers) { mix(t.cell); mix(t.shock); mix(t.down ? 1 : 0); mix(t.dugIn ? 1 : 0); mix(t.spent); }
+  for (const t of game.troopers) { mix(t.cell); mix(t.air ? 1 : 0); mix(t.shock); mix(t.down ? 1 : 0); mix(t.dugIn ? 1 : 0); mix(t.spent); }
   for (const v of game.victory) { mix(v.cell); mix(v.owner + 1); }
   for (let i = 0; i < game.terrain.length; i++) mix(game.terrain[i]);
   return h;

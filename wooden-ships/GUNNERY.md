@@ -152,10 +152,31 @@ That leaves a band, 150–200 m, that only a lucky edge of a lofted ball can
 hit, so the window above is the better reading. Worth deciding before it's
 built.
 
+### The CPU fires the way a person does
+
+The CPU should get no shot a person can't make:
+
+- **Every shot is a press and a release.** It sends `aim` then `fire`,
+  never a bare `fire`. A tap is held for a few ticks, picked at random,
+  inside the level window, so its tap is the same level shot a person's
+  is.
+- **Its charges count from the end of the window,** as a person's do.
+  `chooseCharge` still weighs charges in ticks of elevation, and the
+  release adds the window, or every charge would come out 8 ticks short.
+- **The hold error stays,** applied to elevated shots only: ±2 ticks on
+  hard, ±5 on easy. At a 1.25 s rise over 150 m, a tick is 4 m, so hard
+  lands within ±8 m of what it meant and easy within ±20 m. How precisely
+  a person can let go against the rings is a guess (maybe ±2–3 ticks);
+  playtests will say if hard is too sharp.
+- **It still can't press early.** A person can press during reload and
+  have the guns rise the moment she's loaded; the CPU waits until she's
+  loaded. That favours the player, slightly, and can stay.
+- **What it still does better is judgement, not input.** It predicts
+  where you'll be by assuming you hold your course; a person has to
+  guess. That's the CPU's skill, and easy blurs it (±25 m, 1 s late).
+
 Things to watch when building it:
 
-- The CPU's charges are in ticks (`CHARGE_STEP`, the hold error); each
-  must add the window, or its charges come out short by 8 ticks.
 - The rings and the dashed arc should sit still at the level range during
   the window, then slide out, or they'll promise a shot the sim won't fire.
 - Online the window is counted in ticks between `aim` and `fire`, like the

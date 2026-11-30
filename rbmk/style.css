@@ -202,8 +202,19 @@ dialog menu { display: flex; gap: 10px; justify-content: flex-end; padding: 0; m
 dialog menu button { min-height: 44px; }
 .tagline { color: var(--digits); margin-top: 0; }
 .hint { color: var(--dim); font-size: 13px; }
-.rules { padding-left: 18px; }
-.rules li { margin-bottom: 6px; }
+.rules { padding-left: 18px; margin: 0; font-size: 14px; line-height: 1.4; }
+.rules li { margin-bottom: 4px; }
+/* How to play is pages, never a scroll (as the other toys). The pages share
+   one grid cell, so the card is as tall as the tallest page and the arrows
+   and OK don't move when you turn the page. */
+.pages { display: grid; }
+.pages > .page { grid-area: 1 / 1; }
+.pages > .page[hidden] { display: block; visibility: hidden; }
+.pages h2[tabindex="-1"]:focus { outline: none; }
+.rules-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.rules-foot menu { margin: 0; }
+.pager { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--dim); }
+.pager button { width: 44px; min-height: 44px; padding: 0; }
 #end-title.bad { color: var(--bad); }
 #end-title.good { color: var(--ok); }
 #end-stats { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; }

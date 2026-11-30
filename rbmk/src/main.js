@@ -519,9 +519,23 @@ window.addEventListener('keydown', (e) => {
 
 $('btn-pause').addEventListener('click', () => (running ? pause() : resume()));
 const rules = /** @type {HTMLDialogElement} */ ($('rules'));
+// How to play is pages (as the other toys); it always opens on the first.
+const pages = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('#rules .page')]);
+let page = 0;
+/** @param {number} n */
+function showPage(n) {
+  page = Math.max(0, Math.min(pages.length - 1, n));
+  pages.forEach((el, i) => { el.hidden = i !== page; });
+  $('page-num').textContent = `${page + 1} / ${pages.length}`;
+  /** @type {HTMLButtonElement} */ ($('page-prev')).disabled = page === 0;
+  /** @type {HTMLButtonElement} */ ($('page-next')).disabled = page === pages.length - 1;
+}
+$('page-prev').addEventListener('click', () => showPage(page - 1));
+$('page-next').addEventListener('click', () => showPage(page + 1));
+const openRules = () => { showPage(0); rules.showModal(); };
 let resumeAfterRules = false;
-$('btn-rules').addEventListener('click', () => { resumeAfterRules = running; pause(); rules.showModal(); });
-$('start-rules').addEventListener('click', () => { resumeAfterRules = false; rules.showModal(); });
+$('btn-rules').addEventListener('click', () => { resumeAfterRules = running; pause(); openRules(); });
+$('start-rules').addEventListener('click', () => { resumeAfterRules = false; openRules(); });
 rules.addEventListener('close', () => { if (resumeAfterRules) resume(); });
 $('start-go').addEventListener('click', start);
 $('end-same').addEventListener('click', () => { newGame(seed); start(); });

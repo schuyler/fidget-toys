@@ -171,6 +171,21 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(scrolls, `${w}×${h}: the instruments scroll between the pinned order and the dock`);
     check((await p.textContent('#s-last')).includes('DISPATCH'), `${w}×${h}: the ticker shows the latest teletype line`);
 
+    // How to play is pages that never scroll, and opens on the first.
+    await p.click('#btn-rules');
+    const pagesSeen = [];
+    for (;;) {
+      pagesSeen.push(await p.evaluate(() => { const d = document.getElementById('rules'); return d.scrollHeight <= d.clientHeight; }));
+      if (await p.isDisabled('#page-next')) break;
+      await p.click('#page-next');
+    }
+    check(pagesSeen.length > 1 && pagesSeen.every(Boolean), `${w}×${h}: How to play fits on each of its ${pagesSeen.length} pages without scrolling`);
+    await p.click('#rules menu button');
+    await p.click('#btn-rules');
+    check((await p.textContent('#page-num')).startsWith('1 /') && await p.isDisabled('#page-prev'), `${w}×${h}: How to play opens on the first page`);
+    await p.click('#rules menu button');
+    await until(p, (x) => x.running, 'closing How to play resumes');
+
     // A tap is a quarter rod; holding repeats, speeding up to whole rods.
     let s = await dbg(p);
     const before = Math.round(s.want.rodsTarget);

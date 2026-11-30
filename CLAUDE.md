@@ -170,3 +170,8 @@ the headless tool. Settings the player sees are the five presets in
 READMEs and user-facing docs follow the `schuyler-docs` style: lead with what
 the thing does, no marketing language, honest about rough edges. The repo is
 MIT licensed (`LICENSE`).
+
+The owner reviews all in-game copy. Any change to player-facing text in a
+game (How to play cards, settings, buttons, popovers, toasts, end
+screens), even a small one made alongside other work, is proposed to the
+owner word for word and approved before it's committed.

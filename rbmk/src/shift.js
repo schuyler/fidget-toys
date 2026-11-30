@@ -25,7 +25,8 @@ export const TICK = 1 / 30;
  * @typedef {import('./orders.js').ShiftEvent} ShiftEvent
  * @typedef {import('./upsets.js').Upsets} Upsets
  * @typedef {{ minRods: number, maxP: number }} Book  the lowest rod margin and highest pressure while running
- * @typedef {{ reactor: Reactor, shift: Shift, upsets: Upsets, ticks: number, book: Book }} Game
+ * @typedef {{ reactor: Reactor, shift: Shift, upsets: Upsets, ticks: number, dayHours: number, book: Book }} Game
+ *   dayHours: on the night plan, how long the unit has held half power before the shift (0 otherwise)
  * @typedef {{ rodsTarget?: number, pTarget?: number, scram?: boolean, refuse?: boolean }} Input  refuse: turn down the order in force (night plan only)
  */
 
@@ -56,14 +57,16 @@ export function createGame(seed, params = {}) {
   if (sp.script && !('startMWe' in orders)) orders.startMWe = 10 * Math.round(sp.startPower * 99);
   const shift = createShift(seed, orders);
   let start = {};
+  let dayHours = 0;
   if (sp.script) {
     const plan = planShift(seed, shift.params, sp, shift.orderRng);
     applyPlan(shift, plan, sp);
-    start = { power: sp.startPower, ...dayHistory({ ...DEFAULTS, ...sim }, plan.dayHours, sp.startPower) };
+    start = { power: sp.startPower, rodStep: 0.25, ...dayHistory({ ...DEFAULTS, ...sim }, plan.dayHours, sp.startPower) };
+    dayHours = plan.dayHours;
   }
   const reactor = createReactor(sim, start);
   return {
-    reactor, shift, upsets: createUpsets(seed, upsets), ticks: 0,
+    reactor, shift, upsets: createUpsets(seed, upsets), ticks: 0, dayHours,
     book: { minRods: margin(reactor), maxP: reactor.P },
   };
 }
@@ -99,7 +102,7 @@ export function tick(g, input = {}) {
 
 /** A copy of the game, for replay and what-ifs. @param {Game} g @returns {Game} */
 export function snapshotGame(g) {
-  return { reactor: snapshot(g.reactor), shift: snapshotShift(g.shift), upsets: snapshotUpsets(g.upsets), ticks: g.ticks, book: { ...g.book } };
+  return { reactor: snapshot(g.reactor), shift: snapshotShift(g.shift), upsets: snapshotUpsets(g.upsets), ticks: g.ticks, dayHours: g.dayHours, book: { ...g.book } };
 }
 
 /**

@@ -15,6 +15,8 @@ const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.get
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
 const speed = debug ? Math.max(1, Math.min(200, Number(params.get('speed')) || 1)) : 1;
+/** ?debug&handover=H: the night ends at H:00 instead of 08:00 (for tests). */
+const handover = debug ? Math.max(0, Math.min(8, Math.round(Number(params.get('handover')) || 0))) : 0;
 
 // The settings players see: two choices, each a preset. The tuning parameters
 // live in sim.js, orders.js, upsets.js and script.js and aren't exposed.
@@ -27,7 +29,7 @@ const CHOICES = {
   shift: { night: 1, open: 0 },
   level: { easy: 60, normal: 96, hard: 120 },
 };
-const SHIFT_NAMES = { night: 'Night', open: 'Open-ended' };
+const SHIFT_NAMES = { night: 'Night', open: 'Open' };
 const LEVEL_NAMES = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 const SETTINGS_KEY = 'prompt-critical-settings-v1';
 const defaultSettings = { shift: 'night', level: 'easy' };
@@ -106,8 +108,11 @@ function teletype(text, cls = '') {
 
 /** @param {import('./orders.js').Order} o */
 function orderLine(o) {
+  const endAt = game.shift.endAt;
+  const end = endAt && o.end >= endAt ? 'HANDOVER' : hhmm(o.end);
+  if (o.kind === 'test') return `DISPATCH: TURBINE TEST. HOLD ${o.target} MWe ±${o.tol} TO ${end}.`;
   const why = o.kind === 'low' ? (Math.random() < 0.5 ? 'GRID SURPLUS. ' : 'MAINTENANCE. ') : o.kind === 'urgent' ? 'URGENT. ' : '';
-  return `DISPATCH: ${why}${o.target} MWe ±${o.tol} BY ${hhmm(o.deadline)}, HOLD TO ${hhmm(o.end)}.`;
+  return `DISPATCH: ${why}${o.target} MWe ±${o.tol} BY ${hhmm(o.deadline)}, HOLD TO ${end}.`;
 }
 
 /** Pump numbers for the teletype (flavour only). @param {number} k */
@@ -121,6 +126,7 @@ function report(ev) {
   for (const e of ev.sim) {
     if (e.type === 'upset') {
       if (e.kind === 'pump') teletype(`${pumps(1)} TRIPPED. STANDBY STARTING.`, 'bad');
+      else if (e.kind === 'coast') teletype('TURBINE 8 RUNDOWN STARTED. MCP-5,6,7,8 COASTING DOWN.', 'bad');
       else teletype(`6 kV BUS ${1 + Math.floor(Math.random() * 4)} LOST. ${pumps(3)} TRIPPED.`, 'bad');
     } else if (e.type === 'upsetEnd') teletype('MAIN CIRCULATION FLOW RESTORED.');
     else if (e.type === 'relief') teletype(e.open ? 'RELIEF VALVES OPEN.' : 'RELIEF VALVES SHUT.', e.open ? 'bad' : '');
@@ -136,6 +142,11 @@ function report(ev) {
       const r = e.report;
       teletype(`INSPECTOR VISITED ${hhmm(r.visit)}. MARGIN ${Math.round(r.margin)} RODS. ${r.reprimand ? 'REPRIMAND.' : 'NO REMARKS.'}`, r.reprimand ? 'bad' : '');
     } else if (e.type === 'sacked') teletype('YOU ARE RELIEVED OF DUTY.', 'bad');
+    else if (e.type === 'note') {
+      const n = e.note;
+      teletype(n.what === 'scheduled' ? `TURBINE 8 RUNDOWN TEST SCHEDULED FOR ${hhmm(n.test)}.`
+        : n.what === 'postponed' ? `TURBINE TEST POSTPONED TO ${hhmm(n.test)}.` : 'TURBINE TEST CANCELLED.');
+    } else if (e.type === 'handover') teletype('HANDED OVER TO THE MORNING SHIFT.', 'good');
   }
 }
 
@@ -193,7 +204,7 @@ function draw() {
     bandTile(inBand ? 'In band' : side, inBand ? 'in' : 'out');
     $('tl-left').textContent = 'holding';
   }
-  $('tl-right').textContent = `next order ${hhmm(o.end)}`;
+  $('tl-right').textContent = sh.endAt && o.end >= sh.endAt ? `handover ${hhmm(sh.endAt)}` : `next order ${hhmm(o.end)}`;
   $('rating').textContent = String(Math.round(sh.rating));
   $('rating-bar').style.width = `${Math.max(0, sh.rating)}%`;
   $('rating-bar').classList.toggle('low', sh.rating < 30);
@@ -380,7 +391,8 @@ function newGame(s) {
   const q = new URLSearchParams(location.search);
   q.set('seed', String(seed));
   history.replaceState(null, '', `?${q.toString().replace(/=(&|$)/g, '$1')}`);
-  game = createGame(seed, { script: CHOICES.shift[settings.shift], xenonScale: CHOICES.level[settings.level] });
+  const night = CHOICES.shift[settings.shift];
+  game = createGame(seed, { script: night, xenonScale: CHOICES.level[settings.level], ...(night && handover ? { shiftHours: handover } : {}) });
   over = false;
   scramPending = false;
   scramPressed = false;
@@ -397,7 +409,10 @@ function start() {
   /** @type {HTMLDialogElement} */ ($('start')).close();
   /** @type {HTMLDialogElement} */ ($('end')).close();
   started = true;
-  teletype(`SHIFT ${seed} BEGINS. UNIT AT FULL POWER, ${Math.round(readouts(game.reactor).rods)} RODS IN.`);
+  if (game.dayHours) {
+    // The clue: how long the unit has held half power says how much xenon is coming.
+    teletype(`SHIFT ${seed} BEGINS. UNIT AT HALF POWER SINCE ${String(24 - game.dayHours).padStart(2, '0')}:00, ${rodsText(readouts(game.reactor).rods)} RODS IN.`);
+  } else teletype(`SHIFT ${seed} BEGINS. UNIT AT FULL POWER, ${Math.round(readouts(game.reactor).rods)} RODS IN.`);
   teletype(orderLine(game.shift.order), 'order');
   resume();
 }
@@ -427,6 +442,9 @@ function finish() {
       ? (scramPressed ? 'AZ-5 drove every rod in at once, and their graphite tips pushed the reactor past prompt critical before the absorbers arrived.'
         : 'Power ran away faster than delayed neutrons could hold it.')
       : 'The fuel overheated and melted. Inserting rods steadily would have brought power down.';
+  } else if (sh.status === 'done') {
+    title = 'SHIFT HANDED OVER';
+    why = `You made it to ${hhmm(sh.endAt)} and handed the unit over in one piece. Your score is your rating at handover.`;
   } else if (sh.status === 'sacked') {
     title = 'SACKED';
     why = 'Your rating reached zero. The dispatcher has found someone else.';
@@ -444,16 +462,20 @@ function finish() {
     title = 'PUT ON TRIAL FOR SABOTAGE';
     why = 'Nothing was wrong when you pressed AZ-5. Shutting down a healthy reactor looks deliberate.';
   }
+  // The night scores the rating at handover, or at a heroic AZ-5; anything else
+  // scores 0. Open-ended shifts score the hours, unless they melted.
+  const night = sh.endAt > 0;
+  const nightScore = s.status !== 'meltdown' && (sh.status === 'done' || verdict === 'heroic') ? Math.round(sh.rating) : 0;
   const score = s.status === 'meltdown' ? 0 : hours;
   $('end-title').textContent = title;
   $('end-title').classList.toggle('bad', s.status === 'meltdown');
-  $('end-title').classList.toggle('good', title === 'DECORATED FOR HEROISM');
+  $('end-title').classList.toggle('good', title === 'DECORATED FOR HEROISM' || title === 'SHIFT HANDED OVER');
   $('end-why').textContent = why;
   const stats = [
-    ['Score', `${score.toFixed(1)} h`],
+    ['Score', night ? String(nightScore) : `${score.toFixed(1)} h`],
     ['On shift', `${hours.toFixed(1)} h (${hhmm(s.clock)})`],
     ['Orders', `${sh.met} met, ${sh.missed} missed`],
-    ['Rating', String(Math.round(sh.rating))],
+    ...(night ? [] : [['Rating', String(Math.round(sh.rating))]]),
     ['Where it went', ratingLedger(sh)],
     ['Shift', `#${seed}`],
   ];

@@ -47,7 +47,20 @@ test('what ends the pit is drawn from the pool, each with its own upsets and tel
     seen[pl.trigger] = (seen[pl.trigger] ?? 0) + 1;
     const kinds = pl.upsets.map((u) => u.kind).join();
     const what = pl.notes.map((n) => n.what).join();
-    const after = pl.orders[pl.orders.findIndex((o) => o.kind === 'low') + 1];
+    const pitAt = pl.orders.findIndex((o) => o.kind === 'low');
+    const pit = pl.orders[pitAt];
+    let after = pl.orders[pitAt + 1];
+    if (pl.trigger === 'postpone') {
+      // The pit order ends when the test was due; the postponement is news then,
+      // with a fresh order to hold the same target.
+      const due = pl.notes.find((n) => n.what === 'scheduled');
+      assert.equal(pit.end, due?.test, 'the pit order ends at the announced test time');
+      assert.equal(pl.notes.find((n) => n.what === 'postponed')?.at, pit.end);
+      assert.equal(after.kind, 'hold');
+      assert.equal(after.target, pit.target);
+      assert.equal(after.end, pl.pitEnd);
+      after = pl.orders[pitAt + 2];
+    }
     if (pl.trigger === 'test' || pl.trigger === 'postpone') {
       assert.equal(after.kind, 'test');
       assert.equal(kinds, 'coast');
@@ -67,7 +80,13 @@ test('what ends the pit is drawn from the pool, each with its own upsets and tel
 
 test('a game with the plan starts at half power and ends at handover', () => {
   const g = createGame(7, { script: 1 });
-  assert.ok(Math.abs(g.reactor.n - SP.startPower) < 1e-9);
+  // Rods on a quarter (as the controls set them), the power moved to stay critical.
+  const rods = g.reactor.rods * 60;
+  assert.equal(rods, Math.round(rods * 4) / 4, `rods ${rods}`);
+  assert.equal(g.reactor.rodsTarget, g.reactor.rods);
+  assert.ok(Math.abs(g.reactor.r) < 1e-9, `r ${g.reactor.r}`);
+  assert.ok(Math.abs(g.reactor.n - SP.startPower) < 0.05, `power ${g.reactor.n}`);
+  assert.ok(g.dayHours >= SP.dayHours[0] && g.dayHours <= SP.dayHours[1]);
   assert.equal(g.shift.params.startMWe, 500);
   assert.equal(g.shift.endAt, 8 * HOUR);
   // Drive the shift (not the reactor) to the end, on target.

@@ -409,7 +409,7 @@ export function createAI(civ, seed, opts = {}) {
    * @param {Game} game @param {View} v @param {number} cell
    */
   function keep(game, v, cell) {
-    if (!v.mine[cell]) return 0;
+    if (!v.mine[cell] || v.desperate) return 0; // nothing to keep back when the rival wins as its turn starts
     const t = v.threat[cell];
     if (v.heldAt[cell]) return Math.min(hard ? 10 : 8, Math.max(Math.ceil(v.stalled ? t / 2 : t) + 1, v.closing ? 3 : 1));
     if (cell === game.civs[civ].home) return Math.min(4, Math.ceil(t / 2));
@@ -715,7 +715,8 @@ export function createAI(civ, seed, opts = {}) {
     const f = task.kind === 'expand' ? null : field(game, v, task.target, true);
     let s = 0;
     // how near the goal: staying anywhere but the goal itself costs a turn
-    if (f && f[cell] !== INF) s += task.value * Math.pow(0.88, f[cell] / 2 + (staying && f[cell] > 0 ? 1 : 0));
+    // (when the rival wins as its turn starts there is no next turn: only what happens now counts)
+    if (f && f[cell] !== INF && !v.desperate) s += task.value * Math.pow(0.88, f[cell] / 2 + (staying && f[cell] > 0 ? 1 : 0));
     if (task.kind === 'search') s += 3 * v.cover[cell];
     if (isCore(game, cell)) s -= n;
     const terr = foundNeutral(territoryOf(game, cell));
@@ -726,8 +727,8 @@ export function createAI(civ, seed, opts = {}) {
       const fd = level(game, rival, FORCE) + (game.owner[cell] === rival ? 1 : 0);
       const p = winChance(n, v.fa, est, fd);
       const stakes = (foe.relic >= 0 ? relicWorth(v.theirHeld) : 0) + (v.loose.get(cell) ?? 0) * 60 + (game.owner[cell] === rival ? 20 + v.heldAt[cell] * 80 : 0);
-      const ev = p * (6 * est + stakes) - (1 - p) * 8 * n;
-      if (p < (v.desperate ? 0.2 : hard ? 0.4 : 0.55) || ev <= 0) return s - 60;
+      const ev = p * (6 * est + stakes) - (v.desperate ? 0 : (1 - p) * 8 * n);
+      if (p < (v.desperate ? 0.05 : hard ? 0.4 : 0.55) || ev <= 0) return s - 60;
       // the goal's value at the target is only got by winning
       if (f && f[cell] === 0) s = s * p;
       return s + ev;
@@ -816,7 +817,8 @@ export function createAI(civ, seed, opts = {}) {
             missValue = miss / pv.outcomes.length;
           }
           const lose = pv.loseChance / 36;
-          let s = hit * there + (1 - hit) * (Math.min(missValue, there) - lossCost) - lose * (25 * pv.n + (carrying ? relicWorth(v.myHeld) : 0)) - stay;
+          if (v.desperate) lossCost = 0; // the game is lost unless this works: fleets lost on the way cost nothing
+          let s = hit * there + (1 - hit) * (Math.min(missValue, there) - lossCost) - (v.desperate ? 0 : lose * (25 * pv.n + (carrying ? relicWorth(v.myHeld) : 0))) - stay;
           if (!hard) s -= rng.int(40);
           if (doing.get(o.cell) === o.task.key || remembered.get(o.cell) === o.task.key) s += 1;
           if (s > (bestFor.get(o.task.key) ?? -Infinity)) bestFor.set(o.task.key, s);

@@ -183,3 +183,16 @@ dialog.menu h1 { margin: 0 0 18px; font-size: 30px; letter-spacing: 0.5px; }
 ul.rules { padding-left: 18px; margin: 0 0 8px; font-size: 14px; line-height: 1.45; }
 ul.rules li { margin: 8px 0; color: var(--muted); }
 ul.rules b { color: var(--text); }
+/* Both pages share one grid cell, so the card is as tall as the taller page
+   and the arrows and Back don't move when you turn the page. */
+.pages { display: grid; }
+.pages > .page { grid-area: 1 / 1; }
+.pages > .page[hidden] { display: block; visibility: hidden; }
+.pager { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); }
+/* Arrows and Back share a row, to keep the card short enough for an iPhone SE. */
+.rules-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.rules-foot menu { margin: 0; }
+.pager button { width: 40px; height: 32px; border-radius: 8px; border: 1px solid var(--edge); background: var(--bg); color: var(--text); font: inherit; }
+.pager button:disabled { opacity: 0.4; cursor: default; }
+/* A dialog's heading takes focus when it opens, so a long one opens at the top. */
+h2[tabindex="-1"]:focus { outline: none; }

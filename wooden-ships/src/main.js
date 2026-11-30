@@ -538,6 +538,19 @@ document.addEventListener('visibilitychange', () => {
 const startDialog = /** @type {HTMLDialogElement} */ ($('start'));
 const pauseDialog = /** @type {HTMLDialogElement} */ ($('pause'));
 const rulesDialog = /** @type {HTMLDialogElement} */ ($('rules'));
+// How to play is two pages; it always opens on the first.
+const pages = [...document.querySelectorAll('#rules .page')];
+let page = 0;
+function showPage(/** @type {number} */ n) {
+  page = Math.max(0, Math.min(pages.length - 1, n));
+  pages.forEach((el, i) => { /** @type {HTMLElement} */ (el).hidden = i !== page; });
+  $('page-num').textContent = `${page + 1} / ${pages.length}`;
+  /** @type {HTMLButtonElement} */ ($('page-prev')).disabled = page === 0;
+  /** @type {HTMLButtonElement} */ ($('page-next')).disabled = page === pages.length - 1;
+}
+$('page-prev').addEventListener('click', () => showPage(page - 1));
+$('page-next').addEventListener('click', () => showPage(page + 1));
+function openRules() { showPage(0); rulesDialog.showModal(); }
 /** @type {HTMLDialogElement|null} */ let returnTo = null;
 let openedAtGame = 0;
 
@@ -558,7 +571,7 @@ for (const d of [dialog, rulesDialog]) {
 
 $('start-new').addEventListener('click', () => { audio.unlock(); startDialog.close(); newGame(); });
 $('start-settings').addEventListener('click', () => detour(startDialog, openSettings));
-$('start-rules').addEventListener('click', () => detour(startDialog, () => rulesDialog.showModal()));
+$('start-rules').addEventListener('click', () => detour(startDialog, openRules));
 startDialog.addEventListener('cancel', (e) => { e.preventDefault(); $('start-new').click(); });
 
 const muteBtn = $('pause-sound');
@@ -586,7 +599,7 @@ pauseDialog.addEventListener('cancel', (e) => { e.preventDefault(); resume(); })
 $('pause-new').addEventListener('click', () => { pauseDialog.close(); newGame(); });
 $('pause-leave').addEventListener('click', () => leaveToMenu());
 $('pause-settings').addEventListener('click', () => detour(pauseDialog, openSettings));
-$('pause-rules').addEventListener('click', () => detour(pauseDialog, () => rulesDialog.showModal()));
+$('pause-rules').addEventListener('click', () => detour(pauseDialog, openRules));
 muteBtn.addEventListener('click', () => { audio.setMuted(!audio.muted); syncMute(); });
 
 // ---------------------------------------------------------------------------

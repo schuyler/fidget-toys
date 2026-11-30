@@ -6,7 +6,7 @@ import { createGame, resolveTurn, checkOrder, inCommand, living, held, los, blas
 import { createAI } from './ai.js';
 import { createRenderer, COLORS, BASE_SIZE, HIT_MS } from './render.js';
 import * as plot from './plot.js';
-import { buildTimeline, stateAfter, bodiesAfter } from './playback.js';
+import { buildTimeline, stateAfter, bodiesAfter, beatTimes, DURATION, beatItems, clusterItems, beatPlan, GLIDE_MS } from './playback.js';
 import { sanitize, paramsFor, DEFAULT_SETTINGS } from './settings.js';
 import { PROTOCOL, checkDeal, packOrders, unpackOrders } from './net.js';
 import { createOnline, STATUS_TEXT, ended } from '../../multiplayer/session.js';
@@ -17,6 +17,7 @@ import { createNetPanel } from '../../multiplayer/netpanel.js';
 /** @typedef {import('./sim.js').Order} Order */
 /** @typedef {import('./plot.js').Unit} Unit */
 /** @typedef {import('./playback.js').Beat} Beat */
+/** @typedef {ReturnType<typeof beatPlan> & { views: { ox: number, oy: number }[] }} Plan */
 
 // iOS Safari ignores the viewport's user-scalable=no, so a pinch that starts
 // on a panel or button (anywhere outside the canvas, which handles its own
@@ -62,8 +63,13 @@ let plotStart = 0, plotTaps = 0;
 
 /**
  * The stage being played back (or the last one, for Replay and the log).
- * `bodies0` is where the fallen lay when it started.
- * @type {null | { before: ReturnType<typeof snapshot>, beats: Beat[], ev: import('./sim.js').TurnEvents, cpuOrders: (Order|null)[], k: number, t0: number, started: boolean, replaying: boolean, bodies0: import('./playback.js').Body[] }}
+ * `bodies0` is where the fallen lay when it started. `plans` is how each beat
+ * plays with the camera following the action, from the view when playback
+ * started (`view0`); `cur` is the beat being played's, and `waiting` is set
+ * while its camera glides before it starts at `t0`. `follow` goes off when
+ * the player moves the view during playback.
+ * @type {null | { before: ReturnType<typeof snapshot>, beats: Beat[], ev: import('./sim.js').TurnEvents, cpuOrders: (Order|null)[], k: number, t0: number, started: boolean, replaying: boolean, bodies0: import('./playback.js').Body[],
+ *   plans: Plan[], cur: Plan | null, waiting: boolean, follow: boolean, view0: { ox: number, oy: number } }}
  */
 let show = null;
 /** Where the fallen lie, between stages (playback works them out beat by beat). @type {import('./playback.js').Body[]} */
@@ -230,6 +236,7 @@ canvas.addEventListener('pointermove', (e) => {
     const [a, b] = [...pointers.values()];
     const dist = Math.hypot(a.x - b.x, a.y - b.y);
     const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    stopFollowing();
     renderer.pan((e.clientX - prev.x) / 2, (e.clientY - prev.y) / 2);
     if (press.dist > 0) renderer.zoom(dist / press.dist, mx, my);
     press.dist = dist;
@@ -238,6 +245,7 @@ canvas.addEventListener('pointermove', (e) => {
   }
   if (!press.moved && Math.hypot(e.clientX - press.x0, e.clientY - press.y0) > press.slop) press.moved = true;
   if (!press.moved) return;
+  stopFollowing();
   renderer.pan(e.clientX - prev.x, e.clientY - prev.y);
   closePopover();
 });
@@ -261,6 +269,7 @@ canvas.addEventListener('pointerup', (e) => endPress(e));
 canvas.addEventListener('pointercancel', (e) => endPress(e, true));
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
+  stopFollowing();
   renderer.zoom(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
   closePopover();
 }, { passive: false });
@@ -680,7 +689,7 @@ function tryResolve() {
   if (!resolve(game.troopers.map((t) => (t.side === 0 ? o0 : o1)[t.id]), sides[them] ?? [])) { net.session.desync(); return; }
   net.sync.resolved(net.stage, stateHash(game));
   net.stage++;
-  net.playEnd = performance.now() + (show ? show.beats.reduce((ms, b) => ms + beatDuration(b), 0) : 0);
+  net.playEnd = performance.now() + (show ? show.plans.reduce((ms, p) => ms + (p.hold ? GLIDE_MS : 0) + p.length, 0) : 0);
 }
 
 /**
@@ -695,7 +704,8 @@ function resolve(orders, theirs) {
   const before = snapshot();
   const cmd = game.params.command ? new Set(living(game).filter((t) => inCommand(game, t)).map((t) => t.id)) : null;
   const ev = resolveTurn(game, orders);
-  show = { before, beats: buildTimeline(before, ev, cmd), ev, cpuOrders: theirs, k: 0, t0: 0, started: false, replaying: false, bodies0: bodies };
+  show = { before, beats: buildTimeline(before, ev, cmd), ev, cpuOrders: theirs, k: 0, t0: 0, started: false, replaying: false, bodies0: bodies,
+    plans: [], cur: null, waiting: false, follow: true, view0: renderer.view() };
   select(-1);
   startPlayback();
   return true;
@@ -704,7 +714,6 @@ function resolve(orders, theirs) {
 // ---------------------------------------------------------------------------
 // Playback
 
-const DURATION = { fire: 1100, launch: 900, takeoff: 450, step: 380, settle: 450, blast: 1200, end: 1000 };
 const caption = $('caption');
 
 function startPlayback() {
@@ -712,6 +721,10 @@ function startPlayback() {
   phase = 'playback';
   show.k = 0;
   show.started = false;
+  show.follow = true;
+  show.view0 = renderer.view();
+  show.plans = planCamera();
+  camQueue = [];
   falling.clear();
   renderer.effects.clear();
   caption.hidden = false;
@@ -728,6 +741,9 @@ function skipPlayback() {
 
 function finishPlayback() {
   caption.hidden = true;
+  camQueue = [];
+  // back to where the player had the view, unless they moved it themselves
+  if (show?.follow) renderer.glide(show.view0, performance.now(), 400);
   falling.clear();
   if (show && !show.replaying) bodies = bodiesAfter(show.bodies0, show.before, show.beats, show.beats.length - 1);
   if (show?.replaying) {
@@ -744,9 +760,52 @@ function finishPlayback() {
   beginPlot();
 }
 
-function beatDuration(/** @type {Beat} */ b) {
-  if (b.kind === 'step') return DURATION.step + (b.shots.length ? 700 : 0);
-  return DURATION[b.kind];
+/** Glides queued for this beat: where to, and when. @type {{ at: number, to: { ox: number, oy: number } }[]} */
+let camQueue = [];
+
+/**
+ * How each beat of the stage plays with the camera following the action:
+ * its shots (bombs, captures) in groups that fit on screen, and where the
+ * view goes for each, worked out from the view as playback starts.
+ * @returns {Plan[]}
+ */
+function planCamera() {
+  const s = /** @type {NonNullable<typeof show>} */ (show);
+  let v = renderer.view();
+  return s.beats.map((b, k) => {
+    const items = beatItems(s.before, s.beats, k), groups = clusterItems(items, renderer.fits), views = [];
+    const moves = groups.map((g) => {
+      const to = renderer.viewFor(g.flatMap((i) => items[i].cells), v), move = Math.hypot(to.ox - v.ox, to.oy - v.oy) > 2;
+      views.push(to);
+      v = to;
+      return move;
+    });
+    return { ...beatPlan(b, items, groups, moves), views };
+  });
+}
+
+/** Beat k as it plays with the view left alone: every item in one group, no glides. */
+function plainPlan(/** @type {number} */ k) {
+  const s = /** @type {NonNullable<typeof show>} */ (show), items = beatItems(s.before, s.beats, k);
+  return { ...beatPlan(s.beats[k], items, items.length ? [items.map((_, i) => i)] : [], []), views: [] };
+}
+
+/** Beat show.k is next, from `at`: it waits while the camera glides to its first group, if it must. */
+function beginBeat(/** @type {number} */ at) {
+  const s = /** @type {NonNullable<typeof show>} */ (show);
+  s.t0 = at;
+  s.waiting = true;
+  s.cur = s.k < s.beats.length ? (s.follow ? s.plans[s.k] : plainPlan(s.k)) : null;
+  if (!s.cur) return;
+  if (s.cur.hold) s.t0 = at + GLIDE_MS;
+  if (s.follow) for (const g of s.cur.glides) camQueue.push({ at: s.t0 + g.at, to: s.cur.views[g.group] });
+}
+
+/** The player moved the view during playback: stop following the action for the rest of the stage. */
+function stopFollowing() {
+  if (!show || phase !== 'playback') return;
+  show.follow = false;
+  camQueue = [];
 }
 
 /** Effects and the caption as a beat starts. */
@@ -755,20 +814,20 @@ function startBeat(/** @type {Beat} */ b, /** @type {number} */ now) {
   const s = /** @type {NonNullable<typeof show>} */ (show);
   // overwatch fires after its step's moves, so a step's effects use where everyone ended up
   const at = stateAfter(s.before, s.beats, b.kind === 'step' ? s.k : s.k - 1);
-  // a bomb's hits land as it goes off (the blast starts 200 ms in); a shot's when its beam arrives
-  const hitAt = now + (b.kind === 'blast' ? 260 : HIT_MS);
+  // shots go off one after another; a bomb's hits land as it goes off (the blast starts 200 ms in), a shot's when its beam arrives
+  const plan = /** @type {Plan} */ (s.cur);
+  const times = beatTimes(s.before, s.beats, s.k, { beam: HIT_MS, blast: 260 }, plan.shot);
   /** @param {import('./sim.js').Shot} shot @param {number} i */
   const shotFx = (shot, i) => {
-    const to = at.cell[shot.to];
-    if (shot.kind === 'blast') { if (!shot.miss) fx.hit(to, hitAt); }
-    else fx.shot(at.cell[shot.from], to, game.troopers[shot.from].side, !!shot.miss, now);
+    const to = at.cell[shot.to], { start, hit } = times.shots[i];
+    if (shot.kind === 'blast') { if (!shot.miss) fx.hit(to, now + hit); }
+    else fx.shot(at.cell[shot.from], to, game.troopers[shot.from].side, !!shot.miss, now + start);
     const txt = shot.stun ? 'stunned' : shot.miss ? 'miss' : shot.shock ? `−${shot.shock}` : '0';
-    fx.text(to, txt, shot.shock ? '#ff8a8a' : COLORS.neutral, hitAt, i % 3);
+    fx.text(to, txt, shot.shock ? '#ff8a8a' : COLORS.neutral, now + hit);
   };
-  // whoever this beat downs falls from the moment they're hit
-  const was = stateAfter(s.before, s.beats, s.k - 1), will = stateAfter(s.before, s.beats, s.k);
+  // whoever this beat downs falls from the moment they're hit (after their own shots)
   falling.clear();
-  for (let id = 0; id < will.down.length; id++) if (will.down[id] && !was.down[id]) falling.set(id, hitAt);
+  for (const [id, ms] of times.falls) falling.set(id, now + ms);
   if (b.kind === 'fire') {
     caption.textContent = b.wave === 'command' ? 'Fire: troopers under command' : b.wave === 'rest' ? 'Fire: everyone else' : 'Fire';
     b.shots.forEach(shotFx);
@@ -783,20 +842,24 @@ function startBeat(/** @type {Beat} */ b, /** @type {number} */ now) {
   } else if (b.kind === 'step') {
     caption.textContent = `Moving · step ${b.index + 1}`;
     b.shots.forEach(shotFx);
-    for (const id of b.pinned) fx.text(at.cell[id], 'pinned', COLORS.watch, now + 300, 2);
+    for (const id of b.pinned) { // just after the overwatch that hurt it lands
+      const first = b.shots.findIndex((x) => x.to === id && x.shock > 0);
+      fx.text(at.cell[id], 'pinned', COLORS.watch, now + times.shots[first].hit + 155);
+    }
     for (const bl of b.blocked) fx.text(at.cell[bl.id], 'blocked', COLORS.neutral, now, 1);
   } else if (b.kind === 'blast') {
     caption.textContent = 'Bombs go off';
-    for (const l of b.launches) {
-      if (l.landed < 0) fx.text(l.aimed, 'off the map', COLORS.bomb, now);
-      else if (l.landed !== l.aimed) fx.arrow(l.aimed, l.landed, now);
-      if (l.landed >= 0) fx.blast(blastCells(game, l.landed).map((x) => x.cell), l.landed, now + 200);
-    }
+    b.launches.forEach((l, j) => {
+      const t = now + plan.launch[j];
+      if (l.landed < 0) fx.text(l.aimed, 'off the map', COLORS.bomb, t);
+      else if (l.landed !== l.aimed) fx.arrow(l.aimed, l.landed, t);
+      if (l.landed >= 0) fx.blast(blastCells(game, l.landed).map((x) => x.cell), l.landed, t + 200);
+    });
     b.shots.forEach(shotFx);
   } else if (b.kind === 'end') {
     caption.textContent = b.captures.length > 1 ? 'Bases change hands' : b.captures.length ? 'A base changes hands' : 'Recovery';
     for (const r of b.recovered) fx.text(at.cell[r.id], `+${r.amount}`, '#7dffb0', now);
-    for (const c of b.captures) fx.text(c.cell, c.to === me ? 'yours' : 'theirs', COLORS.sides[c.to], now, 1);
+    b.captures.forEach((c, j) => fx.text(c.cell, c.to === me ? 'yours' : 'theirs', COLORS.sides[c.to], now + plan.capture[j], 1));
   }
 }
 
@@ -813,10 +876,10 @@ function piecesNow(/** @type {number} */ now) {
     const b = show.beats[show.k];
     state = stateAfter(show.before, show.beats, show.k - 1);
     if (b && b.kind === 'step') {
-      k = Math.min(1, (now - show.t0) / DURATION.step);
+      k = Math.max(0, Math.min(1, (now - show.t0) / DURATION.step));
       for (const m of b.moves) moving.set(m.id, m);
     } else if (b && (b.kind === 'takeoff' || b.kind === 'settle')) {
-      lift = Math.min(1, (now - show.t0) / DURATION[b.kind]);
+      lift = Math.max(0, Math.min(1, (now - show.t0) / DURATION[b.kind]));
       if (b.kind === 'takeoff') for (const id of b.ids) lifting.set(id, [0, 1]);
       else for (const h of b.heights) lifting.set(h.id, h.air ? [0, 1] : [1, 0]);
     }
@@ -889,14 +952,21 @@ canvas.addEventListener('pointermove', (e) => { if (aiming) hoverCell = renderer
 function frame(/** @type {number} */ now) {
   if (game) {
     if (phase === 'playback' && show) {
-      if (!show.started) { show.started = true; show.t0 = now; if (show.beats[0]) startBeat(show.beats[0], now); updateUI(); }
-      while (show.k < show.beats.length && now - show.t0 >= beatDuration(show.beats[show.k])) {
-        show.t0 += beatDuration(show.beats[show.k]);
+      if (!show.started) { show.started = true; beginBeat(now); }
+      for (;;) {
+        if (show.waiting) {
+          if (now < show.t0) break;
+          show.waiting = false;
+          if (show.k < show.beats.length) startBeat(show.beats[show.k], show.t0);
+          updateUI();
+        }
+        if (show.k >= show.beats.length || now - show.t0 < /** @type {Plan} */ (show.cur).length) break;
+        const end = show.t0 + /** @type {Plan} */ (show.cur).length;
         show.k++;
-        if (show.k < show.beats.length) startBeat(show.beats[show.k], now);
-        updateUI();
+        beginBeat(end);
       }
-      if (show.k >= show.beats.length) finishPlayback();
+      if (show.k >= show.beats.length && !show.waiting) finishPlayback();
+      while (camQueue.length && now >= camQueue[0].at) { const g = /** @type {typeof camQueue[number]} */ (camQueue.shift()); renderer.glide(g.to, g.at, GLIDE_MS); }
     }
     if (net) netFrame(now); else lobbyFrame();
     renderer.draw(scene(now), now);

@@ -894,6 +894,12 @@ for (let f = 0; f < 4; f++) {
   if (f === 2) { rows[1] = rows[1].replace('w', 'v'); rows[3] = rows[3].replace('w', 'v'); }
   SPRITES['beacon' + f] = { legend: b.legend, rows, w: b.w, h: b.h };
 }
+// The beacon as a base is taken: every band lit and the tip flared at once.
+{
+  const b = SPRITES.beacon, rows = b.rows.slice();
+  rows[1] = rows[1].replace('w', 'v'); rows[3] = rows[3].replace('w', 'v');
+  SPRITES.beaconLit = { legend: b.legend, rows, w: b.w, h: b.h };
+}
 
 /** Add a sprite derived from another's rows. */
 function derive(/** @type {string} */ name, /** @type {Sprite} */ from, /** @type {string[]} */ rows) {

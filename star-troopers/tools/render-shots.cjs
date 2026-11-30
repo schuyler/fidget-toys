@@ -10,10 +10,12 @@
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1)
 // and Playwright (preinstalled in Claude Code cloud sessions).
-// Usage: node star-troopers/tools/render-shots.cjs <out-dir> [scene ...] [world=dusk,ice] [flip] [scale=2]
+// Usage: node star-troopers/tools/render-shots.cjs <out-dir> [scene ...] [world=dusk,ice] [flip] [reduced] [scale=2]
 //        node star-troopers/tools/render-shots.cjs perf [world=dusk] [throttle=4] [zoomed-out]
-// Scenes: fire, miss, kill, red, volley, bomb, beacons, plans, figures (all by default).
-// Worlds: dusk, mars, ice, moon (all by default). `flip` draws the guest's turned board.
+// Scenes: fire, miss, kill, red, volley, bomb, beacons, capture, recapture, flare, plans, figures (all by default),
+// and captureStill (the capture with reduced motion).
+// Worlds: dusk, mars, ice, moon (all by default). `flip` draws the guest's turned board, and
+// `reduced` draws with the system's reduce-motion setting on.
 // index.html shows the frames from this run (earlier PNGs in the folder stay).
 // To compare against another version, serve that checkout on another port and set
 // BASE (e.g. BASE=http://127.0.0.1:8766/star-troopers/).
@@ -29,6 +31,7 @@ const outDir = perf ? null : args[0];
 const ALL_WORLDS = ['dusk', 'mars', 'ice', 'moon'];
 const worlds = opt('world', perf ? 'dusk' : ALL_WORLDS.join(',')).split(',');
 const flip = args.includes('flip');
+const reduced = args.includes('reduced');
 const scale = Number(opt('scale', 2));
 
 // The page: the real modules, and helpers the scenes share.
@@ -47,12 +50,20 @@ window.setup = (world, flip) => {
   const c = document.getElementById('c'), R = createRenderer(c), g = createGame({ seed });
   R.setGame(g, flip);
   R.layout({ top: 0, bottom: 0 });
+  if ('reducedMotion' in R) R.reducedMotion = !!window.REDUCED;
   const C = (col, row) => cellAt(g.grid, col, row);
   const piece = (cell, o = {}) => ({ id: o.id ?? cell, x: R.centres[cell][0], y: R.centres[cell][1], cell, side: 0, faction: 'terrans',
     shock: 0, pool: 9, leader: false, count: 1, air: 0, ...o });
   const scene = (o = {}) => ({ pieces: [], owners: g.victory.map(() => -1), reach: null, sight: null, plans: [], aim: null, ...o });
   const frames = [];
-  const grab = (label) => frames.push({ label, url: c.toDataURL('image/png') });
+  /** Keep the frame, or with \`crop\` (a cell), a square round that cell, \`r\` CSS px either way. */
+  const grab = (label, crop, r = 70) => {
+    if (crop === undefined) { frames.push({ label, url: c.toDataURL('image/png') }); return; }
+    const d = devicePixelRatio, [x, y] = R.toScreen(crop), n = Math.round(2 * r * d), o = document.createElement('canvas');
+    o.width = o.height = n;
+    o.getContext('2d').drawImage(c, Math.round((x - r) * d), Math.round((y - r * 1.15) * d), n, n, 0, 0, n, n);
+    frames.push({ label, url: o.toDataURL('image/png') });
+  };
   return { R, g, C, piece, scene, grab, frames };
 };
 window.ready = true;
@@ -158,6 +169,14 @@ const SCENES = {
     for (let f = 0; f < 4; f++) { R.draw(scene({ owners }), 60000 + f * 330); grab(`frame ${f} (owners ${owners.join(', ')})`); }
     return frames;
   },
+  /** A trooper takes a site no one held: the beacon flares white, then blue, under the "yours" callout. */
+  capture: (world, flip) => takeSite(world, flip, [[-1, 0, 'terrans']]),
+  /** Recaptures straight across: red to blue (a Terran on it), then blue to red (a Vell). */
+  recapture: (world, flip) => takeSite(world, flip, [[1, 0, 'orrin'], [0, 1, 'vell']]),
+  /** The flare with nothing on the pad, to see all of it: taken by blue, then by red. */
+  flare: (world, flip) => takeSite(world, flip, [[-1, 0, null], [-1, 1, null]]),
+  /** The capture with reduced motion: the beacon only holds all lit, in the new colour. */
+  captureStill: (world, flip) => takeSite(world, flip, [[-1, 0, 'terrans'], [1, 0, 'orrin']], true),
   /** Plotting: a move that takes off, a fire order, overwatch, and the destination label. */
   plans: (world, flip) => {
     const { R, g, C, piece, scene, grab, frames } = setup(world, flip);
@@ -187,6 +206,32 @@ const SCENES = {
     return frames;
   },
 };
+
+/**
+ * A victory site changing hands, as playback shows it: the scene's owner
+ * switches at the capture time and the flare plays over the held-still site,
+ * with the callout. \`takes\` is [from, to, faction of who's standing there (null: no one)].
+ * Frames are cropped round the site; the last of each is the whole screen.
+ */
+function takeSite(world, flip, takes, still = false) {
+  const { R, g, piece, scene, grab, frames } = setup(world, flip);
+  R.reducedMotion = still || !!window.REDUCED;
+  const v = g.victory[0].cell, n = g.victory.findIndex((x) => x.cell === v);
+  R.home(28, [v]);
+  R.reveal(v);
+  takes.forEach(([from, to, faction], j) => {
+    const T = 10000 + j * 10000, owners = (ms) => g.victory.map((_, i) => (i === n ? (ms >= 0 ? to : from) : -1));
+    const ps = faction ? [piece(v, { side: to, faction, pool: faction === 'vell' ? 6 : 9, id: 40 + j })] : [];
+    const draw = (ms) => R.draw(scene({ pieces: ps, owners: owners(ms), still: true }), T + ms);
+    draw(-100);
+    R.effects.capture(v, to, T);
+    if (faction) R.effects.text(v, to === 0 ? 'yours' : 'theirs', ['#3d8bff', '#ff4d5e'][to], T, 1);
+    const who = from < 0 ? 'no one' : ['blue', 'red'][from];
+    for (const ms of [-50, 0, 40, 100, 150, 250, 400, 600]) { draw(ms); grab(`${who} → ${['blue', 'red'][to]}, ${ms} ms`, v); }
+    if (j === 0) { draw(100); grab('100 ms, the whole screen'); }
+  });
+  return frames;
+}
 
 /** Busy scenes timed in the page: plotting with every unit's orders, and playback with shots and a bomb. */
 function timeDraw(world, zoomedOut) {
@@ -258,13 +303,14 @@ ${rows}`);
     const shots = [];
     for (const name of names.length ? names : Object.keys(SCENES)) {
       for (const w of worlds) {
-        const frames = await page.evaluate(`(${SCENES[name]})(${JSON.stringify(w)}, ${flip})`);
+        const frames = await page.evaluate(`window.REDUCED = ${reduced}; window.takeSite = ${takeSite}; (${SCENES[name]})(${JSON.stringify(w)}, ${flip})`);
+        const tag = `${flip ? '-flip' : ''}${reduced ? '-reduced' : ''}`;
         const files = frames.map((f, i) => {
-          const file = `${name}-${w}${flip ? '-flip' : ''}-${String(i).padStart(2, '0')}.png`;
+          const file = `${name}-${w}${tag}-${String(i).padStart(2, '0')}.png`;
           fs.writeFileSync(path.join(outDir, file), Buffer.from(f.url.split(',')[1], 'base64'));
           return { file, label: f.label };
         });
-        shots.push({ title: `${name} · ${w}${flip ? ' · flipped' : ''}`, files });
+        shots.push({ title: `${name} · ${w}${flip ? ' · flipped' : ''}${reduced ? ' · reduced motion' : ''}`, files });
         console.log(`${name} ${w}: ${files.length} frames`);
       }
     }

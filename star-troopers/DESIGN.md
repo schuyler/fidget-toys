@@ -1293,7 +1293,16 @@ homage, but they said "board game", and this isn't one.
   colour once someone does (an outline round the hex did this first, and
   was too thin to see; cyan for unowned was too close to the blue side).
   It holds still during playback, and browsers stop it when the page is
-  hidden.
+  hidden. When a hex changes hands (#115), its beacon takes the new
+  colour at the moment playback shows that capture, not when the beat
+  starts, and flares for about half a second: white for a frame (so a
+  recapture straight from red to blue still breaks cleanly), then every
+  light on in the new holder's colour, a ring spreading out from the pad
+  and a short column of light. Only a trooper on the ground takes a hex,
+  so a figure always stands on the beacon then and covers most of it; the
+  flare was drawn to show round the figure and above its head, under the
+  callout. It plays even though the beacons otherwise hold still: it's an
+  event, not a loop.
 - **Playback effects** are pixel art too. A shot is a muzzle flash and a
   one-pixel beam that pulses with white, cyan for the blue side and orange
   for the red (near each side's hue but not the figure's own colour;
@@ -1303,7 +1312,12 @@ homage, but they said "board game", and this isn't one.
   the target and on past it. A bomb is a blinking shell with a spark
   trail, then a four-frame boom where it lands, smaller ones in the hexes
   round it a beat later (so the whole blast shows), and smoke that drifts
-  up and dithers away.
+  up and dithers away. Each faded frame of smoke is painted once and
+  cached (#116), with its dither anchored to the puff rather than the
+  board. With the CPU throttled 4× and the canvas flushed every frame,
+  three blasts' smoke went from about 1.7 ms a frame to about 0.3. The
+  beams, drawn pixel by pixel, are the bigger cost: four long ones add
+  about 10 ms.
 - **The fallen** kneel and lie down, and stay where they fell until a
   trooper on the ground walks into or through that hex or lands in it
   (flying over leaves them). `bodiesAfter` in `playback.js` works this
@@ -1331,6 +1345,17 @@ homage, but they said "board game", and this isn't one.
   screen is centred on its target, and its beam comes in from the edge.
   The cost is time: a fight on four fronts made one test stage about 4 s
   longer.
+- **Reduced motion** (#114). With the system's setting on, the board's
+  loops (beacons, flames, the Vell's wobble) hold still all the time, as
+  they do in playback, and playback keeps what it shows but not how it
+  moves: a hit blinks white once, a little longer, instead of twice; the
+  beam doesn't pulse; the shell doesn't blink; smoke thins without
+  drifting; callouts appear in place and stack in steps; the camera jumps
+  to each group instead of gliding, then waits as long as the glide
+  would have taken; and a capture's flare is its ring and column held,
+  without the white or the spreading. Troopers still move: that's the
+  stage. Flying and landed, owned and unowned, are shapes and colours, so
+  they read the same. The stylesheet has no transitions or animations.
 - **Plotted orders** are heavy: a move is a two-pixel line with a dark
   outline and a shadow, ending in a dashed ring of the same weight; a
   move that takes off or lands gets a pixel arrow; a fire order is a
@@ -1351,6 +1376,6 @@ homage, but they said "board game", and this isn't one.
 - Everything was drawn for this game, as character grids in
   `sprites.js`; no asset packs.
 - To look at an art change, `tools/render-shots.cjs` draws fixed scenes
-  (shots, a miss, a kill, a busy fire beat, bombs, beacons, plotting, figures) with the real
-  renderer at set moments in any world, flipped too, and `perf` times
-  `draw()` with the CPU throttled.
+  (shots, a miss, a kill, a busy fire beat, bombs, beacons, captures, plotting, figures) with the real
+  renderer at set moments in any world, flipped too, and with reduced
+  motion (`reduced`); `perf` times `draw()` with the CPU throttled.

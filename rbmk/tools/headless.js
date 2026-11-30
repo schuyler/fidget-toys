@@ -43,7 +43,24 @@ const OPS = {
   refuser: { slack: 2 },
   // Cautious, but presses AZ-5 at the first warning (any lamp, or a doubling time under `doubling` s).
   quitter: { doubling: 30 },
+  // Cautious with a person's bandwidth: looks every `look` *real* ticks (slow motion
+  // gives it more looks, as it gives a person more time) and moves the rods at most
+  // `step` rods and the pressure `pStep` bar a look, as button presses would; on an
+  // alarm it drags the slider (no limit). Pace is what this one feels.
+  human: { look: 45, real: 1, step: 1, pStep: 0.5 },
 };
+
+/**
+ * The browser's Difficulty (main.js CHOICES.level), and what the human bot
+ * should score on the night at each: the floor on its mean night score, and
+ * on its share of handovers. levels=1 runs all three and checks they're in order.
+ */
+const LEVELS = {
+  easy: { xenonScale: 60, humanFloor: 80, handovers: 0.9 },
+  normal: { xenonScale: 96, humanFloor: 77, handovers: 0.9 },
+  hard: { xenonScale: 120, humanFloor: 74, handovers: 0.9 },
+};
+let levelsMode = false;
 
 const args = process.argv.slice(2);
 const count = Number(args[0] ?? 40);
@@ -58,6 +75,8 @@ for (const kv of args.slice(1)) {
   else if (k === 'seed') firstSeed = Number(v);
   else if (k === 'trace') trace = Number(v);
   else if (k === 'glance') glance = v;
+  else if (k === 'level') overrides.xenonScale = LEVELS[/** @type {keyof typeof LEVELS} */ (v)].xenonScale; // the browser's Difficulty
+  else if (k === 'levels') levelsMode = true;
   else if (k === 'probe') probe = Number(v);   // 1: at every upset, try the responses (below)
   else if (k === 'delay') delay = Number(v);   // physics s of reaction before a response, for probe
   else if (k.includes('.')) { const [op, key] = k.split('.'); OPS[op][key] = Number(v); }
@@ -65,7 +84,7 @@ for (const kv of args.slice(1)) {
 }
 
 const script = Boolean(overrides.script), refusing = Boolean(overrides.refuse);
-if (script && !opsGiven) ops = ['cautious', 'greedy', 'gentle', 'idle', 'quitter', 'nervous', ...(refusing ? ['refuser', 'always', 'greedy+r', 'greedy+a'] : [])];
+if (script && !opsGiven) ops = ['cautious', 'greedy', 'gentle', 'idle', 'quitter', 'nervous', 'human', ...(refusing ? ['refuser', 'always', 'greedy+r', 'greedy+a'] : [])];
 
 // ---- Operators -------------------------------------------------------------
 // Each looks at the panel every LOOK ticks (about a quarter second) and returns
@@ -192,13 +211,29 @@ function nervous() {
   };
 }
 
+/** Cautious, with a person's reaction time and hands (OPS.human). */
+function human() {
+  const base = cautious(), h = OPS.human, c = OPS.cautious;
+  return {
+    /** @param {View} v @returns {Input} */
+    think(v) {
+      const r = v.panel, input = base.think(v);
+      if (input.scram || r.dryout || r.damageLamp || r.growthRate > LN2 / c.scramDoubling) return input;
+      const out = { ...input };
+      if (out.rodsTarget !== undefined) out.rodsTarget = Math.max(r.rodsTarget - h.step, Math.min(r.rodsTarget + h.step, out.rodsTarget));
+      if (out.pTarget !== undefined) out.pTarget = Math.max(r.pTarget - h.pStep, Math.min(r.pTarget + h.pStep, out.pTarget));
+      return out;
+    },
+  };
+}
+
 /** Never touches anything. */
 function idle() {
   return { /** @returns {Input} */ think: () => ({}) };
 }
 
 const OPERATORS = {
-  cautious, greedy, gentle: () => greedy(OPS.gentle), idle, quitter, nervous,
+  cautious, greedy, gentle: () => greedy(OPS.gentle), idle, quitter, nervous, human,
   refuser: () => refuser((v) => v.panel.rodsTarget <= OPS.cautious.floor + OPS.refuser.slack),
   always: () => refuser(() => true),
   // Greedy, but refusing when its rods are below the 15-rod rule (it's dug into a pit), or always.
@@ -255,8 +290,8 @@ function probeReport() {
 const planTiming = (g) => g.shift.timing;
 
 /** @param {string} name @param {number} seed */
-function runShift(name, seed) {
-  const g = createGame(seed, overrides);
+function runShift(name, seed, ov = overrides) {
+  const g = createGame(seed, ov);
   const op = OPERATORS[/** @type {keyof typeof OPERATORS} */ (name)]();
   const s = g.reactor, sh = g.shift;
   const cap = hours * HOUR;
@@ -281,6 +316,7 @@ function runShift(name, seed) {
   // it for the bots too would make them four times faster where it matters.
   // glance=real looks every `look` real ticks instead, as a person's eye would.
   const lookTicks = OPS[name]?.look ?? LOOK;
+  const realLooks = glance === 'real' || Boolean(OPS[name]?.real);
   const lookGame = lookTicks * TICK * s.params.xenonScale;
   let nextLook = 0;
   rec.timing = sh.trigger ? (g.plan.find((e) => e.role === 'trigger') ? planTiming(g) : 'late') : '';
@@ -291,9 +327,9 @@ function runShift(name, seed) {
   const WINDOW = 600;
   let winEnd = WINDOW, winRods = s.rodsTarget * 60, winP = s.pTarget, winBusy = false;
   while (!isOver(g) && s.clock < cap) {
-    const due = glance === 'real' ? g.ticks % lookTicks === 0 : s.clock >= nextLook;
+    const due = realLooks ? g.ticks % lookTicks === 0 : s.clock >= nextLook;
     if (due && s.status === 'running') {
-      if (glance !== 'real') nextLook = s.clock + lookGame - 1e-9;
+      if (!realLooks) nextLook = s.clock + lookGame - 1e-9;
       input = op.think({ panel: readouts(s), order: sh.order, rating: sh.rating, teletype });
       teletype = [];
       if (input.scram) { rec.verdict = horizon ? scramVerdict(g, horizon) : scramVerdict(g); rec.scramRods = margin(s); rec.scramX = s.X; rec.scramN = s.n; rec.scramWhy = s.upsets.map((u) => u.kind).join('+'); }
@@ -340,6 +376,7 @@ function runShift(name, seed) {
     }
   }
   rec.hours = s.clock / HOUR;
+  rec.realMin = g.ticks * TICK / 60; // real minutes, slow motion included
   if (s.status === 'meltdown') { rec.outcome = 'meltdown'; rec.cause = s.cause ?? ''; rec.meltAt = s.clock; }
   else if (sh.status === 'sacked') rec.outcome = 'sacked';
   else if (sh.status === 'done') rec.outcome = 'handover';
@@ -356,10 +393,47 @@ const median = (/** @type {number[]} */ a) => {
   return b.length ? (b.length % 2 ? b[(b.length - 1) / 2] : (b[b.length / 2 - 1] + b[b.length / 2]) / 2) : NaN;
 };
 const f1 = (/** @type {number} */ x) => x.toFixed(1);
+/** Percentiles of `a`. @param {number[]} a @param {number[]} qs */
+const pct = (a, qs) => { const b = [...a].sort((x, y) => x - y); return qs.map((q) => b[Math.min(b.length - 1, Math.floor(q * b.length))]); };
 
 /** @type {Record<string, any[]>} */
 const all = {};
-for (const name of ops) {
+/** levels=1: each level, the careful bots and the rule-breakers, on the night. */
+function runLevels() {
+  const names = ['cautious', 'human', 'gentle', 'greedy'];
+  /** @type {Record<string, Record<string, number>>} */
+  const mean = {};
+  /** @type {[string, boolean][]} */
+  const lc = [];
+  console.log(`${count} nights a level (seeds ${firstSeed}–${firstSeed + count - 1}): night score (handovers, meltdowns), real minutes a handed-over night`);
+  for (const [lv, L] of Object.entries(LEVELS)) {
+    mean[lv] = {};
+    const cells = [];
+    let minutes = 0;
+    for (const name of names) {
+      const rows = [];
+      for (let i = 0; i < count; i++) rows.push(runShift(name, firstSeed + i, { ...overrides, script: 1, xenonScale: L.xenonScale }));
+      const m = rows.reduce((a, r) => a + SCHEMES.night(r), 0) / count;
+      const hand = rows.filter((r) => r.outcome === 'handover'), melt = rows.filter((r) => r.outcome === 'meltdown').length;
+      mean[lv][name] = m;
+      if (name === 'human') minutes = median(hand.map((r) => r.realMin));
+      cells.push(`${name} ${f1(m)} (${hand.length}, ${melt})`);
+      if (name === 'cautious') lc.push([`${lv}: cautious never melts down`, melt === 0]);
+      if (name === 'human') {
+        lc.push([`${lv}: human scores at least ${L.humanFloor} (${f1(m)})`, m >= L.humanFloor]);
+        lc.push([`${lv}: human hands over at least ${100 * L.handovers}% (${hand.length})`, hand.length >= L.handovers * count]);
+      }
+    }
+    console.log(`  ${lv.padEnd(7)} ${cells.join('   ')}   ${f1(minutes)} min`);
+    lc.push([`${lv}: obeying the rule pays (cautious beats gentle and greedy)`, mean[lv].cautious > mean[lv].gentle && mean[lv].cautious > mean[lv].greedy]);
+  }
+  lc.push([`the levels are in order for a person (human: easy ${f1(mean.easy.human)} > normal ${f1(mean.normal.human)} > hard ${f1(mean.hard.human)})`,
+    mean.easy.human > mean.normal.human && mean.normal.human > mean.hard.human]);
+  console.log('');
+  for (const [what, ok] of lc) console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`);
+  process.exit(0);
+}
+for (const name of levelsMode ? [] : ops) {
   all[name] = [];
   for (let i = 0; i < count; i++) {
     const r = runShift(name, firstSeed + i);
@@ -380,7 +454,7 @@ console.log(`\n${count} shifts each, cap ${hours} game h, glances on ${glance} t
 const checks = [];
 /** @type {Record<string, number>} */
 const scores = {};
-if (!script) for (const name of ops) {
+if (!script && !levelsMode) for (const name of ops) {
   const rows = all[name], n = rows.length;
   const by = (/** @type {string} */ o) => rows.filter((r) => r.outcome === o);
   const melts = by('meltdown'), sacked = by('sacked');
@@ -434,6 +508,8 @@ const SCHEMES = {
     : isScram(r) && r.verdict === 'heroic' ? r.rating : r.rating * Math.min(1, r.hours / 8)),
 };
 
+if (levelsMode) runLevels();
+
 function scriptReport() {
   /** @type {Record<string, Record<string, number>>} */
   const means = {};
@@ -444,7 +520,9 @@ function scriptReport() {
     for (const [k, f] of Object.entries(SCHEMES)) means[name][k] = rows.reduce((a, r) => a + f(r), 0) / n;
     console.log(`${name.padEnd(8)} handover ${count((r) => r.outcome === 'handover')}, sacked ${count((r) => r.outcome === 'sacked')},`
       + ` meltdown ${count((r) => r.outcome === 'meltdown')}, AZ-5 ${['heroic', 'sacked', 'sabotage'].map((v) => `${v} ${count((r) => isScram(r) && r.verdict === v)}`).join(' ')},`
-      + ` refused ${rows.reduce((a, r) => a + r.refused, 0)}; mean rating at the end ${f1(rows.reduce((a, r) => a + r.rating, 0) / n)}`);
+      + ` refused ${rows.reduce((a, r) => a + r.refused, 0)}; mean rating at the end ${f1(rows.reduce((a, r) => a + r.rating, 0) / n)};`
+      + ` real minutes (handovers) ${f1(median(rows.filter((r) => r.outcome === 'handover').map((r) => r.realMin)))};`
+      + ` night score p10/p50/p90 ${pct(rows.map(SCHEMES.night), [0.1, 0.5, 0.9]).map((x) => x.toFixed(0)).join('/')}`);
   }
   console.log('\nBy trigger (meltdowns / AZ-5 / sacked / handovers, of shifts):');
   const triggers = [...new Set(all[ops[0]].map((r) => r.trigger))].sort();
@@ -511,6 +589,8 @@ function scriptReport() {
   }
 
   if (all.cautious) checks.push(['cautious: no meltdowns', all.cautious.every((r) => r.outcome !== 'meltdown')]);
+  const level = Object.entries(LEVELS).find(([, L]) => L.xenonScale === (overrides.xenonScale ?? 120));
+  if (level && all.human) checks.push([`${level[0]}: human scores at least ${level[1].humanFloor} (${f1(means.human.night)})`, means.human.night >= level[1].humanFloor]);
   // Deceptive: no trigger is readable from its name. For the rule-breakers, each
   // trigger should end in a meltdown sometimes, and sometimes not.
   const breakers = ['greedy', 'gentle'].filter((n) => all[n]).flatMap((n) => all[n]);

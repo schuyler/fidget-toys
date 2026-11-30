@@ -101,13 +101,17 @@ the headless tool. Settings the player sees are the five presets in
 - The interface never changes the game except through `resolveTurn`.
   Drafting orders is `src/plot.js` and playback is `src/playback.js`: pure,
   `// @ts-check`, no DOM, tested (`test/plot.test.js`, `playback.test.js`,
-  `settings.test.js`). `render.js`, `geom.js` (pixel geometry), `main.js`,
-  `index.html` and `style.css` are presentation. The board's background
-  (ground, terrain regions, buildings, grid) is `backdrop.js`, drawn once
-  into an offscreen canvas; `regions.js` traces terrain outlines (pure,
-  `test/regions.test.js`).
+  `settings.test.js`). `render.js`, `main.js`, `index.html` and
+  `style.css` are presentation. The board is pixel art (`DESIGN.md`, Art):
+  `pixgeom.js` lays out 24-pixel hexes (`test/pixgeom.test.js`),
+  `sprites.js` holds the four worlds' palettes and every sprite as rows of
+  characters, and `backdrop.js` draws the ground, terrain, buildings and
+  grid once per game as palette keys. `render.js` draws at that native
+  size and scales up by whole device pixels, so zoom moves in steps. The
+  world comes from the seed (`worldFor`), so both players see the same one.
 - `// @ts-check` files: `sim.js`, `hex.js`, `rng.js`, `ai.js`, `plot.js`,
-  `playback.js`, `settings.js`, `net.js`, `regions.js`.
+  `playback.js`, `settings.js`, `net.js`, `pixgeom.js`, `sprites.js`,
+  `backdrop.js`.
 - Online, each side's orders go through `src/net.js` (packed, then
   checked with `checkOrder` on arrival) and both devices run
   `resolveTurn` on the same orders (`test/net.test.js`).

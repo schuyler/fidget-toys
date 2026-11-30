@@ -56,10 +56,12 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(moved, `${vp.width}x${vp.height}: CPU moves red's target`);
   }
 
-  // 4. In portrait, a tap on empty board in the top half adds a blue target (default Targets = 3,
-  // so it adds rather than moves): the top half no longer belongs to red.
-  {
-    const p = await page({ width: 390, height: 780 });
+  // 4. In portrait, a tap on empty board in the top half places a blue target
+  // there: the top half no longer belongs to red. With the default Targets = 1
+  // the tap moves blue's only target; with Targets = 3 it adds one.
+  for (const targets of ['1', '3']) {
+    const init = targets === '1' ? undefined : new Function(`localStorage.setItem('dot-army-settings-v2', JSON.stringify({ targets: '${targets}' }))`);
+    const p = await page({ width: 390, height: 780 }, init);
     await p.click('#start-new');
     await p.waitForTimeout(3500);
     const before = await p.evaluate(() => JSON.stringify(dotArmyDebug().targets?.[0]));
@@ -71,7 +73,8 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.waitForTimeout(300);
     const after = await p.evaluate(() => JSON.stringify(dotArmyDebug().targets?.[0]));
     const [nb, na] = [JSON.parse(before).length, JSON.parse(after).length];
-    check(na === nb + 1, `top-half tap adds a blue target (${before} → ${after})`);
+    if (targets === '1') check(nb === 1 && na === 1 && before !== after, `Targets 1: top-half tap moves the only blue target (${before} → ${after})`);
+    else check(na === nb + 1, `Targets 3: top-half tap adds a blue target (${before} → ${after})`);
   }
 
   // 5. Layout: in portrait the board starts near the top (no empty band where a

@@ -40,7 +40,7 @@ const SQRT3 = Math.sqrt(3);
 // v2: only the six simple choices are stored, so values from the old
 // advanced fields can't linger invisibly.
 const SETTINGS_KEY = 'dot-army-settings-v2';
-const defaultSettings = { mode: 'cpu-easy', size: 'medium', speed: 'average', spawns: 'some', targets: '3', obstacles: 'none' };
+const defaultSettings = { mode: 'cpu-easy', size: 'medium', speed: 'average', spawns: 'some', targets: '1', obstacles: 'none' };
 /** @param {any} raw */
 function sanitize(raw) {
   const out = { ...defaultSettings };
@@ -377,7 +377,7 @@ function tick() {
 function overlay() {
   if (net) {
     if (net.status === 'version') return { lines: ['UPDATE NEEDED'], sub: 'the two devices are running different versions · reload both' };
-    if (net.status === 'desync') return { lines: ['OUT OF SYNC'], sub: `the two devices disagree at tick ${net.ls?.desyncAt} · please report this` };
+    if (net.status === 'desync') return { lines: ['OUT OF SYNC'], sub: `the two devices disagree at tick ${net.ls?.desyncAt} · please report this · ☰ to leave` };
     const err = NET_ERRORS[net.status];
     if (err) return { lines: err, sub: 'tap for the menu' };
     if (net.status === 'lobby') {
@@ -392,7 +392,7 @@ function overlay() {
     }
   }
   if (rotated() && phase !== 'menu' && phase !== 'over') {
-    return { lines: ['ROTATE BACK'], sub: `this game is laid out for ${gamePortrait ? 'portrait' : 'landscape'} · ↻ starts a new one` };
+    return { lines: ['ROTATE BACK'], sub: `this game is laid out for ${gamePortrait ? 'portrait' : 'landscape'} · ☰ starts a new one` };
   }
   if (phase === 'countdown' && !paused) {
     const c = Math.ceil(countdown);
@@ -403,7 +403,7 @@ function overlay() {
   if (phase === 'over') {
     const again = !net ? 'tap to play again' : net.role === 'host' ? 'tap for a rematch' : 'waiting for the host to start a rematch';
     return {
-      lines: [game.winner === me() ? 'YOU WIN' : net ? 'YOU LOSE' : 'CPU WINS'],
+      lines: [game.winner === me() ? 'VICTORY!' : 'DEFEAT!'],
       color: COLORS.players[game.winner],
       sub: `${Math.round(game.tick / game.params.tickRate)}s · ${again}`,
       stats: statRows(),
@@ -423,7 +423,7 @@ function statRows() {
       ['Kills', st.kills[0], st.kills[1]],
       ['Thrown at spawns', st.spent[0], st.spent[1]],
       ['Spawns captured', st.captures[0], st.captures[1]],
-      ['Biggest army', st.peak[0], st.peak[1]],
+      ['Biggest swarm', st.peak[0], st.peak[1]],
     ]),
   };
 }

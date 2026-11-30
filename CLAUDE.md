@@ -75,6 +75,10 @@ the headless tool. Settings the player sees are the five presets in
   `lockstep.js`, `broadcast.js`, `session.js`, `turns.js`; in Wooden Ships, `sim.js`, `ai.js`, `rng.js` and `net.js`; in `coreward-bound/`,
   `sim.js`, `hex.js`, `rng.js`, `ai.js` and `net.js` (Star Troopers has its own list
   below). Keep them type-clean.
+- Coreward Bound is being redesigned as a relic hunt (relics hidden
+  around the galaxy, #49's neutrals, no respawns): the plan and its steps
+  are in `coreward-bound/DESIGN.md`. Until it lands, `RULES.md` is the
+  game as it is.
 - Coreward Bound: a rule change updates `src/sim.js`, `test/sim.test.js`,
   `RULES.md` and the How to play card in its `index.html`, then a headless
   run. Its player settings are `CHOICES` in `main.js` (CPU, Galaxy, Turn

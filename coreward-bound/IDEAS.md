@@ -233,6 +233,15 @@ periphery hexes were ever visited.
     hostile force keeps one fleet per star gate at home and sends the
     rest at the nearest of your star gates in sight.
 
+- **A neutral guards a relic.** In the relic hunt (`DESIGN.md`), put a
+  relic inside a neutral's territory, or on its hex, so taking the
+  neutral is the way to it. Set aside because the CPU almost never takes
+  a neutral: guarded relics were picked up 1–2% of the time in the relic
+  experiments (`RELIC-FINDINGS.md`), and with no respawns a relic nobody
+  takes can stall a game. Revisit once the CPU can gather a force. A
+  mirrored pair of neutrals on hexes equally far from both homes would
+  stay fair under the hunt's balance rule.
+
 ## More players
 
 - **Three or six civs.** A hex grid only maps onto itself under

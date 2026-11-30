@@ -1,8 +1,7 @@
 # Coreward Bound: the relic hunt (design notes)
 
 The plan to replace the race to the core with a hunt. Seven relics are
-hidden around the galaxy, mostly out toward the rim, placed so that their
-distances from the two homes balance out. Whoever holds four in their
+hidden anywhere around the galaxy, placed so that their distances from the two homes balance out. Whoever holds four in their
 settlements through the rival's turn wins, and relics can be captured
 from carriers and from settlements, so none is safe until the game ends.
 #49's neutral systems sit in the arms, making scouting and travel cost
@@ -52,8 +51,8 @@ showed:
 ## The hunt, in short
 
 - Seven relics, placed once at the start and hidden. No respawns.
-- Placement favours the rim. Across the seven, the mean distance to each
-  home is the same, and so is the median distance. No relic is put on
+- Placement is even across the galaxy. Across the seven, the mean
+  distance to each home is the same, and so is the median distance. No relic is put on
   any particular hex, so where they are can't be predicted.
 - You find a relic by getting a stack near it: 1 hex on small galaxies,
   2 on medium and large. What you find, you know; your rival doesn't,
@@ -66,8 +65,24 @@ showed:
 - Four neutral systems (#49) in the arms: hidden, raid stacks that come
   close, block settling nearby, and can be taken as a prize. Relics are
   never placed inside their territories.
-- The core is deadly as before. It can hold a relic, but rarely does
-  (1–5% of games).
+- The core is deadly as before. It gets relics in proportion to its
+  size like anywhere else: a third to over half of games have one there,
+  and a civ that wants it has to chance the glare.
+
+## Decided with the owner
+
+- Replace the race outright; the current game doesn't need preserving.
+- Seven relics, four to win, no respawns.
+- Placement balanced by equal mean and median distance to each home,
+  never by putting relics on equidistant hexes (that makes them
+  predictable), plus the tail check.
+- Placement even across the galaxy, the core included.
+- Reveal from 1 hex on small galaxies, 2 on medium and large.
+- Scouting and raids are the point: they spread play away from the line
+  between the homes.
+- #49's neutrals always on, relics outside their territories.
+- Relics can be captured from carriers and settlements; delivered relics
+  stay put; holding four through the rival's turn wins.
 
 ## Draft rules
 
@@ -83,10 +98,8 @@ in hexes, straight-line. Negative means nearer civ 0.
    - either in the core, or within 2 hexes of an arm or periphery hex
      (so you can found a settlement near it to anchor sight and
      delivery).
-2. **Draw seven candidates**, each hex weighted by the square of its
-   distance from the centre, so the rim is favoured and the core almost
-   never comes up. They must be at least 3 apart, with at most one in the
-   core.
+2. **Draw seven candidates**, every hex equally likely, at least 3
+   apart.
 3. **Keep the draw only if:**
    - the seven relics' total distance to home 0 equals their total
      distance to home 1 (equal means);
@@ -128,21 +141,31 @@ seeds per size, the full rule, nothing committed):
 
 | Galaxy | Draws needed (mean) | Failed after 5,000 draws | Games with a core relic | Relics in the outer third (of 7) | Relics roughly between the civs (advantage within 3), all / in the outer third | Mean distance to nearer home |
 |---|---|---|---|---|---|---|
-| small | 153 | 0 | 5% | 5.9 | 2.4 / 2.0 | 8.1 |
-| medium | 321 | 0 | 1% | 5.4 | 1.9 / 1.5 | 9.5 |
-| large | 480 | 1 | 1% | 5.5 | 1.8 / 1.4 | 10.9 |
+| small | 126 | 0 | 59% | 4.1 | 2.7 / 1.5 | 7.7 |
+| medium | 261 | 0 | 45% | 3.4 | 2.1 / 0.9 | 8.9 |
+| large | 423 | 0 | 30% | 3.5 | 2.0 / 0.9 | 10.3 |
 
-Weighting matters. Drawn uniformly, a third to two-thirds of games had
-a relic in the core and only 3.3–4.2 relics were in the outer third.
+**The core isn't avoided.** Its 19 hexes are 4–12% of the candidates
+(fewer on bigger galaxies), so with seven relics a core relic in 30–59%
+of games is about its share of the area. One relic of seven in the core
+isn't the old race: the other six are spread around the galaxy, and the
+core is one more place a civ may have to chance to find one.
+
+**Weighting toward the rim was tried and set aside.** Weighting each hex
+by the square of its distance from the centre put about 5.5 of 7 relics
+in the outer third (against 3.4–4.1) and 1.4–2.0 between the civs out
+there (against 0.9–1.5), and almost none in the core. It's a lever if
+headless runs or playtests show the civs not meeting away from the
+centre, but there's no reason yet to steer relics anywhere.
 
 A third to half of all relics are 9 or more hexes nearer one civ, deep
 in its own territory; the rest spread evenly from 0 to 8. So a typical
 game gives each civ one or two relics that are clearly its own, and
-reaching four means going after the in-between ones, mostly at the rim,
-or the rival's.
+reaching four means going after the in-between ones or the rival's.
 
-The implementation needs a fallback for the one draw in 500 that fails
-(say, relax the spacing to 2 after a few thousand draws). The draws are
+No uniform draw failed in 1,500 games, but one rim-weighted large galaxy
+in 500 did, so the implementation needs a fallback (say, relax the
+spacing to 2 after a few thousand draws). The draws are
 cheap and come from the seeded RNG, so both devices place the same
 relics.
 
@@ -198,8 +221,8 @@ through the rival's turn; one relic per stack; carriers never chain.
 Why relics can't be moved once delivered: moving them would let a civ
 pile every relic into its home, the deepest and best-defended hex,
 which pulls the fight back to the homeworlds. Fixed relics keep the
-treasure where it was delivered, usually near the rim where it was
-found. Upkeep (1 RP per fleet beyond the third in a hex) already makes a
+treasure where it was delivered, usually near where it was found, out
+across the galaxy. Upkeep (1 RP per fleet beyond the third in a hex) already makes a
 big garrison expensive.
 
 ### Winning
@@ -264,10 +287,11 @@ other means going around it or risking it.
 
 ## Why it should work
 
-- **It sends play to the rim.** About 5.5 of the 7 relics are in the
-  outer third, and 1.4–2 a game are out there and roughly between the
-  civs. #49's neutrals are in the arms too, so scouts working along the
-  rim meet raids as well as relics.
+- **It spreads play across the galaxy.** Relics are anywhere, so
+  searching covers the whole map, not the line between the homes. About
+  half of them are in the outer third, and about 2 a game are roughly
+  between the civs. #49's neutrals are in the arms, so scouts working
+  outward meet raids as well as relics.
 - **It forces contact.** Each civ usually has one or two relics clearly
   its own. Four means taking in-between relics, the rival's, or the
   rival's settlements.
@@ -311,7 +335,7 @@ what it lands on, looking one jump ahead (two through a chain). That
 can't play the hunt, which needs:
 
 1. **Searching.** Send scouts to cover unexplored candidate hexes,
-   favouring the rim as placement does, using the placement rule to
+   using the placement rule to
    narrow where unfound relics can be, and staying clear of known
    territories.
 2. **Goals held over several turns.** Choose a relic or a target
@@ -378,7 +402,7 @@ set to be clearly better than now:
 
 | Measure | Now (main, `RELIC-FINDINGS.md`) | Target |
 |---|---|---|
-| Civ-vs-civ fights in the outer third, per game | ~0 (fights outside the inner third: 0.03–0.15) | 1+ |
+| Civ-vs-civ fights outside the inner third, per game | 0.03–0.15 | 1+ |
 | Games with at least one fight outside the inner third | 3–11% | half or more |
 | Relics taken from the rival's side or between, or captured, per game | n/a | 1+ |
 | First deliverer's win rate | 76–80% | under 65% |
@@ -397,12 +421,8 @@ the actual question and headless runs can't answer it.
 2. **Four of seven,** or five of nine as a long game on large galaxies?
    Nine relics place fine, but each extra relic needed has added 2–3
    rounds in past experiments.
-3. **Capture from a carrier at once, or by holding the hex?** The draft
-   hands the relic to the winner at once, since a fight already happened.
-   Making it drop and wait a turn would be more uniform with pickup.
-4. **Neutral numbers.** #49's garrisons and raid threshold were never
+3. **Neutral numbers.** #49's garrisons and raid threshold were never
    tuned. Raids on lone scouts are the point now, but whether a neutral
    is worth taking depends on the new CPU and on playtests.
-5. **Rim weighting.** Distance from the centre squared is the first thing
-   tried; cubed puts a few more relics in the outer third (5.8–6.3 of 7
-   before the tail check). Tune once there are fights to count.
+4. **Rim weighting**, only if the civs don't meet away from the centre
+   (see Relic placement).

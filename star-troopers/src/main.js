@@ -359,9 +359,9 @@ function renderPopover() {
     const victims = pv.victims.length > 1 ? ` (hits all ${pv.victims.length} in the cell)` : '';
     html = `<h3>Fire at ${nameOf(target)}${victims}</h3>
       ${stepper('Fire', 'fire', d.fire)}
-      <p class="note">If it stands still and doesn't dodge: <b>≈${fmt(pv.shock)} lost</b>${how ? `, ${how}` : ''}.
-      ${d.fire === 0 && free === 0 ? '<b>No points free:</b> lower its dodge, watch or move first.' : pv.cancel > 0 ? `Dodging <b>${pv.cancel}</b> would cancel it.` : '<b>Can\'t beat its defence.</b>'}</p>
-      <p class="note">Attack ${pv.attack} against defence ${pv.defence}, then two dice. Moving adds to its defence.</p>
+      <p class="note">${d.fire === 0 && free === 0
+        ? '<b>No TP free:</b> lower their dodge, overwatch or move first.'
+        : `<b>~${fmt(pv.shock)} damage</b>${how ? `, ${how}` : ''}`}</p>
       <div class="presets"><button data-act="nofire">Cancel shot</button><button data-act="done">Done</button></div>`;
   } else if (pop.kind === 'bomb') {
     const at = d.launchAt ?? -1;

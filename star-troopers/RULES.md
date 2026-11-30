@@ -271,10 +271,9 @@ from direct fire, and lob bombs, which need no line of sight.
 
 ### Preview
 
-When you plot a shot, the game shows what it would deal if the target
-neither dodges nor moves, and how many dodge points would cancel it
-completely. You know the arithmetic; what you don't know is their
-orders. Under the 1977 tables the loss is an average over the two dice.
+When you plot a shot, the game shows the damage it would deal on average
+over the two dice ("~2.4 damage") if the target neither dodges nor moves.
+You know the arithmetic; what you don't know is their orders.
 
 ## A turn
 

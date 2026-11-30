@@ -6,6 +6,7 @@ discussion between Redmond Simonsen, John Boardman and Neil Shapiro, and
 Shapiro's short story of a game of Scenario Six. They come from PDF pages
 25-31 of a scan of the game's supplementary material (printed pages 4-10).
 Neither is part of the rules, and nothing in the code depends on them.
+Included as a convenience for players; see [NOTICE.md](../NOTICE.md).
 
 The scan's text layer is OCR set in three columns, and it comes out
 interleaved and with errors. I rebuilt the reading order column by column

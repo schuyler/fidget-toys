@@ -35,7 +35,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.click('#settings button[value="apply"]');
     await p.waitForTimeout(200);
     const s = await dbg(p);
-    check(s.phase === 'plot' && s.units.length === 8, `Vell, Standard forces: 8 units to plot (got ${s.units.length})`);
+    check(s.phase === 'plot' && s.units.length === 9, `Vell, Standard forces: 9 units to plot (got ${s.units.length})`);
     await p.reload();
     await p.click('#start-settings');
     const you = await p.$eval('input[name="you"]:checked', (e) => e.value);

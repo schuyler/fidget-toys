@@ -5,13 +5,13 @@
 // settings (all but CPU) are the ones both players play.
 
 /**
- * Squad sizes for Meeting, by faction. Not settled yet: these are the two
- * best-measured candidates under the 1977 tables (see RULES.md, Notes).
- * Change them here.
+ * Squad sizes for Meeting, by faction, measured with the Vell starting in
+ * the air (DESIGN.md, Measurements 12). Standard is the original's
+ * equal-cost ratio of Orrin to Terrans (7 to 10). Change them here.
  */
 export const FORCES = {
-  lighter: { orrin: 4, terrans: 6, vell: 6 },
-  standard: { orrin: 6, terrans: 8, vell: 8 },
+  lighter: { orrin: 4, terrans: 6, vell: 5 },
+  standard: { orrin: 7, terrans: 10, vell: 9 },
 };
 
 /** Fixed for playtesting: the original rules, in the Meeting scenario. */

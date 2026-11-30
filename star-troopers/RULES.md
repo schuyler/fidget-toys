@@ -76,7 +76,8 @@ what it borrows and what it changes.
     pool is **down** and out of the game;
   - its faction's **Aim** and **Recovery**;
   - a **height**: on the ground, or flying at Nap of Earth (tree-top
-    height). Everyone starts on the ground.
+    height). The Vell start the game flying; everyone else starts on
+    the ground (Assault defenders always start on the ground).
 - Each cell holds at most one trooper, at either height, and a flyer
   can't pass over someone.
 
@@ -99,7 +100,10 @@ mirror matches.
   take sticks around.
 - **The Vell** have the smallest pool, and the best Aim by far, which
   makes both their shots and their dodging count double. A Vell that's
-  seen and isn't dodging is in trouble.
+  seen and isn't dodging is in trouble. Their dodge is full only in the
+  air, so they start the game flying: on the ground, the 3 points to take
+  off are half a Vell's turn, and they lost the race to the victory
+  hexes.
 
 **Value** is pool + Aim + Recovery, and it's how forces are measured
 against each other. The tuning tools' default squad is **4 troopers**; the
@@ -489,14 +493,15 @@ The browser game has seven, remembered between visits:
 | You | Terrans, Orrin, Vell |
 | Enemy | Terrans, Orrin, Vell |
 | CPU | Easy, Hard |
-| Forces | Lighter (4 Orrin, 6 Terrans or 6 Vell a side), Standard (6, 8 or 8) |
+| Forces | Lighter (4 Orrin, 6 Terrans or 5 Vell a side), Standard (7, 10 or 9) |
 | Terrain | Open, Some, Dense |
 | Vell swarms | Off, On |
 | Turn clock | 30 s, 60 s, 2 min, Off (online only) |
 
-For playtesting, it plays Meeting with Command on (`command=1`). The forces are the two best-measured
-candidates under those rules (see Notes) and live in one table in
-`src/settings.js`. Assault and map size aren't offered yet.
+For playtesting, it plays Meeting with Command on (`command=1`). The forces are the best measured
+with the CPU under those rules (see Notes) and live in one table in
+`src/settings.js`. Standard's 7 Orrin to 10 Terrans is the original's
+equal-cost ratio. Assault and map size aren't offered yet.
 
 ## Playing online
 
@@ -554,7 +559,7 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `dodgeAimCap` | 0 | Tuning: dodge counts at most this much per point (0 = full Aim) |
 | `mirror` | 1 | Tuning: 1 = terrain is a mirror image; 0 = grown over the whole field (not fair: see DESIGN.md, Measurements 8) |
 | `mirrorHexes` | 1 | Tuning: 1 = Meeting victory hexes are a mirror image; 0 = three anywhere in the centre band |
-| `startAir` | 0 | Tuning: 1 = the Vell deploy flying (DESIGN.md, Measurements 10) |
+| `startAir` | 1 | The Vell deploy flying (1), or everyone on the ground (0); Assault defenders always start on the ground (DESIGN.md, Measurements 12) |
 | `airHold` | 0 | Tuning: who takes and holds a victory hex flying over it: 0 nobody, 1 any flyer, 2 the Vell only (no help to the Vell: DESIGN.md, Measurements 9) |
 | `seed` | random | Same seed and same orders = same game |
 
@@ -714,15 +719,34 @@ None of this is in the first version, but it's the plan.
       comes out 39–61.
     - Vell and Terrans are roughly one for one, the Vell slightly
       ahead. In the original, six Rame cost the same as ten Humans; the
-      difference is everything the Rame had that the Vell don't yet
+      difference is everything the Rame had that the Vell didn't yet
       (Killer Swarm, always in command so firing first, and
-      countermeasures that work fully in the air).
+      countermeasures that work fully in the air). All three are in
+      now.
     - The three don't sit on one scale: the Orrin beat the Vell by more
       than the other two ratios predict, so no whole-number table is
       even all round. The best found are 6 Orrin / 8 Terrans / 8 Vell
       (53, 70 and 55: Orrin over Terrans, Vell over Terrans, Orrin over
       Vell) and 4 / 6 / 6 (38, 68, 54), over 300 games a pairing.
-    - The 1977 tables are now the only rules. **(open: which forces)**
+    - The 1977 tables are now the only rules.
+  - **The forces, with the Vell starting in the air** (DESIGN.md,
+    Measurements 12). After CPU work and a review of the opening race,
+    the Vell start flying, and the forces are 4 Orrin / 6 Terrans /
+    5 Vell (Lighter) and 7 / 10 / 9 (Standard). Over 400 games a
+    pairing on fresh seeds, Hard / Easy:
+    - Lighter: Orrin over Terrans 48 / 45%, Vell over Terrans 38 /
+      47%, Vell over Orrin 31 / 36%.
+    - Standard: Orrin over Terrans 54 / 50%, Vell over Terrans 46 /
+      58%, Vell over Orrin 39 / 51%.
+    - Mirrors are fair (46–52%). The Vell do better on Easy than on
+      Hard in 219 of the 224 Vell pairings measured (median 12 points),
+      and the Orrin beat them on Hard whatever the sizes: what's left is
+      how the CPU plays the Vell, not squad sizes. **(open: the Vell
+      CPU, #103)**
+    - The original's unit chart (STARSOLDIER-CHARTS.md) prices squads of
+      10 Humans, 7 L'Chal Dah and 6 Rame the same. Lighter's 6 Terrans
+      to 5 Vell is more Vell than that; Standard's 7 Orrin to 10
+      Terrans is exactly it.
   - **The CPU is now a big factor.** Teaching it that dodging and leaving
     the blast radius protect against bombs made it clearly better as the
     Terrans and the Orrin (beating the old CPU 148–52 and 133–65 in

@@ -861,6 +861,7 @@ function scene(/** @type {number} */ now) {
     // the selected trooper's plotted move, labelled at its end while no popover covers it
     dest: plotting && u && !aiming && !pop && draftOf(u).path.length
       ? { cell: draftOf(u).path[draftOf(u).path.length - 1], label: moveLabel(u, draftOf(u)) } : null,
+    still: phase === 'playback',
   };
 }
 

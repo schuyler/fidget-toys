@@ -6,7 +6,7 @@
 // &speed=N runs N ticks per tick's worth of real time (same ticks, so the
 // same game; for tests).
 
-import { createGame, tick, isOver, TICK } from './shift.js';
+import { createGame, tick, isOver, scramVerdict, byTheBook, TICK } from './shift.js';
 import { readouts, margin, DEFAULTS } from './sim.js';
 
 const HOUR = 3600;
@@ -26,6 +26,9 @@ let want = { rodsTarget: 30, pTarget: 70 };
 let sent = { ...want };
 let scramPending = false;
 let scramPressed = false; // the player pressed AZ-5 (not the protection)
+/** What the authorities made of that AZ-5, and which rules had been broken by then. */
+let verdict = /** @type {'' | 'heroic' | 'sacked' | 'sabotage'} */ ('');
+let broken = { rods: false, pressure: false };
 let acc = 0, last = 0;
 
 // ---- Formatting ---------------------------------------------------------------
@@ -109,11 +112,38 @@ function report(ev) {
 
 // ---- Drawing ------------------------------------------------------------------
 
-/** @param {string} id @param {boolean} on */
-const lamp = (id, on) => $(id).classList.toggle('on', on);
+/**
+ * An annunciator tile: dark, amber (getting close) or red (act now).
+ * @param {string} id @param {0|1|2} level
+ */
+function lamp(id, level) {
+  const el = $(id);
+  el.classList.toggle('on', level > 0);
+  el.classList.toggle('amber', level === 1);
+}
 /** Lamps the phone ticker repeats when lit, with short names. */
-const STRIP_LAMPS = [['l-period', 'PERIOD'], ['l-pump', 'PUMP'], ['l-dry', 'DRY'], ['l-relief', 'RELIEF'], ['l-damage', 'FUEL'], ['l-slow', 'SLOW'], ['l-az5', 'AZ-5']];
+const STRIP_LAMPS = [['l-period', 'SURGE'], ['l-pump', 'PUMP'], ['l-dry', 'DRY'], ['l-relief', 'RELIEF'], ['l-damage', 'FUEL'], ['l-slow', 'SLOW'], ['l-az5', 'SCRAM']];
 let shownLamps = '';
+
+/** Amber thresholds: a step short of each red one (presentation only). */
+const AMBER = { doubling: 30, steam: 0.06, pressure: 1.5, temp: 200 };
+
+/**
+ * The band tile (and its copy in the phone ticker): green in band; outside it,
+ * BELOW or ABOVE ORDER, amber before the deadline and red, pulsing, after.
+ * @param {string} text @param {string} state '' | 'amber' | 'in' | 'out'
+ */
+function bandTile(text, state) {
+  for (const id of ['order-status', 's-band']) {
+    const el = $(id);
+    el.textContent = text;
+    el.className = `lamp band${state ? ` on ${state}` : ''}`;
+  }
+}
+
+/** Recent ratings, to show which way it's moving: [ticks, rating], about a real second's worth. */
+/** @type {[number, number][]} */
+let ratingHist = [];
 
 function draw() {
   const s = game.reactor, sh = game.shift, r = readouts(s), o = sh.order;
@@ -125,26 +155,30 @@ function draw() {
   $('tl-ramp').style.width = `${(100 * (o.deadline - o.start)) / span}%`;
   $('tl-hold').style.width = `${(100 * (o.end - o.deadline)) / span}%`;
   $('tl-now').style.left = `${Math.min(100, (100 * (r.clock - o.start)) / span)}%`;
-  const st = $('order-status');
   const inBand = Math.abs(r.electricMW - o.target) <= o.tol;
+  const side = r.electricMW < o.target ? 'Below order' : 'Above order';
   if (r.clock < o.deadline) {
-    st.textContent = inBand ? 'ramp: in band' : `ramp: ${hhmm(o.deadline - r.clock)} left`;
-    st.className = `chip${inBand ? ' in' : ''}`;
-    $('tl-left').textContent = `reach it by ${hhmm(o.deadline)}`;
+    bandTile(inBand ? 'In band' : side, inBand ? 'in' : 'amber');
+    $('tl-left').textContent = `reach it by ${hhmm(o.deadline)} (${hhmm(o.deadline - r.clock)} left)`;
   } else {
-    st.textContent = inBand ? 'in band' : 'OUT OF BAND';
-    st.className = `chip ${inBand ? 'in' : 'out'}`;
+    bandTile(inBand ? 'In band' : side, inBand ? 'in' : 'out');
     $('tl-left').textContent = 'holding';
   }
   $('tl-right').textContent = `next order ${hhmm(o.end)}`;
   $('rating').textContent = String(Math.round(sh.rating));
   $('rating-bar').style.width = `${Math.max(0, sh.rating)}%`;
   $('rating-bar').classList.toggle('low', sh.rating < 30);
+  ratingHist.push([game.ticks, sh.rating]);
+  while (ratingHist.length > 2 && game.ticks - ratingHist[1][0] >= 30) ratingHist.shift();
+  const dr = sh.rating - ratingHist[0][1];
+  const rt = $('rating-trend');
+  rt.textContent = dr > 0.05 ? '▲' : dr < -0.05 ? '▼' : '';
+  rt.className = `rating-trend${dr < -0.05 ? ' down' : ''}`;
 
   // Output, the order's band, and where output is heading.
   $('mwe').textContent = String(Math.round(r.electricMW));
   const running = r.status === 'running';
-  const tr = running ? trend(r.growthRate) : { text: r.status === 'meltdown' ? 'MELTDOWN' : 'AZ-5', cls: 'bad' };
+  const tr = running ? trend(r.growthRate) : { text: r.status === 'meltdown' ? 'MELTDOWN' : 'SCRAM', cls: 'bad' };
   $('trend').textContent = tr.text;
   $('trend').className = `trend ${tr.cls}`;
   const lo = pct(o.target - o.tol), hi = pct(o.target + o.tol);
@@ -170,23 +204,27 @@ function draw() {
   $('g-steam').textContent = (100 * r.steam).toFixed(1);
   $('b-steam').style.width = `${Math.max(0, Math.min(100, (100 * r.steam) / 0.7))}%`;
   $('b-steam').classList.toggle('bad', r.dryout);
+  $('g-flow').textContent = String(Math.round(100 * r.flow));
+  $('b-flow').style.width = `${Math.max(0, Math.min(100, 100 * r.flow))}%`;
+  $('b-flow').classList.toggle('bad', r.flow < 0.99);
 
   // Where the rods and pressure actually are, under the sliders (thumb = what you asked for).
   $('m-rods').style.left = `${(100 * r.rods) / s.params.rodCount}%`;
   $('m-p').style.left = `${(100 * (r.pressure - s.params.pMin)) / (s.params.pMax - s.params.pMin)}%`;
 
-  lamp('l-period', r.periodAlarm);
-  lamp('l-pump', r.pumpLamp);
-  $('l-pump').textContent = r.pumpLamp ? `Pump trip: flow ${Math.round(100 * r.flow)}%` : 'Pump trip';
-  lamp('l-dry', r.dryout);
-  lamp('l-relief', r.relief);
-  lamp('l-damage', r.damageLamp);
-  lamp('l-slow', r.slow < 0.99);
-  lamp('l-az5', r.status !== 'running');
+  const p = s.params;
+  const rising = running && Number.isFinite(r.growthRate) && r.growthRate > Math.LN2 / AMBER.doubling;
+  lamp('l-period', r.periodAlarm ? 2 : rising ? 1 : 0);
+  lamp('l-pump', r.pumpLamp ? 2 : 0);
+  lamp('l-dry', r.dryout ? 2 : r.steam > p.dryoutAlpha - AMBER.steam ? 1 : 0);
+  lamp('l-relief', r.relief ? 2 : r.pressure > p.reliefP - AMBER.pressure ? 1 : 0);
+  lamp('l-damage', r.damageLamp ? 2 : r.coreTemp > p.damageTemp - AMBER.temp ? 1 : 0);
+  lamp('l-slow', r.slow < 0.99 ? 1 : 0);
+  lamp('l-az5', r.status !== 'running' ? 2 : 0);
 
   // Phone ticker: the latest teletype line, and whichever lamps are lit.
   const lit = STRIP_LAMPS.filter(([id]) => $(id).classList.contains('on'));
-  const key = lit.map(([, short]) => short).join(' ');
+  const key = lit.map(([id, short]) => `${short}${$(id).classList.contains('amber') ? '~' : ''}`).join(' ');
   if (key !== shownLamps) {
     shownLamps = key;
     $('s-lamps').replaceChildren(...lit.map(([id, short]) => {
@@ -209,8 +247,7 @@ function syncControls() {
   want = { rodsTarget: r.rodsTarget, pTarget: r.pTarget };
   sent = { ...want };
   showControls();
-  /** @type {HTMLInputElement} */ ($('cover')).checked = false;
-  /** @type {HTMLButtonElement} */ ($('az5')).disabled = true;
+  setCover(false);
 }
 
 function showControls() {
@@ -220,7 +257,26 @@ function showControls() {
   $('c-p').textContent = want.pTarget.toFixed(1);
 }
 
+/**
+ * The AZ-5 cover. Opened, it arms the button, but only after ARM_DELAY ms, so
+ * a fast double tap on the cover can't press AZ-5 by accident.
+ */
+const ARM_DELAY = 400;
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let armTimer;
+/** @param {boolean} open */
+function setCover(open) {
+  clearTimeout(armTimer);
+  const cover = $('cover'), az5 = /** @type {HTMLButtonElement} */ ($('az5'));
+  cover.classList.toggle('open', open);
+  cover.setAttribute('aria-pressed', String(open));
+  cover.title = open ? 'Close the cover' : 'Open the cover to arm AZ-5';
+  az5.disabled = true;
+  if (open) armTimer = setTimeout(() => { az5.disabled = game.reactor.status !== 'running'; }, ARM_DELAY);
+}
+
 function lockControls() {
+  clearTimeout(armTimer);
   for (const id of ['rods', 'pressure', 'rods-in', 'rods-out', 'p-up', 'p-down', 'cover', 'az5']) {
     /** @type {HTMLInputElement} */ ($(id)).disabled = true;
   }
@@ -239,7 +295,15 @@ function step() {
   const input = {};
   if (want.rodsTarget !== sent.rodsTarget) input.rodsTarget = want.rodsTarget;
   if (want.pTarget !== sent.pTarget) input.pTarget = want.pTarget;
-  if (scramPending) { input.scram = true; scramPending = false; scramPressed = game.reactor.status === 'running'; }
+  if (scramPending) {
+    input.scram = true;
+    scramPending = false;
+    scramPressed = game.reactor.status === 'running';
+    if (scramPressed) {
+      verdict = scramVerdict(game);
+      broken = { rods: game.book.minRods < game.shift.params.minRods, pressure: game.book.maxP > game.reactor.params.reliefP };
+    }
+  }
   sent = { ...want };
   const wasRunning = game.reactor.status === 'running';
   report(tick(game, input));
@@ -291,7 +355,9 @@ function newGame(s) {
   over = false;
   scramPending = false;
   scramPressed = false;
+  verdict = '';
   $('teletype').replaceChildren();
+  ratingHist = [];
   $('start-seed').textContent = `#${seed}`;
   syncControls();
   unlockControls();
@@ -305,6 +371,19 @@ function start() {
   teletype(`SHIFT ${seed} BEGINS. UNIT AT FULL POWER, ${Math.round(readouts(game.reactor).rods)} RODS IN.`);
   teletype(orderLine(game.shift.order), 'order');
   resume();
+}
+
+/**
+ * The rating's sources, from its start, in words: "started 80, +40 holding in
+ * band, −12 out of band, ...". Sources that never moved are left out.
+ * @param {import('./orders.js').Shift} sh
+ */
+function ratingLedger(sh) {
+  const L = sh.ledger;
+  const parts = [[L.hold, 'holding in band'], [L.met, 'orders met'], [L.out, 'out of band'], [L.reprimand, 'reprimands'], [L.relief, 'relief valves']]
+    .filter(([v]) => Math.round(/** @type {number} */ (v)) !== 0)
+    .map(([v, what]) => `${/** @type {number} */ (v) > 0 ? '+' : '−'}${Math.abs(Math.round(/** @type {number} */ (v)))} ${what}`);
+  return [`started ${sh.params.startRating}`, ...parts].join(', ');
 }
 
 function finish() {
@@ -322,19 +401,31 @@ function finish() {
   } else if (sh.status === 'sacked') {
     title = 'SACKED';
     why = 'Your rating reached zero. The dispatcher has found someone else.';
+  } else if (verdict === 'heroic') {
+    title = 'DECORATED FOR HEROISM';
+    why = 'The reactor was heading for a meltdown, and you had kept to the operating rules all shift. AZ-5 shut it down safely.';
+  } else if (verdict === 'sacked' && (broken.rods || broken.pressure)) {
+    title = 'SACKED';
+    const rules = [broken.rods && 'ran with fewer than 15 rods in', broken.pressure && 'took the pressure past the relief valves'].filter(Boolean).join(' and ');
+    why = `AZ-5 shut the reactor down safely, but earlier in the shift you ${rules}. The inquiry starts there.`;
+  } else if (verdict === 'sacked') {
+    title = 'SACKED';
+    why = 'You pressed AZ-5 over trouble the rods could have handled. The reactor is safe. Your job isn\'t.';
   } else {
-    title = 'SHUT DOWN';
-    why = 'You pressed AZ-5 and the reactor shut down safely.';
+    title = 'PUT ON TRIAL FOR SABOTAGE';
+    why = 'Nothing was wrong when you pressed AZ-5. Shutting down a healthy reactor looks deliberate.';
   }
   const score = s.status === 'meltdown' ? 0 : hours;
   $('end-title').textContent = title;
   $('end-title').classList.toggle('bad', s.status === 'meltdown');
+  $('end-title').classList.toggle('good', title === 'DECORATED FOR HEROISM');
   $('end-why').textContent = why;
   const stats = [
     ['Score', `${score.toFixed(1)} h`],
     ['On shift', `${hours.toFixed(1)} h (${hhmm(s.clock)})`],
     ['Orders', `${sh.met} met, ${sh.missed} missed`],
     ['Rating', String(Math.round(sh.rating))],
+    ['Where it went', ratingLedger(sh)],
     ['Shift', `#${seed}`],
   ];
   $('end-stats').replaceChildren(...stats.flatMap(([k, v]) => {
@@ -401,9 +492,7 @@ stepper('rods-in', (n) => moveRods(rodStep(n)));
 stepper('rods-out', (n) => moveRods(-rodStep(n)));
 stepper('p-up', () => movePressure(0.5));
 stepper('p-down', () => movePressure(-0.5));
-$('cover').addEventListener('change', (e) => {
-  /** @type {HTMLButtonElement} */ ($('az5')).disabled = !(/** @type {HTMLInputElement} */ (e.target).checked);
-});
+$('cover').addEventListener('click', () => setCover(!$('cover').classList.contains('open')));
 $('az5').addEventListener('click', () => {
   if (!running || game.reactor.status !== 'running') return;
   scramPending = true;
@@ -436,14 +525,13 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 // ---- Go -------------------------------------------------------------------------
 
 if (debug) $('debug').hidden = false;
-$('l-slow').classList.add('amber');
 newGame(Number(params.get('seed')) || 1 + Math.floor(Math.random() * 999999));
 /** @type {HTMLDialogElement} */ ($('start')).showModal();
 
 /** For browser tests: the state the page is showing. */
 // @ts-ignore
 window.promptCriticalDebug = () => ({
-  seed, started, running, over, ticks: game.ticks, want: { ...want },
+  seed, started, running, over, ticks: game.ticks, want: { ...want }, verdict, byTheBook: byTheBook(game),
   reactor: { status: game.reactor.status, cause: game.reactor.cause, rodsTarget: game.reactor.rodsTarget * 60, pTarget: game.reactor.pTarget, slow: game.reactor.slow, clock: game.reactor.clock },
   shift: { status: game.shift.status, rating: game.shift.rating, order: { ...game.shift.order } },
 });

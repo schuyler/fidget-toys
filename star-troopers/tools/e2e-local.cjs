@@ -35,7 +35,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.click('#settings button[value="apply"]');
     await p.waitForTimeout(200);
     const s = await dbg(p);
-    check(s.phase === 'plot' && s.units.length === 8, `Vell, Standard forces: 8 units to plot (got ${s.units.length})`);
+    check(s.phase === 'plot' && s.units.length === 9, `Vell, Standard forces: 9 units to plot (got ${s.units.length})`);
     await p.reload();
     await p.click('#start-settings');
     const you = await p.$eval('input[name="you"]:checked', (e) => e.value);
@@ -349,7 +349,8 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     let s = await dbg(p);
     const mine = await Promise.all(s.units.map((u) => at(p, u.cell)));
     const mid = mine.reduce((x, [px]) => x + px, 0) / mine.length;
-    check(Math.abs(s.size - 24) < 0.01 && Math.abs(mid - vp.width / 2) < 40 && mine.every(([, y]) => y > 40 && y < vp.height - 100),
+    // zoom moves in whole-pixel steps: the opening one is the step nearest a 24 px radius (half a step is 6.9 px at 1×)
+    check(Math.abs(s.size - 24) <= 7 && Math.abs(mid - vp.width / 2) < 40 && mine.every(([, y]) => y > 40 && y < vp.height - 100),
       `the opening view is at the comfortable zoom (hex ${(s.size * Math.sqrt(3)).toFixed(0)} px across), on your squad`);
     const near = s.units.filter((u, i) => mine[i][0] > 30 && mine[i][0] < vp.width - 30);
     check(near.length >= 2, `at least two of your troopers on screen to tap (${near.length})`);
@@ -396,7 +397,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) });
     const tapAt = async ([x, y]) => { await touch('touchStart', [[x, y]]); await touch('touchEnd', []); await p.waitForTimeout(80); };
     let s = await dbg(p);
-    check(Math.abs(s.size - 24) < 0.01, `${tag}: opens with hexes ${(s.size * Math.sqrt(3)).toFixed(0)} px across`);
+    check(Math.abs(s.size - 24) <= 3.5, `${tag}: opens with hexes ${(s.size * Math.sqrt(3)).toFixed(0)} px across`);
     if (shots) await p.screenshot({ path: `${shots}/se-${tag}-open.png` });
     // select by chip (it scrolls into view), then tap it for the popover
     const u = s.units[Math.floor(s.units.length / 2)];

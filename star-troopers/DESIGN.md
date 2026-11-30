@@ -654,12 +654,103 @@ cells on turn 1. With equal CPUs it's no longer too strong (Measurements
   Terrans do,** with or without it. No rule for the Vell alone fixes
   both pairings; that's for the forces table.
 
+### 12. The forces table, with the Vell starting in the air
+
+Issue #97. Swarms off throughout; first-named faction's share of decisive
+games. A scratch harness played the browser settings (`paramsFor`) with
+any squad size per faction; it reproduced Measurements 11 exactly (Vell
+41% / 30%, Hard, Lighter). `tools/forces.js` predates the browser
+settings (no Meeting, Command or CPU level) and wasn't used.
+
+**Four ways to start,** swept at 200 games a cell (about ±7 points),
+Terrans at 6 (Lighter) or 8 (Standard), Orrin 3–7 and Vell 4–10 around
+them, Hard and Easy: the rules as they were; the Vell start in the air
+with plain play (`startAir:1`, no `keep`/`stayUp`); **everyone** starts
+in the air (after the original, where a side entering the map may come
+in flying, rule 27.14, and the movement example, 8.3, starts everyone
+at Nap of Earth); and everyone in the air with plain Vell play.
+
+- **Everyone in the air doesn't help.** The Terrans fly too, the race
+  stays, and Hard and Easy drift further apart (best worst-pairing 25–26
+  points off 50%, against 16–17 for the Vell alone).
+- **Whole troopers are coarse.** One trooper moves a pairing 10–35
+  points. On Standard with 8 Terrans no Orrin count is fair (5: 33%, 6:
+  66%), so Standard was swept again with 7, 9 and 10 Terrans. The
+  original's 10 : 7 (STARSOLDIER-CHARTS.md, 25.1 and 41.3) came out
+  best.
+
+**Confirmed** at 400 games a pairing (about ±2.5 points) on fresh seeds
+(90000 on), mirrors included:
+
+| Forces (Orrin / Terrans / Vell) | O v T | T v V | O v V | Mirrors T / O / V |
+|---|---|---|---|---|
+| Lighter 4 / 6 / 6, as before | 48 / 45 | 59 / 44 | 73 / 59 | 50 / 51 / 50, 49 / 50 / 49 |
+| Lighter 4 / 6 / 5, Vell in the air | 48 / 45 | 62 / 53 | 69 / 64 | 50 / 51 / 47, 49 / 50 / 48 |
+| Standard 6 / 9 / 9, as before | 46 / 42 | 55 / 42 | 73 / 57 | 48 / 52 / 52, 51 / 46 / 48 |
+| Standard 6 / 9 / 8, Vell in the air | 46 / 42 | 57 / 41 | 62 / 49 | 48 / 52 / 49, 51 / 46 / 46 |
+| Standard 7 / 10 / 9, Vell in the air | 54 / 50 | 54 / 42 | 61 / 49 | 52 / 48 / 52, 51 / 49 / 51 |
+
+(Hard / Easy in each cell; mirrors are side 0's share, Hard then Easy.
+Games last 7–8 turns, under 1% draws.)
+
+From the coarse sweep: 4 / 6 / 6 with the Vell in the air is close to
+even on Hard (Vell 59% and 45%) but runs away on Easy (71%, 59%); 4 / 6
+/ 7 overshoots everywhere (Vell 68–81% against the Terrans).
+
+- **Adopted:** the Vell start in the air, with plain play (`STYLES.vell`
+  is `{}`); Lighter 4 / 6 / 5, Standard 7 / 10 / 9. Lighter leans to
+  Easy, the browser game's default CPU. Assault defenders still start on
+  the ground (they start dug in).
+- **On Lighter the rule barely matters:** 5 Vell in the air play about
+  like 6 on the ground. It's there so one rule covers both.
+- **What's left isn't squad sizes.** The Vell do better on Easy than on
+  Hard in 219 of the 224 Vell pairings measured (median 12 points; the
+  exceptions are lopsided tables with few Vell), and the Orrin beat them
+  on Hard (61–73%) whatever the sizes. One table serves both levels, so
+  that's how the CPU plays the Vell (or some other gap with the
+  original): #103.
+
 ## After this
 
 **A terrain layout that's fair without mirroring** (8 shows that growing
 it at random over the whole field isn't: a 17-point lean, and flight
-doesn't help). Then the forces table re-measured (the Vell are close once the CPU plays
-them well, 10, but not with swarms), then shared cells (rebased, with the
+doesn't help). Then the Vell CPU (12: what's left of the balance is how it plays them),
+and swarms the original's way (#100), then shared cells (rebased, with the
 standoff it found on shared victory hexes fixed), then High Altitude and
 craters. The review against the 1977 Rules of Play turned up more:
 #76, #78–#82.
+
+## Art
+
+The board is pixel art in the style of early 16-bit strategy games, not
+the plain look of the original's map and counters. The chits were an
+homage, but they said "board game", and this isn't one.
+
+- **Hexes are 24 pixels wide** (`pixgeom.js`): 27 tall, rows every 21,
+  sloped edges at 2:1 so neighbours tile exactly. That's within about 1%
+  of a true hex. The board is drawn at that size and scaled up by a whole
+  number of device pixels with smoothing off, so zoom moves in steps
+  rather than smoothly (a pinch steps when it passes halfway). On a 3×
+  phone the whole board fits at 2× and the opening view is 5×.
+- **Four worlds** (dusk, red planet, ice, moon) are the same sprites in
+  different palettes, picked from the seed. The moon also swaps what
+  stands on terrain: crystals for forest, craters for broken ground, and
+  its lakes are ice. It's art only; the rules are the same everywhere.
+- **Terrain is bare:** no fill under forest, hills or broken ground, just
+  the features packed densely, with the ground a shade darker under each
+  patch so its edge can be found. Water is the exception.
+- **Figures** are 16×21, so they overhang the hex above. Each has a dark
+  outline and a second, light one in its team's colour: the terrain uses
+  dark outlines too, and without the light one a figure vanished against
+  forest. Leaders wear gold shoulder pads. The Vell are amoebas with
+  plasma rifles, after the Rame. A hurt trooper has a bar under its feet,
+  green to yellow to red; no bar means unhurt. A bar reads in a glance
+  and, shown only when hurt, keeps the opening board clean.
+- **Victory hexes** are landing pads with a beacon whose lights climb and
+  flare, and whose ring of dashes turns, about every 1.3 s: the only thing
+  on the board that moves, so they stand out. It holds still during
+  playback, and browsers stop it when the page is hidden.
+- Text (order numbers, playback callouts) is drawn over the board at
+  screen resolution, where it can be read, not in pixels.
+- Everything was drawn for this game, as character grids in
+  `sprites.js`; no asset packs.

@@ -38,20 +38,17 @@ const MOVER_DEFENCE = 8;
 /** What the CPU knows about flying (all true unless switched off to measure). @typedef {{ landOnHex: boolean, airDanger: boolean, heightSight: boolean }} Know */
 
 /**
- * How the CPU plays each faction, where it differs from the default
- * (DESIGN.md, Measurements 10). The Vell's pool is one stage's worth, and
- * their dodge is full only in the air, so it:
- * - keeps 2 points back from the first stage of two, to dodge with in the
- *   second (keep);
- * - counts ending a stage on the ground as costing 6, unless it's landing
- *   to take its hex: the next take-off is half a turn, and dodge counts
- *   half on the ground (stayUp);
- * (Like everyone, on Hard it picks only among candidates within 1 of the
- * best, so it doesn't land at random when it has little choice.)
+ * How the CPU plays each faction, where it differs from the default. The
+ * options (DESIGN.md, Measurements 10): `keep` holds points back from the
+ * first stage of two, to dodge with in the second; `stayUp` counts ending
+ * a stage on the ground as costing that much, unless it's landing to take
+ * its hex. The Vell used `keep: 2, stayUp: 6` until they started the game
+ * in the air; with both, they were far too strong (Measurements 11, 12),
+ * so every faction now plays the default way.
  * @type {Partial<Record<import('./sim.js').FactionKey, {keep?: number, keepFrom?: number, keepNear?: number, stayUp?: number, margin?: number, swarmBombs?: number, hoverHeld?: number}>>}
  */
 export const STYLES = {
-  vell: { keep: 2, stayUp: 6 },
+  vell: {},
 };
 
 /**

@@ -101,13 +101,17 @@ the headless tool. Settings the player sees are the five presets in
 - The interface never changes the game except through `resolveTurn`.
   Drafting orders is `src/plot.js` and playback is `src/playback.js`: pure,
   `// @ts-check`, no DOM, tested (`test/plot.test.js`, `playback.test.js`,
-  `settings.test.js`). `render.js`, `geom.js` (pixel geometry), `main.js`,
-  `index.html` and `style.css` are presentation. The board's background
-  (ground, terrain regions, buildings, grid) is `backdrop.js`, drawn once
-  into an offscreen canvas; `regions.js` traces terrain outlines (pure,
-  `test/regions.test.js`).
+  `settings.test.js`). `render.js`, `main.js`, `index.html` and
+  `style.css` are presentation. The board is pixel art (`DESIGN.md`, Art):
+  `pixgeom.js` lays out 24-pixel hexes (`test/pixgeom.test.js`),
+  `sprites.js` holds the four worlds' palettes and every sprite as rows of
+  characters, and `backdrop.js` draws the ground, terrain, buildings and
+  grid once per game as palette keys. `render.js` draws at that native
+  size and scales up by whole device pixels, so zoom moves in steps. The
+  world comes from the seed (`worldFor`), so both players see the same one.
 - `// @ts-check` files: `sim.js`, `hex.js`, `rng.js`, `ai.js`, `plot.js`,
-  `playback.js`, `settings.js`, `net.js`, `regions.js`.
+  `playback.js`, `settings.js`, `net.js`, `pixgeom.js`, `sprites.js`,
+  `backdrop.js`.
 - Online, each side's orders go through `src/net.js` (packed, then
   checked with `checkOrder` on arrival) and both devices run
   `resolveTurn` on the same orders (`test/net.test.js`).
@@ -134,10 +138,11 @@ the headless tool. Settings the player sees are the five presets in
   their own RNG streams, and reach the reactor only through `shift.js`
   calling `startUpset`.
 - `// @ts-check` files: `sim.js`, `orders.js`, `upsets.js`, `rng.js`,
-  `shift.js`. Tuning numbers are `DEFAULTS` in `sim.js`, `ORDER_DEFAULTS`
+  `shift.js`, `script.js` (the night plan, an experiment off by default:
+  `node rbmk/tools/headless.js 200 script=1`). Tuning numbers are `DEFAULTS` in `sim.js`, `ORDER_DEFAULTS`
   in `orders.js` and `UPSET_DEFAULTS` in `upsets.js`. Tests:
   `rbmk/test/sim.test.js`, `orders.test.js`, `upsets.test.js`,
-  `shift.test.js`. Balance: `node rbmk/tools/headless.js 40` (and
+  `shift.test.js`, `script.test.js`. Balance: `node rbmk/tools/headless.js 40` (and
   `100 seed=101`) must pass its checks.
 - The browser panel (`index.html`, `src/main.js`) is presentation. It
   sends input only through `tick()`. Slow motion is `advance` in
@@ -166,3 +171,8 @@ the headless tool. Settings the player sees are the five presets in
 READMEs and user-facing docs follow the `schuyler-docs` style: lead with what
 the thing does, no marketing language, honest about rough edges. The repo is
 MIT licensed (`LICENSE`).
+
+The owner reviews all in-game copy. Any change to player-facing text in a
+game (How to play cards, settings, buttons, popovers, toasts, end
+screens), even a small one made alongside other work, is proposed to the
+owner word for word and approved before it's committed.

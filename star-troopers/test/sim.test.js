@@ -780,7 +780,7 @@ test('R14: a launch records its scatter die: 1-6 when it needed a roll, 0 when i
 });
 
 test('R14: recording rolls changes nothing: a seeded CPU game ends in the same state as before', () => {
-  const g = createGame({ combat: 'dice', command: 1, faction0: 'terrans', squad0: 6, faction1: 'vell', squad1: 6, swarm: 1, seed: 4242 });
+  const g = createGame({ combat: 'dice', command: 1, faction0: 'terrans', squad0: 6, faction1: 'vell', squad1: 6, swarm: 1, seed: 4242, startAir: 0 });   // startAir: 0 replays the recorded game
   const ais = [createAI(0, 1, { style: false }), createAI(1, 2, { style: false })];   // the CPU before faction styles: this checks the dice, not the CPU
   for (let n = 0; n < 9 && g.winner < 0; n++) {
     const o = [];
@@ -961,27 +961,38 @@ test('airHold (tuning): the CPU counts flying over its hex as taking it, when th
   }
 });
 
-test('startAir (tuning): the Vell deploy flying, nobody else does', () => {
-  assert.equal(DEFAULTS.startAir, 0);
+test('startAir: the Vell deploy flying, nobody else does (0 puts everyone on the ground)', () => {
+  assert.equal(DEFAULTS.startAir, 1);
   for (const startAir of [0, 1]) {
     const game = createGame({ seed: 3, faction0: 'terrans', faction1: 'vell', startAir });
     for (const t of game.troopers) assert.equal(t.air, startAir === 1 && t.faction === 'vell', `${t.faction}, startAir ${startAir}`);
   }
 });
 
-test('CPU keep: in the first stage it leaves that many points for the second (the Vell keep 2)', () => {
+test('startAir: Assault defenders start dug in on the ground, Vell or not', () => {
+  for (const attacker of [0, 1]) {
+    const game = createGame({ seed: 3, scenario: 'assault', attacker, faction0: 'vell', faction1: 'vell' });
+    for (const t of game.troopers) {
+      const defending = t.side !== attacker;
+      assert.equal(t.air, !defending, `side ${t.side}, attacker ${attacker}`);
+      assert.equal(t.dugIn, defending);
+    }
+  }
+});
+
+test('CPU keep: in the first stage it leaves that many points for the second (keep 2)', () => {
   for (let seed = 1; seed <= 6; seed++) {
     const g = board([{ side: 0, cell: C(8, 20), faction: 'vell' }, { side: 1, cell: C(8, 6), faction: 'terrans' }], {
       victory: [{ cell: C(8, 12), owner: -1 }, { cell: C(2, 12), owner: -1 }, { cell: C(14, 12), owner: -1 }],
     }, { stages: 2 });
     const t = g.troopers[0];
-    const o = createAI(0, seed).plan(g)[0];
+    const o = createAI(0, seed, { keep: 2 }).plan(g)[0];
     const spent = orderMoveCost(g, t, o) + o.fire + o.dodge + o.overwatch + (o.launch ?? 0);
     assert.ok(spent <= spendable(g, t) - 2, `seed ${seed}: spent ${spent}`);
   }
 });
 
-test('CPU style for the Vell (stayUp and margin): a Vell with no points left stays in the air', () => {
+test('CPU stayUp and margin: a Vell with no points left stays in the air', () => {
   const landings = (/** @type {any} */ opts) => {
     let n = 0;
     for (let seed = 1; seed <= 12; seed++) {
@@ -999,8 +1010,9 @@ test('CPU style for the Vell (stayUp and margin): a Vell with no points left sta
   assert.ok(landings({ style: false }) > 0);
   assert.ok(landings({ style: false, stayUp: 6 }) > 0);
   assert.equal(landings({ style: false, stayUp: 6, margin: 1 }), 0);
-  assert.equal(landings({}), 0);   // the Vell's style
-  assert.deepEqual(STYLES.vell, { keep: 2, stayUp: 6 });
+  assert.equal(landings({ stayUp: 6 }), 0);   // margin 1 is Hard's default
+  // Starting in the air replaced the Vell's style (DESIGN.md, Measurements 12).
+  assert.deepEqual(STYLES.vell, {});
 });
 
 test('swarms share a cell only at one height', () => {

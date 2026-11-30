@@ -96,7 +96,9 @@ export const DEFAULTS = {
   mirrorHexes: 1,           // tuning: 1 = Meeting victory hexes are a mirror image; 0 = three anywhere in the centre band
   airHold: 0,               // tuning: who takes and holds a victory hex from the air: 0 = nobody (the ground only), 1 = any flyer, 2 = Vell flyers only
   startAir: 1,              // 1 = the Vell (whose dodge is full only in the air) deploy flying; 0 = everyone on the ground
-  swarmStack: 3,            // tuning: with swarms on, Vell deploy in stacks of this many (1-3)
+  swarmStack: 3,            // tuning: with swarms on, Vell deploy in stacks of this many (1-3; 'cell' sharing only)
+  swarmShare: 'cell',       // tuning, with swarms on: who shares dodge: 'cell' = Vell in one cell (rule 23.11), 'adjacent' = Vell in neighbouring cells, one to a cell (#100)
+  swarmPool: 1,             // tuning, with swarms on: 1 = three Vell sharing, all plotting the same shot, pool it (rule 23.12); 0 = never
   airHalfTurn: 0,           // tuning: 1 = a Terran or Orrin that flew in the first stage dodges at half strength all game-turn (rule 8.23, read per game-turn); 0 = per stage
   seed: 1,
 };
@@ -312,8 +314,8 @@ function generate(game) {
     const row = startRow(grid, side);
     const n = sizes[side];
     // With swarms on, Vell deploy in stacks of up to three, after the
-    // original's Rame swarm of three.
-    const stack = params.swarm && FACTIONS[sideFaction(game, side)].alwaysInCommand ? Math.max(1, Math.min(3, params.swarmStack)) : 1;
+    // original's Rame swarm of three (when swarms share cells).
+    const stack = params.swarm && params.swarmShare === 'cell' && FACTIONS[sideFaction(game, side)].alwaysInCommand ? Math.max(1, Math.min(3, params.swarmStack)) : 1;
     const spots = Math.ceil(n / stack);
     for (let k = 0; k < n; k++) {
       const spot = Math.floor(k / stack);
@@ -551,8 +553,54 @@ export function occupants(/** @type {Game} */ game, /** @type {number} */ cell) 
  */
 export function canShare(game, group) {
   if (group.length <= 1) return true;
-  if (!game.params.swarm || group.length > 3) return false;
+  if (!game.params.swarm || game.params.swarmShare !== 'cell' || group.length > 3) return false;
   return group.every((t) => FACTIONS[t.faction].alwaysInCommand && t.side === group[0].side && t.air === group[0].air);
+}
+
+/**
+ * Would troopers `a` and `b` share a swarm, standing at these cells and
+ * heights? With swarms on, two Vell of one side at the same height: in one
+ * cell (swarmShare 'cell', rule 23.11), or in neighbouring cells
+ * (swarmShare 'adjacent'). Swarm mates count each other's dodge against
+ * fire, and three of them can pool a shot.
+ * @param {Game} game @param {Trooper} a @param {number} cellA @param {boolean} airA
+ * @param {Trooper} b @param {number} cellB @param {boolean} airB
+ */
+export function sharesWith(game, a, cellA, airA, b, cellB, airB) {
+  const p = game.params;
+  if (!p.swarm || a.id === b.id || a.side !== b.side || airA !== airB) return false;
+  if (!FACTIONS[a.faction].alwaysInCommand || !FACTIONS[b.faction].alwaysInCommand) return false;
+  return p.swarmShare === 'adjacent' ? hexDist(game.grid, cellA, cellB) === 1 : cellA === cellB;
+}
+
+/** A trooper's living swarm mates where everyone stands now (see sharesWith). */
+export function swarmMates(/** @type {Game} */ game, /** @type {Trooper} */ t) {
+  if (!game.params.swarm) return [];
+  return game.troopers.filter((m) => !m.down && sharesWith(game, t, t.cell, t.air, m, m.cell, m.air));
+}
+
+/**
+ * The threes a trooper could pool a shot with (rule 23.12), each including
+ * it, in trooper order: with swarmShare 'cell', the cell it's in if exactly
+ * three Vell share it; with 'adjacent', every three Vell (it among them) at
+ * one height whose cells all touch each other.
+ * @param {Game} game @param {Trooper} t
+ * @returns {Trooper[][]}
+ */
+export function poolGroups(game, t) {
+  if (game.params.swarmShare !== 'adjacent') {
+    const mates = occupants(game, t.cell);
+    return mates.length === 3 && canShare(game, mates) ? [mates] : [];
+  }
+  const mates = swarmMates(game, t);
+  const out = [];
+  for (let i = 0; i < mates.length; i++) {
+    for (let j = i + 1; j < mates.length; j++) {
+      const [a, b] = [mates[i], mates[j]];
+      if (sharesWith(game, a, a.cell, a.air, b, b.cell, b.air)) out.push([t, a, b].sort((x, y) => x.id - y.id));
+    }
+  }
+  return out;
 }
 
 /** The living trooper in a cell, or null. */
@@ -974,11 +1022,7 @@ export function resolveTurn(game, orders) {
     const attack = points * from.aim * shooters;
     // A swarm pools its dodge: every Vell in the cell counts all of it.
     let defence = defenceOf(game, to, from.cell, ord[to.id]);
-    if (p.swarm) {
-      for (const m of occupants(game, to.cell)) {
-        if (m.id !== to.id && canShare(game, [m, to])) defence += dodgeValue(game, m, ord[m.id].dodge, ord[m.id].halfDodge);
-      }
-    }
+    for (const m of swarmMates(game, to)) defence += dodgeValue(game, m, ord[m.id].dodge, ord[m.id].halfDodge);
     const { shock, miss, roll } = fireLoss(game, attack, defence);
     pending[to.id] += shock;
     ev.shots.push({ kind, from: from.id, to: to.id, attack, defence, shock, miss, shockBefore: shockBefore[to.id], step, roll, stun: false });
@@ -1026,17 +1070,19 @@ export function resolveTurn(game, orders) {
         if (launch > 0 && launch >= p.minLaunch) launches.push({ t, from: t.cell, aimed: o.launchAt, points: launch });
       }
       // Killer Swarm: exactly three Vell in a cell, all putting the same
-      // points into a shot at the same target, make one pooled attack.
-      if (p.swarm) {
+      // points into a shot at the same target, make one pooled attack. With
+      // swarmShare 'adjacent', three whose cells all touch each other.
+      if (p.swarm && p.swarmPool) {
         for (const t of living(game)) {
           const mine = shots.get(t.id);
           if (!mine) continue;
-          const mates = occupants(game, t.cell);
-          if (mates.length !== 3 || !canShare(game, mates)) continue;
-          const same = mates.map((m) => shots.get(m.id));
-          if (same.every((x) => x && x.target === mine.target && x.points === mine.points && x.shooters.length === 1)) {
-            for (const m of mates) shots.delete(m.id);
-            shots.set(t.id, { shooters: mates, target: mine.target, points: mine.points });
+          for (const mates of poolGroups(game, t)) {
+            const same = mates.map((m) => shots.get(m.id));
+            if (same.every((x) => x && x.target === mine.target && x.points === mine.points && x.shooters.length === 1)) {
+              for (const m of mates) shots.delete(m.id);
+              shots.set(t.id, { shooters: mates, target: mine.target, points: mine.points });
+              break;
+            }
           }
         }
       }
@@ -1056,6 +1102,8 @@ export function resolveTurn(game, orders) {
   // A trooper with an airborne move to make is in the air for all of it:
   // it takes off as movement begins and lands, if it's landing, as it ends.
   {
+    const startCell = game.troopers.map((t) => t.cell);
+    const startAir = game.troopers.map((t) => t.air);
     for (const t of living(game)) {
       const o = ord[t.id];
       if (o.path.length && !t.air && o.air) { t.air = true; ev.takeoffs.push(t.id); }
@@ -1130,10 +1178,23 @@ export function resolveTurn(game, orders) {
     // Movement ends: troopers settle at the height they plotted (landing, or
     // taking off in place). One stopped short (blocked or pinned) stays in
     // the air.
+    const final = game.troopers.map((t) => (stopped[t.id] && t.air ? true : ord[t.id].air));
+    // Swarms sharing a cell share one height. Where plotted heights would
+    // leave a cell at both, everyone in it ends at the height of those who
+    // started the stage there (if none did, the height they moved in at).
+    if (p.swarm && p.swarmShare === 'cell') {
+      /** @type {Map<number, Trooper[]>} */
+      const byCell = new Map();
+      for (const t of living(game)) byCell.set(t.cell, [...(byCell.get(t.cell) ?? []), t]);
+      for (const [cell, ts] of byCell) {
+        if (ts.every((t) => final[t.id] === final[ts[0].id])) continue;
+        const starter = ts.find((t) => startCell[t.id] === cell);
+        const h = starter ? startAir[starter.id] : ts[0].air;
+        for (const t of ts) final[t.id] = h;
+      }
+    }
     for (const t of living(game)) {
-      const o = ord[t.id];
-      if (stopped[t.id] && t.air) continue;
-      if (t.air !== o.air) { t.air = o.air; ev.heights.push({ id: t.id, air: o.air }); }
+      if (t.air !== final[t.id]) { t.air = final[t.id]; ev.heights.push({ id: t.id, air: t.air }); }
     }
   }
 

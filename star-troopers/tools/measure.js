@@ -10,6 +10,7 @@
 //   terrans=opt:v,... orrin=... vell=...   CPU options for whichever side plays that faction, over ai=
 //   only=vell      play only the pairings that include this faction
 //   p=key:v,...    sim parameters over the browser settings (tuning, e.g. p=airHold:2 or p=mirror:0)
+//   squads=vell:8,orrin:7   squad sizes by faction, over the forces setting's (FORCES in settings.js)
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -28,8 +29,9 @@ const blankFaction = () => ({ stages: 0, air: 0, landings: 0, landHex: 0, landTo
 
 /** One game; returns its tallies. */
 function play(/** @type {any} */ job) {
-  const { settings, seed, f0, f1, ai, over, byFaction } = job;
-  const game = createGame({ ...paramsFor({ ...settings, you: f0, enemy: f1 }, seed), ...over });
+  const { settings, seed, f0, f1, ai, over, byFaction, squads } = job;
+  const sizes = { ...(squads[f0] ? { squad0: squads[f0] } : {}), ...(squads[f1] ? { squad1: squads[f1] } : {}) };
+  const game = createGame({ ...paramsFor({ ...settings, you: f0, enemy: f1 }, seed), ...sizes, ...over });
   const ais = [0, 1].map((side) => createAI(side, (seed * 31 + side * 7 + 1) >>> 0, { level: settings.cpu, ...ai, ...(byFaction[side ? f1 : f0] ?? {}) }));
   const fac = Object.fromEntries(FACTIONS.map((f) => [f, blankFaction()]));
   const range = BUCKETS.map(() => ({ shots: 0, attack: 0, defence: 0, miss: 0, shock: 0 }));
@@ -111,12 +113,15 @@ if (!isMainThread) {
   /** @type {Record<string, Record<string, any>>} */
   const byFaction = {};
   let only = '';
+  /** @type {Record<string, number>} */
+  let squads = {};
   const settings = { ...DEFAULT_SETTINGS, cpu: 'hard' };
   for (const kv of args.slice(1)) {
     const [k, v] = kv.split('=');
     if (k === 'seed') first = Number(v);
     else if (k === 'p') over = Object.fromEntries(v.split(',').map((x) => { const [a, b] = x.split(':'); return [a, Number.isNaN(Number(b)) ? b : Number(b)]; }));
     else if (k === 'only') only = v;
+    else if (k === 'squads') squads = Object.fromEntries(v.split(',').map((x) => { const [a, b] = x.split(':'); return [a, Number(b)]; }));
     else if (FACTIONS.includes(k)) byFaction[k] = Object.fromEntries(v.split(',').map((x) => { const [a, b] = x.split(':'); return [a, b === '0' ? false : b === '1' ? true : Number.isNaN(Number(b)) ? b : Number(b)]; }));
     else if (k === 'ai') ai = Object.fromEntries(v.split(',').map((x) => { const [a, b] = x.split(':'); return [a, b === '0' ? false : b === '1' ? true : b]; }));
     else /** @type {any} */ (settings)[k] = v;
@@ -124,7 +129,7 @@ if (!isMainThread) {
   const jobs = [];
   const played = PAIRS.filter(([a, b]) => !only || a === only || b === only);
   for (const [a, b] of played) {
-    for (let n = 0; n < per; n++) jobs.push({ settings, seed: first + n, f0: n % 2 ? b : a, f1: n % 2 ? a : b, ai, over, byFaction });
+    for (let n = 0; n < per; n++) jobs.push({ settings, seed: first + n, f0: n % 2 ? b : a, f1: n % 2 ? a : b, ai, over, byFaction, squads });
   }
   const threads = Math.min(availableParallelism(), 8);
   const chunks = Array.from({ length: threads }, (_, i) => jobs.filter((_, j) => j % threads === i));
@@ -134,7 +139,7 @@ if (!isMainThread) {
     w.on('error', reject);
   })))).flat();
 
-  console.log(`settings: ${JSON.stringify({ cpu: settings.cpu, forces: settings.forces, swarms: settings.swarms, terrain: settings.terrain })}${Object.keys(ai).length ? ` ai: ${JSON.stringify(ai)}` : ''}${Object.keys(over).length ? ` p: ${JSON.stringify(over)}` : ''}${Object.keys(byFaction).length ? ` by faction: ${JSON.stringify(byFaction)}` : ''}`);
+  console.log(`settings: ${JSON.stringify({ cpu: settings.cpu, forces: settings.forces, swarms: settings.swarms, terrain: settings.terrain })}${Object.keys(ai).length ? ` ai: ${JSON.stringify(ai)}` : ''}${Object.keys(over).length ? ` p: ${JSON.stringify(over)}` : ''}${Object.keys(byFaction).length ? ` by faction: ${JSON.stringify(byFaction)}` : ''}${Object.keys(squads).length ? ` squads: ${JSON.stringify(squads)}` : ''}`);
   // 1. Balance and game length.
   /** @type {Record<string, any>} */
   const bal = {};

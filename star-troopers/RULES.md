@@ -736,10 +736,11 @@ None of this is in the first version, but it's the plan.
       47%, Vell over Orrin 31 / 36%.
     - Standard: Orrin over Terrans 54 / 50%, Vell over Terrans 46 /
       58%, Vell over Orrin 39 / 51%.
-    - Mirrors are fair (46–52%). The Vell do 10–15 points better on
-      Easy than on Hard in every table measured, and the Orrin beat
-      them on Hard whatever the sizes: what's left is how the CPU plays
-      the Vell, not squad sizes. **(open: the Vell CPU)**
+    - Mirrors are fair (46–52%). The Vell do better on Easy than on
+      Hard in 219 of the 224 Vell pairings measured (median 12 points),
+      and the Orrin beat them on Hard whatever the sizes: what's left is
+      how the CPU plays the Vell, not squad sizes. **(open: the Vell
+      CPU, #103)**
     - The original's unit chart (STARSOLDIER-CHARTS.md) prices squads of
       10 Humans, 7 L'Chal Dah and 6 Rame the same. Lighter's 6 Terrans
       to 5 Vell is more Vell than that; Standard's 7 Orrin to 10

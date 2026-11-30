@@ -703,10 +703,12 @@ even on Hard (Vell 59% and 45%) but runs away on Easy (71%, 59%); 4 / 6
   the ground (they start dug in).
 - **On Lighter the rule barely matters:** 5 Vell in the air play about
   like 6 on the ground. It's there so one rule covers both.
-- **What's left isn't squad sizes.** The Vell do 10–15 points better on
-  Easy than on Hard in every table, and the Orrin beat them on Hard (61–
-  73%) whatever the sizes. One table serves both levels, so that's how
-  the CPU plays the Vell (or some other gap with the original), next.
+- **What's left isn't squad sizes.** The Vell do better on Easy than on
+  Hard in 219 of the 224 Vell pairings measured (median 12 points; the
+  exceptions are lopsided tables with few Vell), and the Orrin beat them
+  on Hard (61–73%) whatever the sizes. One table serves both levels, so
+  that's how the CPU plays the Vell (or some other gap with the
+  original): #103.
 
 ## After this
 

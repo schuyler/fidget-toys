@@ -476,6 +476,57 @@ test('a defender already carrying a relic leaves the attacker\'s lying in the he
   assert.ok(ev.some((e) => e.type === 'drop' && e.cell === b));
 });
 
+test('two carriers that destroy each other leave both relics lying in the hex, found by nobody new', () => {
+  const a = at(board(), 0, 6), b = at(board(), 1, 6);
+  const game = board({ stacks: [[a, 0, 1, true], [b, 1, 1, true]] }); // relic 0 the attacker's, relic 1 the defender's
+  rig(game, [1, 1]); // each hits for at least 1: both lone fleets die in the first round
+  const ev = jump(game, a, b);
+  assert.equal(game.stacks.length, 0);
+  assert.deepEqual(game.relics.map((r) => [r.cell, r.held, r.seen]), [[b, false, 1], [b, false, 2]]);
+  assert.equal(looseAt(game, b), 2);
+  assert.equal(ev.filter((e) => e.type === 'drop').length, 2);
+  assert.ok(!ev.some((e) => e.type === 'capture'));
+});
+
+test('a neutral garrison that destroys a carrier leaves its relic lying on the neutral\'s hex', () => {
+  const a = at(board(), 0, 6), n = at(board(), 1, 6);
+  const game = board({ stacks: [[a, 0, 1, true]] });
+  game.neutrals = [{ cell: n, value: 3, fleets: 6, rp: 0, seen: 1 }];
+  rig(game, [1, 6]); // 1 hit to 4: the carrier dies
+  const ev = jump(game, a, n);
+  assert.equal(stackAt(game, 0, n), null);
+  assert.deepEqual(game.relics[0], { start: a, cell: n, held: false, seen: 1 }, 'lying there, no new finder');
+  assert.ok(ev.some((e) => e.type === 'drop' && e.cell === n));
+});
+
+test('a civ knocked out with a carrier on the board drops its relic where the carrier stood', () => {
+  const a = at(board(), 0, 6), b = at(board(), 1, 6), far = at(board(), 0, -8);
+  const game = board({ towns: [[a, 0, 3], [b, 1, 0]], stacks: [[a, 0, 4], [far, 1, 2, true]] });
+  rig(game, [6, 6]);
+  const ev = jump(game, a, b);
+  assert.ok(ev.some((e) => e.type === 'eliminated' && e.civ === 1));
+  assert.equal(game.stacks.some((s) => s.owner === 1), false);
+  assert.deepEqual(game.relics[0], { start: far, cell: far, held: false, seen: 2 });
+  assert.ok(ev.some((e) => e.type === 'drop' && e.cell === far));
+});
+
+test('a defender that destroys a carrier in its own settlement carries the relic until its turn starts, after the win check', () => {
+  const a = at(board(), 0, 6), b = at(board(), 1, 6), ours = at(board(), 0, 9), theirs = at(board(), 0, -9);
+  const game = board({ towns: [[ours, 0, 3], [b, 1, 1], [theirs, 1, 3]], stacks: [[a, 0, 1, true], [b, 1, 9]] });
+  for (let k = 0; k < 3; k++) relic(game, theirs, { held: true, seen: 2 });
+  rig(game, [1, 6]); // 1 hit to 6: the attacking carrier dies
+  jump(game, a, b);
+  assert.equal(stackAt(game, 1, b).relic, 0, 'carried by the defender, not yet held');
+  assert.equal(heldBy(game, 1), 3);
+  const start = endTurn(game);
+  assert.ok(start.some((e) => e.type === 'deliver' && e.civ === 1 && e.cell === b), 'delivered as civ 1\'s turn starts');
+  assert.equal(game.relics[0].held, true);
+  assert.equal(game.winner, -1, 'the fourth came after the check: not yet');
+  endTurn(game);
+  endTurn(game);
+  assert.equal(game.winner, 1, 'held through civ 0\'s turn: a win');
+});
+
 test('taking a settlement takes the relics held there', () => {
   const a = at(board(), 0, 6), b = at(board(), 1, 6), ours = at(board(), 0, 9), theirs = at(board(), 0, -9);
   const game = board({ towns: [[ours, 0, 1], [b, 1, 1], [theirs, 1, 1]], stacks: [[a, 0, 9]] });
@@ -884,6 +935,112 @@ test('the CPU only uses relics it has found', () => {
     for (let i = 0; i < g.N; i++) if (hexDist(g, i, home) === 2 && !isCore(game, i)) close.push(i);
     const far = game.civs[1].home;
     game.relics[0].start = game.relics[0].cell = near ? close[0] : far;
+    const ai = createAI(0, 5);
+    const out = [];
+    for (let k = 0; k < 8; k++) {
+      const a = ai.next(game);
+      out.push(a);
+      if (a.kind === 'end' || a.kind === 'jump') break;
+      act(game, a);
+    }
+    return JSON.stringify(out);
+  };
+  assert.equal(decide(true), decide(false));
+});
+
+// ---------------------------------------------------------------- the CPU plays the hunt
+
+/** Let a CPU play civ 0 against a rival that only ends its turn; onTurn sees the game as each of civ 0's turns starts. */
+function playAlone(game, ai, rounds, onTurn = () => {}) {
+  let turn = -1;
+  for (let k = 0; game.winner < 0 && game.turn < 2 * rounds; k++) {
+    assert.ok(k < 20000);
+    if (game.current === 0 && game.turn !== turn) { turn = game.turn; onTurn(game); }
+    const ev = act(game, game.current === 0 ? ai.next(game) : { kind: 'end' });
+    assert.ok(Array.isArray(ev), `refused: ${ev.error}`);
+  }
+  return game;
+}
+
+test('the CPU searches: alone, it finds at least 9 relics by round 16 over four games on each galaxy size', () => {
+  for (const galaxy of SIZES) {
+    let found = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const game = playAlone(createGame({ galaxy, seed }), createAI(0, seed), 16);
+      found += game.winner === 0 ? 4 : game.relics.filter((r) => r.seen & 1).length;
+    }
+    assert.ok(found >= 9, `${galaxy}: found ${found}`);
+  }
+});
+
+test('at three relics each, the CPU goes for the last one instead of stalling', () => {
+  const game = createGame({ seed: 3 });
+  const g = game.grid, home = game.civs[0].home, theirs = game.civs[1].home;
+  // three held in each home; the last lies 6 hexes from civ 0's home, found by civ 0 only
+  game.relics.forEach((r, k) => {
+    if (k < 6) { r.cell = r.start = k < 3 ? home : theirs; r.held = true; r.seen = 3; }
+  });
+  const last = /** @type {number} */ ([...Array(g.N).keys()].find((i) => hexDist(g, i, home) === 6 && hexDist(g, i, theirs) > 10
+    && game.terrain[i] === ARM && !game.neutrals.some((n) => hexDist(g, n.cell, i) <= game.params.neutralRange)));
+  Object.assign(game.relics[6], { cell: last, start: last, held: false, seen: 1 });
+  playAlone(game, createAI(0, 5), 14);
+  assert.equal(game.winner, 0, 'it wins');
+  assert.equal(game.winBy, 'relics');
+});
+
+test('the CPU attacks a rival carrier it can beat, even one carrying a relic it has not found', () => {
+  const ours = at(board(), 0, 6), carrier = at(board(), 2, 5), theirs = at(board(), 0, -9); // in safe range: no long jump
+  const game = board({ towns: [[ours, 0, 3], [theirs, 1, 3]], stacks: [[ours, 0, 6], [carrier, 1, 1, true]] });
+  assert.equal(game.relics[0].seen, 2, 'only the rival has found it');
+  const ai = createAI(0, 5);
+  let a;
+  for (let k = 0; k < 6 && (a = ai.next(game)).kind !== 'jump'; k++) act(game, a);
+  assert.equal(a.kind, 'jump');
+  assert.equal(a.to, carrier, 'its first jump is at the carrier');
+});
+
+test('of two rival settlements alike but for relics, the CPU goes for the one holding them', () => {
+  const ours = at(board(), 0, 6), plain = at(board(), 2, 4), rich = at(board(), -2, 8), theirs = at(board(), 0, -9);
+  const game = board({ towns: [[ours, 0, 3], [plain, 1, 1], [rich, 1, 1], [theirs, 1, 3]], stacks: [[ours, 0, 8]] });
+  assert.equal(hexDist(game.grid, ours, plain), hexDist(game.grid, ours, rich));
+  assert.ok(plain < rich, 'the plain one comes first in index order, so a tie would pick it');
+  for (let k = 0; k < 2; k++) relic(game, rich, { held: true, seen: 2 });
+  const ai = createAI(0, 5);
+  let a;
+  for (let k = 0; k < 6 && (a = ai.next(game)).kind !== 'jump'; k++) act(game, a);
+  assert.equal(a.kind, 'jump');
+  assert.equal(a.to, rich);
+});
+
+test('with three held, the CPU delivers the fourth where it can be held, not where a rival fleet is waiting', () => {
+  const home = at(board(), 0, 10), exposed = at(board(), 1, 5), safe = at(board(), -1, 7), carrier = at(board(), 0, 6), theirs = at(board(), 0, -9);
+  const rival = at(board(), 3, 4);
+  const game = board({
+    towns: [[home, 0, 3], [exposed, 0, 1], [safe, 0, 1], [theirs, 1, 3]],
+    stacks: [[carrier, 0, 3, true], [rival, 1, 8]], // a rival 7+ two hexes from the exposed settlement, four from the safe one
+  });
+  assert.equal(hexDist(game.grid, rival, exposed), 2);
+  assert.equal(hexDist(game.grid, rival, safe), 4);
+  for (let k = 0; k < 3; k++) relic(game, home, { held: true, seen: 1 });
+  assert.equal(hexDist(game.grid, carrier, exposed), 1);
+  assert.equal(hexDist(game.grid, carrier, safe), 1);
+  assert.ok(exposed < safe, 'the exposed one comes first in index order, so a tie would pick it');
+  const ai = createAI(0, 5);
+  let a;
+  for (let k = 0; k < 6 && (a = ai.next(game)).kind !== 'jump'; k++) act(game, a);
+  assert.equal(a.kind, 'jump');
+  assert.equal(a.from, carrier);
+  assert.equal(a.to, safe);
+});
+
+test('the CPU only uses neutrals it has found', () => {
+  // An unfound neutral just beyond the CPU's first jumps must not change what it does, up to its first jump.
+  const decide = (near) => {
+    const game = createGame({ seed: 9 });
+    const g = game.grid, home = game.civs[0].home;
+    const n = game.neutrals[0];
+    if (near) n.cell = /** @type {number} */ ([...Array(g.N).keys()].find((i) => hexDist(g, i, home) === 5 && !isCore(game, i)));
+    assert.equal(n.seen, 0);
     const ai = createAI(0, 5);
     const out = [];
     for (let k = 0; k < 8; k++) {

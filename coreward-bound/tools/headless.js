@@ -35,7 +35,8 @@ for (const combo of combos(axes)) {
   const { level = 'hard', level0, level1, ...params } = combo;
   const label = Object.entries(combo).map(([k, v]) => `${k}=${v}`).join(' ') || 'defaults';
   const t = { wins: [0, 0], draws: 0, relic: 0, elim: 0, score: 0, rounds: 0, firstRelic: 0, firstRelicN: 0,
-    jumps: 0, scatters: 0, lost: 0, combats: 0, flips: 0, raids: 0, attacks: 0, taken: 0, settlements: 0, techs: 0, ms: 0 };
+    jumps: 0, scatters: 0, lost: 0, combats: 0, flips: 0, raids: 0, attacks: 0, taken: 0, settlements: 0, techs: 0, ms: 0,
+    finds: 0, pickups: 0, captures: 0 };
   const perGame = [];
   for (let n = 0; n < games; n++) {
     const seed = 1000 + n;
@@ -56,6 +57,10 @@ for (const combo of combos(axes)) {
         if (e.type === 'combat' && e.defender === NEUTRAL) t.attacks++;
         if (e.type === 'flip' && e.ok && e.from === NEUTRAL) t.taken++;
         if (e.type === 'deliver' && !firstRelic) firstRelic = game.turn >> 1;
+        if (e.type === 'find') t.finds++;
+        if (e.type === 'pickup') t.pickups++;
+        if (e.type === 'capture') t.captures++;
+        if (e.type === 'flip' && e.ok && e.from >= 0) t.captures += game.relics.filter((r) => r.held && r.cell === e.cell).length;
       }
     }
     t.ms += Date.now() - started;
@@ -87,8 +92,9 @@ for (const combo of combos(axes)) {
     towns: +(t.settlements / games).toFixed(1), techs: +(t.techs / games).toFixed(1),
     ms: Math.round(t.ms / games),
     raids: +(t.raids / games).toFixed(1), attacks: +(t.attacks / games).toFixed(1), taken: +(t.taken / games).toFixed(1),
+    found: +(t.finds / games).toFixed(1), pickups: +(t.pickups / games).toFixed(1), captures: +(t.captures / games).toFixed(1),
   });
 }
 console.table(rows);
 console.log(`${games} games per row. win/relic/elim/score are % of games (how they ended); rounds = game length;`);
-console.log('relic1 = round of the first relic delivered; scatter/lost = % of jumps; fights, flips, towns (at the end), techs per game;\nraids, attacks (garrison fights) and neutrals taken per game.');
+console.log('relic1 = round of the first relic delivered; scatter/lost = % of jumps; fights, flips, towns (at the end), techs per game;\nraids, attacks (garrison fights) and neutrals taken per game; found = relics found (by either civ), pickups,\nand captures (relics taken from a carrier or with a settlement) per game. A score win only comes at the turn limit.');

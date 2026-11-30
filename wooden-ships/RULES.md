@@ -201,8 +201,12 @@ Getting upwind of your rival lets you steal their wind. **(open)**
     holding longer adds nothing. Full charge goes twice as far as a tap,
     about what 1½–2° of elevation gave a real gun over point blank (see
     GUNNERY.md: the game keeps that ratio and shrinks the distances).
-    Every shot you can make lands on screen, where you can see it: a tap
-    covers the middle of the screen and charging the edges. A 150 m tap
+    Gun range fits the view, so a ship you can hit is on screen and you
+    see where your shots fall around her: a tap reaches the middle of the
+    screen and charging the edges. **(open: on a landscape phone the
+    controls take the bottom third, so a ship off the beam up or down the
+    screen can be off the top at 300 m, or behind the wheel from about
+    200 m: #147)** A 150 m tap
     flies for 1 s, and a ship at full speed moves about 20 m in that
     time, half her length, so a tap at a ship broadside-on to you mostly
     still hits.

@@ -80,8 +80,8 @@ elevation, but chose to fight at 1–3.
 - **The shape is right.** A level shot that can hit anywhere along its
   path, and elevated shots that reach farther but only hit near where
   they come down, is how real gunnery worked.
-- **The absolute ranges are compressed about 2–3×,** so every shot lands
-  on screen (RULES.md, Charged shots). That's deliberate, and the right
+- **The absolute ranges are compressed about 2–3×,** so a ship you can
+  hit is on screen (RULES.md, Charged shots). That's deliberate, and the right
   call for a phone. The ball speed is far off real for the same reason.
 - **The ratio is too small.** Full charge at 1.5 × the tap is less than
   a single degree of elevation gave. A 150 m level shot with 300 m at full

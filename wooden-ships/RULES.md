@@ -827,27 +827,33 @@ Each is a sketch, not a rule yet.
     1 in 11 sand tiles and 1 in 14 grass tiles of those): plain rocks
     mostly on sand, mossy ones (64–66) mostly on grass, with a tighter
     shadow. That scenery is only ever on land.
-  - The islands are given depth when their layer is drawn: water paler
-    toward the shore across the shallows; a broken white line of surf
-    1.8–3.8 m off the beach; a thin rim of slightly darker sand round
-    the beach, 0.8 m wide (a heavier 1.6 m one read as an outline); a
-    faint grain on the sand; and the grass raised off the sand
-    by a darker green rim and a soft shadow cast onto the sand. The rim
-    makes the beach look a little wider than where the sim's land
-    begins, which doesn't matter: the sim takes the terrain at a point
-    from the nearest tile corner anyway.
+  - The islands are given depth when their layer is drawn, lit from the
+    same sun: water paler toward the shore across the shallows; a broken
+    white line of surf 1.8–3.8 m off the beach; and a faint grain on the
+    sand. The beach has a thin rim all round, light on the sides facing
+    the sun and a darker sand on the sides facing away (its own shape
+    moved 1.2 m down-sun), with a lighter band just inside its sunny
+    edges, so it reads as raised; an even, heavier rim all round read as
+    an outline. The grass is done the same way (a light green rim,
+    darker on its shadow side) and casts a soft shadow onto the sand.
+    The rims make the beach look a little wider than where the sim's
+    land begins, which doesn't matter: the sim takes the terrain at a
+    point from the nearest tile corner anyway.
   - All of that is drawn once, when a chunk of 16 × 16 tiles first comes
     near the screen, and costs nothing a frame after. The surf, the rims
     and the grass's shadow are made once per tile piece and stamped
     under each piece, like the tiles themselves, which draws the same as
-    working them out for a whole island but much faster. The surf's
+    working them out for a whole island but much faster. (The beach's
+    lighter band can't be done that way, since every tile's edge would
+    light up, so it's worked out on the whole beach.) The surf's
     breaks repeat every two tiles, so they run on unbroken from one
     piece to the next. On a frame that draws no new chunk, the renderer
     draws one just off screen, so chunks are usually ready before they
-    come into view. Even so, a chunk with land takes about twice as long
-    to draw as before (in a desktop browser, 28 ms instead of 21 for the
-    slowest frame while sailing past islands), so it may drop a frame
-    or two on a slow phone; that's not been measured on a phone.
+    come into view. Even so, a chunk with land takes about three times as
+    long to draw as before (in a desktop browser, about 45 ms instead of
+    15 for the slowest frame while sailing past islands; ordinary frames
+    are unchanged), so it may drop a few frames on a slow phone; that's
+    not been measured on a phone.
   - Offshore rocks (the sim's hazard) are the plain grey rocks (48–50),
     sized to the sim's rock, with a tight shadow on the water, on a
     lumpy pale patch of broken water inside a broken ring of foam, so

@@ -384,19 +384,31 @@ export function createRenderer(canvas, assets) {
     return b.el;
   }
   /** Beach rim and grass colours (see buildChunk). */
-  /** The darker sand rim round the beach: its width in metres (0 for none) and colour. */
+  /**
+   * Islands are lit from the sun, so they read as raised. The beach has a
+   * thin rim all round in light sand (width in metres, colour), which on
+   * the edges facing away from the sun gives way to a darker edge (the
+   * beach's own shape moved that far down-sun); and just inside the edges
+   * facing the sun, leaving the rim showing, it's lighter (that far inside,
+   * that wide, that colour).
+   */
   const BEACH_RIM_WIDTH = 0.8, BEACH_RIM = 'rgb(230, 208, 166)';
-  const GRASS_RIM = 'rgb(96, 168, 104)', GRASS_SHADE = 'rgb(150, 110, 50)';
+  const BEACH_SHADE = 1.2, BEACH_SHADE_COLOR = 'rgb(205, 176, 128)';
+  const BEACH_LIT_INSET = 0.6, BEACH_LIT = 1.4, BEACH_LIT_COLOR = 'rgba(255, 253, 245, 0.85)';
+  /** The grass the same way: a light green rim all round, darker on its shadow side; and the colour of the shadow it casts. */
+  const GRASS_RIM_WIDTH = 0.9, GRASS_RIM_LIGHT = 'rgb(112, 188, 122)';
+  const GRASS_SHADE_EDGE = 1.6, GRASS_RIM = 'rgb(84, 156, 94)', GRASS_SHADE = 'rgb(150, 110, 50)';
   /**
    * What's drawn round one tile piece, made once per piece, size and scale
-   * and kept: for a beach piece, its surf (a band 1.8–3.8 m out from its
-   * sand, not yet broken up) and its rim (the sand grown 1.8 m, in darker
-   * sand); for a grass piece, its rim (grown 0.9 m, darker green) and its
-   * shape in the colour of its shadow. Each canvas is the tile plus a margin
-   * of m pixels on every side. Growing a shape works piece by piece, so
-   * stamping these under each piece of an island draws the same as growing
-   * the whole island, for the cost of drawing its tiles.
-   * @type {Map<string, {m: number, a: HTMLCanvasElement, b: HTMLCanvasElement}>}
+   * and kept. For a beach piece: (a) its surf, a band 1.8–3.8 m out from its
+   * sand, broken up; (b) its shape in the shaded edge's colour; (c) its
+   * light rim, the sand grown a little. For a grass piece: (a) its shape in
+   * the shaded edge's darker green; (b) its shape in its shadow's colour;
+   * (c) its light green rim. Each canvas is the tile plus a margin of m
+   * pixels on every side. Growing or moving a shape works piece by piece,
+   * so stamping these under each piece of an island draws the same as
+   * doing it to the whole island, for the cost of drawing its tiles.
+   * @type {Map<string, {m: number, a: HTMLCanvasElement, b: HTMLCanvasElement, c: HTMLCanvasElement}>}
    */
   const pieceFx = new Map();
   /**
@@ -428,12 +440,16 @@ export function createRenderer(canvas, assets) {
       far.x.restore();
       const rim = grow(base.el, BEACH_RIM_WIDTH * ts);
       recolour(rim.x, BEACH_RIM);
-      d = { m, a: far.el, b: rim.el };
+      recolour(base.x, BEACH_SHADE_COLOR);
+      d = { m, a: far.el, b: base.el, c: rim.el };
     } else {
-      const rim = grow(base.el, 0.9 * ts);
-      recolour(rim.x, GRASS_RIM);
+      const edge = blank(base.el.width, base.el.height);
+      edge.x.drawImage(base.el, 0, 0);
+      recolour(edge.x, GRASS_RIM);
+      const rim = grow(base.el, GRASS_RIM_WIDTH * ts);
+      recolour(rim.x, GRASS_RIM_LIGHT);
       recolour(base.x, GRASS_SHADE);
-      d = { m, a: rim.el, b: base.el };
+      d = { m, a: edge.el, b: base.el, c: rim.el };
     }
     pieceFx.set(key, d);
     return d;
@@ -755,7 +771,7 @@ export function createRenderer(canvas, assets) {
        * Stamp each piece's decoration (a or b) onto a canvas whose top left
        * is at (DX, DY) on the sea's pixel grid, shifted by (ox, oy).
        * @param {CanvasRenderingContext2D} dc @param {number} DX @param {number} DY @param {typeof beach} list
-       * @param {'beach'|'grass'} kind @param {'a'|'b'} which
+       * @param {'beach'|'grass'} kind @param {'a'|'b'|'c'} which
        */
       const stamp = (dc, DX, DY, list, kind, which, ox = 0, oy = 0) => {
         for (const p of list) {
@@ -776,6 +792,18 @@ export function createRenderer(canvas, assets) {
       }
       land.x.globalCompositeOperation = 'source-atop';
       fillAligned(land.x, /** @type {CanvasPattern} */ (land.x.createPattern(grainTile(ts), 'repeat')));
+      land.x.globalCompositeOperation = 'source-over';
+      // Lighter just inside the edges facing the sun, starting a little way
+      // in so the edge's outline still shows: the beach moved that little way
+      // down-sun, less the beach moved farther, laid over it. (Worked out on
+      // the whole layer: piece by piece, every tile's edge would light up.)
+      const lit = blank(LW, LH), in1 = Math.max(1, BEACH_LIT_INSET * ts), in2 = (BEACH_LIT_INSET + BEACH_LIT) * ts;
+      lit.x.drawImage(land.el, Math.round(sw.x * in1), Math.round(sw.y * in1));
+      recolour(lit.x, BEACH_LIT_COLOR);
+      lit.x.globalCompositeOperation = 'destination-out';
+      lit.x.drawImage(land.el, Math.round(sw.x * in2), Math.round(sw.y * in2));
+      land.x.globalCompositeOperation = 'source-atop';
+      land.x.drawImage(lit.el, 0, 0);
       land.x.globalCompositeOperation = 'source-over';
 
       // 1. Lighter water toward the shore: one pixel per tile corner, lit
@@ -802,17 +830,22 @@ export function createRenderer(canvas, assets) {
       c.globalAlpha = 0.95;
       stamp(c, X0, Y0, beach, 'beach', 'a');
       c.globalAlpha = 1;
-      if (BEACH_RIM_WIDTH > 0) stamp(c, X0, Y0, beach, 'beach', 'b');
+      // 3. The beach's thin light rim all round, then over it, on the edges
+      // facing away from the sun, a darker edge: the beach's own shape a
+      // little way down-sun. Then the beach.
+      stamp(c, X0, Y0, beach, 'beach', 'c');
+      stamp(c, X0, Y0, beach, 'beach', 'b', Math.round(sw.x * BEACH_SHADE * ts), Math.round(sw.y * BEACH_SHADE * ts));
       onChunk(land.el);
 
       if (!grassy.length) return;
       // 4. The grass stands up off the sand: a soft shadow cast from it, a
-      // darker green rim, then the grass.
+      // light green rim, darker on its shadow side, then the grass.
       c.save();
       c.globalAlpha = 0.16;
       for (const d of [1.2, 2]) stamp(c, X0, Y0, grassy, 'grass', 'b', Math.round(sw.x * d * ts), Math.round(sw.y * d * ts));
       c.restore();
-      stamp(c, X0, Y0, grassy, 'grass', 'a');
+      stamp(c, X0, Y0, grassy, 'grass', 'c');
+      stamp(c, X0, Y0, grassy, 'grass', 'a', Math.round(sw.x * GRASS_SHADE_EDGE * ts), Math.round(sw.y * GRASS_SHADE_EDGE * ts));
       for (const p of grassy) pieceOn(c, X0, Y0, p.id, p.i, p.j, p.turn, p.src);
     }
     // Palms, plants and rocks. Each chunk also draws those of the ring of tiles

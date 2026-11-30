@@ -79,7 +79,7 @@ const key = (/** @type {number} */ cell, /** @type {boolean} */ air) => cell * 2
  * @param {number} seed
  * @param {{level?: 'easy'|'hard', bombAware?: boolean, fly?: boolean, landOnHex?: boolean, airDanger?: boolean, heightSight?: boolean,
  *   reserveWeight?: number, bombReserve?: boolean, keep?: number, keepFrom?: number, keepNear?: number, stayUp?: number, focusHexes?: number, margin?: number, swarmBombs?: number, hoverHeld?: number, style?: boolean,
- *   swarmPlan?: number, swarmShots?: number, swarmAssume?: number, swarmPass?: number, swarmJoin?: number, stackRisk?: number, swarmForms?: number, formWeight?: number,
+ *   swarmPlan?: number, swarmShots?: number, swarmAssume?: number, swarmPass?: number, swarmJoin?: number, stackRisk?: number, swarmForms?: number, formWeight?: number, anchorKeep?: number,
  *   onDecide?: (info: {trooper: Trooper, goal: number, chosen: any, cands: any[], threatAt: Map<number, number>}) => void}} [opts]
  *   fly: false keeps it on the ground (a walker, as the CPU was before
  *   flight). landOnHex, airDanger and heightSight are on unless switched
@@ -121,6 +121,11 @@ export function createAI(side, seed, opts = {}) {
   // in a swarm it ends in is worth next stage, against dodge spent now.
   const swarmForms = Number(opts.swarmForms ?? 3);
   const formWeight = Number(opts.formWeight ?? 0.4);
+  // In the first of two stages a formation's anchor keeps at least
+  // anchorKeep points (in the air) to dodge for the swarm in the second
+  // (the original's Killer Swarm "with one detailed to provide defensive
+  // cover", 44.2); 0 = no anchor.
+  const anchorKeep = Number(opts.anchorKeep ?? 4);
   /**
    * How it plays a faction: its STYLES entry (unless style: false), with
    * any keep, stayUp or margin given in opts on top.
@@ -270,6 +275,8 @@ export function createAI(side, seed, opts = {}) {
     let forced = null;
     /** @type {Map<number, number>} trooper id -> the cell it must end the stage in (a swarm formation being tried) */
     let forcedEnds = new Map();
+    /** The formation's anchor, keeping its points for the second stage (-1 = none). */
+    let anchorId = -1;
 
     /**
      * Plans one trooper.
@@ -303,7 +310,8 @@ export function createAI(side, seed, opts = {}) {
       // mirrored, so ties never favour one side.
       const reachable = spots(game, t, budget, [t], fly).filter((s) => s.cell === t.cell || !enders.has(s.cell))
         .filter((s) => !inShot || budget - s.cost >= inShot.points)
-        .filter((s) => !forcedEnds.has(t.id) || s.cell === forcedEnds.get(t.id));
+        .filter((s) => !forcedEnds.has(t.id) || s.cell === forcedEnds.get(t.id))
+        .filter((s) => t.id !== anchorId || (budget - s.cost >= Math.min(anchorKeep, budget) && (s.air || !FACTIONS[t.faction].airDodge)));
       const byKey = new Map(reachable.map((s) => [key(s.cell, s.air), s]));
 
       // Candidate end spots: where it stands, the goal and the cells round
@@ -456,7 +464,10 @@ export function createAI(side, seed, opts = {}) {
         const left = budget - end.cost;
         /** @type {{fire: number, dodge: number, overwatch: number, reserve?: number, launch?: number}[]} */
         let splits;
-        if (inShot) {
+        if (t.id === anchorId) {
+          // The anchor keeps everything its move leaves.
+          splits = [{ fire: 0, dodge: 0, overwatch: 0, reserve: left }];
+        } else if (inShot) {
           // In a swarm shot: its share of the shot and no dodge; the rest kept or on overwatch.
           const rest = left - inShot.points;
           splits = [{ fire: inShot.points, dodge: 0, overwatch: 0 }];
@@ -577,11 +588,13 @@ export function createAI(side, seed, opts = {}) {
      * the side's total score, or -Infinity if the swarm shot didn't fit.
      * @param {SwarmShot|null} shot
      * @param {Map<number, number>} [form]  a swarm formation: where each of three Vell must end
+     * @param {number} [anchor]  a member of it that keeps its points for the second stage
      */
-    const attempt = (shot, form = new Map()) => {
+    const attempt = (shot, form = new Map(), anchor = -1) => {
       enders.clear(); friendPlans.length = 0; allocated.fill(0); plans.clear(); scores.clear(); orders.fill(null);
       forced = shot;
       forcedEnds = form;
+      anchorId = anchor;
       // A swarm shot's lead plans first, then the rest of it; then a formation's members.
       if (shot) for (const id of [shot.lead, ...shot.ids.filter((x) => x !== shot.lead)]) planOne(game.troopers[id]);
       for (const id of form.keys()) if (!plans.has(id)) planOne(game.troopers[id]);
@@ -597,6 +610,7 @@ export function createAI(side, seed, opts = {}) {
       }
       forced = null;
       forcedEnds = new Map();
+      anchorId = -1;
       if (shot && !shot.ids.every((id) => orders[id]?.swarmLead === shot.lead)) return -Infinity;
       for (const [id, cell] of form) if (plans.get(id)?.end !== cell) return -Infinity;
       return mine.reduce((a, t) => a + (scores.get(t.id) ?? 0), 0);
@@ -658,44 +672,62 @@ export function createAI(side, seed, opts = {}) {
       const vell = mine.filter((m) => isVell(m) && !(orders[m.id]?.swarmLead !== undefined && (orders[m.id]?.swarmLead ?? -1) >= 0));
       /** @type {Map<number, Map<number, number>>} Vell id -> cell -> cheapest cost to end there */
       const reach = new Map();
+      /** @type {Map<number, Map<number, number>>} the same, ending in the air (where an anchor keeps its points) */
+      const reachAir = new Map();
       for (const m of vell) {
-        const r = new Map();
-        for (const s of spots(game, m, spendable(game, m), [m], fly)) if (s.cell === m.cell || !game.troopers.some((o) => !o.down && o.cell === s.cell && o.side !== side)) r.set(s.cell, Math.min(r.get(s.cell) ?? Infinity, s.cost));
+        const r = new Map(), ra = new Map();
+        for (const s of spots(game, m, spendable(game, m), [m], fly)) {
+          r.set(s.cell, Math.min(r.get(s.cell) ?? Infinity, s.cost));
+          if (s.air || !FACTIONS[m.faction].airDodge) ra.set(s.cell, Math.min(ra.get(s.cell) ?? Infinity, s.cost));
+        }
         reach.set(m.id, r);
+        reachAir.set(m.id, ra);
       }
-      /** @type {{form: Map<number, number>, rank: number}[]} */
+      const anchored = anchorKeep > 0 && p.stages === 2 && game.stage === 1;
+      /** @type {{form: Map<number, number>, anchor: number, rank: number}[]} */
       const forms = [];
       const PERMS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
       for (let i = 0; i < vell.length; i++) for (let j = i + 1; j < vell.length; j++) for (let k = j + 1; k < vell.length; k++) {
         const trio = [vell[i], vell[j], vell[k]];
         if (hexDist(g, trio[0].cell, trio[1].cell) > 6 || hexDist(g, trio[0].cell, trio[2].cell) > 6 || hexDist(g, trio[1].cell, trio[2].cell) > 6) continue;
-        const rs = trio.map((m) => /** @type {Map<number, number>} */ (reach.get(m.id)));
-        // Triangles of cells every member can reach one of.
-        let best = null;
-        const seenTri = new Set();
-        for (const c of rs[0].keys()) {
-          for (let d = 0; d < 6; d++) {
-            const n1 = g.nbr[c * 6 + d], n2 = g.nbr[c * 6 + ((d + 1) % 6)];
-            if (n1 < 0 || n2 < 0) continue;
-            const tri = [c, n1, n2];
-            const tk = tri.slice().sort((a, b) => a - b).join(',');
-            if (seenTri.has(tk)) continue;
-            seenTri.add(tk);
-            for (const pm of PERMS) {
-              const cells = pm.map((x) => tri[x]);
-              if (!cells.every((cell, q) => rs[q].has(cell))) continue;
-              // Near each member's goal, and cheap to get to.
-              const rank = cells.reduce((a, cell, q) => a + hexDist(g, cell, /** @type {number} */ (goals.get(trio[q].id))) + 0.3 * /** @type {number} */ (rs[q].get(cell)), 0);
-              if (!best || rank < best.rank) best = { form: new Map(trio.map((m, q) => [m.id, cells[q]])), rank };
+        // Each member in turn as the anchor (in the first of two stages), or none.
+        const anchors = anchored ? trio.filter((m) => spendable(game, m) >= anchorKeep).map((m) => m.id) : [-1];
+        for (const anchor of anchors) {
+          /** Can member q end at `cell`, and at what cost? (An anchor must keep anchorKeep points, in the air.) */
+          const costAt = (/** @type {number} */ q, /** @type {number} */ cell) => {
+            const m = trio[q];
+            if (m.id !== anchor) return reach.get(m.id)?.get(cell);
+            const c = reachAir.get(m.id)?.get(cell);
+            return c !== undefined && spendable(game, m) - c >= anchorKeep ? c : undefined;
+          };
+          let best = null;
+          const seenTri = new Set();
+          const startCells = [...(/** @type {Map<number, number>} */ (anchor >= 0 ? reachAir.get(anchor) : reach.get(trio[0].id))).keys()];
+          for (const c of startCells) {
+            for (let d = 0; d < 6; d++) {
+              const n1 = g.nbr[c * 6 + d], n2 = g.nbr[c * 6 + ((d + 1) % 6)];
+              if (n1 < 0 || n2 < 0) continue;
+              const tri = [c, n1, n2];
+              const tk = tri.slice().sort((x, y) => x - y).join(',');
+              if (seenTri.has(tk)) continue;
+              seenTri.add(tk);
+              for (const pm of PERMS) {
+                const cells = pm.map((x) => tri[x]);
+                const costs = cells.map((cell, q) => costAt(q, cell));
+                if (costs.some((x) => x === undefined)) continue;
+                // Near each member's goal, and cheap to get to.
+                const rank = cells.reduce((acc, cell, q) => acc + hexDist(g, cell, /** @type {number} */ (goals.get(trio[q].id))) + 0.3 * /** @type {number} */ (costs[q]), 0);
+                if (!best || rank < best.rank) best = { form: new Map(trio.map((m, q) => [m.id, cells[q]])), anchor, rank };
+              }
             }
           }
+          if (best) forms.push(best);
         }
-        if (best) forms.push(best);
       }
-      forms.sort((a, b) => a.rank - b.rank);
+      forms.sort((x, y) => x.rank - y.rank);
       let bestF = { total: base, orders: orders.slice() };
-      for (const { form } of forms.slice(0, swarmForms)) {
-        const tot = attempt(null, form);
+      for (const { form, anchor } of forms.slice(0, swarmForms)) {
+        const tot = attempt(null, form, anchor);
         if (tot > bestF.total) bestF = { total: tot, orders: orders.slice() };
       }
       for (let i = 0; i < orders.length; i++) orders[i] = bestF.orders[i];

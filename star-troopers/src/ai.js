@@ -44,7 +44,7 @@ const MOVER_DEFENCE = 8;
  * a stage on the ground as costing that much, unless it's landing to take
  * its hex. The Vell used `keep: 2, stayUp: 6` until they started the game
  * in the air; with both, they were far too strong (Measurements 11, 12),
- * so every faction now plays the default way.
+ * so neither is used now.
  * An entry's `vs` holds changes for playing against one faction: a player
  * knows whom they face. `reserveWeight` is what points kept for the
  * second stage are worth against dodge spent now.
@@ -52,7 +52,12 @@ const MOVER_DEFENCE = 8;
  * @type {Partial<Record<import('./sim.js').FactionKey, Style & {vs?: Partial<Record<import('./sim.js').FactionKey, Style>>}>>}
  */
 export const STYLES = {
-  vell: {},
+  // Points kept for the second stage are worth more to the Vell, whose
+  // dodge is their whole defence there; and their foes keep more against
+  // them (#100; each measured against the CPU before it).
+  vell: { reserveWeight: 1.2 },
+  terrans: { vs: { vell: { reserveWeight: 1.6 } } },
+  orrin: { vs: { vell: { reserveWeight: 0.8 } } },
 };
 
 /**

@@ -977,8 +977,9 @@ test('CPU stayUp and margin: a Vell with no points left stays in the air', () =>
   assert.ok(landings({ style: false, stayUp: 6 }) > 0);
   assert.equal(landings({ style: false, stayUp: 6, margin: 1 }), 0);
   assert.equal(landings({ stayUp: 6 }), 0);   // margin 1 is Hard's default
-  // Starting in the air replaced the Vell's style (DESIGN.md, Measurements 12).
-  assert.deepEqual(STYLES.vell, {});
+  // Starting in the air replaced the Vell's keep and stayUp (DESIGN.md, Measurements 12).
+  assert.equal(STYLES.vell?.keep, undefined);
+  assert.equal(STYLES.vell?.stayUp, undefined);
 });
 
 // #100: Vell swarms. Nobody stacks; three Vell whose cells all touch each

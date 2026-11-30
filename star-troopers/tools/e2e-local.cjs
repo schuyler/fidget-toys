@@ -275,6 +275,8 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const over = await p.$('#over[open]');
     const statsText = over ? await p.$eval('#over-stats', (e) => e.textContent) : '';
     check(!!over && /Seconds per plot/.test(statsText) && /Taps per plot/.test(statsText), 'the end screen shows plotting stats');
+    const subText = over ? await p.$eval('#over-sub', (e) => e.textContent) : '';
+    check(/wiped out|took all|Time's up/.test(subText), `the end screen says how the game ended (${subText})`);
     if (shots) await p.screenshot({ path: `${shots}/over.png` });
     // the log has the last stage, with rolls
     await p.click('#over-log');

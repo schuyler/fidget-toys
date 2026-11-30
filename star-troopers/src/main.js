@@ -917,15 +917,32 @@ function showOver() {
   const w = game.winner;
   $('over-title').textContent = w === DRAW ? 'Draw' : w === me ? 'You win' : net ? 'They win' : 'CPU wins';
   $('over-title').style.color = w === DRAW ? '' : COLORS.sides[w];
-  $('over-sub').textContent = `Turn ${game.last?.turn ?? game.turn} · bases held ${held(game, me)}–${held(game, them)} · troopers left ${living(game, me).length}–${living(game, them).length}`;
+  const summary = `Turn ${game.last?.turn ?? game.turn} · bases held ${held(game, me)}–${held(game, them)} · troopers left ${living(game, me).length}–${living(game, them).length}`;
+  $('over-sub').replaceChildren(winReason(), document.createElement('br'), summary);
+  // Playtest numbers: how long and how fiddly plotting is. Only with ?debug.
   const n = Math.max(1, stats.plots);
-  $('over-stats').innerHTML = [
+  $('over-stats').innerHTML = debug ? [
     ['Plots', stats.plots],
     ['Seconds per plot', (stats.ms / n / 1000).toFixed(0)],
     ['Taps per plot', (stats.taps / n).toFixed(1)],
-  ].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+  ].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('') : '';
   setOverButtons();
   if (!overDialog.open) overDialog.showModal();
+}
+/** Why the game ended, from the end screen's point of view: the same three ways `winCheck` in sim.js decides it. */
+function winReason() {
+  const w = game.winner;
+  const they = net ? 'They' : 'The CPU';
+  const mine = living(game, me).length, theirs = living(game, them).length;
+  if (mine === 0 && theirs === 0) return 'Both squads are wiped out.';
+  if (theirs === 0) return 'The enemy squad is wiped out.';
+  if (mine === 0) return 'Your squad is wiped out.';
+  const all = game.victory.length;
+  if (w === me && held(game, me) === all) return `You took all ${all} bases.`;
+  if (w === them && held(game, them) === all) return `${they} took all ${all} bases.`;
+  if (w === DRAW) return 'Time\'s up: bases are even.';
+  if (w === me) return 'Time\'s up: you hold more bases.';
+  return net ? 'Time\'s up: they hold more bases.' : 'Time\'s up: the CPU holds more bases.';
 }
 function hideOver() { if (overDialog.open) overDialog.close(); }
 /** The end screen's main button: New game, or online Rematch (host), Leave (guest) or Menu (session over). */

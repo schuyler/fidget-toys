@@ -11,4 +11,4 @@ Every two-player game is one player per device: there's no pass-and-play. Online
 
 To play, serve the repo with `python3 -m http.server 8000` and open <http://localhost:8000/>. Run every toy's tests with `npm test`, after one `npm install` (the network relay's only dependency, `ws`).
 
-It's MIT licensed, yo. See [LICENSE](LICENSE).
+It's MIT licensed, yo. See [LICENSE](LICENSE). The SPI game rules transcribed in a few `.md` files are the exception: they belong to their owners and are here as a convenience for players. See [NOTICE.md](NOTICE.md).

@@ -43,8 +43,8 @@ and destroying their last dot.
 
 ## Targets
 
-- Each player has between 1 and `maxTargets` target markers (the Targets
-  setting: 1, 2 or 3; 1 by default). You always have at least one: the
+- Each player has between 1 and `maxTargets` target markers (the Simultaneous
+  Targets setting: 1, 2 or 3; 1 by default). You always have at least one: the
   last can't be removed.
 - Each dot heads for whichever of its own player's targets is nearest **by
   path** (not in a straight line). Two targets split your army: dots on
@@ -211,7 +211,7 @@ never goes back to neutral, so at least one player always owns a spawn.
   moves your nearest marker there, rather than grabbing that one.
 - **vs CPU** (easy, the default, or hard): you're blue, and the CPU plays
   red through the same inputs a human makes: add, remove and move its own
-  targets. It uses at most two, whatever the Targets setting allows
+  targets. It uses at most two, whatever the Simultaneous Targets setting allows
   above that. Its first target attacks and is never removed. When it
   sees any of your dots on an exit of a spawn it owns, it adds a defend
   target on that exit cell (or drags its existing one there), and removes
@@ -257,7 +257,7 @@ to both devices.
 | Board | Small, Medium, Large (24 / 34 / 46 cells across the short side) |
 | Speed | Slow, Average, Fast (5 / 8 / 12 ticks per second) |
 | Spawns | Few, Some, Many: 4 / 6 / 10 neutral spawns, with `extraSpawnRate` 50 / 65 / 80 |
-| Targets | 1 (default), 2, 3: most targets each player may hold |
+| Simultaneous Targets | 1 (default), 2, 3: most targets each player may hold |
 | Obstacles | None, Some, Many |
 
 Spawns sets `extraSpawnRate` along with the count, so that the

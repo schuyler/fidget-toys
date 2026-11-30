@@ -890,6 +890,93 @@ Orrin v Terrans and the mirrors stay within 43–55 throughout.
   it). The forces table isn't re-measured yet: swarms the original's way
   (#100) change how the Vell play, so the forces wait for that.
 
+### 15. Swarms our way, the Vell matchups, and the forces
+
+Issue #100, after #129's experiments. Browser settings, `measure.js 400`;
+shares of decisive games, the first-named faction's (Vell's share against
+Terrans / Orrin unless said). Seed blocks 110000 and 300000 differ by up
+to 8 points in one cell, more than the coin-flip error (about 2.5): maps
+add variance, so single cells within about 5 points are ties.
+
+**The rule.** Stacks are gone. With swarms on, three Vell whose cells all
+touch each other share their dodge against fire (each member defends with
+the total) and against bombs (counted once, members outside the blast
+included), and two or three can pool a shot (RULES.md, Swarms). The
+opponents' CPU counts swarm dodge in its shots and bombs
+(`expectedShock`, `planLaunch`), so it doesn't fire into a swarm as if
+its members stood alone. Swarms off is unchanged (the baseline reproduces
+exactly).
+
+**The swarm planner** (`swarmPlan`, off by default). Planning one Vell at
+a time never forms a triangle on purpose: a pair shares nothing, so the
+second Vell sees no reason to stand by the first. So the planner tries
+whole formations (three Vell that can reach a triangle near their goals)
+and swarm shots as whole-side plans against its plain plan, as #129 tried
+anchors. In the first stage a formation details an anchor that keeps at
+least `anchorKeep` (4) points in the air, to dodge for the swarm in the
+second: the original's "one detailed to provide defensive cover".
+
+- **Without an anchor it loses:** a triangle with no points left in stage
+  2 is a bomb target. Against the Terrans (Lighter, 200 games) blasts on
+  the Vell went from 12.5 to 21.6 a game, bombs hitting 2+ Vell from 0.5
+  to 1.7, with 1.5 points a Vell left for stage 2.
+- **With anchors** (Hard, keep-weight 0.8, seed 110000): Lighter 5 Vell
+  69 / 46 at `formWeight` 0.4 (no planner 75 / 47); 6 Vell 87 / 66 (88 /
+  62) and 72 / 67 at `formWeight` 1; Standard 82 / 64 (84 / 64) and
+  61 / 63 at 1.
+- **Read with care:** at `formWeight` 1 the two Vell pairings come level,
+  but by playing the Terrans worse (clustering into their bombs), not the
+  Orrin better. A human wouldn't. Balance should be judged with each
+  faction played as well as the CPU can, and so judged, swarms move the
+  Vell 0 to 5 points against the Orrin and nothing against the Terrans.
+
+**Keep-weights by matchup** (`STYLES`, now the CPU's default). What points
+kept for the second stage are worth against dodge spent now
+(`reserveWeight`, 0.4 for everyone before). A style can now change
+against one foe (`vs`): a player knows whom they face. Hard, Lighter /
+Standard, swarms off, seed 110000:
+
+| Vell, Terrans v Vell, Orrin v Vell | Lighter | Standard |
+|---|---|---|
+| 0.4, 0.4, 0.4 (the CPU before) | 56 / 36 | 68 / 53 |
+| 0.8, 0.4, 0.4 | 75 / 47 | 84 / 64 |
+| 0.8, 1.2, 0.8 | 61 / 45 | 72 / 58 |
+| 1.2, 0.4, 0.4 | 75 / 54 | 85 / 70 |
+| 1.2, 1.6, 0.8 (adopted) | 63 / 53 | 63 / 63 |
+| 1.6, 1.2, 0.8 | 47 / 55 | 57 / 63 |
+
+Each step was the better player in its pairing with the other side held
+fixed (the Terrans facing the Vell: 0.8 to 1.6 all beat 0.4 by 10 to 16
+points; the Orrin: 0.8 beats 0.4 and 1.2). Orrin at 0.8 everywhere costs
+them 6 points against the Terrans, so it's only against the Vell. The
+Vell's cycle (strong against the Terrans, weak against the Orrin, which
+no squad size can fix) shrinks from 15 to 20 points (the CPU before) to 0 to 10.
+
+**The forces,** with the adopted styles, swarms off:
+
+| | V v T | V v O | O v T | Mirrors |
+|---|---|---|---|---|
+| Hard, Lighter 4 / 6 / 5 (110000; 300000) | 63; 60 | 53; 45 | 48; 45 | 46–52 |
+| Easy, Lighter 4 / 6 / 5 | 60; 52 | 44; 39 | 45; 43 | 46–53 |
+| Hard, Standard 7 / 10 / 9 | 63 | 63 | 54 | 48–54 |
+| Easy, Standard 7 / 10 / 9 | 55 | 59 | 53 | 48–55 |
+| Hard, Standard 7 / 10 / 8 | 46; 50 | 48; 46 | 54; 55 | 48–54 |
+| Easy, Standard 7 / 10 / 8 | 41; 40 | 45; 39 | 53; 49 | 47–55 |
+| Hard, Lighter 4 / 7 / 5 | 40 | 53 | 27 | |
+| Hard, Lighter 5 / 7 / 6 | 67 | 51 | 58 | |
+| Easy, Lighter 4 / 7 / 5 | 26 | 44 | 24 | |
+| Easy, Lighter 5 / 7 / 6 | 53 | 44 | 55 | |
+
+- **Standard 7 / 10 / 8 is fair on Hard** (every pairing 46–55 on both
+  seed blocks) and leaves the Vell about 9 points short on Easy; 9 Vell
+  is 8 to 13 points too strong on both. Proposed, not adopted.
+- **Lighter is too small to tune by squads:** one Terran more swings two
+  pairings by 20 or more. 4 / 6 / 5 stays the best of those tried; what's
+  left is the Vell's cycle (about 10 points each way on Hard, a little
+  weaker overall on Easy).
+- **The Vell now do worse on Easy than on Hard** (the other way round
+  from Measurements 13): the adopted keep-weights help Hard more.
+
 ## After this
 
 **A terrain layout that's fair without mirroring** (8 shows that growing

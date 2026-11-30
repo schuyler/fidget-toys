@@ -138,7 +138,7 @@ export const NEUTRAL = -1;
  * @property {Uint8Array} built     fleets built at each settlement this turn
  * @property {Relic[]} relics      the relics, in placement order; a relic's id is its index
  * @property {Stack[]} stacks
- * @property {Neutral[]} neutrals   neutral systems, [] when off; a taken one is removed
+ * @property {Neutral[]} neutrals   neutral systems; a taken one is removed
  * @property {Civ[]} civs
  * @property {number} turn          half-turns played: civ turn+0 = first player
  * @property {number} current       civ whose turn it is

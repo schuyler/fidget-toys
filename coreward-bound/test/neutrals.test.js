@@ -1,6 +1,4 @@
-// Neutral systems (optional rule): tests written before the feature exists.
-// The sim is imported as a namespace so that the new exports (neutralAt,
-// territoryOf, NEUTRAL) are simply undefined until they are written.
+// Neutral systems (from #49): always on, and found by each civ for itself.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as sim from '../src/sim.js';
@@ -25,7 +23,8 @@ function board({ towns = [], stacks = [], params = {} } = {}) {
     for (const civ of game.civs) civ.known[i] = 1;
   }
   for (const [cell, owner, value = 1] of towns) { game.owner[cell] = owner; game.value[cell] = value; }
-  game.stacks = stacks.map(([cell, owner, fleets, relics = 0]) => ({ owner, cell, fleets, ready: fleets, idle: fleets, relics }));
+  game.relics = [];
+  game.stacks = stacks.map(([cell, owner, fleets]) => ({ owner, cell, fleets, ready: fleets, idle: fleets, relic: -1 }));
   game.epoch++;
   return game;
 }
@@ -38,16 +37,16 @@ function rig(game, rolls) {
   return queue;
 }
 
-/** A board with the setting on and no neutrals yet: each test places its own. */
+/** A board with no neutrals yet: each test places its own. */
 function nboard(opts = {}) {
-  const game = board({ ...opts, params: { neutrals: 2, ...(opts.params ?? {}) } });
+  const game = board(opts);
   game.neutrals = [];
   return game;
 }
 
 /** Put a neutral on a hex (value defaults to the hex's potential, garrison to value + 1). */
-function place(game, cell, { value = game.potential[cell], fleets = value + 1, rp = 0, revealed = false } = {}) {
-  const n = { cell, value, fleets, rp, revealed };
+function place(game, cell, { value = game.potential[cell], fleets = value + 1, rp = 0, seen = 0 } = {}) {
+  const n = { cell, value, fleets, rp, seen };
   game.neutrals.push(n);
   return n;
 }
@@ -70,10 +69,10 @@ const asCiv1 = (game) => { game.current = 1; game.turn = 1; };
 
 // ---------------------------------------------------------------- placement
 
-test('neutrals on: 4 neutrals on every seed and size, symmetric, on arms, spaced', () => {
+test('always on: 4 neutrals on every seed and size, symmetric, on arms, spaced', () => {
   for (const galaxy of SIZES) {
     for (let seed = 1; seed <= 40; seed++) {
-      const game = createGame({ galaxy, seed, neutrals: 2 });
+      const game = createGame({ galaxy, seed });
       const g = game.grid, p = game.params;
       const label = `${galaxy} seed ${seed}`;
       assert.ok(Array.isArray(game.neutrals), `${label}: game.neutrals exists`);
@@ -89,7 +88,7 @@ test('neutrals on: 4 neutrals on every seed and size, symmetric, on arms, spaced
         assert.equal(n.value, game.potential[n.cell], `${label}: value is the hex's potential`);
         assert.equal(n.fleets, n.value + p.neutralGarrison, `${label}: garrison starts at value + 1`);
         assert.equal(n.rp, 0);
-        assert.equal(n.revealed, false, `${label}: hidden at the start`);
+        assert.equal(n.seen, 0, `${label}: hidden at the start`);
       }
       for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
         assert.ok(hexDist(g, cells[i], cells[j]) >= p.neutralGap, `${label}: neutrals ${i},${j} >= ${p.neutralGap} apart`);
@@ -98,72 +97,54 @@ test('neutrals on: 4 neutrals on every seed and size, symmetric, on arms, spaced
   }
 });
 
-// Hard-coded from the code before neutrals existed (FNV over terrain, potential,
-// beacon, dust, homes, offers, relic hexes and rng.state() right after createGame).
-const OFF_FINGERPRINTS = {
-  small: { 1: 2240781249, 2: 3649234078, 7: 1607538469, 42: 3878239883 },
-  medium: { 1: 389427794, 2: 2251896991, 7: 694448175, 42: 687285298 },
-  large: { 1: 3484247558, 2: 1389135417, 7: 4012942556, 42: 3873353140 },
-};
-function fingerprint(game) {
-  let h = 2166136261 >>> 0;
-  const mix = (x) => { h = Math.imul(h ^ (x & 0xffff), 16777619) >>> 0; h = Math.imul(h ^ (x >>> 16), 16777619) >>> 0; };
-  for (const arr of [game.terrain, game.potential, game.beacon, game.dust]) for (const x of arr) mix(x);
-  for (const civ of game.civs) { mix(civ.home); for (const t of civ.offer) mix(t); mix(-1); }
-  for (let i = 0; i < game.grid.N; i++) if (game.relicAt[i]) { mix(i); mix(game.relicAt[i]); }
-  mix(game.rng.state());
-  return h;
-}
-
-test('neutrals off (the default) leave a new game exactly as it was', () => {
-  for (const galaxy of SIZES) {
-    for (const [seed, want] of Object.entries(OFF_FINGERPRINTS[galaxy])) {
-      assert.equal(fingerprint(createGame({ galaxy, seed: Number(seed) })), want, `${galaxy} seed ${seed}`);
-      assert.equal(fingerprint(createGame({ galaxy, seed: Number(seed), neutrals: 0 })), want, `${galaxy} seed ${seed}, neutrals: 0`);
-    }
-  }
-});
-
 // ---------------------------------------------------------------- discovery
 
-test('a landing 2 hexes from a neutral reveals it, to both civs, and a landing 3 away does not', () => {
+test('a landing 2 hexes from a neutral reveals it to that civ only, and a landing 3 away does not', () => {
   // 3 away: nothing happens
   const far = nboard();
   const nf = place(far, at(far, 0, 7));
   const rf = route(far, nf.cell, 3);
-  far.stacks = [{ owner: 0, cell: rf.src, fleets: 3, ready: 3, idle: 3, relics: 0 }];
+  far.stacks = [{ owner: 0, cell: rf.src, fleets: 3, ready: 3, idle: 3, relic: -1 }];
   const evFar = jump(far, rf.src, rf.land);
   assert.ok(Array.isArray(evFar));
-  assert.equal(nf.revealed, false, 'not revealed from 3 away');
+  assert.equal(nf.seen, 0, 'not revealed from 3 away');
   assert.ok(!evFar.some((e) => e.type === 'reveal'));
 
   // 1 away also counts: the territory is every hex within 2
   const near = nboard();
   const nn = place(near, at(near, 0, 7));
   const rn = route(near, nn.cell, 1);
-  near.stacks = [{ owner: 0, cell: rn.src, fleets: 3, ready: 3, idle: 3, relics: 0 }];
+  near.stacks = [{ owner: 0, cell: rn.src, fleets: 3, ready: 3, idle: 3, relic: -1 }];
   assert.ok(Array.isArray(jump(near, rn.src, rn.land)));
-  assert.equal(nn.revealed, true, 'revealed from 1 away');
+  assert.equal(nn.seen, 1, 'revealed from 1 away');
 
-  // 2 away, by either civ
+  // 2 away, by either civ: revealed to the finder alone
   for (const civ of [0, 1]) {
     const game = nboard();
     const n = place(game, at(game, 0, 7));
     const { land, src } = route(game, n.cell, 2);
     if (civ === 1) asCiv1(game);
-    game.stacks = [{ owner: civ, cell: src, fleets: 3, ready: 3, idle: 3, relics: 0 }];
+    game.stacks = [{ owner: civ, cell: src, fleets: 3, ready: 3, idle: 3, relic: -1 }];
     for (const c of game.civs) c.known[n.cell] = 0;
     const ev = jump(game, src, land);
     assert.ok(Array.isArray(ev), `civ ${civ}: jump allowed`);
-    assert.equal(n.revealed, true, `civ ${civ}: revealed`);
+    assert.equal(n.seen, 1 << civ, `civ ${civ}: revealed to it, not its rival`);
     assert.deepEqual(ev.filter((e) => e.type === 'reveal'), [{ type: 'reveal', civ, cell: n.cell }]);
-    for (const c of game.civs) assert.equal(c.known[n.cell], 1, `civ ${civ}: the neutral's hex is known to both`);
-    // already revealed: a second landing finds nothing new
-    game.stacks.push({ owner: 1 - civ, cell: src, fleets: 3, ready: 3, idle: 3, relics: 0 });
+    assert.equal(game.civs[civ].known[n.cell], 1, `civ ${civ}: the finder knows the neutral's hex`);
+    assert.equal(game.civs[1 - civ].known[n.cell], 0, `civ ${civ}: its rival doesn't`);
+    // the rival has to find it for itself
+    game.stacks.push({ owner: 1 - civ, cell: src, fleets: 3, ready: 3, idle: 3, relic: -1 });
     game.current = 1 - civ;
     const ev2 = jump(game, src, land);
     assert.ok(Array.isArray(ev2));
-    assert.ok(!ev2.some((e) => e.type === 'reveal'), 'revealed only once');
+    assert.deepEqual(ev2.filter((e) => e.type === 'reveal'), [{ type: 'reveal', civ: 1 - civ, cell: n.cell }]);
+    assert.equal(n.seen, 3);
+    // a civ that has already found it finds nothing new
+    game.current = civ;
+    game.stacks.push({ owner: civ, cell: src, fleets: 3, ready: 3, idle: 3, relic: -1 });
+    const ev3 = jump(game, src, land);
+    assert.ok(Array.isArray(ev3));
+    assert.ok(!ev3.some((e) => e.type === 'reveal'), 'revealed only once to each civ');
   }
 });
 
@@ -172,14 +153,14 @@ test('a stack that dies on landing in a territory still reveals the neutral', ()
   const n = place(game, at(game, 0, 7));
   const { land, src } = route(game, n.cell, 2);
   game.stacks = [
-    { owner: 0, cell: src, fleets: 1, ready: 1, idle: 1, relics: 0 },
-    { owner: 1, cell: land, fleets: 9, ready: 9, idle: 9, relics: 0 },
+    { owner: 0, cell: src, fleets: 1, ready: 1, idle: 1, relic: -1 },
+    { owner: 1, cell: land, fleets: 9, ready: 9, idle: 9, relic: -1 },
   ];
   rig(game, [1, 6, 1, 6]);
   const ev = jump(game, src, land);
   assert.ok(Array.isArray(ev));
   assert.equal(sim.stackAt(game, 0, land), null, 'the landing stack died');
-  assert.equal(n.revealed, true);
+  assert.equal(n.seen, 1);
   assert.ok(ev.some((e) => e.type === 'reveal' && e.civ === 0 && e.cell === n.cell));
 });
 
@@ -193,7 +174,7 @@ test('founding is refused on every hex of a territory, own hex included, and all
   assert.equal(territory.length, 19);
   for (const cell of territory) {
     const game = nboard({ stacks: [[cell, 0, 4]] });
-    place(game, N, { fleets: cell === N ? 0 : 4, revealed: true });
+    place(game, N, { fleets: cell === N ? 0 : 4, seen: 3 });
     assert.match(buildOptions(game, cell).found ?? '', /territory/i, `hex ${cell} at distance ${hexDist(game.grid, cell, N)}`);
     const r = found(game, cell);
     assert.ok('error' in r, 'found() refuses');
@@ -201,17 +182,17 @@ test('founding is refused on every hex of a territory, own hex included, and all
   // 3 away is open ground
   const outside = cellsAt(probe, N, 3)[0];
   const open = nboard({ stacks: [[outside, 0, 4]] });
-  place(open, N, { revealed: true });
+  place(open, N, { seen: 3 });
   assert.equal(buildOptions(open, outside).found, null);
 
   // take the neutral for real, then a stack elsewhere in its territory may found
   const game = nboard();
-  const n = place(game, N, { fleets: 0, revealed: true });
+  const n = place(game, N, { fleets: 0, seen: 3 });
   const { land: stayer } = route(game, N, 2);
   const hop = nbrs(game, N)[0];
   game.stacks = [
-    { owner: 0, cell: hop, fleets: 3, ready: 3, idle: 3, relics: 0 },
-    { owner: 0, cell: stayer, fleets: 4, ready: 4, idle: 4, relics: 0 },
+    { owner: 0, cell: hop, fleets: 3, ready: 3, idle: 3, relic: -1 },
+    { owner: 0, cell: stayer, fleets: 4, ready: 4, idle: 4, relic: -1 },
   ];
   assert.ok(buildOptions(game, stayer).found, 'refused before the take');
   rig(game, [6, 6, 6]);
@@ -227,9 +208,9 @@ test('founding is refused on every hex of a territory, own hex included, and all
 test('landing on a neutral fights its garrison, which defends with +1; clearing it leads to the take roll', () => {
   assert.equal(sim.NEUTRAL, -1, 'sim.NEUTRAL is -1');
   const game = nboard();
-  const n = place(game, at(game, 0, 7), { fleets: 8, revealed: true });
+  const n = place(game, at(game, 0, 7), { fleets: 8, seen: 3 });
   const src = nbrs(game, n.cell)[0];
-  game.stacks = [{ owner: 0, cell: src, fleets: 30, ready: 30, idle: 30, relics: 0 }];
+  game.stacks = [{ owner: 0, cell: src, fleets: 30, ready: 30, idle: 30, relic: -1 }];
   // attacker 6 -> floor(30*6/10) = 18 kills the 8 in one round; garrison (8+1)*6/10 = 5 hits back (4 without the +1, 6 with +2)
   rig(game, [6, 6, 6]);
   const ev = jump(game, src, n.cell);
@@ -249,10 +230,10 @@ test('landing on a neutral fights its garrison, which defends with +1; clearing 
 
 test('taking a cleared neutral: value - 1, founded this turn, tech -1, neutral gone', () => {
   const game = nboard();
-  const n = place(game, at(game, 0, 7), { value: 3, fleets: 0, revealed: true });
+  const n = place(game, at(game, 0, 7), { value: 3, fleets: 0, seen: 3 });
   const src = nbrs(game, n.cell)[0];
   game.turn = 4; game.current = 0;
-  game.stacks = [{ owner: 0, cell: src, fleets: 3, ready: 3, idle: 3, relics: 0 }];
+  game.stacks = [{ owner: 0, cell: src, fleets: 3, ready: 3, idle: 3, relic: -1 }];
   rig(game, [6, 6]);
   const ev = jump(game, src, n.cell);
   assert.ok(Array.isArray(ev));
@@ -271,9 +252,9 @@ test('taking a cleared neutral: value - 1, founded this turn, tech -1, neutral g
 
 test('a failed take stays and retries at the start of that civ\'s next turn, not the rival\'s', () => {
   const game = nboard();
-  const n = place(game, at(game, 0, 7), { value: 3, fleets: 0, revealed: true });
+  const n = place(game, at(game, 0, 7), { value: 3, fleets: 0, seen: 3 });
   const src = nbrs(game, n.cell)[0];
-  game.stacks = [{ owner: 0, cell: src, fleets: 1, ready: 1, idle: 1, relics: 0 }];
+  game.stacks = [{ owner: 0, cell: src, fleets: 1, ready: 1, idle: 1, relic: -1 }];
   // need value 3 + 4 = 7: a 3 and one fleet (4) fails, though it would pass a wrong need of 4; a 6 and one fleet succeeds
   const queue = rig(game, [3, 6]);
   const ev = jump(game, src, n.cell);
@@ -301,7 +282,7 @@ test('a besieged neutral builds nothing, while a free one grows', () => {
   const game = nboard();
   const besiegedN = place(game, at(game, 0, 7), { fleets: 0 });
   const freeN = place(game, rotate(game.grid, besiegedN.cell), { fleets: 1 });
-  game.stacks = [{ owner: 0, cell: besiegedN.cell, fleets: 1, ready: 1, idle: 1, relics: 0 }];
+  game.stacks = [{ owner: 0, cell: besiegedN.cell, fleets: 1, ready: 1, idle: 1, relic: -1 }];
   rig(game, Array(60).fill(1));                    // the siege retries never succeed
   for (let round = 0; round < 4; round++) { endTurn(game); endTurn(game); }
   assert.ok(game.neutrals.includes(besiegedN), 'still a neutral');
@@ -334,7 +315,7 @@ test('a stack landing in a territory is raided when the turn ends, not during it
   const game = nboard();
   const n = place(game, at(game, 0, 7), { fleets: 4 });
   const { land, src } = route(game, n.cell, 2);
-  game.stacks = [{ owner: 0, cell: src, fleets: 6, ready: 6, idle: 6, relics: 0 }];
+  game.stacks = [{ owner: 0, cell: src, fleets: 6, ready: 6, idle: 6, relic: -1 }];
   const ev = jump(game, src, land);
   assert.ok(Array.isArray(ev));
   assert.ok(!ev.some((e) => e.type === 'raid' || (e.type === 'combat' && (e.attacker === -1 || e.defender === -1))), 'nothing during the turn');
@@ -351,13 +332,13 @@ test('a raid hits the weakest stack of the civ whose turn ends, inside the terri
   const [a, c, e] = cellsAt(game, N, 2);
   const outside = cellsAt(game, N, 3)[0];
   game.stacks = [
-    { owner: 0, cell: a, fleets: 2, ready: 2, idle: 2, relics: 0 },       // the weakest in the territory, though not the nearest
-    { owner: 0, cell: inner, fleets: 3, ready: 3, idle: 3, relics: 0 },   // nearer, but stronger
-    { owner: 0, cell: c, fleets: 4, ready: 4, idle: 4, relics: 0 },
-    { owner: 0, cell: outside, fleets: 1, ready: 1, idle: 1, relics: 0 }, // weaker still, but outside
-    { owner: 1, cell: e, fleets: 1, ready: 1, idle: 1, relics: 0 },       // the rival's: not raided on civ 0's turn
+    { owner: 0, cell: a, fleets: 2, ready: 2, idle: 2, relic: -1 },       // the weakest in the territory, though not the nearest
+    { owner: 0, cell: inner, fleets: 3, ready: 3, idle: 3, relic: -1 },   // nearer, but stronger
+    { owner: 0, cell: c, fleets: 4, ready: 4, idle: 4, relic: -1 },
+    { owner: 0, cell: outside, fleets: 1, ready: 1, idle: 1, relic: -1 }, // weaker still, but outside
+    { owner: 1, cell: e, fleets: 1, ready: 1, idle: 1, relic: -1 },       // the rival's: not raided on civ 0's turn
   ];
-  place(game, N, { fleets: 6, revealed: true });
+  place(game, N, { fleets: 6, seen: 3 });
   rig(game, Array(40).fill(1));
   const ev = endTurn(game);
   const raids = ev.filter((x) => x.type === 'raid');
@@ -369,9 +350,9 @@ test('a raid hits the weakest stack of the civ whose turn ends, inside the terri
 
 test('raiders sent are all but 1 of the garrison; survivors return to it', () => {
   const game = nboard();
-  const n = place(game, at(game, 0, 7), { fleets: 5, revealed: true });
+  const n = place(game, at(game, 0, 7), { fleets: 5, seen: 3 });
   const { land } = route(game, n.cell, 2);
-  game.stacks = [{ owner: 0, cell: land, fleets: 1, ready: 1, idle: 1, relics: 0 }];
+  game.stacks = [{ owner: 0, cell: land, fleets: 1, ready: 1, idle: 1, relic: -1 }];
   rig(game, [1, 1, 1, 1]);  // raiders hit for max(1, 4/10) = 1; the lone fleet hits for 1: it dies, 3 raiders live
   const ev = endTurn(game);
   const raid = ev.find((e) => e.type === 'raid');
@@ -386,12 +367,25 @@ test('raiders sent are all but 1 of the garrison; survivors return to it', () =>
   assert.equal(n.fleets, 1 + 3, 'the kept fleet plus the survivors');
 });
 
+test('a raid that destroys a carrier drops its relic where it stood', () => {
+  const game = nboard();
+  const n = place(game, at(game, 0, 7), { fleets: 5, seen: 1 });
+  const { land } = route(game, n.cell, 2);
+  game.relics.push({ start: land, cell: -1, held: false, seen: 1 });
+  game.stacks = [{ owner: 0, cell: land, fleets: 1, ready: 1, idle: 1, relic: 0 }];
+  rig(game, [1, 1, 1, 1]); // as above: the lone fleet dies
+  const ev = endTurn(game);
+  assert.equal(sim.stackAt(game, 0, land), null);
+  assert.ok(ev.some((e) => e.type === 'drop' && e.cell === land));
+  assert.deepEqual(game.relics[0], { start: land, cell: land, held: false, seen: 1 }, 'lying there, no new finder');
+});
+
 test('a neutral with fewer than raidMin fleets does not raid', () => {
   const run = (fleets, params) => {
     const game = nboard({ params });
-    const n = place(game, at(game, 0, 7), { fleets, revealed: true });
+    const n = place(game, at(game, 0, 7), { fleets, seen: 3 });
     const { land } = route(game, n.cell, 2);
-    game.stacks = [{ owner: 0, cell: land, fleets: 2, ready: 2, idle: 2, relics: 0 }];
+    game.stacks = [{ owner: 0, cell: land, fleets: 2, ready: 2, idle: 2, relic: -1 }];
     rig(game, Array(40).fill(1));
     return endTurn(game).filter((e) => e.type === 'raid');
   };
@@ -407,7 +401,7 @@ test('a neutral with fewer than raidMin fleets does not raid', () => {
 
 /** Play a CPU-vs-CPU game, calling onAct for each action; returns the game. */
 function playCpu(galaxy, seed, onAct) {
-  const game = createGame({ galaxy, seed, neutrals: 2 });
+  const game = createGame({ galaxy, seed });
   const ais = [createAI(0, seed * 3 + 1, { level: 'hard' }), createAI(1, seed * 7 + 2, { level: 'hard' })];
   for (let k = 0; game.winner < 0; k++) {
     assert.ok(k < 20000, `${galaxy} seed ${seed}: the game finishes`);
@@ -434,13 +428,13 @@ test('the same seed and CPUs replay to the same states with neutrals on', () => 
     assert.deepEqual(second.neutrals, first.neutrals, `${galaxy}: identical neutrals at the end`);
   }
   // and the game really did start with neutrals
-  assert.equal(createGame({ seed: 1234, neutrals: 2 }).neutrals?.length, 4);
+  assert.equal(createGame({ seed: 1234 }).neutrals?.length, 4);
 });
 
 test('CPU smoke: a CPU-vs-CPU game with neutrals on finishes with no refused action, on each galaxy size', () => {
   for (const galaxy of SIZES) {
     for (const seed of [1, 2]) {
-      assert.equal(createGame({ galaxy, seed, neutrals: 2 }).neutrals?.length, 4, `${galaxy}: neutrals placed`);
+      assert.equal(createGame({ galaxy, seed }).neutrals?.length, 4, `${galaxy}: neutrals placed`);
       const refused = [];
       const game = playCpu(galaxy, seed, (a, ev) => { if ('error' in ev) refused.push({ a, error: ev.error }); });
       assert.deepEqual(refused, [], `${galaxy} seed ${seed}: no refused actions`);

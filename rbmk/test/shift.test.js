@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, tick, isOver, TICK } from '../src/shift.js';
+import { createGame, tick, isOver, TICK, byTheBook, warning, wouldMelt, scramVerdict, snapshotGame } from '../src/shift.js';
 import { DEFAULTS } from '../src/sim.js';
 import { upsetSchedule } from '../src/upsets.js';
 
@@ -58,4 +58,41 @@ test('upsets reach the reactor on schedule, whatever the operator does', () => {
   assert.deepEqual(a.map(([k, l]) => [k, l]), due.map((u) => [u.kind, u.loss]));
   // Handed over at the first tick at or after its start (a tick is 4 game seconds).
   a.forEach(([, , at], i) => assert.ok(at >= due[i].at && at < due[i].at + 2 * TICK * DEFAULTS.xenonScale));
+});
+
+test('what the authorities make of AZ-5: heroism, the sack, or sabotage', () => {
+  const run = (/** @type {number} */ rods, ticks = 60) => {
+    const g = createGame(3);
+    if (rods) tick(g, { rodsTarget: rods });
+    for (let i = 0; i < ticks; i++) tick(g);
+    return g;
+  };
+  const calm = run(0);
+  assert.ok(byTheBook(calm) && !warning(calm) && !wouldMelt(calm));
+  assert.equal(scramVerdict(calm), 'sabotage', 'a healthy reactor');
+
+  // Rods pulled, but not below the minimum: a runaway inside the rules.
+  const surge = run(20);
+  assert.ok(byTheBook(surge) && wouldMelt(surge));
+  // The same runaway after breaking the rules earlier in the shift: rods
+  // below 15 once, or pressure above the relief valves once.
+  for (const broke of [{ minRods: 14 }, { maxP: 78.5 }]) {
+    const g = snapshotGame(surge);
+    Object.assign(g.book, broke);
+    assert.ok(!byTheBook(g));
+    assert.equal(scramVerdict(g), 'sacked', JSON.stringify(broke));
+  }
+  const before = JSON.stringify(surge);
+  assert.equal(scramVerdict(surge), 'heroic');
+  assert.equal(JSON.stringify(surge), before, 'the what-if runs on a copy');
+  tick(surge, { scram: true });
+  let n = 0;
+  while (!isOver(surge) && n++ < 30 * 60) tick(surge);
+  assert.equal(surge.reactor.status, 'shutdown', 'and the scram does save it');
+
+  // The book is kept by the game as it runs.
+  const g = createGame(3);
+  tick(g, { pTarget: 80 });
+  for (let i = 0; i < 600; i++) tick(g);
+  assert.ok(g.book.maxP > 78 && !byTheBook(g), 'pressure into the relief valves breaks the rules');
 });

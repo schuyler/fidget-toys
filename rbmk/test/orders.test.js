@@ -167,6 +167,24 @@ test('an order held in band is met (+5, capped at 100); one mostly out is missed
   assert.deepEqual([sh.met, sh.missed], [2, 1]);
 });
 
+test('the ledger books every point the rating gains or loses, after the cap', () => {
+  const sh = createShift(4, { visitGap: [90, 90] }), s = createReactor();
+  s.rods = 10 / s.params.rodCount; // every visit is a reprimand
+  s.reliefTime = 0;
+  // In band, then out for part of each order, with the relief valves open now and then.
+  drive(sh, s, 12 * HOUR, (o) => {
+    if (s.clock % (3 * HOUR) < 600) s.reliefTime += 30;
+    return s.clock < o.deadline + 0.9 * (o.end - o.deadline) ? o.target : 0;
+  });
+  const L = sh.ledger;
+  for (const k of ['hold', 'out', 'met', 'reprimand', 'relief']) assert.ok(L[k] !== 0, `${k} booked`);
+  assert.ok(L.hold > 0 && L.met > 0 && L.out < 0 && L.reprimand < 0 && L.relief < 0);
+  const sum = L.hold + L.out + L.met + L.reprimand + L.relief;
+  // Sacking clamps the rating to 0, the one change the ledger doesn't book.
+  if (sh.status === 'sacked') assert.ok(P.startRating + sum <= 1e-9);
+  else assert.ok(Math.abs(P.startRating + sum - sh.rating) < 1e-9, `${P.startRating + sum} vs ${sh.rating}`);
+});
+
 test('relief valves cost rating for the time they are open', () => {
   const sh = createShift(1, noVisits), s = createReactor();
   setOutput(s, sh.order.target);

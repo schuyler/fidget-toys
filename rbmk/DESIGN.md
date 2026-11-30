@@ -66,7 +66,7 @@ the test: each thing on the panel has to say what to do about it.
 - **Rods and pressure**: the slider thumb is the target, a mark under it
   where they really are. The rods slider is red below 15 rods (the rule),
   the pressure slider above 78 bar (relief valves).
-- **Lamps**: short period (flashing), pump trip (with the flow while it
+- **Lamps**: power surge (the short-period alarm; flashing), pump trip (with the flow while it
   lasts), dryout, relief valves, fuel damage, slow motion, AZ-5.
 
 Dropped from the panel: thermal power (always MWe ÷ 0.31), pump flow as a
@@ -270,6 +270,33 @@ dX/dt = yX · n + λI · I − λX · X − σ · n · X
   the fuel cooling, the shift ends cleanly. Score = shift time. Scrammed from
   30 rods it's dull and safe. Scrammed from 5 rods in a xenon pit at low
   pressure, the tip effect plus steam can push r past $1.
+- **What the authorities make of AZ-5** (`scramVerdict` in `shift.js`,
+  worked out the moment it's pressed, on a copy of the game):
+  - **Decorated for heroism**: the operator kept to the operating rules
+    all shift (never fewer than 15 rods in, never above the 78 bar relief
+    pressure: `byTheBook`, from `game.book`) and the reactor, left alone,
+    would have melted down within 30 physics seconds (`wouldMelt`: the
+    rods stopped where they are, pressure held, upsets still arriving).
+  - **Sacked**: a meltdown was coming but the rules had been broken, or
+    a warning was showing (a lamp, or power doubling in under 30 s) but
+    nothing worse was coming.
+  - **Put on trial for sabotage**: nothing was wrong at all.
+  - A scram that goes prompt critical is a meltdown, whatever the verdict.
+
+  Why the rules and not "was AZ-5 necessary": probed on the headless
+  bots' scrams, steady rod insertion saved every one, even started 20 s
+  late, so AZ-5 is never strictly necessary (as How to play promises),
+  and "left alone, it melts" alone held for almost every scram during a
+  surge, including the operator's own rod pulls. The rule is what the
+  inquiry would ask. The look-ahead is physics time because 30 real
+  seconds in slow motion is only ~7.5 s of reactor. It's short because
+  each physics second is two game minutes of xenon: at 60 s, a night's
+  xenon burning off ran almost any frozen reactor away, and the headless
+  quitter (below) was decorated 75 times in 100 for scramming at its
+  first warning. At 30 s it's 0; at 20 s the greedy bot's heroic scrams
+  in the open-ended game go too. Seeds 101–200, open-ended: greedy's 44
+  safe scrams were 15 heroic and 29 sacked; cautious never scrams. How to
+  score these is the night plan's experiment (below).
 
 **Score** = total hours on shift. The rating already punishes time out of
 tolerance, so the score doesn't count it a second time.
@@ -601,6 +628,86 @@ runaway: a 0.13 s doubling time. 0.98 was the other candidate (greedy
 19/40, gentle 17/40); 0.985 was picked as the smaller change, with
 gentle still clearly behind cautious.
 
+## The night plan (experiment, off by default)
+
+A fixed 8-hour shift (00:00–08:00) that guarantees the 1986 conditions
+at some point, and keeps what happens there unpredictable. It's
+`src/script.js`, switched on with `script: 1` (`createGame` parameters;
+`node rbmk/tools/headless.js 200 script=1`). The browser doesn't use it
+yet.
+
+- **Start**: the day shift's half power, held 2–10 hours (the seed's
+  pick) after full power, so iodine and xenon start high and the pit
+  comes inside the shift (1986: cut to half power at 13:05 on 25 April,
+  held until about 23:10; WNA's sequence of events). A first try started
+  from equilibrium at half power: the pits only reached Xe 1.0–1.1,
+  greedy never went below 28 rods, and nobody melted in 100 nights.
+- **The pit**: one low hold, 100–250 MWe, given between 00:30 and 02:00
+  and held 2–3 hours, over at least 90 minutes before handover. The only
+  low hold of the night; the other orders are load following.
+- **What ends it**, equally likely: nothing; an urgent rise; the turbine
+  test (an order to hold the pit's target, with a coastdown 5–20 minutes
+  in that takes 50–65% of the flow for 20–40 s); the test postponed
+  45–90 minutes (longer in the pit), then held; or a 6 kV bus lost in
+  the pit. Half the nights without a test announce one anyway and then
+  cancel it.
+- **Refusing** (`refuse: 1`, `refuseCost`): an urgent rise or a test can
+  be turned down for rating; the order becomes a hold at the last target
+  and a test's coastdown is called off.
+- The plan is seed-only, on its own RNG stream, and draws the same numbers
+  whatever the trigger.
+
+**Results** (200 nights each, seeds 1–200, checked on 1001–1200). New
+headless operators: *quitter* (cautious, but AZ-5 at the first warning),
+*refuser* / *always* (cautious, refusing in a pit / always), and
+*greedy+r* / *greedy+a* (greedy, refusing below the rule / always).
+
+| Operator | Handover | Sacked | Meltdown | AZ-5 |
+|---|---|---|---|---|
+| cautious | 193 | 7 | 0 | 0 |
+| greedy | 121 | 0 | 59 | 20 (all sacked) |
+| gentle | 133 | 0 | 49 | 18 (all sacked) |
+| idle | 0 | 64 | 136 | 0 |
+| quitter | 0 | 0 | 0 | 200 (all sacked) |
+
+- **Deceptive, as asked.** Every trigger melts the rule-breakers
+  sometimes and not always, and the quiet night is the deadliest
+  (meltdowns among greedy and gentle: nothing 31/74, test 22/88, bus
+  20/90, urgent 20/70, postponed 15/78). The pit is the danger; what
+  ends it only sometimes is. Cautious never melts down under any trigger.
+- **Refusing isn't a real decision, and is dropped for now.** For the
+  careful bot it's only a rating trade: at 10–20 points always refusing
+  scores as well as refusing in a pit or better (cost 10: 86.1 vs 84.8 vs
+  81.9 never), and at 40 never refusing is best. It never decides whether
+  the reactor survives, because cautious is safe either way. For greedy
+  it makes things worse: 59 meltdowns in 200 become 68–71, because a
+  refusal keeps it in the pit, pulling rods against the xenon, where
+  accepting the urgent rise would climb out and burn the xenon off. The
+  1986 lesson isn't "refuse and stay low with the rods out"; it's not
+  being in that state. A refusal that meant something would probably
+  have to end the shift with a sanctioned shutdown, which is a different
+  mechanic (open).
+- **Scores.** Four candidates, scored on the same nights:
+
+  | Score | cautious | gentle | greedy | quitter | idle |
+  |---|---|---|---|---|---|
+  | hours (0 for a meltdown) | 8.0 | 5.8 | 5.4 | 1.2 | 1.3 |
+  | handover: the rating at handover or a heroic AZ-5, else 0 | 81.9 | 63.8 | 59.4 | 0 | 0 |
+  | rating × share of the shift (heroic: whole; sabotage, meltdown: 0) | 81.9 | 70.1 | 66.4 | 14.3 | 0 |
+  | tiered: handover; heroic +25; sacking AZ-5 half of rating×time; sabotage −25; meltdown −50 | 81.9 | 54.7 | 48.2 | 7.2 | −34.0 |
+
+  All four rank cautious first and never reward quitting. Hours can't
+  tell two finished shifts apart, so it's out. Greedy's surviving nights
+  end with a higher rating than cautious (98.6 against 81.9): meeting
+  every order pays per night, and only the meltdowns bring its average
+  down, which is the tension the game wants. Of the rest, **handover** is
+  the simplest to explain (finish the shift, or be decorated, and your
+  rating is your score; anything else is 0) and separates the careful
+  from the reckless as well as the others. Tiered separates more but adds
+  four numbers to tune. No bot ever reached heroism or sabotage in the
+  night, so those parts of each score are untested by bots: heroism
+  needs a runaway inside the rules, which cautious never has.
+
 ## Settings (presets, as in the other toys) (open)
 
 Maybe three: **Pace** (relaxed / standard / brisk: the time scales),
@@ -649,7 +756,14 @@ built for it yet, but steps 2 and 4 should keep it cheap.
    scaling, slow motion. Check the feel in a browser. *Built* (the
    panel, slow motion, `tools/e2e.cjs`). First playtest: the panel was
    cut down to what says what to do, the automatic AZ-5 removed, and the
-   rating made to climb as well as fall.
+   rating made to climb as well as fall. Second playtest: the lamps
+   became a fixed annunciator grid (amber for getting close, red for act
+   now; the pump-trip lamp's changing text was resizing the panel). The
+   band status is its eighth tile: in band, or below/above order, amber
+   before the deadline and red after. AZ-5 got a cover that lies flat
+   beside it when open, instead of a checkbox. The rating got a trend
+   arrow, the end screen says where the rating went (`shift.ledger`), and
+   AZ-5 ends in a verdict (above, "Losing and ending").
 5. The control-panel look: gauges, core map, teletype, printer.
 6. The cutaway mimic board.
 7. End screen: replay chart and point of no return.
@@ -660,6 +774,27 @@ Later: the turbine-test order (pump coastdown), two-player co-op (above), and pl
 pressure needs a reason not to sit at maximum.
 
 ## Open questions
+
+- **Next: earn heroism, and tune the night** (decided after the night
+  plan experiment). Heroism as built rewards the worse response: AZ-5 is
+  never necessary (steady insertion saved every bot runaway, even 20 s
+  late), the verdict swings on the look-ahead (75 → 0 → 0 quitter medals
+  at 60, 30, 20 s), and a by-the-book player only gets a runaway from a
+  sloppy rod pull, which insertion handles better than AZ-5. Plan: tune
+  some upsets (a bus loss or coastdown at low power) to surge faster than
+  the rods can follow even with a healthy margin, then judge necessity
+  instead: after a reaction delay, would steady insertion still melt
+  where the scram saves it? Then AZ-5 is right with a healthy margin and
+  deadly in a pit, which is the 1986 lesson. How to play's "inserting
+  rods is always safe" becomes "always safe, but sometimes too slow".
+  Check the open-ended balance and the night's deception checks after.
+- **Decided so far**: score a fixed-length shift by the rating at
+  handover (or at a heroic AZ-5), anything else 0; refusal dropped (it
+  wasn't a real decision); the sabotage trial stays as flavour (easy to
+  judge, but under handover scoring it scores the same 0 as a sacking).
+  Still to do: the night plan in the browser (start line from
+  `dayHours`, teletype for tests, coastdowns and postponements, an 08:00
+  handover end screen), and difficulty as pace.
 
 - Visual details of the comic style, once there's something to look at.
 - Settings presets (see above).

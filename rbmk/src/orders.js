@@ -20,7 +20,7 @@ import { margin } from './sim.js';
  *
  * @typedef {Object} Order
  * @property {number} index
- * @property {'follow'|'low'|'urgent'} kind
+ * @property {'follow'|'low'|'urgent'|'test'|'hold'} kind  'test': the night plan's turbine test; 'hold': a refused order
  * @property {number} target     MWe
  * @property {number} tol        ± MWe
  * @property {number} start      game s: when it's given
@@ -35,7 +35,7 @@ import { margin } from './sim.js';
  *
  * @typedef {Object} Shift
  * @property {OrderParams} params
- * @property {'on'|'sacked'|'over'} status   'over': AZ-5 or meltdown ended it
+ * @property {'on'|'sacked'|'over'|'done'} status   'over': AZ-5 or meltdown ended it; 'done': handed over at the end of a fixed-length shift
  * @property {number} clock        game s, as far as the rating has been counted
  * @property {number} rating       0..100
  * @property {Order} order         the order in force
@@ -47,12 +47,31 @@ import { margin } from './sim.js';
  * @property {number} reliefSeen   the reactor's reliefTime already charged for
  * @property {number} met
  * @property {number} missed
+ * @property {Ledger} ledger       where the rating went: each source's net points
+ * @property {Order[]} queue       the night plan's orders still to come (empty: the dispatcher's own)
+ * @property {import('./script.js').ScriptedUpset[]} scripted  the plan's upsets still to come
+ * @property {import('./script.js').Note[]} notes  the plan's teletype lines still to come
+ * @property {number} endAt        game s: handover (0: the shift runs until it's lost)
+ * @property {number} prevTarget   the previous order's target (a refusal holds there)
+ * @property {number} refuseCost   rating points to refuse an urgent rise or a test (0: refusing isn't allowed)
+ * @property {string} trigger      the night plan's trigger ('' without a plan), for reports
+ *
+ * @typedef {Object} Ledger
+ * @property {number} hold       gained holding in band (after any cap)
+ * @property {number} out        lost out of band (negative)
+ * @property {number} met        order-met bonuses (after any cap)
+ * @property {number} reprimand  inspectors' reprimands (negative)
+ * @property {number} relief     relief valves (negative)
+ * @property {number} refused    refusing orders (negative)
  *
  * @typedef {{ type: 'order', order: Order }
  *   | { type: 'met', order: Order }
  *   | { type: 'missed', order: Order }
  *   | { type: 'inspection', report: Report }
- *   | { type: 'sacked' }} ShiftEvent
+ *   | { type: 'sacked' }
+ *   | { type: 'note', note: import('./script.js').Note }
+ *   | { type: 'refused', order: Order }
+ *   | { type: 'handover' }} ShiftEvent
  */
 
 const MIN = 60;
@@ -194,7 +213,62 @@ export function createShift(seed, params = {}) {
     order: nextOrder(p, orderRng, null), inBand: 0,
     orderRng, inspectRng, nextVisit: range(inspectRng, p.visitGap[0], p.visitGap[1]) * MIN,
     reports: [], reliefSeen: 0, met: 0, missed: 0,
+    ledger: { hold: 0, out: 0, met: 0, reprimand: 0, relief: 0, refused: 0 },
+    queue: [], scripted: [], notes: [], endAt: 0, prevTarget: p.startMWe, refuseCost: 0, trigger: '',
   };
+}
+
+/**
+ * Change the rating (capped at 100) and book what actually changed to `key`.
+ * @param {Shift} sh @param {keyof Ledger} key @param {number} d
+ */
+function charge(sh, key, d) {
+  const before = sh.rating;
+  sh.rating = Math.min(100, sh.rating + d);
+  sh.ledger[key] += sh.rating - before;
+}
+
+/**
+ * Put the night plan in force (src/script.js): its orders replace the
+ * dispatcher's, its upsets and teletype lines wait their time, and the shift
+ * ends at handover.
+ * @param {Shift} sh @param {import('./script.js').Plan} plan
+ * @param {{ shiftHours: number, refuse: number, refuseCost: number }} sp
+ */
+export function applyPlan(sh, plan, sp) {
+  sh.order = plan.orders[0];
+  sh.queue = plan.orders.slice(1);
+  sh.scripted = [...plan.upsets].sort((a, b) => a.at - b.at);
+  sh.notes = [...plan.notes].sort((a, b) => a.at - b.at);
+  sh.endAt = sp.shiftHours * HOUR;
+  sh.refuseCost = sp.refuse ? sp.refuseCost : 0;
+  sh.trigger = plan.trigger;
+}
+
+/** Whether the order in force can be refused now. @param {Shift} sh */
+export const canRefuse = (sh) => sh.status === 'on' && sh.refuseCost > 0 && (sh.order.kind === 'urgent' || sh.order.kind === 'test');
+
+/**
+ * Refuse the order in force (an urgent rise or a test): it costs rating, the
+ * order becomes a hold at the previous target, and a test's coastdown is
+ * called off. The plan is otherwise unchanged.
+ * @param {Shift} sh @returns {ShiftEvent[]}
+ */
+export function refuseOrder(sh) {
+  if (!canRefuse(sh)) return [];
+  const o = sh.order;
+  charge(sh, 'refused', -sh.refuseCost);
+  sh.scripted = sh.scripted.filter((u) => u.order !== o.index);
+  sh.order = { ...o, kind: 'hold', target: sh.prevTarget, deadline: Math.max(o.deadline, Math.min(o.end, sh.clock + 10 * MIN)) };
+  sh.inBand = 0;
+  return [{ type: 'refused', order: sh.order }];
+}
+
+/** The plan's upsets due by `clock` game seconds. @param {Shift} sh @param {number} clock */
+export function dueScripted(sh, clock) {
+  const out = [];
+  while (sh.scripted.length && sh.scripted[0].at <= clock) out.push(/** @type {import('./script.js').ScriptedUpset} */ (sh.scripted.shift()));
+  return out;
 }
 
 /** Electrical output, MWe. @param {Reactor} s */
@@ -217,20 +291,22 @@ export function updateShift(sh, s) {
   const p = sh.params;
   const mwe = electricMW(s);
 
-  while (sh.clock < s.clock) {
+  const until = sh.endAt ? Math.min(s.clock, sh.endAt) : s.clock;
+  while (sh.clock < until) {
     const o = sh.order;
-    const to = Math.min(s.clock, o.end, sh.nextVisit);
+    const to = Math.min(until, o.end, sh.nextVisit);
     const held = Math.max(0, to - Math.max(sh.clock, o.deadline));
-    if (Math.abs(mwe - o.target) > o.tol) sh.rating -= p.missRate * held / HOUR;
-    else { sh.inBand += held; sh.rating = Math.min(100, sh.rating + holdGain(p, sh.clock) * held / HOUR); }
+    if (Math.abs(mwe - o.target) > o.tol) charge(sh, 'out', -p.missRate * held / HOUR);
+    else { sh.inBand += held; charge(sh, 'hold', holdGain(p, sh.clock) * held / HOUR); }
     sh.clock = to;
 
     if (sh.clock >= o.end) {
       const met = sh.inBand >= p.metShare * (o.end - o.deadline);
-      if (met) { sh.met++; sh.rating = Math.min(100, sh.rating + p.metBonus); }
+      if (met) { sh.met++; charge(sh, 'met', p.metBonus); }
       else sh.missed++;
       events.push({ type: met ? 'met' : 'missed', order: o });
-      sh.order = nextOrder(p, sh.orderRng, o);
+      sh.prevTarget = o.target;
+      sh.order = sh.queue.length ? /** @type {Order} */ (sh.queue.shift()) : nextOrder(p, sh.orderRng, o);
       sh.inBand = 0;
       events.push({ type: 'order', order: sh.order });
     }
@@ -245,20 +321,25 @@ export function updateShift(sh, s) {
     }
   }
 
+  while (sh.notes.length && sh.notes[0].at <= sh.clock) events.push({ type: 'note', note: /** @type {import('./script.js').Note} */ (sh.notes.shift()) });
+
   // Reports reach the teletype late; the reprimand lands with the news.
   while (sh.reports.length && sh.reports[0].at <= sh.clock) {
     const report = /** @type {Report} */ (sh.reports.shift());
-    if (report.reprimand) sh.rating -= p.reprimand;
+    if (report.reprimand) charge(sh, 'reprimand', -p.reprimand);
     events.push({ type: 'inspection', report });
   }
 
-  sh.rating -= p.reliefRate * (s.reliefTime - sh.reliefSeen) / HOUR;
+  if (s.reliefTime > sh.reliefSeen) charge(sh, 'relief', -p.reliefRate * (s.reliefTime - sh.reliefSeen) / HOUR);
   sh.reliefSeen = s.reliefTime;
 
   if (sh.rating <= 0) {
     sh.rating = 0;
     sh.status = 'sacked';
     events.push({ type: 'sacked' });
+  } else if (sh.endAt && sh.clock >= sh.endAt) {
+    sh.status = 'done';
+    events.push({ type: 'handover' });
   }
   return events;
 }
@@ -267,6 +348,7 @@ export function updateShift(sh, s) {
 export function snapshotShift(sh) {
   return {
     ...sh, order: { ...sh.order }, orderRng: { ...sh.orderRng }, inspectRng: { ...sh.inspectRng },
-    reports: sh.reports.map((r) => ({ ...r })),
+    reports: sh.reports.map((r) => ({ ...r })), ledger: { ...sh.ledger },
+    queue: sh.queue.map((o) => ({ ...o })), scripted: sh.scripted.map((u) => ({ ...u })), notes: sh.notes.map((n) => ({ ...n })),
   };
 }

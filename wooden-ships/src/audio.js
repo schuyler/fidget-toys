@@ -130,7 +130,8 @@ export function createSynth(ctx, out) {
   /**
    * A burst of noise through a filter whose cutoff sweeps, with an envelope.
    * @param {{ buf?: AudioBuffer, type?: BiquadFilterType, f0: number, f1?: number, q?: number,
-   *   attack?: number, dur: number, vol: number, at?: number, dest?: AudioNode, rate?: number, swell?: boolean }} o
+   *   attack?: number, dur: number, vol: number, at?: number, dest?: AudioNode, rate?: number, swell?: boolean, sweep?: number }} o
+   *   sweep: seconds the cutoff takes to go from f0 to f1 (default: dur)
    *   swell: rise linearly in amplitude, so the attack is heard as a swell (an
    *   exponential rise does its last 12 dB in the final ~15% of the attack)
    */
@@ -140,7 +141,7 @@ export function createSynth(ctx, out) {
     src.buffer = o.buf ?? white;
     src.playbackRate.value = o.rate ?? 1;
     const f = filter(o.type ?? 'lowpass', o.f0, o.q);
-    if (o.f1 && o.f1 !== o.f0) f.frequency.exponentialRampToValueAtTime(o.f1, t + o.dur);
+    if (o.f1 && o.f1 !== o.f0) f.frequency.exponentialRampToValueAtTime(o.f1, t + (o.sweep ?? o.dur));
     const g = ctx.createGain();
     const a = o.attack ?? 0.003;
     g.gain.setValueAtTime(0.0001, t);
@@ -191,7 +192,9 @@ export function createSynth(ctx, out) {
     // swelling over 30–50 ms, under a crack centred at 200–600 Hz.
     // the crack: instant, low-mid, a thump with body rather than a click
     noise({ type: 'bandpass', f0: 200 + 200 * dark, f1: 120, q: 0.6, attack: 0.001, dur: 0.15, vol: 1.6 * near, at, dest: p });
-    noise({ f0: 600 + 1200 * dark, f1: 200, attack: 0.001, dur: 0.035, vol: 0.4 * near * dark, at, dest: p });
+    noise({ f0: 1000 + 2000 * dark, f1: 300, attack: 0.001, dur: 0.04, vol: 0.7 * near * dark, at, dest: p });
+    // a bright edge at 1–3 kHz: the part of the crack a phone speaker plays
+    noise({ type: 'bandpass', f0: 1200 + 1300 * dark, q: 0.5, attack: 0.001, dur: 0.05, vol: 0.6 * near * dark, at, dest: p });
     // the original gun sound: slowed white noise under a closing low-pass
     noise({ f0: 300 + 600 * dark, f1: 120, attack: 0.001, dur: 0.5, vol: 0.9 * near, at, dest: p, rate: rand(0.5, 0.8) });
     // the rumble swells in over ~35 ms: deep brown noise, and a band at 150–400 Hz
@@ -249,10 +252,14 @@ export function createSynth(ctx, out) {
    * @param {number} vol @param {number} [at]
    */
   function fill(vol, at = 0) {
+    // Told apart from a gun by shape, which survives a small speaker that
+    // plays neither one's deep bass: the fill swells in slowly (linear, ~90
+    // ms) and rises in pitch as the canvas tightens, where a gun cracks in
+    // instantly and falls; and it carries a hiss of cloth.
     const out = canvasOut(sfx);
-    noise({ buf: brown, type: 'bandpass', f0: 150, f1: 105, q: 0.6, attack: 0.07, dur: 0.9, vol: vol * 3, at, dest: out });
-    noise({ buf: brown, f0: 320, f1: 120, attack: 0.07, dur: 1.0, vol: vol * 1.3, at, dest: out });
-    noise({ type: 'bandpass', f0: 500, f1: 250, q: 1, attack: 0.05, dur: 0.25, vol: vol * 0.12, at, dest: out });
+    noise({ buf: brown, type: 'bandpass', f0: 100, f1: 250, sweep: 0.4, q: 0.7, attack: 0.09, swell: true, dur: 0.9, vol: vol * 3, at, dest: out });
+    noise({ buf: brown, f0: 160, f1: 380, sweep: 0.4, attack: 0.09, swell: true, dur: 1.0, vol: vol * 1.3, at, dest: out });
+    noise({ type: 'bandpass', f0: 1500, f1: 2800, sweep: 0.4, q: 0.8, attack: 0.25, swell: true, dur: 0.4, vol: vol * 0.5, at, dest: out });
   }
 
   // --- Gulls -------------------------------------------------------------

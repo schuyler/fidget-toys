@@ -55,6 +55,12 @@ const SCENES = {
     bed: () => ({ wind: 12, speed: 0, luff: 0, shore: Infinity, level: 0 }),
     events: [[0.5, 'gun', 0, 0], [4, 'gun', 300, 0], [7, 'shift'], [10, 'setSail']],
   },
+  // a gun and a sail fill, twice each, for telling them apart
+  'gun-vs-fill': {
+    secs: 10,
+    bed: () => ({ wind: 12, speed: 0, luff: 0, shore: Infinity, level: 0 }),
+    events: [[0.5, 'gun', 0, 0], [3, 'setSail'], [5.5, 'gun', 0, 0], [8, 'setSail']],
+  },
   // the wind rising from 8 to 20 knots, your ship gathering way with it
   wind: {
     secs: 24,

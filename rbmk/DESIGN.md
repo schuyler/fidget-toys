@@ -775,6 +775,27 @@ pressure needs a reason not to sit at maximum.
 
 ## Open questions
 
+- **Next: earn heroism, and tune the night** (decided after the night
+  plan experiment). Heroism as built rewards the worse response: AZ-5 is
+  never necessary (steady insertion saved every bot runaway, even 20 s
+  late), the verdict swings on the look-ahead (75 → 0 → 0 quitter medals
+  at 60, 30, 20 s), and a by-the-book player only gets a runaway from a
+  sloppy rod pull, which insertion handles better than AZ-5. Plan: tune
+  some upsets (a bus loss or coastdown at low power) to surge faster than
+  the rods can follow even with a healthy margin, then judge necessity
+  instead: after a reaction delay, would steady insertion still melt
+  where the scram saves it? Then AZ-5 is right with a healthy margin and
+  deadly in a pit, which is the 1986 lesson. How to play's "inserting
+  rods is always safe" becomes "always safe, but sometimes too slow".
+  Check the open-ended balance and the night's deception checks after.
+- **Decided so far**: score a fixed-length shift by the rating at
+  handover (or at a heroic AZ-5), anything else 0; refusal dropped (it
+  wasn't a real decision); the sabotage trial stays as flavour (easy to
+  judge, but under handover scoring it scores the same 0 as a sacking).
+  Still to do: the night plan in the browser (start line from
+  `dayHours`, teletype for tests, coastdowns and postponements, an 08:00
+  handover end screen), and difficulty as pace.
+
 - Visual details of the comic style, once there's something to look at.
 - Settings presets (see above).
 - ~~**The wait after AZ-5.**~~ Settled: the shift ends once every rod

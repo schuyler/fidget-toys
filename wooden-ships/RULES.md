@@ -785,6 +785,22 @@ Each is a sketch, not a rule yet.
     sprites have their sails fixed fore and aft. The sheet has sails in
     several colours, including blue (`sailLarge (5)`) and red
     (`sailLarge (3)`).
+  - **Light and shadow.** The sun is fixed to the screen, high in the
+    upper left, so shadows fall down and to the right on both devices.
+    A guest's view is turned round, so in world terms their shadows fall
+    the other way; light from below the screen would make raised things
+    look sunken. (`SHADOW_DIR` in `render.js`; the island layer is drawn
+    again when the view turns round.)
+  - A ship sits on the water rather than over it: a pale rim of foam
+    round the hull (brighter as she makes way), and the hull's own soft
+    shadow, tight to her (1.6 m), falling across the foam so the foam
+    shows on the sun's side. The sail casts its shadow farther (5 m),
+    because it's higher, so the shadow turns with the trim and shows it
+    a second time. Shadows are the sprites' own shapes, made once at
+    load. A long drop shadow would make her look like she's hovering.
+  - Cannonballs have a small soft shadow 4 m from them, so they read as
+    in the air. Balls have no height in the sim yet; with charged shots
+    (above) the shadow would stay on the ball's track and the ball rise.
   - `cannonBall`, `explosion1–3` and `fire1–2` cover shots and hits.
     `flag (n)` can be lowered when a ship strikes. `wood (n)` can be
     wreckage from a magazine explosion.
@@ -809,11 +825,32 @@ Each is a sketch, not a rule yet.
     turned any way and given a soft shadow so they show on grass of
     their own green. Tiles without a plant may get a rock instead (about
     1 in 11 sand tiles and 1 in 14 grass tiles of those): plain rocks
-    mostly on sand, mossy ones (64–66) mostly on grass, with no shadow.
-    That scenery is only ever on land.
+    mostly on sand, mossy ones (64–66) mostly on grass, with a tighter
+    shadow. That scenery is only ever on land.
+  - The islands are given depth when their layer is drawn: water paler
+    toward the shore across the shallows; a broken white line of surf
+    1.8–3.8 m off the beach; a darker sand rim round the beach, 1.6 m
+    wide; a faint grain on the sand; and the grass raised off the sand
+    by a darker green rim and a soft shadow cast onto the sand. The rim
+    makes the beach look about a metre wider than where the sim's land
+    begins, which doesn't matter: the sim takes the terrain at a point
+    from the nearest tile corner anyway.
+  - All of that is drawn once, when a chunk of 16 × 16 tiles first comes
+    near the screen, and costs nothing a frame after. The surf, the rims
+    and the grass's shadow are made once per tile piece and stamped
+    under each piece, like the tiles themselves, which draws the same as
+    working them out for a whole island but much faster. The surf's
+    breaks repeat every two tiles, so they run on unbroken from one
+    piece to the next. On a frame that draws no new chunk, the renderer
+    draws one just off screen, so chunks are usually ready before they
+    come into view. Even so, a chunk with land takes about twice as long
+    to draw as before (in a desktop browser, 28 ms instead of 21 for the
+    slowest frame while sailing past islands), so it may drop a frame
+    or two on a slow phone; that's not been measured on a phone.
   - Offshore rocks (the sim's hazard) are the plain grey rocks (48–50),
-    sized to the sim's rock, on a pale patch of broken water with a
-    ring of foam round it, so they read as something to steer clear of.
+    sized to the sim's rock, with a tight shadow on the water, on a
+    lumpy pale patch of broken water inside a broken ring of foam, so
+    they read as something to steer clear of.
     Striking one throws up a ring of spray, and splinters and a crunch
     when it costs crew.
   - A hull sprite is 108 px long for a 40 m ship. So 64 px terrain

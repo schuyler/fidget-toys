@@ -103,8 +103,8 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   }
 
   // 6. The end screen's Settings button, in portrait and on a phone on its
-  // side: it waits until a tap would count, sits clear of the stats and the
-  // spawn bar, opens Settings without leaving the end screen, and New game
+  // side: it waits until a tap would count, sits under the stats (never
+  // beside them) and off the spawn bar, opens Settings without leaving the end screen, and New game
   // there starts a game and hides it.
   for (const vp of [{ width: 390, height: 780 }, { width: 844, height: 390 }]) {
     const tag = `${vp.width}x${vp.height}`;
@@ -115,10 +115,13 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.evaluate(() => dotArmyDebugEnd(0));
     await p.waitForFunction(() => dotArmyDebug().phase === 'over', null, { timeout: 3000 });
     check(await p.isHidden('#over-settings'), `${tag}: Settings button waits before showing`);
+    await p.waitForTimeout(500);
+    check(await p.isHidden('#over-settings'), `${tag}: Settings button still hidden 500 ms in`);
     await p.waitForSelector('#over-settings', { state: 'visible', timeout: 3000 });
     const box = await p.locator('#over-settings').boundingBox();
     const st = (await p.evaluate(() => dotArmyDebug())).overlayBox;
-    check(!!st && (box.y >= st.bottom || box.x >= st.right), `${tag}: Settings button is clear of the stats (button at ${Math.round(box.x)},${Math.round(box.y)}; stats end at x ${Math.round(st?.right)}, y ${Math.round(st?.bottom)})`);
+    check(!!st && box.y >= st.bottom, `${tag}: Settings button is under the stats (button top ${Math.round(box.y)}; stats end at y ${Math.round(st?.bottom)})`);
+    check(Math.abs(box.x + box.width / 2 - vp.width / 2) <= 2, `${tag}: Settings button is centred (centre x ${Math.round(box.x + box.width / 2)} of ${vp.width})`);
     check(box.x >= 0 && box.y >= 0 && box.x + box.width <= vp.width && box.y + box.height <= vp.height, `${tag}: Settings button is on screen`);
     // The spawn bar (render.js hudBar): 10 px tall, centred at y = ch - 20 in portrait, 22 in landscape.
     const barY = vp.height > vp.width ? vp.height - 20 : 22;
@@ -134,7 +137,8 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.click('#over-settings');
     await p.click('#settings-form button[value=apply]');
     await p.waitForFunction(() => ['countdown', 'play'].includes(dotArmyDebug().phase), null, { timeout: 3000 });
-    check(await p.isHidden('#over-settings'), `${tag}: New game from Settings starts a game and hides the button`);
+    const hid = await p.waitForSelector('#over-settings', { state: 'hidden', timeout: 1000 }).then(() => true, () => false);
+    check(hid, `${tag}: New game from Settings starts a game and hides the button`);
   }
 
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join('; ') : ''}`);

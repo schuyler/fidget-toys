@@ -346,6 +346,7 @@ function frame(/** @type {number} */ now) {
     overlay: overlay(),
     hints: now < hintsUntil,
   });
+  placeOverSettings(now);
   requestAnimationFrame(frame);
 }
 
@@ -425,6 +426,7 @@ function overlay() {
       color: COLORS.players[game.winner],
       sub: `${Math.round(game.tick / game.params.tickRate)}s · ${again}`,
       stats: statRows(),
+      room: net ? 0 : OVER_SETTINGS_ROOM,
     };
   }
   return null;
@@ -444,6 +446,24 @@ function statRows() {
       ['Biggest swarm', st.peak[0], st.peak[1]],
     ]),
   };
+}
+
+/** Room the end screen keeps under its stats for the Settings button: a 16 px gap, the 46 px pill, an 8 px margin. */
+const OVER_SETTINGS_ROOM = 16 + 46 + 8;
+
+/**
+ * The end screen's Settings button: against the CPU only (online, the host's
+ * settings rule), and not until a tap would count, so a last tap meant for the
+ * board can't land on it. It goes under the stats, centred; the renderer
+ * moves the end screen up if there isn't room below (a phone on its side).
+ * @param {number} now
+ */
+function placeOverSettings(now) {
+  const btn = $('over-settings');
+  const box = renderer.overlayBox();
+  const show = !net && phase === 'over' && now - overAt > 900 && box !== null;
+  if (btn.hidden !== !show) btn.hidden = !show;
+  if (box && show) btn.style.top = `${Math.round(box.bottom + 16)}px`;
 }
 
 // ---------------------------------------------------------------------------
@@ -518,6 +538,7 @@ $('start-new').addEventListener('click', () => {
   startDialog.close();
   newGame();
 });
+$('over-settings').addEventListener('click', () => { audio.unlock(); openSettings(); });
 $('start-settings').addEventListener('click', () => detour(startDialog, openSettings));
 $('start-rules').addEventListener('click', () => detour(startDialog, () => rulesDialog.showModal()));
 // Escape on the start menu means "just play".
@@ -706,10 +727,13 @@ if (debug) {
   createNetPanel(() => net?.transport.stats() ?? null);
   /** @type {any} */ (window).dotArmyDebug = () => ({
     issueUrl: net?.status === 'desync' ? issueUrl() : null,
+    phase, overlayBox: renderer.overlayBox(),
     tick: game.tick, hash: stateHash(game), status: net?.status, desync: net?.ls?.desyncAt ?? -1,
     winner: game.winner, targets: game.targets.map((t) => [...t]), net: net?.transport.stats() ?? null,
     overlay: (() => { const o = overlay(); return o ? { lines: o.lines, sub: o.sub } : null; })(),
     board: renderer.board,
   });
+  /** End the CPU game now, won by `winner` (0 blue, 1 red): the end screen without playing it out. */
+  /** @type {any} */ (window).dotArmyDebugEnd = (/** @type {number} */ winner) => { if (!net) game.winner = winner; };
 }
 requestAnimationFrame(frame);

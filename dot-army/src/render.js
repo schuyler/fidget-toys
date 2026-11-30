@@ -60,6 +60,8 @@ export function createRenderer(canvas) {
   let dpr = 1, cw = 0, ch = 0;
   let size = 8, ox = 0, oy = 0, bw = 0, bh = 0;
   let portrait = false;
+  /** The end-screen stats table drawn last frame, on screen (see overlayBox). @type {{bottom: number}|null} */
+  let overlayEnd = null;
   // Whose screen this is: one player per screen. Online, the guest's board is
   // turned 180° (flip) so their home is nearest them.
   let view = { flip: false, local: 0 };
@@ -255,6 +257,7 @@ export function createRenderer(canvas) {
 
     ctx.restore();
     drawHud();
+    overlayEnd = null;
     if (ui.overlay) drawOverlay(ui.overlay);
   }
 
@@ -530,20 +533,28 @@ export function createRenderer(canvas) {
     ctx.closePath();
   }
 
-  /** @param {{lines: string[], color?: string, sub?: string}} o */
+  /** @param {{lines: string[], color?: string, sub?: string, stats?: {names: string[], rows: [string, number, number][]}, room?: number}} o  room: px to keep free under the stats */
   function drawOverlay(o) {
     ctx.save();
     ctx.fillStyle = o.stats ? 'rgba(13,16,32,0.78)' : 'rgba(13,16,32,0.35)';
     ctx.fillRect(0, 0, cw, ch);
-    // with a stats table underneath, pull the text toward the middle so it fits
-    const k = o.stats ? 0.1 : 0;
-    ctx.translate(cw / 2, ch * (0.5 - k * 1.5));
+    const big = Math.min(72, Math.max(36, Math.min(cw, ch) * 0.12));
+    const statsTop = (o.lines.length / 2) * big * 1.1 + big * 0.85;
+    // with a stats table underneath, pull the text toward the middle so it
+    // fits, and higher still if that leaves less than o.room under the table
+    // (main.js puts its Settings button there)
+    let y0 = ch / 2;
+    if (o.stats) {
+      const tableEnd = statsTop + statsLine() * (o.stats.rows.length + 0.5);
+      const lowest = portrait ? ch - 25 : ch; // the spawn bar's top in portrait (see drawHud)
+      y0 = Math.min(ch * 0.35, lowest - (o.room ?? 0) - tableEnd);
+    }
+    ctx.translate(cw / 2, y0);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = o.color ?? COLORS.text;
     ctx.shadowColor = o.color ?? '#000';
     ctx.shadowBlur = 20;
-    const big = Math.min(72, Math.max(36, Math.min(cw, ch) * 0.12));
     o.lines.forEach((line, i) => {
       ctx.font = `800 ${big}px system-ui, sans-serif`;
       ctx.fillText(line, 0, (i - (o.lines.length - 1) / 2) * big * 1.1);
@@ -556,17 +567,26 @@ export function createRenderer(canvas) {
       ctx.fillText(o.sub, 0, (o.lines.length / 2) * big * 1.1 + big * 0.3);
       ctx.globalAlpha = 1;
     }
-    if (o.stats) drawStats(o.stats, (o.lines.length / 2) * big * 1.1 + big * 0.85);
+    if (o.stats) {
+      const t = drawStats(o.stats, statsTop);
+      overlayEnd = { bottom: y0 + t };
+    }
     ctx.restore();
+  }
+
+  /** The stats table's line height (its font size × 1.55). */
+  function statsLine() {
+    return Math.max(12, Math.min(15, cw * 0.036)) * 1.55;
   }
 
   /**
    * Two-column stats table, drawn in the overlay's frame.
    * @param {{names: string[], rows: [string, number, number][]}} st @param {number} top
+   * @returns {number} where the table ends, below the overlay's centre
    */
   function drawStats(st, top) {
-    const fs = Math.max(12, Math.min(15, cw * 0.036));
-    const lh = fs * 1.55;
+    const lh = statsLine();
+    const fs = lh / 1.55;
     const xl = -fs * 7.8, xb = fs * 3.4, xr = fs * 7.8;
     ctx.shadowBlur = 0;
     ctx.textBaseline = 'middle';
@@ -589,6 +609,7 @@ export function createRenderer(canvas) {
       ctx.fillStyle = COLORS.players[1];
       ctx.fillText(String(r), xr, y);
     });
+    return top + lh * (st.rows.length + 0.5);
   }
 
   return {
@@ -604,6 +625,8 @@ export function createRenderer(canvas) {
     setView(v) { view = { ...v }; },
     get size() { return size; },
     get board() { return { x: ox, y: oy, w: bw, h: bh }; },
+    /** Where the last frame's end-screen stats table ends, in screen pixels, or null if none was drawn. */
+    overlayBox() { return overlayEnd; },
     /** The space the board gets on the current screen; newGame shapes the board to it. */
     area() { return boardArea(window.innerWidth, window.innerHeight, safeInsets()); },
   };

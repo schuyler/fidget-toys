@@ -76,7 +76,7 @@
       <span class="lamp" id="l-damage" title="The fuel has been above 1200 °C">Fuel damage</span>
       <span class="lamp" id="l-slow" title="Near the edge, time slows down to give you a few more seconds">Slow motion</span>
       <span class="lamp" id="l-az5" title="AZ-5 was pressed: every rod is going in">Scram</span>
-      <span class="lamp band" id="order-status" title="Output against the order: amber while you ramp to it, green in band, red out of band once the deadline passes">—</span>
+      <span class="lamp band" id="order-status" title="Output against the order. Green: in band. Below or above order: amber before the deadline, red (costing rating) after it">—</span>
     </section>
 
     <section class="teletype" aria-label="Teletype">
@@ -144,7 +144,7 @@
         <li><b>Keep at least 15 rods in</b> (the red end of the control rods slider). An inspector checks now and then. With fewer in, steam surges hit harder.</li>
         <li><b>Nothing presses AZ-5 for you.</b> To bring a runaway down, insert rods steadily: they go in one at a time, and that's always safe. <b>AZ-5</b> (tap its cover to open it, then press) drives every rod in at once and ends the shift. With plenty of rods in it's safe. With few in, their graphite tips push power up before the absorber arrives, and in a xenon pit that goes prompt critical.</li>
         <li><b>Pumps trip</b> without warning. Flow falls, steam surges, and power climbs. Catch it with rods.</li>
-        <li><b>Warning lamps</b> light when something needs you: <i>power surge</i> (power doubling in under 15 s: insert rods), <i>pump trip</i>, <i>dryout</i> (too much steam), <i>relief valves</i> (pressure too high), <i>fuel damage</i> (fuel above 1200 °C) and <i>slow motion</i> (time slows near the edge). <i>Scram</i> means AZ-5 was pressed. Hover a lamp for more. On a good shift most of them stay dark.</li>
+        <li><b>Warning lamps</b> light when something needs you: <i>power surge</i> (power doubling in under 15 s: insert rods), <i>pump trip</i>, <i>dryout</i> (too much steam), <i>relief valves</i> (pressure too high), <i>fuel damage</i> (fuel above 1200 °C) and <i>slow motion</i> (time slows near the edge). <i>Scram</i> means AZ-5 was pressed. The last tile is the order: green in band, otherwise <i>below</i> or <i>above order</i>, amber before the deadline and red after it. Hover a lamp for more. On a good shift most of them stay dark.</li>
         <li><b>Score</b> is the hours you last. A meltdown scores nothing. Space pauses.</li>
       </ul>
       <menu><button value="close" class="primary">OK</button></menu>

@@ -126,8 +126,8 @@ let shownLamps = '';
 const AMBER = { doubling: 30, steam: 0.06, pressure: 1.5, temp: 200 };
 
 /**
- * The band tile (and its copy in the phone ticker): amber while ramping to the
- * order, green in band, red and pulsing out of band after the deadline.
+ * The band tile (and its copy in the phone ticker): green in band; outside it,
+ * BELOW or ABOVE ORDER, amber before the deadline and red, pulsing, after.
  * @param {string} text @param {string} state '' | 'amber' | 'in' | 'out'
  */
 function bandTile(text, state) {
@@ -153,11 +153,12 @@ function draw() {
   $('tl-hold').style.width = `${(100 * (o.end - o.deadline)) / span}%`;
   $('tl-now').style.left = `${Math.min(100, (100 * (r.clock - o.start)) / span)}%`;
   const inBand = Math.abs(r.electricMW - o.target) <= o.tol;
+  const side = r.electricMW < o.target ? 'Below order' : 'Above order';
   if (r.clock < o.deadline) {
-    bandTile(inBand ? 'In band' : 'Ramping', inBand ? 'in' : 'amber');
+    bandTile(inBand ? 'In band' : side, inBand ? 'in' : 'amber');
     $('tl-left').textContent = `reach it by ${hhmm(o.deadline)} (${hhmm(o.deadline - r.clock)} left)`;
   } else {
-    bandTile(inBand ? 'In band' : 'Out of band', inBand ? 'in' : 'out');
+    bandTile(inBand ? 'In band' : side, inBand ? 'in' : 'out');
     $('tl-left').textContent = 'holding';
   }
   $('tl-right').textContent = `next order ${hhmm(o.end)}`;

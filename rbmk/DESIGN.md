@@ -652,7 +652,8 @@ built for it yet, but steps 2 and 4 should keep it cheap.
    rating made to climb as well as fall. Second playtest: the lamps
    became a fixed annunciator grid (amber for getting close, red for act
    now; the pump-trip lamp's changing text was resizing the panel), the
-   band status moved into that grid as its eighth tile, AZ-5 got a
+   band status moved into that grid as its eighth tile (in band, or below/above order: amber before the
+   deadline, red after), AZ-5 got a
    cover (lying flat beside it when open) instead of a checkbox, the rating got a trend arrow, and
    the end screen says where the rating went (`shift.ledger`).
 5. The control-panel look: gauges, core map, teletype, printer.

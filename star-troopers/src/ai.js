@@ -87,8 +87,9 @@ const key = (/** @type {number} */ cell, /** @type {boolean} */ air) => cell * 2
  *   and knowing sight depends on height. keep, stayUp and margin override
  *   the faction's STYLES entry for every faction it plays; style: false
  *   plays every faction the default way (the CPU before STYLES).
- *   reserveWeight and focusHexes are for experiments. bombReserve (off)
- *   also values points kept back by the bombs they'd make scatter next stage. onDecide is a
+ *   reserveWeight and focusHexes are for experiments. bombReserve (on;
+ *   0 for the CPU before it) also values points kept back by the bombs
+ *   they'd make scatter next stage (DESIGN.md, Measurements 14). onDecide is a
  *   debugging hook: it sees every candidate and the pick.
  */
 export function createAI(side, seed, opts = {}) {
@@ -98,7 +99,7 @@ export function createAI(side, seed, opts = {}) {
   // What points held back for the second stage are worth, against dodge
   // spent now; and (experimental) how many Meeting hexes to go for (0 = all).
   const reserveWeight = Number(opts.reserveWeight ?? 0.4);
-  const bombReserve = !!opts.bombReserve;
+  const bombReserve = opts.bombReserve ?? true;
   const focusHexes = Number(opts.focusHexes ?? 0);
   /**
    * How it plays a faction: its STYLES entry (unless style: false), with
@@ -570,7 +571,7 @@ function dodgeSaving(game, t, end, foes, see, points, know, bombs = false) {
     const defence = standingDefence(game, t, end.cell, end.air, f.cell);
     saved += meanFireShock(p, attack, defence) - meanFireShock(p, attack, defence + dodge);
   }
-  // With bombReserve: the bombs it would make scatter. A foe's bomb next
+  // And (bombReserve, the default) the bombs it would make scatter. A foe's bomb next
   // stage gets what it has left after a full first stage; the likeliest
   // launcher is the one aiming best, weighted by how many could launch, as
   // threatNextTurn weighs bombs.

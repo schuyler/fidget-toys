@@ -886,6 +886,9 @@ Orrin v Terrans and the mirrors stay within 43–55 throughout.
 - **`airHold` does nothing on Hard** and helps the Vell 7–13 points on
   Easy, widening the gap. Holding from the air isn't the lever, at least
   with this CPU.
+- **Adopted:** A is the CPU's default (`bombReserve: 0` for the CPU before
+  it). The forces table isn't re-measured yet: swarms the original's way
+  (#100) change how the Vell play, so the forces wait for that.
 
 ## After this
 

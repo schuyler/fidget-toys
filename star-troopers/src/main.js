@@ -853,10 +853,10 @@ const cellName = (/** @type {number} */ c) => `(${c % game.grid.W + 1}, ${Math.f
 function shotLine(/** @type {import('./sim.js').Shot} */ s) {
   const roll = s.roll ? `, rolled ${s.roll}` : '';
   if (s.kind === 'blast') {
-    return `<p>Blast ${s.attack} on ${who(s.to)} (terrain ${s.defence})${roll}: ${s.stun ? 'stunned' : s.shock ? `−${s.shock}` : 'no effect'}</p>`;
+    return `<p>Blast ${s.attack} on ${who(s.to)} (terrain ${s.defence})${roll}: ${s.stun ? 'stunned' : s.shock ? `−${s.shock} TP` : 'no effect'}</p>`;
   }
-  const what = s.kind === 'overwatch' ? 'overwatch' : 'fires at';
-  return `<p>${who(s.from)} ${what} ${who(s.to)}: attack ${s.attack} vs defence ${s.defence}${roll}: ${s.miss ? 'miss' : s.shock ? `−${s.shock}` : 'no loss'}</p>`;
+  const what = s.kind === 'overwatch' ? 'fires on overwatch at' : 'fires at';
+  return `<p>${who(s.from)} ${what} ${who(s.to)}: attack ${s.attack} vs defence ${s.defence}${roll}: ${s.miss ? 'miss' : s.shock ? `−${s.shock} TP` : 'no loss'}</p>`;
 }
 
 function renderLog() {
@@ -865,7 +865,7 @@ function renderLog() {
   const { beats, ev, cpuOrders } = show;
   let html = `<h4>Turn ${ev.turn}, stage ${ev.stage}</h4>`;
   for (const b of beats) {
-    if (b.kind === 'fire') { html += `<h4>Fire${b.wave === 'command' ? ' (in command)' : b.wave === 'rest' ? ' (everyone else)' : ''}</h4>`; html += b.shots.map(shotLine).join(''); }
+    if (b.kind === 'fire') { html += `<h4>Fire${b.wave === 'command' ? ' (under command)' : b.wave === 'rest' ? ' (everyone else)' : ''}</h4>`; html += b.shots.map(shotLine).join(''); }
     if (b.kind === 'launch') { html += '<h4>Launches</h4>'; html += b.launches.map((l) => `<p>${who(l.from)} bombs ${cellName(l.aimed)}</p>`).join(''); }
     if (b.kind === 'step' && (b.shots.length || b.blocked.length)) {
       html += `<h4>Step ${b.index + 1}</h4>${b.shots.map(shotLine).join('')}`;
@@ -881,7 +881,7 @@ function renderLog() {
       html += b.shots.map(shotLine).join('');
     }
     if (b.kind === 'end') {
-      html += b.recovered.length ? `<h4>Recovery</h4>${b.recovered.map((r) => `<p>${who(r.id)} +${r.amount}</p>`).join('')}` : '';
+      html += b.recovered.length ? `<h4>Recovery</h4>${b.recovered.map((r) => `<p>${who(r.id)} +${r.amount} TP</p>`).join('')}` : '';
       html += b.captures.map((c) => `<p>${c.to === me ? 'You take' : net ? 'They take' : 'The CPU takes'} the base at ${cellName(c.cell)}</p>`).join('');
     }
   }
@@ -894,7 +894,7 @@ function renderLog() {
     if (o.path.length) parts.push(`move ${o.path.length}`);
     if (o.fire) parts.push(`fire ${o.fire} at ${nameOf(o.target)}`);
     if (o.dodge) parts.push(`dodge ${o.dodge}`);
-    if (o.overwatch) parts.push(`watch ${o.overwatch}`);
+    if (o.overwatch) parts.push(`overwatch ${o.overwatch}`);
     if (o.launch) parts.push(`bomb ${o.launch} at ${cellName(o.launchAt ?? -1)}`);
     html += `<p>${who(t.id)}: ${parts.join(', ') || 'nothing'}</p>`;
   }

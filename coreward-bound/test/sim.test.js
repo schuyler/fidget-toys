@@ -575,8 +575,10 @@ test('seven relics, placed so that their distances from the two homes balance ou
       for (const i of cells) {
         for (const h of homes) assert.ok(hexDist(g, i, h) >= 4, `${label}: at least 4 from a home`);
         for (const n of game.neutrals) assert.ok(hexDist(g, i, n.cell) > DEFAULTS.neutralRange, `${label}: outside a territory`);
-        assert.ok(game.terrain[i] === CORE || within(g, i, 2).some((j) => game.terrain[j] === ARM || game.terrain[j] === PERIPHERY),
-          `${label}: in the core or within 2 of an arm or periphery hex`);
+        const settleable = (j) => (game.terrain[j] === ARM || game.terrain[j] === PERIPHERY)
+          && game.neutrals.every((n) => hexDist(g, j, n.cell) > DEFAULTS.neutralRange);
+        assert.ok(game.terrain[i] === CORE || within(g, i, 2).some(settleable),
+          `${label}: in the core or within 2 of an arm or periphery hex outside any territory`);
       }
       for (let i = 0; i < 7; i++) for (let j = i + 1; j < 7; j++) assert.ok(hexDist(g, cells[i], cells[j]) >= 3, `${label}: at least 3 apart`);
       const d0 = cells.map((i) => hexDist(g, i, homes[0])), d1 = cells.map((i) => hexDist(g, i, homes[1]));

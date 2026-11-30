@@ -343,7 +343,8 @@ function placeNeutrals(game) {
 /**
  * Hide the relics. Candidates are hexes away from both homes, outside every
  * neutral's territory, and either in the core or within 2 of an arm or
- * periphery hex. A draw picks relicCount of them, spaced apart, every
+ * periphery hex that isn't in a territory either (somewhere a settlement
+ * could be founded to anchor sight and delivery). A draw picks relicCount of them, spaced apart, every
  * candidate equally likely; it's kept only if the relics' total and median
  * distances to the two homes are equal and neither civ has relicsToWin of
  * them relicTail or more hexes nearer to it. After relicDraws draws the
@@ -354,7 +355,7 @@ function placeNeutrals(game) {
 function placeRelics(game) {
   const { grid: g, params: p, rng } = game;
   const homes = game.civs.map((c) => c.home);
-  const settleable = (/** @type {number} */ i) => game.terrain[i] === ARM || game.terrain[i] === PERIPHERY;
+  const settleable = (/** @type {number} */ i) => (game.terrain[i] === ARM || game.terrain[i] === PERIPHERY) && !territoryOf(game, i);
   /** @type {number[]} */ const cand = [];
   for (let i = 0; i < g.N; i++) {
     if (homes.some((h) => hexDist(g, i, h) < p.relicHomeGap) || territoryOf(game, i)) continue;

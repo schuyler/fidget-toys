@@ -164,9 +164,10 @@ Getting upwind of your rival lets you steal their wind. **(open)**
 ## Gunnery
 
 - Each ship carries **4 guns a side** (port and starboard).
-- Each player has two fire buttons, one per broadside (see Controls). A
-  press fires that side's loaded guns as a quick ripple, bow to stern,
-  0.1 s apart. The guns are spaced along the middle 30 m of the hull.
+- Each player has two fire buttons, one per broadside (see Controls).
+  Holding one raises that side's guns, and letting go fires its loaded
+  guns as a quick ripple, bow to stern, 0.1 s apart (see Charged shots).
+  The guns are spaced along the middle 30 m of the hull.
 - **Traverse:** each gun can swing up to `traverse` (20°) forward or aft
   of square to the hull. When it fires, it aims at the centre of the
   nearest enemy ship as it is at that moment, with no lead. If the enemy
@@ -175,11 +176,57 @@ Getting upwind of your rival lets you steal their wind. **(open)**
   there are several)**
 - A ball leaves the gun at `muzzleSpeed` in the direction it's aimed,
   plus the ship's own velocity, with a random spread of up to ±3°. It
-  flies straight and flat, and it splashes harmlessly after `gunRange`.
-  Elevation comes later (see Embellishments: charged shots).
+  flies straight over the water and splashes harmlessly at the range the
+  guns were raised to, rising and falling on the way (see Charged
+  shots).
 - A side reloads in `reload` seconds after it fires. Each side has its
   own reload, so you can fire one broadside, turn, and fire the other.
   An arc beside each button shows its reload.
+- **Charged shots.** The longer you hold a fire button, the farther that
+  broadside flies.
+  - A tap flies `tapRange` (200 m). Holding raises the guns evenly, out
+    to `gunRange` (300 m) after `chargeTime` (1 s); holding longer adds
+    nothing. Every shot you can make lands on screen, where you can see
+    it: 200 m is a little under half the view's short side, so a tap
+    covers the middle of the screen and charging the edges. A 200 m tap
+    flies for 1.3 s, and a ship at full speed moves 27 m in that time,
+    less than her length, so a tap at a ship broadside-on to you mostly
+    still hits.
+  - The guns rise only once the side is loaded. A press during reload
+    is remembered, and the guns start rising as soon as she's loaded, so
+    you can press early but holding always costs time: at 40°/s a ship
+    turns 40° in a full charge, twice the traverse, and a ship you're
+    about to rake may get out of your arc. Letting go before she's
+    loaded fires nothing.
+  - Traverse still aims for you, at where the enemy is when you let go,
+    with no lead. So the player decides *when* and *how far*, and the
+    ball still takes up to 2 seconds to arrive.
+  - **Height.** There's no physics. A ball's height, in hull heights, is
+    peak × 4f(1−f), where f is the share of its flight it has flown, and
+    it can hit a hull only while that's at most 1. A tap's peak is 1, so
+    it can hit anywhere along its path. The peak rises evenly with range
+    to the height that leaves only the last `landWindow` (40 m) of a
+    full-range shot low enough to hit, about 2.2 hulls. So a long shot
+    can hit only near where it lands, and within about 40 m of the gun
+    before it has risen; it sails clean over a ship in between. Against
+    a ship broadside-on to you, 12 m deep, a full charge has about 52 m
+    of range to land in, roughly ±9%: fair with the marker on screen
+    (see Controls). Much narrower, and spread and her own way make hits a
+    coin flip; much wider, and charging stops mattering. (Fixed windows
+    of one length don't work: a 200 m tap would need 100 m windows to
+    cover its whole flight, and on a 300 m shot that would be a third of
+    it.) **(open: the window at full range, and the tap range)**
+  - Land stops a ball by the same test: only where it's low enough to
+    hit a hull. A tap stops on any island in its way. A lofted ball
+    passes over an island in the middle of its flight, but not land near
+    the gun or where it comes down, so a long shot can reach a ship
+    sheltering behind an island and a tap can't. **(open: later, chain
+    shot reaching rigging)**
+  - Pressing and letting go are separate inputs (`aim` and `fire`), and
+    the sim counts the ticks between them, so it stays deterministic
+    online. A `fire` with no `aim` before it is a tap.
+  - `tapRange` = `gunRange` gives the game without charged shots: every
+    shot flat to full range.
 - **Hits:** a ball that crosses another ship's hull (a 40 × 12 m
   capsule, checked twice per tick) hits it and is removed. A ship can't
   hit itself. Every hit kills 1 crew. A ship that has struck (including
@@ -215,8 +262,9 @@ Getting upwind of your rival lets you steal their wind. **(open)**
 - **Islands:** a ship that touches an island stops dead and is pushed clear: her move that tick is undone (her
   turn isn't, so she can't get pinned) and she's left drifting away
   from where she touched at `bounce` (1 m/s). It loses no crew. The cost is the speed it lost and the time it
-  takes to get going again. Balls hit islands and
-  stop.
+  takes to get going again. A ball that meets an island
+  while it's low stops there; a lofted ball can pass over one (see
+  Charged shots).
 - **Rocks:** a ship whose hull touches a rock strikes it. As with an
   island, her move that tick is undone (her turn isn't). She loses all her
   way toward the rock and 40% of her way along it, and is pushed off at
@@ -319,6 +367,26 @@ You're blue, and you have the whole screen.
   240 px either side of the middle, so they're never a long reach apart. The left button
   fires whichever broadside is facing your left right now. Each button
   shows a small arrow pointing the way its guns point.
+  - **Hold to fire farther** (see Charged shots); a quick tap is a
+    200 m shot. Letting go fires the side you pressed, even if the
+    buttons have swapped sides meanwhile, and even if your finger has
+    slid off the button.
+  - While you hold one, a faint ring per gun sits on the water where
+    that broadside would land if you let go now, as wide as the ±3°
+    spread, so you can see long shots are looser. The rings slide out
+    from tap range as the guns rise (fainter until she's loaded); there's
+    no charge gauge.
+  - A dashed grey arc runs from your guns to the rings, drawn the same
+    way as the balls, so it shows the shape they'll fly. This breaks the
+    nautical look IDEAS.md asks for, on purpose: the arc teaches you to
+    read a ball's height against its shadow. `?arc=0` turns it off for a
+    playtest without it; it isn't a setting. **(open: whether it stays
+    once the shadows read well on their own)**
+  - The rings take the guesswork out of range, but not the skill. They
+    show where the broadside lands on the enemy as she is now, and she
+    keeps sailing for the up to 2 seconds the balls take to arrive. So a
+    miss always means she moved, never that you misjudged the range.
+    That's the leading skill the slow balls are there for (see Scale).
   - So you never have to work out port and starboard when your ship is
     coming toward you. That's the mirror-image problem anyone who's
     steered a remote-control car toward themselves knows about.
@@ -331,7 +399,7 @@ You're blue, and you have the whole screen.
   [IDEAS.md](IDEAS.md) for the look the interface is aiming for.
 - On a keyboard: → (or D) is always starboard rudder (clockwise) and ←
   (or A) port, as on the wheel; Z (or Q) and X
-  (or E) are the left and right buttons.
+  (or E) are the left and right buttons, held to fire farther.
 - The camera keeps your own ship above the controls along the bottom.
 - **Reduce Motion.** With the system's Reduce Motion setting on (iOS,
   Android, macOS and Windows all have one), a hit or a hard rock strike
@@ -369,7 +437,11 @@ You're blue, and you have the whole screen.
     player who does.
 - It fires a side when a simulated ripple from that side would hit you,
   assuming you hold your course: hard wants two predicted hits, easy
-  one.
+  one. It tries a tap first, then charges every 3 ticks out to a full
+  one (both ships sailing on while it holds, the balls' height counted),
+  and takes the shortest that's good enough. It knows the exact range,
+  so it holds for that long give or take a few ticks: ±2 on hard, ±5 on
+  easy (at a 1 s charge, a tick is about 3 m of range).
 - **Easy** reacts 1 s late, judges your position ±25 m, steers in coarse
   steps, only rakes when it's being chased, and looks for rocks only 70 m
   ahead (land as far as hard does), so it spots them late. With a rock
@@ -407,7 +479,10 @@ You're blue, and you have the whole screen.
 | `turnRate` | 40°/s | Turn rate at full rudder and full steering speed |
 | `steerSpeed` | 3 kts | Forward speed at which the rudder is fully effective |
 | `muzzleSpeed` | 150 m/s | Ball speed relative to the ship, on screen |
-| `gunRange` | 300 m | Distance before a ball splashes |
+| `gunRange` | 300 m | Distance a full charge flies before it splashes |
+| `tapRange` | 200 m | Distance a tap flies; `gunRange` turns charging off |
+| `chargeTime` | 1 s | Real seconds of holding for a full charge |
+| `landWindow` | 40 m | Where a full-range ball is low enough to hit: its last (and first) this many metres |
 | `spread` | ±3° | Random error per ball |
 | `reload` | 5 s | Per side, in real seconds |
 | `traverse` | 20° | How far each gun can swing forward or aft of square |
@@ -550,92 +625,10 @@ Each is a sketch, not a rule yet.
   draw more water and ground on shallows a light ship can cross, which
   would give a small ship somewhere to run)**
 
-- **Charged shots (elevation).** Holding a fire button raises the guns.
-  The longer you hold, the farther the broadside lands, up to
-  `gunRange`. Let go to fire.
-  - A tap fires a flat, short shot, out to a new `tapRange` (start at
-    200 m). Charging covers the rest of the way out to 300 m. The
-    maximum stays at 300 m so that every shot you can make lands on
-    screen, where you can see it: 200 m is a little under half the
-    view's short side, so a tap covers the middle of the screen and
-    charging covers the edges. A 200 m tap flies for 1.3 s, and a ship
-    at full speed (about 20 m/s on screen) moves 27 m in that time, less
-    than her length, so a tap at a ship broadside-on to you mostly
-    still hits. **(open: the tap range. The risk is longer games,
-    because the CPU fires from as far out as it can. Tune it with the
-    headless tool before a playtest.)**
-  - A full charge takes about 1 real second. That's well inside the 5 s
-    reload, and long enough to stop at a chosen range. At 40°/s a ship
-    turns 40° in that second, twice the 20° traverse, so holding has a
-    real cost.
-  - The arc is faked with a height curve and no physics. A ball's
-    height is peak × 4f(1−f), where f is how much of its flight it's
-    done, and it can hit a ship only while that's below the hull's
-    height. The peak grows with range: at `tapRange` it's no higher than
-    the hull, so a tap can hit anywhere along its path, like the MVP's
-    shot. Past that it rises, so a long shot can hit only near the gun
-    and near where it lands. It can sail clean over a ship in between,
-    or splash short of her. Short shots get wide windows and long shots
-    narrow ones, with no special case, and it's still plain arithmetic.
-    (Fixed windows of one length don't work: a 200 m tap would need
-    100 m windows to cover its whole flight, and on a 300 m shot that
-    would be a third of it.)
-  - At full range the landing window should be about one ship length,
-    40 m, so the peak there is about 2.2 times the hull's height (the
-    last 40 m of 300 starts at f = 0.87, where 4f(1−f) ≈ 0.46). Against
-    a ship broadside-on to you, 12 m deep, that's about 52 m of range
-    to land in, roughly ±9%: fair with the marker on screen. Much
-    narrower, and spread and her own way make hits a coin flip; much
-    wider, and charging stops mattering. There's a matching window
-    just after the gun, so a charged shot can still hit a ship within
-    40 m. **(open: the window at full range)**
-  - Traverse still aims for you, at where the enemy is when you let go,
-    with no lead. So the player decides *when* and *how far*, and the
-    ball still takes up to 2 seconds to arrive.
-  - Holding the button costs time. A ship you're about to rake may get
-    out of your arc while you charge.
-  - Online, pressing and letting go are two separate inputs, and the
-    sim counts the ticks between them. That keeps it deterministic, and
-    the other player sees your guns rise, which is their cue to turn
-    away.
-  - The CPU knows the exact range, so it would charge perfectly. It
-    needs an error in its hold time, wider on easy than on hard.
-  - Lofted shots could clear low islands, and later could be how chain
-    shot reaches rigging.
-- **Showing the arc.** Seen from above, a ball passing over a hull looks
-  just like one passing through it, and a ball that touches a hull
-  today always hits. So the height has to show, or an overshoot looks
-  like a bug.
-  - Each ball is drawn above its shadow, raised by the same curve as in
-    the sim, but several times taller so the arc reads on screen. The
-    shadow runs straight along the water. The ball is raised toward the
-    top of the screen, not along a world direction, so it reads the same
-    in the guest's turned view.
-  - While you charge, a splashdown marker sits on the water where the
-    broadside would land if you let go now: a faint ring, or a scatter
-    of small splash marks as wide as the ±3° spread, so you can see
-    long shots are looser. It slides out from your side as you charge,
-    and sits at tap range when you aren't charging. It replaces a
-    charge gauge.
-  - A dashed, transparent grey arc runs from your guns to the marker,
-    drawn the same way as the balls, so it shows the shape they'll fly.
-    This breaks the nautical look IDEAS.md asks for, on purpose: the
-    arc is what teaches you how to read a ball's height against its
-    shadow. A URL flag (something like `?arc=0`) turns it off for one
-    playtest without it; it shouldn't be a seventh setting. **(open:
-    whether it stays once the shadows read well on their own)**
-  - The marker takes the guesswork out of range, but not the skill. It
-    shows where the broadside lands on the enemy as she is now, and she
-    keeps sailing for the up to 2 seconds the balls take to arrive. So
-    a miss always means she moved, never that you misjudged the range.
-    That's the leading skill the slow balls are there for (see Scale).
-- **Building charged shots.** After a phone playtest, since it adds an
-  action to the firing thumb and the controls may change first. Then,
-  in order, each tested before the next: the sim (press and release
-  inputs, the charge in ticks, `tapRange`, the height check, tests, a
-  headless run); balls drawn above their shadows; the marker and the
-  dashed arc; the CPU (an error in its hold time, and a hit prediction
-  that no longer assumes a flat 300 m shot).
+- **Charged shots** are built: see Gunnery and Controls. Still to do from
+  the sketch: the other player seeing your guns rise, as a cue to turn
+  away (the sim knows, as a battery's `aiming`, but nothing shows on
+  her screen yet), and chain shot carried to the rigging.
 - **Magazine explosions** (optional): a hit that kills the last of a
   ship's crew has a small chance of blowing her up instead of making her
   strike. That brings back a dramatic sinking without a second damage
@@ -687,6 +680,22 @@ Each is a sketch, not a rule yet.
   that just holds her course is still caught by the hard CPU in 11 of 20
   games, and the rest draw by 4:32 (easy: 9 caught, the rest draw by
   5:09).
+- **With charged shots** (40 games a row, against the same seeds with
+  `tapRange=300`, the old game): defaults 78 s mean against 73 s,
+  accuracy 67% against 75%, blue / red 43% / 55% (48% / 48% before);
+  many islands 80 s against 77 s, no islands 63 s against 61 s; easy vs
+  hard 62 s against 61 s, hard winning 88% against 90%. Every row still
+  finishes 100%. One run of 40 with many islands had blue winning 73%;
+  over 100 it was 57% / 41%, and the old game leans blue on that map
+  too. The CPUs still fight at close range: 83% of their balls are
+  200 m taps (about 80% hit), about 15% part charges (40–50% hit) and 2%
+  full charges (about 20% hit). A CPU only charges when a tap won't
+  reach, and two CPUs closing on each other rarely leave it the gap, so
+  changing `tapRange` (150 or 250 m), `landWindow` (25 or 60 m) or the
+  hold error (0 to 6 ticks) barely moves length or accuracy. What
+  charging is worth shows against a person who stands off. Letting
+  lofted balls pass over islands changed little either: defaults 76 s,
+  many islands 81 s (58% / 41% over 100 games), easy vs hard 63 s.
 
   | Settings | Finished in 6 min | Mean length | Blue / red wins |
   |---|---|---|---|
@@ -798,9 +807,13 @@ Each is a sketch, not a rule yet.
     because it's higher, so the shadow turns with the trim and shows it
     a second time. Shadows are the sprites' own shapes, made once at
     load. A long drop shadow would make her look like she's hovering.
-  - Cannonballs have a small soft shadow 4 m from them, so they read as
-    in the air. Balls have no height in the sim yet; with charged shots
-    (above) the shadow would stay on the ball's track and the ball rise.
+  - Cannonballs have a small soft shadow on the water. The shadow runs
+    along the ball's track, a little toward the sun's side, and the ball
+    is drawn above it by its height in the sim (see Charged shots), 9 m
+    per hull height so the arc reads from above: a tap rises 9 m at
+    most, a full charge about 20. The ball is raised toward the top of
+    the screen, not along a world direction, so it reads the same in the
+    guest's turned view.
   - `cannonBall`, `explosion1–3` and `fire1–2` cover shots and hits.
     `flag (n)` can be lowered when a ship strikes. `wood (n)` can be
     wreckage from a magazine explosion.

@@ -48,6 +48,8 @@ const query = new URLSearchParams(location.search);
 const debug = query.has('debug');
 /** Steering is the wheel, on every device. ?steer=drag brings back the old drag-anywhere steering (kept for comparison; not offered in Settings). @type {'drag'|'wheel'} */
 const steerMode = query.get('steer') === 'drag' ? 'drag' : 'wheel';
+/** ?arc=0: no dashed arc from your guns to the splashdown marker while you charge (for a playtest without it). */
+const showArc = query.get('arc') !== '0';
 /** ?debug: state hash after each of the last 300 ticks, so browser tests can compare two devices at the same tick. */
 const hashAt = new Map();
 /** Pixels of sideways drag for full rudder: about a thumb's width. */
@@ -172,6 +174,13 @@ const steering = new Map();
 /** @type {Map<number, number>} pointers holding a fire button → button index */
 const pressed = new Map();
 /**
+ * The battery each held fire button (a pointer id, or a key) raised the guns
+ * of. The buttons swap sides as the ship turns, so letting go fires the side
+ * that was pressed, not whichever side the button stands for by then.
+ * @type {Map<number|string, number>}
+ */
+const aimed = new Map();
+/**
  * Wheel mode: the pointer turning the wheel, the angle it was last seen at
  * round the wheel's hub, and how far it has turned the wheel (radians,
  * clockwise on screen positive, clamped to ±WHEEL_LOCK).
@@ -206,10 +215,28 @@ function issue(input) {
   else applyInput(game, you(), input);
 }
 
-/** @param {number} button */
-function fire(button) {
+/**
+ * A fire button pressed: that side's guns start to rise (once she's loaded).
+ * @param {number|string} holder pointer id or key @param {number} button
+ */
+function aim(holder, button) {
   if (!actionsOn()) return;
-  issue({ type: 'fire', battery: batteryFor(button) });
+  const battery = batteryFor(button);
+  aimed.set(holder, battery);
+  issue({ type: 'aim', battery });
+}
+
+/**
+ * Let go: the side fires at the range its guns have reached. Sent even while
+ * paused (the shot goes when the game resumes), or the guns would stay
+ * raised with nobody holding them.
+ * @param {number|string} holder
+ */
+function fire(holder) {
+  const battery = aimed.get(holder);
+  aimed.delete(holder);
+  if (battery === undefined || phase !== 'play' || (net && !net.ls)) return;
+  issue({ type: 'fire', battery });
 }
 
 /**
@@ -270,8 +297,9 @@ canvas.addEventListener('pointerdown', (e) => {
   if (phase === 'menu') return;
   const b = buttonAt(e);
   if (b >= 0) {
+    canvas.setPointerCapture?.(e.pointerId); // so letting go off the button still fires
     pressed.set(e.pointerId, b);
-    fire(b);
+    aim(e.pointerId, b);
     return;
   }
   if (steerMode === 'wheel') {
@@ -305,6 +333,7 @@ canvas.addEventListener('pointermove', (e) => {
 const lift = (/** @type {PointerEvent} */ e) => {
   steering.delete(e.pointerId);
   pressed.delete(e.pointerId);
+  fire(e.pointerId);
   if (wheelGrip && wheelGrip.id === e.pointerId) wheelGrip = null; // let go and the wheel spins back to centre
 };
 canvas.addEventListener('pointerup', lift);
@@ -313,21 +342,28 @@ canvas.addEventListener('pointercancel', lift);
 const KEYMAP = /** @type {Record<string, string>} */ ({
   ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right',
 });
+/** Fire keys → screen button: Z or Q fires the left one, X or E the right. Hold to fire farther. */
+const FIRE_KEYS = /** @type {Record<string, number>} */ ({ z: 0, Z: 0, q: 0, Q: 0, x: 1, X: 1, e: 1, E: 1 });
 window.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]')) return;
   const k = KEYMAP[e.key];
   if (k) {
     keys.add(k);
     e.preventDefault();
-  } else if (!e.repeat && (e.key === 'z' || e.key === 'Z' || e.key === 'q' || e.key === 'Q')) fire(0);
-  else if (!e.repeat && (e.key === 'x' || e.key === 'X' || e.key === 'e' || e.key === 'E')) fire(1);
+  } else if (FIRE_KEYS[e.key] !== undefined) {
+    if (!e.repeat) aim(e.key.toLowerCase(), FIRE_KEYS[e.key]);
+  }
   else if (e.key === ' ' && phase === 'over') {
     // Space would also press whatever button has focus (☰ keeps it after the pause menu closes).
     e.preventDefault();
     if (performance.now() - overAt > 900) again();
   }
 });
-window.addEventListener('keyup', (e) => { const k = KEYMAP[e.key]; if (k) keys.delete(k); });
+window.addEventListener('keyup', (e) => {
+  const k = KEYMAP[e.key];
+  if (k) keys.delete(k);
+  if (FIRE_KEYS[e.key] !== undefined) fire(e.key.toLowerCase());
+});
 
 // ---------------------------------------------------------------------------
 // Main loop
@@ -377,6 +413,7 @@ function frame(/** @type {number} */ now) {
     wheel: phase === 'menu' ? null : { turn: live ? r * WHEEL_LOCK : 0, held: !!wheelGrip },
     overlay: overlay(),
     timeScale: game.params.timeScale,
+    arc: showArc,
   });
   placeOverSettings(now);
   requestAnimationFrame(frame);
@@ -819,7 +856,7 @@ if (debug) {
     score: net ? [...net.score] : null, ready: net ? [...net.ready] : null, gameNo: net?.gameNo ?? 0,
     buttons: renderer.buttonSpots(), wheel: renderer.wheelSpot(), overlayBox: renderer.overlayBox(),
     wind: { ...game.wind },
-    ships: game.ships.map((s) => ({ x: s.x, y: s.y, heading: s.heading, rudder: s.rudder, crew: s.crew, struck: s.struck, reload: s.batteries.map((b) => b.reloadLeft) })),
+    ships: game.ships.map((s) => ({ x: s.x, y: s.y, heading: s.heading, rudder: s.rudder, crew: s.crew, struck: s.struck, reload: s.batteries.map((b) => b.reloadLeft), aim: s.batteries.map((b) => ({ aiming: b.aiming, charge: b.charge, range: b.range })) })),
     fired: [...game.stats.fired], rockCrew: [...game.stats.rockCrew], rocks: game.rocks, sea: [game.seaW, game.seaH], view: renderer.view(),
     screen: game.ships.map((s) => renderer.toScreen(s.x, s.y)), size: [innerWidth, innerHeight], motion: renderer.motion(),
   });

@@ -158,8 +158,22 @@ export const DEFAULTS = {
   crewPerGun: 3,
   /** metres per real second, relative to the firing ship */
   muzzleSpeed: 150,
-  /** metres a ball flies before it splashes */
+  /** metres a ball flies before it splashes, at full charge */
   gunRange: 300,
+  /**
+   * metres a tap flies (no charge). Charging carries it on out to gunRange.
+   * gunRange here gives the game without charged shots: every shot flies
+   * flat to full range.
+   */
+  tapRange: 200,
+  /** real seconds a fire button is held for a full charge */
+  chargeTime: 1,
+  /**
+   * metres at the end of a full-range shot where it is low enough to hit a
+   * hull (and the same just after the gun). It sets how high a ball flies:
+   * see peakFor.
+   */
+  landWindow: 40,
   /** degrees of random error either way, per ball */
   spread: 3,
   /** real seconds per side */
@@ -196,8 +210,14 @@ export const DRAW = 2;
 export const PORT = 0, STARBOARD = 1;
 
 /**
- * @typedef {{ side: number, firing: number, fireAt: number, reloadLeft: number }} Battery
+ * @typedef {{
+ *   side: number, firing: number, fireAt: number, reloadLeft: number,
+ *   aiming: boolean, charge: number, range: number,
+ * }} Battery
  *   side: −1 port, +1 starboard. firing: guns still to fire in this ripple.
+ *   aiming: the fire button is held. charge: ticks the guns have been rising
+ *   (they rise only once the side is loaded). range: metres this ripple's
+ *   balls fly.
  * @typedef {{
  *   id: number, side: number, type: ShipType,
  *   x: number, y: number, vx: number, vy: number, heading: number,
@@ -205,7 +225,9 @@ export const PORT = 0, STARBOARD = 1;
  *   batteries: Battery[], shadowed: boolean, terrain: number,
  * }} Ship
  *   rudder: −100 (hard to port) … +100 (hard to starboard)
- * @typedef {{ x: number, y: number, vx: number, vy: number, life: number, owner: number }} Ball
+ * @typedef {{ x: number, y: number, vx: number, vy: number, life: number, flight: number, peak: number, owner: number }} Ball
+ *   life: ticks left before it splashes, of `flight`. peak: the top of its
+ *   arc in hull heights (see peakFor).
  * @typedef {{ x: number, y: number, r: number }} Rock
  * @typedef {{
  *   dir: number, speed: number, fromDir: number, fromSpeed: number,
@@ -234,7 +256,9 @@ export const PORT = 0, STARBOARD = 1;
  *   rocks: {ship: number, x: number, y: number, kts: number, crew: number}[],
  *   shift: boolean, timedOut: boolean,
  * }} Events
- * @typedef {{ type: 'rudder', value: number } | { type: 'fire', battery: number }} Input
+ * @typedef {{ type: 'rudder', value: number } | { type: 'aim', battery: number } | { type: 'fire', battery: number }} Input
+ *   aim: a fire button pressed (the guns start to rise). fire: let go, and the
+ *   side fires at the range it has reached; a fire with no aim is a tap.
  */
 
 // ---------------------------------------------------------------------------
@@ -295,7 +319,7 @@ function makeShip(game, id, side, type, at) {
     id, side, type, x: at.x, y: at.y,
     vx: icos(at.heading) * v, vy: isin(at.heading) * v, heading: at.heading,
     rudder: 0, crew, maxCrew: crew, struck: false,
-    batteries: [-1, 1].map((s) => ({ side: s, firing: 0, fireAt: 0, reloadLeft: 0 })),
+    batteries: [-1, 1].map((s) => ({ side: s, firing: 0, fireAt: 0, reloadLeft: 0, aiming: false, charge: 0, range: game.params.gunRange })),
     shadowed: false, terrain: DEEP,
   };
 }
@@ -521,18 +545,67 @@ function smoothDiagonals(game, level) {
 export function applyInput(game, shipId, input) {
   const ship = game.ships[shipId];
   if (!ship || ship.struck || game.winner >= 0) return;
-  if (input.type === 'fire' && game.ending >= 0) return; // the fight is decided: no new shots
+  if (input.type !== 'rudder' && game.ending >= 0) return; // the fight is decided: no new shots
   if (input.type === 'rudder') {
     const v = Math.round(input.value);
     ship.rudder = Math.max(-100, Math.min(100, v || 0));
+    return;
+  }
+  const b = ship.batteries[input.battery];
+  if (!b) return;
+  if (input.type === 'aim') {
+    // Pressed while loading: remembered, and the guns rise once she's loaded.
+    if (!b.aiming) { b.aiming = true; b.charge = 0; }
   } else if (input.type === 'fire') {
-    const b = ship.batteries[input.battery];
-    if (!b || b.reloadLeft > 0 || b.firing > 0) return;
+    const charge = b.aiming ? b.charge : 0;
+    b.aiming = false;
+    b.charge = 0;
+    if (b.reloadLeft > 0 || b.firing > 0) return; // let go before she's loaded: no shot
     b.firing = ship.type.gunsPerSide;
     b.fireAt = game.tick;
+    b.range = rangeFor(game.params, charge);
     b.reloadLeft = Math.round(game.params.reload * game.params.tickRate);
   }
 }
+
+/** Ticks of holding for a full charge. @param {Params} p */
+export const chargeTicks = (p) => Math.max(1, Math.round(p.chargeTime * p.tickRate));
+
+/**
+ * Metres a ripple flies after `charge` ticks of holding: tapRange for a tap,
+ * rising evenly to gunRange at a full charge.
+ * @param {Params} p @param {number} charge
+ */
+export function rangeFor(p, charge) {
+  const k = Math.min(1, Math.max(0, charge) / chargeTicks(p));
+  return p.tapRange + (p.gunRange - p.tapRange) * k;
+}
+
+/**
+ * The top of a ball's arc, in hull heights, for a shot of `range` metres.
+ * There's no physics: a ball's height is peak × 4f(1−f), where f is the
+ * share of its flight it has flown, and it can hit a hull only while that's
+ * at most 1. At tapRange the peak is 1, so a tap can hit all along its
+ * path. At gunRange it's high enough that only the last landWindow metres
+ * (and the first) are low enough. In between it rises evenly with range.
+ * @param {Params} p @param {number} range
+ */
+export function peakFor(p, range) {
+  if (p.gunRange <= p.tapRange) return 1;
+  const f0 = 1 - Math.min(p.landWindow, p.gunRange / 2) / p.gunRange;
+  const top = 1 / (4 * f0 * (1 - f0));
+  const k = Math.max(0, Math.min(1, (range - p.tapRange) / (p.gunRange - p.tapRange)));
+  return 1 + (top - 1) * k;
+}
+
+/**
+ * A ball's height in hull heights when it has flown share f of its flight.
+ * @param {number} peak @param {number} f
+ */
+export const ballHeight = (peak, f) => peak * 4 * f * (1 - f);
+
+/** Ticks a ball of `range` metres flies. @param {Params} p @param {number} range */
+export const flightTicks = (p, range) => Math.max(1, Math.round((range / p.muzzleSpeed) * p.tickRate));
 
 // ---------------------------------------------------------------------------
 // Queries shared with the renderer and the CPU
@@ -654,7 +727,7 @@ export function step(game) {
       if (!ship.struck && ship.crew <= 0) {
         ship.struck = true;
         ship.rudder = 0;
-        for (const b of ship.batteries) b.firing = 0;
+        for (const b of ship.batteries) { b.firing = 0; b.aiming = false; b.charge = 0; }
         ev.struck.push(ship.id);
       }
     }
@@ -715,7 +788,7 @@ export function nextRound(game) {
   const both = blue.struck && red.struck;
   for (const s of [blue, red]) {
     if (!s.struck) continue;
-    const hulk = { ...s, id: game.ships.length, rudder: 0, batteries: s.batteries.map((b) => ({ ...b, firing: 0 })) };
+    const hulk = { ...s, id: game.ships.length, rudder: 0, batteries: s.batteries.map((b) => ({ ...b, firing: 0, aiming: false, charge: 0 })) };
     game.ships.push(hulk);
   }
   const axis = (game.wind.dir + QUARTER) & MASK; // across the wind
@@ -1080,12 +1153,15 @@ function fireBatteries(game, ship, ev) {
   const gap = Math.max(1, Math.round(p.ripple * p.tickRate));
   const perTick = p.muzzleSpeed / p.tickRate;
   const dt = p.timeScale / p.tickRate;
-  const life = Math.round((p.gunRange / p.muzzleSpeed) * p.tickRate);
   const spread = deg(p.spread);
+  const full = chargeTicks(p);
   for (let bi = 0; bi < ship.batteries.length; bi++) {
     const b = ship.batteries[bi];
     if (b.reloadLeft > 0) b.reloadLeft--;
+    // The guns rise while the button is held and the side is loaded.
+    else if (b.aiming && b.firing <= 0 && b.charge < full) b.charge++;
     if (b.firing <= 0 || game.tick < b.fireAt) continue;
+    const life = flightTicks(p, b.range);
     const g = ship.type.gunsPerSide - b.firing;
     b.firing--;
     b.fireAt = game.tick + gap;
@@ -1096,7 +1172,7 @@ function fireBatteries(game, ship, ev) {
     game.balls.push({
       x: aim.x, y: aim.y,
       vx: dx * perTick + ship.vx * dt, vy: dy * perTick + ship.vy * dt,
-      life, owner: ship.id,
+      life, flight: life, peak: peakFor(p, b.range), owner: ship.id,
     });
     game.stats.fired[ship.side]++;
     ev.fired.push({ ship: ship.id, x: aim.x, y: aim.y, dx, dy });
@@ -1111,7 +1187,10 @@ function moveBalls(game, ev) {
     // Two samples per tick (a tick is 5 m of flight, a hull 12 m wide).
     for (const f of [0.5, 1]) {
       const x = ball.x + ball.vx * f, y = ball.y + ball.vy * f;
+      // Too high to hit a hull or land here: it sails over (or hasn't come down yet).
+      const low = ball.peak <= 1 || ballHeight(ball.peak, (ball.flight - ball.life + f) / ball.flight) <= 1;
       for (const ship of game.ships) {
+        if (!low) break;
         if (ship.id === ball.owner) continue;
         // The ball as seen from this ship, the shortest way round.
         const hx = ship.x + wrapDelta(x - ship.x, game.seaW), hy = ship.y + wrapDelta(y - ship.y, game.seaH);
@@ -1126,7 +1205,9 @@ function moveBalls(game, ev) {
         ev.hits.push({ ship: ship.id, by: ball.owner, x, y });
         break;
       }
-      if (!gone && terrainAt(game, x, y) === LAND) {
+      // Land stops a ball only where it's as low as a hull: a tap anywhere,
+      // a lofted ball only near the gun and where it comes down.
+      if (!gone && low && terrainAt(game, x, y) === LAND) {
         ev.splashes.push({ x, y, land: true });
         gone = true;
       }
@@ -1162,9 +1243,9 @@ export function stateHash(game) {
   mix(game.wind.dir); mix(game.wind.speed);
   for (const s of game.ships) {
     mix(s.x); mix(s.y); mix(s.vx); mix(s.vy); mixInt(s.heading); mixInt(s.rudder); mixInt(s.crew);
-    for (const b of s.batteries) { mixInt(b.firing); mixInt(b.reloadLeft); }
+    for (const b of s.batteries) { mixInt(b.firing); mixInt(b.reloadLeft); mixInt(b.aiming ? 1 : 0); mixInt(b.charge); mix(b.range); }
   }
-  for (const b of game.balls) { mix(b.x); mix(b.y); mix(b.vx); mix(b.vy); mixInt(b.life); }
+  for (const b of game.balls) { mix(b.x); mix(b.y); mix(b.vx); mix(b.vy); mixInt(b.life); mixInt(b.flight); mix(b.peak); }
   mixInt(game.cornersHash);
   return h >>> 0;
 }

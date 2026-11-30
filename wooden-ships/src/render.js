@@ -6,7 +6,10 @@
 // from the camera (sx, sy), so the seam where coordinates jump is always
 // half a sea away from the middle of the screen, never on it.
 
-import { icos, isin, toRad, angleDiff, batteryDir, windAt, terrainAt, wrapDelta, drawIn, LAND, SHALLOW, DEEP } from './sim.js';
+import {
+  icos, isin, toRad, angleDiff, batteryDir, windAt, terrainAt, wrapDelta, drawIn, LAND, SHALLOW, DEEP,
+  aimGun, chargeTicks, rangeFor, peakFor, ballHeight, flightTicks,
+} from './sim.js';
 
 /** @typedef {import('./sim.js').Game} Game @typedef {import('./sim.js').Events} Events */
 /** @typedef {{x: number, y: number, w: number, h: number}} Rect */
@@ -231,6 +234,13 @@ const SHADOW_DIR = { x: 0.6, y: 0.8 };
 const HULL_SHADOW = 1.6, SAIL_SHADOW = 5;
 /** How far a cannonball's shadow falls from it, in metres. */
 const BALL_SHADOW = 4;
+/**
+ * Metres a ball is drawn above its shadow per hull height it flies at in
+ * the sim (see ballHeight), plus a little so a ball skimming the water still
+ * shows its shadow. Taller than life, so the arc reads from above: a tap
+ * rises 9 m at most, a full charge about 20.
+ */
+const BALL_RISE = 9, BALL_SKIM = 1.5;
 /** Tiles per side of a pre-drawn chunk of islands, and how many chunks to keep. */
 const CHUNK = 16;
 const MAX_CHUNKS = 40;
@@ -1089,7 +1099,7 @@ export function createRenderer(canvas, assets) {
   /**
    * @param {number} alpha 0–1 between the previous tick and this one
    * @param {number} dt real seconds since the last frame
-   * @param {{ you: number, buttons: FireButton[], rudder: number|null, wheel: {turn: number, held: boolean}|null, overlay: Overlay|null, timeScale: number }} ui
+   * @param {{ you: number, buttons: FireButton[], rudder: number|null, wheel: {turn: number, held: boolean}|null, overlay: Overlay|null, timeScale: number, arc?: boolean }} ui (arc: the dashed arc while charging, default on)
    */
   function draw(alpha, dt, ui) {
     if (!game) return;
@@ -1126,6 +1136,7 @@ export function createRenderer(canvas, assets) {
     drawFx(dt, ui.timeScale, ['foam', 'ring']);
     const me = g.ships[ui.you];
     g.ships.forEach((s, i) => drawShip(s, poses[i]));
+    drawAim(me, alpha, ui.arc !== false);
     drawBalls(alpha);
     drawFx(dt, ui.timeScale, ['smoke', 'dust', 'flash', 'boom', 'wood']);
     ctx.restore();
@@ -1389,10 +1400,17 @@ export function createRenderer(canvas, assets) {
   }
 
   /**
-   * Cannonballs, each above a small soft shadow on the water, cast away from
-   * the sun so the balls read as in the air. (Balls have no height in the
-   * sim yet; with charged shots the shadow would stay on the ball's track
-   * and the ball rise above it, as RULES.md sketches.) @param {number} alpha
+   * World metres to draw something `rise` metres up: toward the top of the
+   * screen, whichever way the view is turned. @param {number} rise
+   */
+  const upScreen = (rise) => (view.flip ? rise : -rise);
+
+  /**
+   * Cannonballs. Each ball's shadow runs straight along its track on the
+   * water, and the ball is drawn above it by its height in the sim (see
+   * ballHeight), so a long shot visibly sails over a ship it misses. The
+   * shadow sits a little toward the sun's side so the two separate even at
+   * the ends of the flight. @param {number} alpha
    */
   function drawBalls(alpha) {
     if (!game) return;
@@ -1403,18 +1421,82 @@ export function createRenderer(canvas, assets) {
       // new balls (no previous) or a reshuffled list after a hit: just draw where it is
       const ddx = p ? wrapDelta(b.x - p.x, g.seaW) : 0, ddy = p ? wrapDelta(b.y - p.y, g.seaH) : 0;
       const near = p && Math.hypot(ddx, ddy) < 12;
-      return near ? { x: p.x + ddx * alpha, y: p.y + ddy * alpha } : { x: b.x, y: b.y };
+      const f = Math.max(0, Math.min(1, (b.flight - b.life - (near ? 1 - alpha : 0)) / b.flight));
+      const rise = BALL_SKIM + BALL_RISE * ballHeight(b.peak, f);
+      return near ? { x: p.x + ddx * alpha, y: p.y + ddy * alpha, rise } : { x: b.x, y: b.y, rise };
     });
     const sw = shadowWorld();
     ctx.save();
     ctx.fillStyle = 'rgba(10, 45, 70, 0.28)';
     for (const { x, y } of pos) {
       ctx.beginPath();
-      ctx.arc(sx(x + sw.x * BALL_SHADOW), sy(y + sw.y * BALL_SHADOW), d * 0.42, 0, Math.PI * 2);
+      ctx.arc(sx(x + sw.x * BALL_SHADOW * 0.5), sy(y + sw.y * BALL_SHADOW * 0.5), d * 0.42, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
-    for (const { x, y } of pos) sprite('cannonBall', sx(x) - d / 2, sy(y) - d / 2, d, d);
+    for (const { x, y, rise } of pos) sprite('cannonBall', sx(x) - d / 2, sy(y + upScreen(rise)) - d / 2, d, d);
+  }
+
+  /**
+   * While you hold a fire button: where that broadside would land if you let
+   * go now, against the enemy as she is now. A faint ring per gun, as wide as
+   * the spread, sliding out as the guns rise; and (unless ?arc=0) a dashed
+   * grey arc from the guns, drawn the same way as the balls, to show the
+   * shape they'll fly. Before she's loaded the guns aren't rising yet, and
+   * the marker is fainter.
+   * @param {import('./sim.js').Ship} ship @param {number} alpha @param {boolean} arc
+   */
+  function drawAim(ship, alpha, arc) {
+    if (!game || !ship || ship.struck) return;
+    const g = game, p = g.params;
+    const dt = p.timeScale / p.tickRate, per = p.muzzleSpeed / p.tickRate;
+    for (let bi = 0; bi < ship.batteries.length; bi++) {
+      const b = ship.batteries[bi];
+      if (!b.aiming) continue;
+      const loaded = b.reloadLeft <= 0 && b.firing <= 0;
+      const range = rangeFor(p, Math.min(chargeTicks(p), b.charge + (loaded ? alpha : 0)));
+      const life = flightTicks(p, range);
+      const peak = peakFor(p, range);
+      const spreadR = range * Math.sin((p.spread * Math.PI) / 180);
+      let ax = 0, ay = 0, lx = 0, ly = 0;
+      const n = ship.type.gunsPerSide;
+      /** @type {{x: number, y: number}[]} */
+      const lands = [];
+      for (let k = 0; k < n; k++) {
+        const a = aimGun(g, ship, bi, k);
+        const x = a.x + (a.dx * per + ship.vx * dt) * life, y = a.y + (a.dy * per + ship.vy * dt) * life;
+        lands.push({ x, y });
+        ax += a.x / n; ay += a.y / n;
+        lx += (a.x + wrapDelta(x - a.x, g.seaW)) / n; ly += (a.y + wrapDelta(y - a.y, g.seaH)) / n;
+      }
+      ctx.save();
+      ctx.globalAlpha = loaded ? 1 : 0.5;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = Math.max(1, 0.8 * scale);
+      for (const l of lands) {
+        ctx.beginPath();
+        ctx.arc(sx(l.x), sy(l.y), Math.max(3, spreadR * scale), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (arc) {
+        // Drawn from the middle of the battery, relative to its start so it
+        // doesn't break where the sea wraps round.
+        const x0 = sx(ax), y0 = sy(ay);
+        const ddx = lx - ax, ddy = ly - ay;
+        ctx.strokeStyle = 'rgba(55, 65, 75, 0.45)';
+        ctx.lineWidth = Math.max(1.5, 0.8 * scale);
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        for (let i = 0; i <= 24; i++) {
+          const f = i / 24;
+          const rise = BALL_SKIM + BALL_RISE * ballHeight(peak, f);
+          const x = x0 + ddx * f * scale, y = y0 + (ddy * f + upScreen(rise)) * scale;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 
   /** @param {number} dt @param {number} ts @param {Fx['kind'][]} kinds */

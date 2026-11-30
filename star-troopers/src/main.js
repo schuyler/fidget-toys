@@ -163,6 +163,15 @@ function refreshReach() {
   selReachAlt = plot.reachable(game, u, room, !air);
 }
 
+/** Drop the move from a unit's draft, keeping the rest; a draft left doing nothing goes. */
+function cancelMove(/** @type {Unit} */ u) {
+  const d = { ...draftOf(u), path: [] };
+  if (d.fire || d.dodge || d.overwatch || (d.launch ?? 0) || plot.endHeight(u, d) !== u.air) { setDraft(u, d); return; }
+  drafts.delete(u.lead);
+  if (u.lead === selected) refreshReach();
+  updateUI();
+}
+
 function setDraft(/** @type {Unit} */ u, /** @type {Order|null} */ d) {
   if (!d) return false;
   drafts.set(u.lead, d);
@@ -183,9 +192,9 @@ window.addEventListener('resize', () => { layout(); placePopover(); });
 
 /** Pointers being tracked. */
 const pointers = new Map(); // id -> {x, y}
-/** @type {null | { kind: 'pan'|'unit'|'pinch', x0: number, y0: number, moved: boolean, lead: number, cell: number, dist: number, slop: number, wasSelected: boolean }} */
+/** @type {null | { kind: 'pan'|'pinch', x0: number, y0: number, moved: boolean, dist: number, slop: number }} */
 let press = null;
-/** How far a press can wander before it's a drag: a thumb tap often moves 10 px or more. */
+/** How far a press can wander before it pans: a thumb tap often moves 10 px or more. */
 const SLOP = { mouse: 8, touch: 14 };
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -195,15 +204,14 @@ canvas.addEventListener('pointerdown', (e) => {
   if (pointers.size === 2) {
     // A second finger: whatever the first was doing becomes a pinch.
     const [a, b] = [...pointers.values()];
-    press = { kind: 'pinch', x0: 0, y0: 0, moved: true, lead: -1, cell: -1, dist: Math.hypot(a.x - b.x, a.y - b.y), slop: 0, wasSelected: false };
-    dragGhost = null;
+    press = { kind: 'pinch', x0: 0, y0: 0, moved: true, dist: Math.hypot(a.x - b.x, a.y - b.y), slop: 0 };
     return;
   }
   if (pointers.size > 2) return;
-  const cell = renderer.cellAtPoint(e.clientX, e.clientY);
-  const u = phase === 'plot' && !aiming && cell >= 0 ? unitAt(cell) : null;
-  press = { kind: u ? 'unit' : 'pan', x0: e.clientX, y0: e.clientY, moved: false, lead: u ? u.lead : -1, cell, dist: 0,
-    slop: e.pointerType === 'mouse' ? SLOP.mouse : SLOP.touch, wasSelected: !!u && u.lead === selected };
+  // A press that moves pans the map, wherever it starts (troopers too: moving
+  // one is tap the trooper, then tap where it goes). One that doesn't is a tap.
+  press = { kind: 'pan', x0: e.clientX, y0: e.clientY, moved: false, dist: 0,
+    slop: e.pointerType === 'mouse' ? SLOP.mouse : SLOP.touch };
 });
 
 canvas.addEventListener('pointermove', (e) => {
@@ -221,18 +229,10 @@ canvas.addEventListener('pointermove', (e) => {
     closePopover();
     return;
   }
-  if (!press.moved && Math.hypot(e.clientX - press.x0, e.clientY - press.y0) > press.slop) {
-    press.moved = true;
-    if (press.kind === 'unit') { if (selected !== press.lead) select(press.lead); closePopover(); }
-  }
+  if (!press.moved && Math.hypot(e.clientX - press.x0, e.clientY - press.y0) > press.slop) press.moved = true;
   if (!press.moved) return;
-  if (press.kind === 'pan') {
-    renderer.pan(e.clientX - prev.x, e.clientY - prev.y);
-    closePopover();
-  } else if (press.kind === 'unit') {
-    const cell = renderer.cellAtPoint(e.clientX, e.clientY);
-    dragGhost = { x: e.clientX, y: e.clientY, cell, label: dragLabel(cell) };
-  }
+  renderer.pan(e.clientX - prev.x, e.clientY - prev.y);
+  closePopover();
 });
 
 function endPress(/** @type {PointerEvent} */ e, cancelled = false) {
@@ -244,22 +244,7 @@ function endPress(/** @type {PointerEvent} */ e, cancelled = false) {
     return;
   }
   press = null;
-  if (cancelled) { dragGhost = null; return; }
-  if (p.kind === 'unit' && p.moved) {
-    dragGhost = null;
-    const at = renderer.cellAtPoint(e.clientX, e.clientY);
-    const u = unitByLead(p.lead);
-    // Dropped back where it stands with no move to cancel: that was a
-    // wobbly tap, not a drag. (The drag already selected it, so a tap on
-    // an already-selected trooper toggles its popover, as a clean tap does.)
-    if (u && at === u.cell && !draftOf(u).path.length) {
-      if (phase === 'plot') plotTaps++;
-      if (p.wasSelected) tap(at); else updateUI();
-      return;
-    }
-    dropUnit(p.lead, at);
-    return;
-  }
+  if (cancelled) return;
   if (!p.moved) {
     if (phase === 'plot') plotTaps++;
     tap(renderer.cellAtPoint(e.clientX, e.clientY));
@@ -273,9 +258,6 @@ canvas.addEventListener('wheel', (e) => {
   closePopover();
 }, { passive: false });
 
-/** @type {null | { x: number, y: number, cell: number, label: string }} */
-let dragGhost = null;
-
 /**
  * A walker dropped somewhere only flying reaches takes off to get there.
  * Returns the height the move to `cell` would end at, or null if it can't.
@@ -288,17 +270,13 @@ function heightFor(u, cell) {
   return null;
 }
 
-/** What the cell under a dragged trooper would cost, and who could see it there. */
-function dragLabel(/** @type {number} */ cell) {
-  const u = unitByLead(selected);
-  if (!u || cell < 0 || !selReach) return '';
-  if (cell === u.cell) return 'stay';
-  const air = heightFor(u, cell);
-  if (air === null) return 'out of reach';
-  const cost = air === plot.endHeight(u, draftOf(u)) ? /** @type {Int32Array} */ (selReach)[cell] : /** @type {Int32Array} */ (selReachAlt)[cell];
+/** A plotted move's label: what it costs, and who could see the trooper where it ends. */
+function moveLabel(/** @type {Unit} */ u, /** @type {Order} */ d) {
+  const cell = d.path[d.path.length - 1];
+  const air = plot.endHeight(u, d);
   const seen = living(game, them).filter((f) => los(game, f.cell, cell, f.air, air)).length;
   const how = u.air ? (air ? 'fly' : 'fly + land') : (air ? 'take off' : '');
-  return `${how ? `${how} · ` : ''}${cost} pts · ${seen ? `seen by ${seen}` : 'unseen'}`;
+  return `${how ? `${how} · ` : ''}${plot.moveOf(game, u, d)} pts · ${seen ? `seen by ${seen}` : 'unseen'}`;
 }
 
 function dropUnit(/** @type {number} */ lead, /** @type {number} */ cell) {
@@ -349,6 +327,8 @@ function tap(/** @type {number} */ cell) {
     if (setDraft(u, plot.setFire(game, u, d, foe.id, Math.max(1, points)))) openPopover({ kind: 'fire', target: foe.id });
     return;
   }
+  const path = u ? draftOf(u).path : [];
+  if (u && path.length && cell === path[path.length - 1]) { closePopover(); cancelMove(u); return; } // its destination again: cancel the move
   if (u && heightFor(u, cell) !== null) { closePopover(); dropUnit(u.lead, cell); return; }
   closePopover(); // anywhere else on the board: keep the selection
 }
@@ -407,7 +387,7 @@ function renderPopover() {
       ${(d.launch ?? 0) > 0 ? stepper('Bomb', 'launch', d.launch ?? 0) : ''}
       <div class="presets">
         <button data-act="bomb" ${plot.bombAt(game, u, d, u.cell) ? '' : 'disabled'}>${(d.launch ?? 0) > 0 ? 'Re-aim bomb' : 'Bomb…'}</button>
-        <button data-act="clear">Clear</button>
+        <button data-act="nomove" ${d.path.length ? '' : 'disabled'}>Cancel move</button>
       </div>
       <p class="note">Flying: 3 TP to take off, ½ a cell, landing free. Dodge counts half in a stage spent ${FACTIONS[game.troopers[u.lead].faction].airDodge ? 'partly on the ground' : 'partly in the air'}.</p>`;
   } else if (pop.kind === 'fire') {
@@ -488,7 +468,7 @@ popEl.addEventListener('click', (e) => {
   } else {
     const act = b.dataset.act;
     if (act === 'bomb') { aiming = true; hoverCell = -1; closePopover(); toast('Tap a cell to target the bomb'); updateUI(); return; }
-    if (act === 'clear') { drafts.delete(u.lead); refreshReach(); updateUI(); }
+    if (act === 'nomove') cancelMove(u);
     if (act === 'nofire') setDraft(u, { ...d, target: -1, fire: 0 });
     if (act === 'nobomb') { setDraft(u, { ...d, launch: 0, launchAt: -1 }); pop = { kind: 'unit' }; }
     if (act === 'done') { closePopover(); return; }
@@ -878,7 +858,9 @@ function scene(/** @type {number} */ now) {
     sight: plotting && u ? selSight : null,
     plans,
     aim,
-    drag: dragGhost,
+    // the selected trooper's plotted move, labelled at its end while no popover covers it
+    dest: plotting && u && !aiming && !pop && draftOf(u).path.length
+      ? { cell: draftOf(u).path[draftOf(u).path.length - 1], label: moveLabel(u, draftOf(u)) } : null,
   };
 }
 

@@ -403,7 +403,7 @@ function overlay() {
   if (phase === 'over') {
     const again = !net ? 'tap to play again' : net.role === 'host' ? 'tap for a rematch' : 'waiting for the host to start a rematch';
     return {
-      lines: [game.winner === me() ? 'YOU WIN' : 'YOU LOSE'],
+      lines: [game.winner === me() ? 'VICTORY!' : 'DEFEAT!'],
       color: COLORS.players[game.winner],
       sub: `${Math.round(game.tick / game.params.tickRate)}s · ${again}`,
       stats: statRows(),

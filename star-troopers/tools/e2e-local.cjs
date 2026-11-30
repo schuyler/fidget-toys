@@ -433,6 +433,9 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.tap('#btn-commit');
     await p.waitForTimeout(80);
     if (await p.$('#confirm[open]')) await p.tap('#confirm button[value="idle"]');
+    // The dialog's close event, which commits, comes a frame after the tap:
+    // wait for the stage to start before waiting for it to finish.
+    await p.waitForFunction(() => starTroopersDebug().phase !== 'plot', null, { timeout: 3000 }).catch(() => {});
     for (let i = 0; i < 100 && (await dbg(p)).phase !== 'plot'; i++) await p.waitForTimeout(100);
     s = await dbg(p);
     const after = s.units.find((x) => x.ids.includes(u.lead));
@@ -450,6 +453,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
       await p.tap('#btn-commit');
       await p.waitForTimeout(80);
       if (await p.$('#confirm[open]')) await p.tap('#confirm button[value="idle"]');
+      await p.waitForFunction(() => starTroopersDebug().phase !== 'plot', null, { timeout: 3000 }).catch(() => {});
       for (let i = 0; i < 100 && (await dbg(p)).phase !== 'plot' && (await dbg(p)).phase !== 'over'; i++) await p.waitForTimeout(100);
       const landed = (await dbg(p)).units.find((x) => x.ids.includes(after.lead));
       check(!landed || !landed.air, `${tag}: and then it's on the ground`);

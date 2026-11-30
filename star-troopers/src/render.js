@@ -3,7 +3,7 @@
 // here feeds back into the game.
 
 import { cellCenter, boardSize, fitSize, pixelToCell } from './geom.js';
-import { CLEAR, BROKEN, FOREST, MOUNTAIN, URBAN, LAKE } from './sim.js';
+import { buildBackdrop, MARGIN, PROPS } from './backdrop.js';
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').Order} Order */
@@ -21,46 +21,21 @@ export const COLORS = {
   text: '#e8ecff',
 };
 
-const TERRAIN = {
-  [CLEAR]: '#161b36',
-  [FOREST]: '#1c3527',
-  [BROKEN]: '#3a3328',
-  [MOUNTAIN]: '#2b3756',
-  [URBAN]: '#3d4263',
-  [LAKE]: '#173a5c',
-};
-
 const GLYPH = { terrans: 'C', orrin: 'O', vell: 'V' };
 
 // ---- Art: single-colour SVGs from ./art, tinted per use (fill is currentColor) ----
 /** `ink` is the longest side of the drawing within its 180 px source frame. */
 const ART = { base: { ink: 124 }, trooper: { ink: 127 }, vell: { ink: 128 } };
-/** The base's tint on its hex: a little lighter than the other terrain marks, since it is line art. */
-const BASE_MARK = '#8a91b8';
 /** The figure's longest side, in hex radii; the disc is 1.12 across. */
 const ICON_FILL = 0.78;
 const ICON = { terrans: 'trooper', orrin: 'trooper', vell: 'vell' };
-/**
- * Terrain tiles: three drawings per type, each filling a hex (200 units across
- * is two hex radii). A cell picks one, and whether to mirror it, from its index,
- * so a patch of forest isn't stamped. They are side-view pictures, so they are
- * mirrored but never rotated. Clear ground and anything not listed keep the
- * plain fill and are drawn with marks (towns and lakes have no tiles yet).
- * Forest uses the old brush drawings, broken ground the ruins, and
- * mountains the rock and high-ground ones.
- */
-const TILE = {
-  [FOREST]: { files: ['brush1', 'brush2', 'brush3'], tint: '#4a8a64' },
-  [MOUNTAIN]: { files: ['rock1', 'rock2', 'rock3', 'high1', 'high2', 'high3'], tint: '#6676b0' },
-  [BROKEN]: { files: ['ruins1', 'ruins2', 'ruins3'], tint: '#8e7d5f' },
-};
 /** @type {Record<string, string>} */ const artText = {};
 /** @type {Record<string, HTMLImageElement>} */ const artImg = {};
 const load = (/** @type {string} */ key, /** @type {string} */ path) => fetch(path).then((r) => r.text()).then((t) => { artText[key] = t; }).catch(() => {});
 for (const k of Object.keys(ART)) load(k, `art/${k}.svg`);
-for (const t of Object.values(TILE)) for (const f of t.files) load(f, `art/terrain/${f}.svg`);
+for (const t of Object.values(PROPS)) for (const f of t.files) load(f, `art/terrain/${f}.svg`);
 /** The tinted image, or null while it is still loading. */
-function tinted(/** @type {string} */ key, /** @type {string} */ col) {
+export function tinted(/** @type {string} */ key, /** @type {string} */ col) {
   const id = key + col;
   let im = artImg[id];
   if (!im) {
@@ -110,6 +85,11 @@ export function createRenderer(canvas) {
   /** @type {{ t0: number, life: number, draw: (k: number) => void }[]} */
   let fx = [];
 
+  /** The cached backdrop, and the scale (device px per board unit) it was drawn at. */
+  let back = /** @type {{ canvas: HTMLCanvasElement, scale: number, complete: boolean, at: number } | null} */ (null);
+  /** When the zoom last changed: the backdrop is redrawn once it has settled. */
+  let zoomedAt = 0;
+
   /** The board turned round (the online guest, side 1, sees its own edge at the bottom). */
   let flipped = false;
 
@@ -129,6 +109,7 @@ export function createRenderer(canvas) {
       centres.push(flip ? [b.w - x, b.h - y] : [x, y]);
     }
     fx = [];
+    back = null;
   }
 
   /** Resize the canvas; keep the board where it was, clamped. */
@@ -141,6 +122,7 @@ export function createRenderer(canvas) {
     canvas.style.width = cw + 'px';
     canvas.style.height = ch + 'px';
     area = a;
+    zoomedAt = performance.now();
     size = Math.max(minSize(), Math.min(maxSize(), size));
     clamp();
   }
@@ -181,6 +163,7 @@ export function createRenderer(canvas) {
   /** Zoom by factor k about a screen point. */
   function zoom(/** @type {number} */ k, /** @type {number} */ px, /** @type {number} */ py) {
     const s = Math.max(minSize(), Math.min(maxSize(), size * k));
+    if (s !== size) zoomedAt = performance.now();
     ox = px - ((px - ox) * s) / size;
     oy = py - ((py - oy) * s) / size;
     size = s;
@@ -236,58 +219,67 @@ export function createRenderer(canvas) {
     return true;
   }
 
-  /** Draw cell `i`'s terrain tile on its hex; false if the type has none or it is still loading. */
-  function drawTile(/** @type {number} */ t, /** @type {number} */ i, /** @type {number} */ x, /** @type {number} */ y) {
-    const d = /** @type {Record<number, { files: string[], tint: string }>} */ (TILE)[t];
-    if (!d) return false;
-    const h = Math.imul(i + 1, 2654435761) >>> 0;
-    const im = tinted(d.files[(h >>> 8) % d.files.length], d.tint);
-    if (!im) return false;
-    ctx.save();
-    ctx.translate(x, y);
-    if ((h >>> 5) & 1) ctx.scale(-1, 1);
-    ctx.drawImage(im, -size, -size, 2 * size, 2 * size);
-    ctx.restore();
-    return true;
+  // ---- The backdrop: ground, terrain and grid, drawn once (backdrop.js) ----
+
+  /** The most pixels a backdrop may have (a 17×25 board at full zoom on a 2× screen would be 10.6M). */
+  const BACK_PIXELS = 6e6;
+
+  /**
+   * The backdrop for the current zoom. While a pinch is going on, the last one
+   * is stretched; it's redrawn sharp once the zoom has been still for a moment,
+   * and again while any of its art is still loading.
+   */
+  function backdrop(/** @type {number} */ now) {
+    const g = /** @type {Game} */ (game);
+    const b = boardSize(g.grid, 1);
+    const cap = Math.sqrt(BACK_PIXELS / ((b.w + 2 * MARGIN) * (b.h + 2 * MARGIN)));
+    const want = Math.min(size * dpr, cap);
+    const stale = !back || Math.abs(back.scale - want) > want * 0.01;
+    if (!back || (stale && now - zoomedAt > 150) || (!back.complete && now - back.at > 250)) {
+      back = { ...buildBackdrop(g, centres, want, dpr / want, tinted), scale: want, at: now };
+    }
+    return back;
   }
 
-  function drawBoard(/** @type {Scene} */ scene) {
+  /** Add a hex to the current path (for filling many as one shape, with no seams). */
+  function addHex(/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ r) {
+    for (let k = 0; k < 6; k++) {
+      const a = Math.PI / 6 + (k * Math.PI) / 3;
+      const px = x + r * Math.cos(a), py = y + r * Math.sin(a);
+      if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  function drawBoard(/** @type {Scene} */ scene, /** @type {number} */ now) {
     if (!game) return;
     const g = game;
-    const vic = new Map(g.victory.map((v, i) => [v.cell, scene.owners[i] ?? v.owner]));
-    for (let i = 0; i < g.grid.N; i++) {
-      const x = sx(centres[i][0]), y = sy(centres[i][1]);
-      if (x < -size || x > cw + size || y < -size || y > ch + size) continue;
-      const t = g.terrain[i];
-      hexPath(x, y, size * 0.94);
-      ctx.fillStyle = TERRAIN[t];
-      ctx.fill();
-      // Terrain art: a victory hex is the base, anything else its tile. Until the art
-      // has loaded (or if it fails to), the plain marks below are drawn instead.
-      if (!(vic.has(i) && drawArt('base', BASE_MARK, x, y, size * 1.1)) && !drawTile(t, i, x, y)) drawTerrainMark(t, x, y);
-      if (scene.sight && !scene.sight[i]) {
-        hexPath(x, y, size * 0.94);
-        ctx.fillStyle = 'rgba(5,7,16,0.45)';
+    const bd = backdrop(now);
+    const bw = bd.canvas.width / bd.scale, bh = bd.canvas.height / bd.scale; // board units, margin included
+    ctx.drawImage(bd.canvas, sx(-MARGIN), sy(-MARGIN), bw * size, bh * size);
+    // What the selection can see: each side as one shape, so the hexes join with no seams.
+    if (scene.sight) {
+      for (const seen of [0, 1]) {
+        ctx.beginPath();
+        for (let i = 0; i < g.grid.N; i++) {
+          if (scene.sight[i] !== seen) continue;
+          const x = sx(centres[i][0]), y = sy(centres[i][1]);
+          if (x < -size || x > cw + size || y < -size || y > ch + size) continue;
+          addHex(x, y, size);
+        }
+        ctx.fillStyle = seen ? 'rgba(120,170,255,0.2)' : 'rgba(5,7,16,0.4)'; // lighter, not just bluer, than plain ground
         ctx.fill();
-      }
-      if (scene.sight && scene.sight[i]) {
-        hexPath(x, y, size * 0.94);
-        ctx.fillStyle = 'rgba(120,170,255,0.26)'; // lighter, not just bluer, than plain ground
-        ctx.fill();
-      }
-      const owner = vic.get(i);
-      if (owner !== undefined) {
-        hexPath(x, y, size * 0.8);
-        ctx.lineWidth = Math.max(2, size * 0.12);
-        ctx.strokeStyle = owner < 0 ? COLORS.neutral : COLORS.sides[owner];
-        ctx.stroke();
-        ctx.fillStyle = owner < 0 ? COLORS.neutral : COLORS.sides[owner];
-        ctx.font = `${Math.round(size * 0.55)}px system-ui, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('◆', x, y - size * 0.55);
       }
     }
+    g.victory.forEach((v, n) => {
+      const owner = scene.owners[n] ?? v.owner;
+      const x = sx(centres[v.cell][0]), y = sy(centres[v.cell][1]);
+      const col = owner < 0 ? COLORS.neutral : COLORS.sides[owner];
+      hexPath(x, y, size * 0.86);
+      ctx.lineWidth = Math.max(2, size * 0.1);
+      ctx.strokeStyle = col;
+      ctx.stroke();
+    });
     if (scene.reachAlt) drawReachOutline(scene.reachAlt, true);
     if (scene.reach) drawReachOutline(scene.reach);
   }
@@ -347,52 +339,6 @@ export function createRenderer(canvas) {
     if (alt) ctx.setLineDash([size * 0.18, size * 0.16]);
     ctx.stroke();
     ctx.setLineDash([]);
-  }
-
-  /** Small marks so terrain reads without colour alone (and before the tiles load). */
-  function drawTerrainMark(/** @type {number} */ t, /** @type {number} */ x, /** @type {number} */ y) {
-    const r = size;
-    ctx.lineWidth = Math.max(1, r * 0.07);
-    if (t === FOREST) {
-      ctx.fillStyle = '#2f5a41';
-      for (const [dx, dy] of [[-0.35, -0.2], [0.3, -0.3], [0, 0.25], [-0.3, 0.35], [0.38, 0.2]]) {
-        ctx.beginPath(); ctx.arc(x + dx * r, y + dy * r, r * 0.09, 0, Math.PI * 2); ctx.fill();
-      }
-    } else if (t === BROKEN) {
-      ctx.strokeStyle = '#5c5240';
-      ctx.beginPath();
-      ctx.moveTo(x - 0.45 * r, y + 0.2 * r); ctx.lineTo(x - 0.15 * r, y + 0.2 * r); ctx.lineTo(x - 0.15 * r, y - 0.2 * r);
-      ctx.moveTo(x + 0.1 * r, y - 0.35 * r); ctx.lineTo(x + 0.45 * r, y - 0.35 * r); ctx.lineTo(x + 0.45 * r, y);
-      ctx.stroke();
-    } else if (t === MOUNTAIN) {
-      ctx.strokeStyle = '#4a5884';
-      ctx.beginPath();
-      ctx.moveTo(x - 0.4 * r, y + 0.15 * r); ctx.lineTo(x - 0.1 * r, y - 0.2 * r); ctx.lineTo(x + 0.2 * r, y + 0.15 * r);
-      ctx.moveTo(x, y + 0.35 * r); ctx.lineTo(x + 0.25 * r, y + 0.05 * r); ctx.lineTo(x + 0.5 * r, y + 0.35 * r);
-      ctx.stroke();
-    } else if (t === URBAN) {
-      // a few blocks of buildings, laid out from the cell's position so the town isn't stamped
-      const h = Math.imul(Math.round(x * 7 + y * 13) + 1, 2654435761) >>> 0;
-      const blocks = [[-0.42, -0.36, 0.36, 0.3], [0.04, -0.4, 0.4, 0.34], [-0.38, 0.04, 0.3, 0.36], [0.0, 0.02, 0.42, 0.38]];
-      for (let k = 0; k < blocks.length; k++) {
-        const [bx, by, bw, bh] = blocks[k];
-        const shrink = ((h >>> (k * 3)) & 3) * 0.03;
-        ctx.fillStyle = (h >>> (k + 12)) & 1 ? '#5d6390' : '#535883';
-        ctx.fillRect(x + (bx + shrink) * r, y + (by + shrink) * r, (bw - shrink) * r, (bh - shrink) * r);
-      }
-      ctx.fillStyle = '#2a2e47';
-      for (const [dx, dy] of [[-0.3, -0.25], [0.15, -0.3], [-0.25, 0.15], [0.12, 0.12], [0.28, 0.12]]) ctx.fillRect(x + dx * r, y + dy * r, 0.07 * r, 0.07 * r);
-    } else if (t === LAKE) {
-      ctx.strokeStyle = '#3c6f9e';
-      ctx.beginPath();
-      for (const [dx, dy] of [[-0.35, -0.2], [0.05, 0.05], [-0.2, 0.3]]) {
-        const sx0 = x + dx * r, sy0 = y + dy * r;
-        ctx.moveTo(sx0, sy0);
-        ctx.quadraticCurveTo(sx0 + 0.12 * r, sy0 - 0.1 * r, sx0 + 0.24 * r, sy0);
-        ctx.quadraticCurveTo(sx0 + 0.36 * r, sy0 + 0.1 * r, sx0 + 0.48 * r, sy0);
-      }
-      ctx.stroke();
-    }
   }
 
   function drawPlans(/** @type {Scene} */ scene) {
@@ -559,7 +505,7 @@ export function createRenderer(canvas) {
     ctx.fillStyle = COLORS.bg;
     ctx.fillRect(0, 0, cw, ch);
     if (!game) return;
-    drawBoard(scene);
+    drawBoard(scene, now);
     drawAim(scene);
     drawPlans(scene);
     drawPieces(scene.pieces);

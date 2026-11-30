@@ -264,6 +264,10 @@ export function createRenderer(canvas, assets) {
   /** @type {{x: number, y: number, len: number, life: number}[]} */ let streaks = [];
   let shake = 0;
   let time = 0;
+  /** how slack each ship's sail is drawn, 0–1, easing toward whether she's in a wind shadow */
+  /** @type {WeakMap<object, number>} */ let slackShown = new WeakMap();
+  /** real seconds since the last frame, for easing what's drawn */
+  let frameDt = 0;
   /** real seconds of flogging sails left, after a wind shift */
   let flog = 0;
   /**
@@ -303,6 +307,7 @@ export function createRenderer(canvas, assets) {
     streaks = [];
     flog = 0;
     paw = null;
+    slackShown = new WeakMap();
     camReady = false;
     chunks.clear();
     snapshot();
@@ -680,6 +685,7 @@ export function createRenderer(canvas, assets) {
     if (!game) return;
     const g = game;
     time += dt;
+    frameDt = dt;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#0d1020';
     ctx.fillRect(0, 0, cw, ch);
@@ -863,7 +869,15 @@ export function createRenderer(canvas, assets) {
     const fl = ship.struck ? 0 : flog / FLOG_TIME;
     const phase = ship.side * 2.1;
     brace += Math.sin(time * 26 + phase) * 0.22 * fl;
-    const belly = 1 - 0.45 * fl * (0.5 + 0.5 * Math.sin(time * 37 + phase));
+    // In another ship's wind shadow her sail hangs slack and luffs gently,
+    // easing in and out, so you see your wind being stolen on your own ship.
+    const target = ship.shadowed && !ship.struck ? 1 : 0;
+    const was = slackShown.get(ship) ?? target;
+    const sl = was + (target - was) * Math.min(1, frameDt * 4);
+    slackShown.set(ship, sl);
+    brace += Math.sin(time * 5 + phase) * 0.05 * sl;
+    const slack = 1 - sl * (0.3 + 0.08 * Math.sin(time * 9 + phase));
+    const belly = Math.min(slack, 1 - 0.45 * fl * (0.5 + 0.5 * Math.sin(time * 37 + phase)));
     const sign = fromStbd >= 0 ? -1 : 1;
     const mast = -L * 0.12;
     ctx.save();

@@ -76,10 +76,19 @@ pulled in from the corners on wide screens.
   but over the 5 s the shift eases in, and by at most 30°, too gently to
   notice.
 
-- **Calmer water in a wind shadow.** With wind shadow on, a ship just
+- **Calmer water in a wind shadow (done).** With wind shadow on, a ship just
   downwind of another gets half the wind, but the crests there look the
   same as everywhere else. They could shrink or fade inside the shadow,
-  so you can see whose wind is being stolen.
+  so you can see whose wind is being stolen. Done on the ship instead:
+  while she's in another ship's wind shadow her sail hangs slack, about
+  a third shallower, and luffs gently, filling again when she's clear.
+  Fading the crests alone doesn't show, because the cone (160 m, 30°)
+  holds about half a crest on average. Three ways of showing the cone
+  on the water were tried: a tinted patch read as a searchlight beam,
+  three times the crests made the sea busy without showing the gap, and
+  fine ripples round each ship with a calm lane in every cone worked
+  but were too fussy for a rule that matters now and then. The sail
+  doesn't warn you before you sail in; it tells you the moment you do.
 
 ## Crew
 

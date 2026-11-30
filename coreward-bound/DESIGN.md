@@ -96,8 +96,8 @@ in hexes, straight-line. Negative means nearer civ 0.
    - outside every neutral's territory (at least 3 hexes from a
      neutral);
    - either in the core, or within 2 hexes of an arm or periphery hex
-     (so you can found a settlement near it to anchor sight and
-     delivery).
+     that's outside every territory too (so you can found a settlement
+     near it to anchor sight and delivery).
 2. **Draw seven candidates**, every hex equally likely, at least 3
    apart.
 3. **Keep the draw only if:**

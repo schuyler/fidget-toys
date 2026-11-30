@@ -107,7 +107,7 @@ export function createSynth(ctx, out) {
     const t = ctx.currentTime + at;
     duck.gain.cancelScheduledValues(t);
     duck.gain.setTargetAtTime(floor, t, 0.008);
-    duck.gain.setTargetAtTime(1, t + 0.12, 0.18); // back over ~half a second
+    duck.gain.setTargetAtTime(1, t + 0.15, 0.25); // back over ~three quarters of a second
   }
   const echo = ctx.createConvolver();
   {
@@ -197,7 +197,7 @@ export function createSynth(ctx, out) {
     const at = Math.min(MAX_DELAY, dist / SOUND_SPEED);
     const near = 1 / (1 + dist / 220);
     const dark = 1 / (1 + dist / 400); // high end falls off faster than level
-    duckBed(at, 1 - 0.7 * near); // your own: about −10 dB; far guns duck it less
+    duckBed(at, 1 - 0.82 * near); // your own: about −15 dB; far guns duck it less
     const pitch = rand(0.9, 1.1);
     const p = panner(pan);
     p.connect(sfx);
@@ -386,6 +386,7 @@ export function createSynth(ctx, out) {
   let swell = Math.random() * 6.28;
   let lap = Math.random() * 6.28;
   let nextFlap = 0, nextBreaker = 0, nextGull = 0;
+  let flapSecond = false; // the next slap is the snap-back of a double
   /** @param {AudioParam} p @param {number} v */
   const glide = (p, v, tc = 0.15) => p.setTargetAtTime(v, ctx.currentTime, tc);
 
@@ -443,10 +444,14 @@ export function createSynth(ctx, out) {
 
     // a luffing sail: irregular snaps, faster and harder the more it shakes
     if (s.luff > 0.05) {
-      if (nextFlap < now) nextFlap = now + rand(0, 0.1);
+      if (nextFlap < now) { nextFlap = now + rand(0, 0.1); flapSecond = false; }
+      // a double slap (the canvas snapping back on itself), then a pause:
+      // ~4–5 slaps in 2 s, in a rhythm unlike a broadside's steady beat
       while (nextFlap < now + 0.1) {
-        flap((0.2 + 0.4 * s.luff) * (0.5 + 0.5 * w) * rand(0.6, 1), nextFlap - now, bedBus);
-        nextFlap += rand(0.3, 0.5) / (0.6 + 0.4 * s.luff); // a luff: 4–6 slaps in ~2 s
+        const v = 0.7 * (0.2 + 0.4 * s.luff) * (0.5 + 0.5 * w) * rand(0.8, 1); // ~3 dB under the guns' peaks
+        flap(flapSecond ? v * 0.65 : v, nextFlap - now, bedBus);
+        nextFlap += flapSecond ? rand(0.6, 0.9) / (0.6 + 0.4 * s.luff) : rand(0.1, 0.15);
+        flapSecond = !flapSecond;
       }
     }
   }
@@ -475,14 +480,15 @@ export function createSynth(ctx, out) {
     },
     /** Sail set at the start: one fill. */
     setSail() { fill(0.6); },
-    /** A wind shift: the sail spills its wind (three slaps, dying away) and fills on the new one. */
+    /** A wind shift: the sail spills its wind (a double slap, then one more) and fills on the new one. */
     shift() {
-      let at = 0;
-      for (let i = 0; i < 3; i++) {
-        flap(0.35 * (1 - i * 0.2) * rand(0.8, 1), at);
-        at += rand(0.3, 0.42);
-      }
-      fill(0.45, at);
+      // a double slap, a pause, one more, then the fill
+      flap(0.35 * rand(0.9, 1), 0);
+      const two = rand(0.1, 0.15);
+      flap(0.23 * rand(0.9, 1), two);
+      const three = two + rand(0.5, 0.65);
+      flap(0.25 * rand(0.9, 1), three);
+      fill(0.45, three + rand(0.35, 0.45));
     },
     /** @param {boolean} won */
     end(won) {

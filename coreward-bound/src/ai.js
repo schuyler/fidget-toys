@@ -579,6 +579,9 @@ export function createAI(civ, seed, opts = {}) {
           take(c.cell, n);
           sent += n;
         }
+      } else if (v.desperate && task.kind === 'raid' && here > 0) {
+        // the rival wins as its turn starts: whatever can reach a relic settlement goes, whatever the odds
+        for (const c of close) { orders.push({ cell: c.cell, n: c.n, task }); take(c.cell, c.n); }
       } else if (exact) {
         // the nearest stack big enough heads that way (a pickup with too few fleets near still goes, and holds what it can)
         const go = [...free].map(([cell, n]) => ({ cell, n, t: turnsGuess(game, cell, task.target) }))
@@ -596,12 +599,13 @@ export function createAI(civ, seed, opts = {}) {
     // (then a neutral is the way out).
     let room = 0;
     for (const o of v.own) for (const i of near(game, o, safeRange(game, civ))) if (settleable(game, i) && !isCore(game, i)) room++;
-    if (hard && (v.own.length >= 4 || v.desperate || room === 0)) {
+    const pressed = v.desperate || v.theirHeld >= v.toWin - 1; // the rival is one relic short, or about to win
+    if (hard && (v.own.length >= 4 || pressed || room === 0)) {
       const army = game.stacks.reduce((t, st) => t + (st.owner === civ ? st.fleets : 0), 0);
       for (const x of waiting.sort((a, b) => b.task.value / b.need - a.task.value / a.need)) {
         const { task, need } = x;
         if (task.kind === 'neutral' && army < need + 3) continue;
-        if (task.kind !== 'neutral' && v.own.length < 4 && !v.desperate) continue;
+        if (task.kind !== 'neutral' && v.own.length < 4 && !pressed) continue;
         if (need > army) continue;
         const toT = field(game, v, task.target, true);
         let rally = -1, rc = INF;
@@ -654,6 +658,9 @@ export function createAI(civ, seed, opts = {}) {
         break;
       }
     }
+
+    // searching and expanding can't help when the rival wins as its turn starts
+    if (v.desperate) return orders;
 
     // searching: a fleet each, from stacks with fleets to spare
     if (v.unfound > 0 && v.coverMax > 0) {

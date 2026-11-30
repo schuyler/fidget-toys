@@ -507,12 +507,10 @@ Captures swing by about ±0.4 between runs of 100. The first deliverer
 wins 57–60% (60 games a size). The fourth-relic column comes from 40
 games a size with a scratch script, not headless.
 
-The second seat still leans ahead. With civ 1 moving first instead
-(same galaxies), civ 1 wins 52% / 51% / 57%, so over 600 games civ 1's
-seat wins about 56% and moving second adds 2–3 points. The CPU's own
-tie-breaks are mirrored, so what's left is in the rules (for instance a
-raid picks between equally weak stacks by cell index) or noise. Step 4's
-first-mover measurement should settle which.
+The second seat looked ahead in step 3 (civ 1 won about 56% of 600
+games), but those were seeds 1000–1099 played twice each, once with each
+civ first, so a galaxy that happened to suit civ 1 counted twice. Over
+1,000 galaxies per size (step 4, below) the seat makes no difference.
 
 Rough edges: stacks sometimes go back and forth between neighbouring
 hexes when two goals pull about evenly (5–9% of jumps go straight back);
@@ -557,20 +555,64 @@ Each step is a separate review. Rough order:
 ## What would show it works
 
 From CPU-vs-CPU games once the CPU can play it. The targets are guesses,
-set to be clearly better than now:
+set to be clearly better than now. Measured: `tools/headless.js 1000
+galaxy=small,medium,large first=0,1`, Hard against Hard, 1,000 galaxies
+per size played once with each civ moving first (6,000 games):
 
-| Measure | Now (main, `RELIC-FINDINGS.md`) | Target |
-|---|---|---|
-| Civ-vs-civ fights outside the inner third, per game | 0.03–0.15 | 1+ |
-| Games with at least one fight outside the inner third | 3–11% | half or more |
-| Relics taken from the rival's side or between, or captured, per game | n/a | 1+ |
-| First deliverer's win rate | 76–80% | under 65% |
-| First mover's win rate | 49–57% | 45–55% |
-| Games at the 60-round limit | 1–3% | under 5% |
-| Rounds per game | 14–15 | 15–25 |
+| Measure | Now (main, `RELIC-FINDINGS.md`) | Target | Measured (small / medium / large) |
+|---|---|---|---|
+| Civ-vs-civ fights outside the inner third, per game | 0.03–0.15 | 1+ | 1.7 / 1.8 / 2.1 |
+| Games with at least one fight outside the inner third | 3–11% | half or more | 50% / 49% / 48% |
+| Relics taken from the rival's side or between, or captured, per game | n/a | 1+ | 3.9 / 3.5 / 3.0 |
+| First deliverer's win rate | 76–80% | under 65% | 54% / 54% / 52% |
+| First mover's win rate | 49–57% | 45–55% | 50% / 47% / 49% |
+| Games at the 60-round limit | 1–3% | under 5% | 2% / 1% / 1% |
+| Rounds per game | 14–15 | 15–25 | 24.5 / 22.9 / 25.8 |
 
-Then a playtest, because whether people meet and fight at the edges is
-the actual question and headless runs can't answer it.
+With 1,000 games a percentage has a standard error of about 1.6 points
+(the `±` column rounds it to 2), so two rows differ for real only by
+about 4–5 points or more.
+
+Every target is met or on the line: half the games have a fight away
+from the centre, and large galaxies run 0.8 rounds over 25. The rest of
+step 4's table, per game (the two first-mover rows averaged, which
+differ by no more than noise):
+
+| Galaxy | Fights inner / middle / outer third | Pickups: own side / between / rival's | Captured from carriers / with settlements | Lead changes | Fourths reached / taken back | Hexes landed on | Neutral raids / neutrals taken |
+|---|---|---|---|---|---|---|---|
+| small | 0.6 / 1.1 / 0.7 | 3.9 / 2.5 / 0.2 | 0.13 / 1.05 | 1.2 | 1.4 / 31% | 32% | 7.5 / 0.18 |
+| medium | 0.8 / 1.3 / 0.5 | 4.2 / 2.1 / 0.3 | 0.13 / 0.94 | 1.3 | 1.4 / 31% | 29% | 6.3 / 0.06 |
+| large | 0.5 / 1.5 / 0.7 | 4.6 / 1.8 / 0.3 | 0.08 / 0.88 | 1.3 | 1.4 / 31% | 28% | 6.0 / 0.11 |
+
+A relic's side is its placement advantage as the picker sees it:
+between is within 3 hexes (as in `hunt-sim.js`), else own side or the
+rival's. A fourth is taken back if the civ that reached four held no
+longer holds four by its next turn.
+
+**Seat and move order.** Civ 1's seat wins 50% (49.8% of 6,000 games),
+whoever moves first, and the first mover wins 48.5%, within the target.
+A separate check backs this up: turning real mid-game positions 180°
+(civs swapped, cell i to N − 1 − i) and running a fresh CPU in both, the
+CPU chose the mirrored action every time over 343 turns on all three
+sizes, and the sim stayed mirrored through every turn's end (raids, the
+core's hazard, income, pickups). The only differences came from scatter
+directions and the order dice are drawn in, which are the same odds for
+both seats. `raid()`'s lowest-cell tie-break is the one rule that isn't
+mirrored, and no tie came up in those games.
+
+What the numbers say about the open worries:
+
+- **Contact is mostly over relics between the civs.** Of 3–4 contested
+  relics a game, about 2 are pickups between the civs and only 0.2–0.3
+  come from the rival's side. Captures (about 1 a game) are nearly all
+  settlements taken, about half of them fourths taken back in the rival's
+  last turn (0.4 a game).
+  Carriers are almost never caught (0.1 a game).
+- **No ping-pong:** about 1.3 lead changes a game and 1–2% at the limit.
+- **Going first doesn't matter**, though games run 23–26 rounds.
+- **Neutrals are mostly obstacles:** 6–7.5 raids a game, 0.06–0.18
+  neutrals taken a game.
+- Play reaches about 30% of the galaxy's hexes.
 
 ## Open questions
 

@@ -377,7 +377,7 @@ function tick() {
 function overlay() {
   if (net) {
     if (net.status === 'version') return { lines: ['UPDATE NEEDED'], sub: 'the two devices are running different versions · reload both' };
-    if (net.status === 'desync') return { lines: ['OUT OF SYNC'], sub: `the two devices disagree at tick ${net.ls?.desyncAt} · please report this` };
+    if (net.status === 'desync') return { lines: ['OUT OF SYNC'], sub: `the two devices disagree at tick ${net.ls?.desyncAt} · please report this · ☰ to leave` };
     const err = NET_ERRORS[net.status];
     if (err) return { lines: err, sub: 'tap for the menu' };
     if (net.status === 'lobby') {

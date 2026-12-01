@@ -1,10 +1,12 @@
 # Coreward Bound
 
-Two civilizations jump fleets across a spiral galaxy, racing to carry three relics out of its core.
+Two civilizations jump fleets across a spiral galaxy, hunting for seven hidden relics. Hold four through your rival's turn to win.
 
-Jumps are instant but inaccurate. Tap a stack, tap a hex, and before you commit the game shows the odds of landing on target and every hex you might scatter to, with a red ✕ on the ones where you'd be lost. The longer the jump, the worse the miss. Settle hexes to make resources, build fleets, and research techs that stretch your range or steady your aim. A chain of settlements lets a stack cross half the galaxy in one turn. Land on a relic near the centre and hold it through your rival's turn, then run it to one of your settlements before they catch you. Don't linger: the core's glare can destroy fleets that end a turn there. Taking every one of its settlements also wins.
+Jumps are instant but inaccurate. Tap your fleets, tap a hex, and before you commit the game shows the odds of landing on target and every hex you might scatter to, with a red ✕ on the ones where you'd be lost. The longer the jump, the worse the miss. Settle hexes to make resources, build fleets, and research techs that stretch your range or steady your aim. A chain of settlements lets fleets cross half the galaxy in one turn.
 
-You play the CPU (Easy or Hard), or another person online, on a small, medium or large galaxy. Online games have a turn clock the host picks. The [full rules](RULES.md) cover the numbers.
+The relics are scattered anywhere, balanced between the two homes as a set, and fleets find one only by landing near it. What you find, your rival doesn't see. Pick one up by holding its hex through your rival's turn, then deliver it to one of your settlements, where it stays. Relics can be captured: destroy a carrier and you take its relic, take a settlement and you take every relic in it. So four held at the end of your turn gives your rival one last turn to take one back. Four neutral systems sit in the arms, raiding fleets that come close. The core's glare can destroy fleets that end a turn there, and sometimes a relic is hidden in it anyway. Taking every one of your rival's settlements also wins. Each side is a named faction, and the board and the hex panel show only what your faction has found.
+
+You play the CPU (Easy or Hard), or another person online, on a small, medium or large galaxy. Online games have a turn clock the host picks. The [full rules](RULES.md) cover the numbers, and [DESIGN.md](DESIGN.md) explains why the game works this way.
 
 ## Running it
 
@@ -19,22 +21,25 @@ Then open <http://localhost:8000/coreward-bound/>.
 ## Tests
 
 ```
-npm test                                    # rules, headless (node:test)
-npm run typecheck                           # sim.js, hex.js, rng.js, ai.js
-node coreward-bound/tools/headless.js 40    # CPU-vs-CPU games, for tuning
-node coreward-bound/tools/e2e.cjs           # in a browser; needs the repo served on port 8765
-node coreward-bound/tools/e2e-two-tab.cjs   # an online game between two tabs (RELAY=ws://... for a relay)
+npm test                                      # rules, the CPU's mirror check, what each player sees (node:test)
+npm run typecheck                             # the // @ts-check files
+node coreward-bound/tools/headless.js 40      # CPU-vs-CPU games, for tuning
+node coreward-bound/tools/hunt-sim.js 300     # relic placement alone, no games
+node coreward-bound/tools/e2e.cjs             # turns and a whole CPU game in a browser; needs the repo served on port 8765
+node coreward-bound/tools/e2e-two-tab.cjs     # an online game between two tabs (RELAY=ws://... for a relay)
 ```
 
 `headless.js` takes any sim parameter as `key=value`, and a comma list sweeps it: `galaxy=small,medium,large`, `level0=hard level1=easy`.
 
 ## Rough edges
 
-This is the first playable version. Things I know about:
+Things I know about:
 
-- Games are short: about 14–15 rounds between two CPUs, nearly all won by relics. Whoever delivers the first relic still wins about three games in four. Most of the map never gets visited, and the two civs almost never fight outside the core. [IDEAS.md](IDEAS.md) lists the fixes we're considering.
-- The CPU rarely picks a fight it isn't sure of, so CPU-vs-CPU games average less than one battle. It also leaves its settlements thinly guarded, which a person can punish.
-- Hard is better than Easy, but not by a lot: Hard wins about two games in three against it.
-- Stances (cooperate, neutral, hostile) and tech trading aren't in the game yet. See [IDEAS.md](IDEAS.md).
-- Online play runs on the honour system: every device holds the hidden map and the dice seed, so a player with devtools open can cheat. It doesn't reconnect after a reload or a dropped connection either.
+- The hunt is tuned against CPU-vs-CPU games, not people. Between two Hard CPUs about half the games have a fight away from the center, the first civ to deliver a relic wins only a little over half, and games run 23–26 rounds. Whether that holds up against a person is the open question.
+- The CPU almost never takes a neutral system (about one game in ten), so neutrals mostly work as obstacles. Its fleets sometimes go back and forth between neighboring hexes when two goals pull about evenly, and a few small-galaxy games stall at three relics each with the last one unfound behind the rival's lines.
+- Hard beats Easy 65–85% of the time.
+- Online play is tested between two browser tabs, over BroadcastChannel and through the Node relay, but not yet between two devices since the hunt went in.
+- A greyed-out button says why only in its tooltip, which phones don't show.
+- Stances (cooperate, neutral, hostile) and tech trading aren't in the game. See [IDEAS.md](IDEAS.md).
+- Online play runs on the honor system: every device holds the hidden map, every relic and the dice seed, so a player with devtools open can cheat. It doesn't reconnect after a reload or a dropped connection either.
 - No sound.

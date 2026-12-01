@@ -74,8 +74,10 @@ export function createRenderer(canvas) {
   const civColor = (c) => COLORS.civ[c === me ? 0 : 1];
   /** Each civ's name, by civ, drawn beside its homeworld. @type {string[]} */
   let names = [];
-  /** @param {string[]} n */
-  function setNames(n) { names = n; dirty = true; }
+  /** Each neutral system's title, by its cell ("Vell System"), shown when it's found. @type {Map<number, string>} */
+  let systems = new Map();
+  /** @param {string[]} n @param {Map<number, string>} [s] */
+  function setNames(n, s = new Map()) { names = n; systems = s; dirty = true; }
 
   /** @param {Game} g @param {number} [civ] the civ this device plays (0, or 1 for the online guest) */
   function setGame(g, civ = 0) {
@@ -262,7 +264,7 @@ export function createRenderer(canvas) {
       anims.push({ kind: 'jump', from: e.cell, to: e.target, landed: e.target, civ: -1, lost: false, t0: now, dur: 520 });
     } else if (e.type === 'reveal') {
       anims.push({ kind: 'burst', cell: e.cell, color: COLORS.neutral, t0: now, dur: 900, big: true });
-      anims.push({ kind: 'text', cell: e.cell, text: 'Neutral system', color: COLORS.neutral, t0: now, dur: 1800 });
+      anims.push({ kind: 'text', cell: e.cell, text: systems.get(e.cell) ?? 'Neutral system', color: COLORS.neutral, t0: now, dur: 1800 });
       centerOn(e.cell, { ifOffscreen: true });
     } else if (e.type === 'find') {
       anims.push({ kind: 'burst', cell: e.cell, color: COLORS.gold, t0: now, dur: 900, big: true });

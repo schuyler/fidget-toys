@@ -10,9 +10,10 @@ the goal.
 
 The aim: the two civs meet at the edges of the galaxy and fight there.
 
-None of this is built. `RULES.md` describes the game as it is and gets
-rewritten when the hunt lands. The current game doesn't need to be kept:
-it plays, but it's flawed, and the hunt replaces it rather than sitting
+The hunt is built: the rules, the CPU, the measurements, the interface,
+the words and the browser tests (steps 1–7 below). `RULES.md` describes it as it plays;
+this file keeps the reasoning and the numbers. The race it replaced
+played, but it was flawed, and the hunt replaced it rather than sitting
 beside it as a setting. `RELIC-FINDINGS.md` holds the experiments this
 design draws on; `IDEAS.md` holds what was set aside.
 
@@ -656,8 +657,10 @@ Each step is a separate review. Rough order:
    knowledge.
 6. **Words:** `RULES.md` rewritten, the How to play card, `README.md`,
    `CLAUDE.md`. In-game copy proposed to the owner word for word first.
-7. **Name**, if it changes (open question 1).
-8. `tools/e2e.cjs` and `tools/e2e-two-tab.cjs` updated for the new board.
+7. `tools/e2e.cjs` and `tools/e2e-two-tab.cjs` updated for the new board.
+
+The name (open question 1) waits until after the hunt is on main; it
+stays Coreward Bound until then.
 
 ## What would show it works
 

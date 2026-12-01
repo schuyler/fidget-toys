@@ -3,12 +3,12 @@
 
 import {
   createGame, act, preview, buildOptions, researchCost, stackAt, enemyAt, neutralAt, besieged, band, level, safeRange, relicsHeld,
-  TERRAIN_NAMES, TECH_NAMES, TECH_TYPES, TECH_EFFECTS, techType, isCore, stateHash, DRAW, VOID, NEUTRAL,
+  TERRAIN_NAMES, TECH_NAMES, TECH_TYPES, TECH_EFFECTS, techType, isCore, stateHash, DRAW, VOID, ARM, PERIPHERY, NEUTRAL,
 } from './sim.js';
 import { visible, foundNeutrals, knewNeutral, shown, heldCounts, fourths } from './knows.js';
 import { createAI } from './ai.js';
 import { createRenderer } from './render.js';
-import { civNames } from './names.js';
+import { civNames, neutralNames, SINGULAR } from './names.js';
 import { within } from './hex.js';
 import { PROTOCOL, checkDeal, checkAction } from './net.js';
 import { createOnline, STATUS_TEXT, ended } from '../../multiplayer/session.js';
@@ -31,6 +31,8 @@ for (const type of ['gesturestart', 'gesturechange']) {
 let YOU = 0, RIVAL = 1;
 /** Each civ's name, by civ, from the seed. Flavor only. */
 let civLabel = civNames(1);
+/** Each neutral system's name, by its cell, from the seed. Flavor only. @type {Map<number, string>} */
+let neutralLabel = new Map();
 
 // Settings the player sees: three presets. Online, the host's galaxy and
 // turn clock apply; the CPU level doesn't.
@@ -75,8 +77,10 @@ const renderer = createRenderer(canvas);
 let net = null;
 /** "Your rival", against the CPU or a person. @param {boolean} cap */
 const rv = (cap) => (cap ? 'Your rival' : 'your rival');
-/** "Rival", for labels. */
-const rvShort = () => 'Rival';
+/** The rival faction's name, plural ("the Orrin"): "Orrin move first." */
+const R = () => civLabel[RIVAL];
+/** A neutral system's name, as in the panel title: "Vell" for "the Vell System". @param {number} cell */
+const N = (cell) => SINGULAR[neutralLabel.get(cell) ?? ''] ?? '';
 let cpuRunning = false;
 let gameId = 0;
 
@@ -92,7 +96,8 @@ const view = {
 
 // Icons for the HUD, drawn once; colour comes from the text colour, size from CSS.
 const ICONS = {
-  coin: '<svg class="ico coin" viewBox="0 0 16 16" aria-label="RP" role="img"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
+  coin: '<svg class="ico coin" viewBox="0 0 16 16" aria-label="resources" role="img"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
+  fleet: '<svg class="ico fleet" viewBox="0 0 16 16" aria-label="fleets" role="img"><path d="M8 0.6 14.6 15.4 8 11.8 1.4 15.4Z" fill="currentColor"/></svg>',
   flask: '<svg class="ico flask" viewBox="0 0 16 16" aria-label="Techs" role="img"><path d="M6 2h4M6.5 2v4.5L2.8 13a1 1 0 0 0 .9 1.5h8.6a1 1 0 0 0 .9-1.5L9.5 6.5V2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><path d="M4.6 10.5h6.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
 };
 
@@ -115,12 +120,14 @@ function newGame(quiet = false, deal) {
   cpuRunning = false;
   renderer.setGame(game, YOU);
   civLabel = civNames(seed);
-  renderer.setNames(civLabel);
+  const nn = neutralNames(seed, game.neutrals.length);
+  neutralLabel = new Map(game.neutrals.map((n, i) => [n.cell, nn[i] ?? '']));
+  renderer.setNames(civLabel, new Map(game.neutrals.map((n) => [n.cell, `${N(n.cell)} System`])));
   renderer.startAt(game.civs[YOU].home);
   view.visited.clear();
   deselect();
   refresh();
-  if (!quiet) toast(net ? `Your home is the blue ring. ${YOU === 0 ? 'You go first.' : 'Your rival goes first; you start with 1 extra RP.'}` : 'Your home is the blue ring. Seven relics are hidden around the galaxy: hold four to win.', 'you');
+  if (!quiet) toast(net ? (YOU === 0 ? 'You move first.' : `${R()} move first.`) : 'Seven Precursor relics lie hidden. Find four, and hold them.', 'you');
   if (net && YOU !== game.current) net.theirTurnAt = performance.now();
   if (debug) {
     /** @type {any} */ (window).corewardDebug = {
@@ -203,15 +210,12 @@ function show(ev, before) {
     if (e.type === 'combat' || e.type === 'flip' || e.type === 'pickup' || e.type === 'deliver' || e.type === 'find' || e.type === 'capture') wait = Math.max(wait, 1100);
   }
   if (game.winner < 0) {
+    // A hold of four broken gets no toast of its own: the capture that broke it has one.
     for (const m of moments) {
-      if (m.kind === 'reached') {
-        renderer.fourth(m.civ);
-        toast(m.civ === YOU ? `Four relics! Hold them through ${rv(false)}'s turn to win.` : `${rv(true)} holds four relics. Take one back this turn or they win.`, m.civ === YOU ? 'gold' : 'bad');
-        wait = Math.max(wait, 1600);
-      } else {
-        const n = `${m.held} relic${m.held === 1 ? '' : 's'}`;
-        toast(m.civ === YOU ? `${rv(true)} took one back: you're down to ${n}.` : `Taken back! ${rv(true)} is down to ${n}.`, m.civ === YOU ? 'bad' : 'gold');
-      }
+      if (m.kind !== 'reached') continue;
+      renderer.fourth(m.civ);
+      toast(m.civ === YOU ? 'Four relics! Hold them one more turn.' : `${R()} hold four relics. Take one back, or lose.`, m.civ === YOU ? 'gold' : 'bad');
+      wait = Math.max(wait, 1600);
     }
   }
   return { wait, raided };
@@ -417,7 +421,7 @@ function netFrame(now) {
   const quiet = theirsRuns && !pumping && now > net.theirTurnAt + net.clock.ms + STALL_GRACE_MS;
   if ($('btn-leave').hidden === quiet) {
     $('btn-leave').hidden = !quiet;
-    if (quiet) toast('Your rival has gone quiet: their device may be asleep.', 'bad');
+    if (quiet) toast(`${R()} have gone quiet.`, 'bad');
   }
 }
 
@@ -433,9 +437,9 @@ function lobbyFrame() {
 function gameOver() {
   const w = game.winner;
   const by = game.winBy;
-  $('over-title').textContent = w === YOU ? 'You win' : w === DRAW ? 'A draw' : `${rv(true)} wins`;
-  const text = by === 'relics' ? (w === YOU ? `Four relics held through ${rv(false)}'s turn.` : `${rv(true)} held four relics through your turn.`)
-    : by === 'elimination' ? (w === YOU ? `${rv(true)} has no settlements left.` : 'You have no settlements left.')
+  $('over-title').textContent = w === YOU ? 'Victory' : w === DRAW ? 'Stalemate' : `${R()} win`;
+  const text = by === 'relics' ? (w === YOU ? 'Four Precursor relics are yours.' : `${R()} hold four Precursor relics.`)
+    : by === 'elimination' ? (w === YOU ? `${R()} have fallen.` : 'Your faction has fallen.')
     : `Time ran out. Score: you ${scoreText(YOU)}, ${rv(false)} ${scoreText(RIVAL)}.`;
   $('over-text').textContent = `${text} ${game.turn >> 1} rounds.`;
   if (net) net.clock.stop();
@@ -565,6 +569,37 @@ const panel = $('panel'), body = $('panel-body');
 let researchOpen = false;
 panel.addEventListener('toggle', (e) => { if (e.target instanceof HTMLDetailsElement) researchOpen = e.target.open; }, true);
 
+// The panel's second line: size as one disc per point of potential (filled in
+// the owner's color, empty ones dark), fleets as one arrowhead each (dimmed:
+// not ready, or as many more as a rival's size band allows).
+const PIP = {
+  disc: '<circle cx="8" cy="8" r="6" fill="currentColor" fill-opacity=".28" stroke="currentColor" stroke-width="2"/>',
+  fleet: '<path d="M8 0.6 14.6 15.4 8 11.8 1.4 15.4Z" fill="currentColor"/>',
+};
+const MAX_PIPS = 10;
+const pip = (/** @type {'disc'|'fleet'} */ kind, /** @type {string} */ cls) => `<svg class="pip ${cls}" viewBox="0 0 16 16" aria-hidden="true">${PIP[kind]}</svg>`;
+const pips = (/** @type {string} */ label, /** @type {string} */ inner) => `<span class="pips" role="img" aria-label="${label}">${inner}</span>`;
+const side = (/** @type {number} */ c) => (c === YOU ? 'you' : c === RIVAL ? 'cpu' : 'neutral');
+/** @param {string} cls @param {number} n @param {number | null} m  potential, null if unknown */
+function sizePips(cls, n, m) {
+  if (m === null) return pips(`size ${n}, potential unknown`, pip('disc', cls).repeat(n) + '<span class="pip-more">?</span>');
+  return pips(`size ${n} of ${m}`, pip('disc', cls).repeat(n) + pip('disc', 'empty').repeat(m - n));
+}
+/** @param {string} cls @param {number} bright @param {number} dim  @param {string} label @param {string} [more] */
+function fleetPips(cls, bright, dim, label, more = '') {
+  const b = Math.min(bright, MAX_PIPS), d = Math.min(dim, MAX_PIPS - b), rest = bright + dim - b - d;
+  return pips(label, pip('fleet', cls).repeat(b) + pip('fleet', `${cls} dim`).repeat(d)
+    + (more || rest ? `<span class="pip-more ${cls}">${more || `+ ${rest}`}</span>` : ''));
+}
+/** A stack you see only as a size band: the band's least full, the rest up to its most dimmed. @param {string} cls @param {number} n */
+function bandPips(cls, n) {
+  const b = band(n);
+  if (b === '7+') return fleetPips(cls, 7, 0, '7 or more fleets', '+');
+  const [lo, hi] = b.split('–').map(Number);
+  return fleetPips(cls, lo, (hi ?? lo) - lo, `${b} fleets`);
+}
+const carried = '<span class="relic-carried" role="img" aria-label="carrying a relic">◆</span>';
+
 function renderPanel() {
   const cell = view.selected;
   if (cell < 0 || !game) { panel.hidden = true; return; }
@@ -573,40 +608,38 @@ function renderPanel() {
   const t = g.terrain[cell];
   const known = g.civs[YOU].known[cell];
   const parts = [];
-  const worth = isCore(g, cell) ? '' : known ? ` · worth ${g.potential[cell]}` : ' · worth ?';
   const sees = visible(g, YOU);
   const loose = sees.loose.get(cell) ?? 0, held = sees.held.get(cell) ?? 0;
-  const extras = [g.beacon[cell] ? 'beacon' : '', g.dust[cell] ? 'dust lane' : '', loose ? `relic${loose > 1 ? `s ×${loose}` : ''}` : ''].filter(Boolean).join(' · ');
-  parts.push(`<h3>${TERRAIN_NAMES[t]}<span class="sub">${worth}${extras ? ` · ${extras}` : ''}</span><button class="close" data-act="close" aria-label="Close">×</button></h3>`);
   const yourTurn = g.current === YOU && !cpuRunning && g.winner < 0;
-
-  // settlement
   const o = g.owner[cell];
-  if (o >= 0) {
-    const who = o === YOU ? (g.civs[YOU].home === cell ? 'Your home' : 'Your settlement') : (g.civs[RIVAL].home === cell ? `${rvShort()} home` : `${rvShort()} settlement`);
-    const potential = o === YOU || known ? ` of ${g.potential[cell]}` : '';
-    const holding = held ? `, holding ${held} relic${held > 1 ? 's' : ''}` : '';
-    parts.push(`<p><b>${who}</b>, value ${g.value[cell]}${potential}${holding}${besieged(g, cell) ? ' · <b>besieged</b>: makes nothing' : ''}.</p>`);
-  } else if (t === VOID && known) {
-    parts.push('<p>Empty space. Nothing can be settled here, but stacks can jump to it.</p>');
-  } else if (isCore(g, cell)) {
-    parts.push('<p>The core. Nothing can be settled here; a jump in or out that misses is fatal, and every fleet that ends a turn here risks the glare (1 in 6).</p>');
-  }
   const nb = neutralAt(g, cell);
-  if (nb && sees.neutrals.includes(nb)) {
-    parts.push(`<p><b style="color:var(--muted)">Neutral system</b>, value ${nb.value}, garrison ${nb.fleets ? `${band(nb.fleets)} fleets` : 'none'}. It raids your stacks within ${g.params.neutralRange} hexes at the end of your turn, and nobody can settle within ${g.params.neutralRange} hexes until it's taken.</p>`);
-  }
-  if (loose) parts.push(`<p>A relic lies here. Hold the hex through ${rv(false)}'s turn to pick it up.</p>`);
+  const neutral = nb && sees.neutrals.includes(nb) ? nb : null;
 
-  const foe = enemyAt(g, YOU, cell);
-  if (foe) parts.push(`<p><b style="color:var(--cpu)">${rvShort()} stack</b>: ${band(foe.fleets)} fleets${foe.relic >= 0 ? ', carrying a relic' : ''}.</p>`);
+  // title: whose world, or the terrain; extras after it
+  const title = o >= 0 ? `<span class="${side(o)}">${SINGULAR[civLabel[o]] ?? ''} ${g.civs[o].home === cell ? 'Homeworld' : 'Settlement'}</span>`
+    : neutral ? `<span class="neutral">${SINGULAR[neutralLabel.get(cell) ?? ''] ?? ''} System</span>`
+    : TERRAIN_NAMES[t];
+  const extras = [o >= 0 && besieged(g, cell) ? 'besieged' : '', g.beacon[cell] ? 'beacon' : '', g.dust[cell] ? 'dust lane' : ''].filter(Boolean).join(' · ');
+  parts.push(`<h3>${title}${extras ? `<span class="sub">${extras}</span>` : ''}<button class="close" data-act="close" aria-label="Close">×</button></h3>`);
 
+  // size, relics, fleets
+  const line = [];
+  if (o >= 0) line.push(sizePips(side(o), g.value[cell], o === YOU || known ? g.potential[cell] : null));
+  else if (neutral) line.push(sizePips('neutral', neutral.value, neutral.value));
+  else if (t === ARM || t === PERIPHERY) line.push(known ? sizePips('empty', 0, g.potential[cell]) : '<span class="pip-more">?</span>');
+  if (held) line.push(`<span class="relics" role="img" aria-label="${held} relic${held > 1 ? 's' : ''} held">◆ ${held}</span>`);
+  if (loose) line.push(`<span class="relics" role="img" aria-label="${loose} relic${loose > 1 ? 's' : ''} lying here">◇ ${loose}</span>`);
   const s = stackAt(g, YOU, cell);
   if (s) {
-    const arrived = s.fleets - s.idle;
-    const bits = [`${s.ready} ready to jump`];
-    if (arrived > 0 && yourTurn) bits.push(`${arrived} arrived this turn`);
-    parts.push(`<p><b style="color:var(--you)">Your stack</b>: ${s.fleets} fleet${s.fleets > 1 ? 's' : ''}${yourTurn ? ` (${bits.join(', ')})` : ''}${s.relic >= 0 ? ', <b style="color:var(--gold)">carrying a relic</b>' : ''}.</p>`);
+    const ready = yourTurn ? s.ready : s.fleets;
+    line.push(fleetPips('you', ready, s.fleets - ready, `${s.fleets} fleet${s.fleets > 1 ? 's' : ''}${yourTurn ? `, ${s.ready} ready` : ''}`) + (s.relic >= 0 ? carried : ''));
+  }
+  const foe = enemyAt(g, YOU, cell);
+  if (foe) line.push(bandPips('cpu', foe.fleets) + (foe.relic >= 0 ? carried : ''));
+  if (neutral && neutral.fleets) line.push(bandPips('neutral', neutral.fleets));
+  if (line.length) parts.push(`<p class="line">${line.join('<span class="sep">·</span>')}</p>`);
+
+  if (s) {
     if (yourTurn && s.ready > 0) {
       if (s.ready > 1) {
         parts.push(`<div class="row"><span class="why">Send</span><span class="stepper"><button data-act="less" aria-label="Fewer">−</button><span>${view.send} of ${s.ready}</span><button data-act="more" aria-label="More">+</button></span></div>`);
@@ -616,22 +649,8 @@ function renderPanel() {
         const pct = Math.round((pv.hits / 6) * 100);
         const lose = Math.round((pv.loseChance / 36) * 100);
         const cls = lose > 0 ? 'bad' : pct === 100 ? 'good' : 'risky';
-        const maxScatter = pv.outcomes.reduce((m, x) => Math.max(m, x.scatter), 0);
-        const maxLoss = pv.outcomes.reduce((m, x) => Math.max(m, x.lost ? pv.n : x.losses), 0);
-        const notes = [];
-        if (pct < 100) notes.push(`a miss scatters up to ${maxScatter} hex${maxScatter > 1 ? 'es' : ''}${maxLoss ? `, losing up to ${maxLoss >= pv.n ? 'everything' : `${maxLoss} fleet${maxLoss > 1 ? 's' : ''}`}` : ''}`);
-        if (lose > 0) notes.push(`<b style="color:var(--bad)">${lose}% chance the stack is lost</b>`);
-        if (pv.over) notes.push('over range: harder, and the move ends');
-        if (pv.chain) notes.push('lands at your settlement: it can jump again');
-        const tn = neutralAt(g, pv.to);
-        const target = enemyAt(g, YOU, pv.to) ? ' · <b>attack!</b>'
-          : tn && sees.neutrals.includes(tn) ? (tn.fleets ? ' · <b>attack the neutral</b>' : ' · try to take it')
-          : g.owner[pv.to] === RIVAL ? ' · try to take it' : '';
-        parts.push(`<hr><div class="row"><span class="odds ${cls}">${pct}%</span><span class="why">on target · ${pv.dist} hex${pv.dist > 1 ? 'es' : ''} · roll ${pv.need}+${pv.bonus ? ` with ${pv.bonus > 0 ? '+' : ''}${pv.bonus}` : ''}${target}</span></div>`);
-        if (notes.length) parts.push(`<p>${notes.join('; ')}.</p>`);
-        parts.push(`<div class="row"><button class="act go" data-act="jump">Jump ${pv.n} fleet${pv.n > 1 ? 's' : ''}</button><button class="act" data-act="unaim">Cancel</button><span class="why">or tap the hex again to cancel</span></div>`);
-      } else {
-        parts.push('<p class="why">Tap a highlighted hex to aim. Blue: safe range. Gold: over range.</p>');
+        parts.push(`<hr><div class="row"><span class="odds ${cls}">${pct}%</span></div>`);
+        parts.push(`<div class="row"><button class="act go" data-act="jump">Jump ${pv.n} fleet${pv.n > 1 ? 's' : ''}</button><button class="act" data-act="unaim">Cancel</button></div>`);
       }
     }
   }
@@ -642,23 +661,18 @@ function renderPanel() {
     const btn = (/** @type {string} */ actName, /** @type {string} */ label, /** @type {string|null} */ why) =>
       `<button class="act" data-act="${actName}" ${why ? 'disabled' : ''} title="${why ?? ''}">${label}</button>`;
     const lines = [];
-    if (o < 0 && s) lines.push(btn('found', `Settle (${g.params.foundCost} fleets)`, opts.found) + (opts.found ? `<span class="why">${opts.found}</span>` : ''));
+    if (o < 0 && s) lines.push(btn('found', `Settle (${g.params.foundCost} ${ICONS.fleet})`, opts.found));
     if (o === YOU) {
-      lines.push(btn('build', `Build fleet (${g.params.fleetCost} RP)`, opts.build) + btn('grow', 'Grow +1 (1 fleet)', opts.grow));
-      const fresh = g.founded[cell] === g.turn;
-      if (fresh) lines.push('<span class="why">Ready next turn: until then it can\'t build or grow, launch long jumps, let stacks chain on, or take delivery of a relic.</span>');
-      const why = [opts.build, opts.grow].filter((x) => x && !/^Not your/.test(x) && !(fresh && /^Founded this turn/.test(x)));
-      if (why.length) lines.push(`<span class="why">${[...new Set(why)].join(' ')}</span>`);
+      lines.push(btn('build', `Build fleet (${g.params.fleetCost} ${ICONS.coin})`, opts.build) + btn('grow', `Grow (1 ${ICONS.fleet})`, opts.grow));
     }
     if (lines.length) parts.push(`<hr>${lines.map((l) => `<div class="row">${l}</div>`).join('')}`);
     if (o === YOU) {
       const cards = g.civs[YOU].offer.map((tech, i) => {
-        const cost = researchCost(g, YOU, tech);
         const why = opts.research[i];
-        return `<button class="tech" data-act="research" data-pick="${i}" ${why ? 'disabled' : ''} title="${why ?? ''}"><b>${TECH_NAMES[tech]}</b><i>${TECH_TYPES[techType(tech)]}: ${TECH_EFFECTS[techType(tech)]}</i><i>Costs ${cost} fleet${cost > 1 ? 's' : ''} here</i></button>`;
+        return `<button class="tech" data-act="research" data-pick="${i}" ${why ? 'disabled' : ''} title="${why ?? ''}"><b>${TECH_NAMES[tech]}</b><i>${TECH_TYPES[techType(tech)]}: ${TECH_EFFECTS[techType(tech)]}</i></button>`;
       }).join('');
-      const ready = opts.research.some((x) => !x);
-      parts.push(`<details ${researchOpen ? 'open' : ''}><summary class="why">Research${ready ? '' : ' (needs fleets that began the turn here)'}</summary><div class="techs">${cards}</div></details>`);
+      const costs = [...new Set(g.civs[YOU].offer.map((tech) => researchCost(g, YOU, tech)))].sort((a, b) => a - b);
+      parts.push(`<details ${researchOpen ? 'open' : ''}><summary class="why">Research (${costs.join('–')} ${ICONS.fleet})</summary><div class="techs">${cards}</div></details>`);
     }
   }
   body.innerHTML = parts.join('');
@@ -692,7 +706,7 @@ function refresh() {
   };
   $('hud-you').innerHTML = side(YOU);
   $('hud-cpu').innerHTML = side(RIVAL);
-  $('hud-turn').textContent = game.winner >= 0 ? 'Game over' : cpuRunning || game.current === RIVAL ? `${rvShort()} moving…` : `Round ${(game.turn >> 1) + 1}`;
+  $('hud-turn').textContent = game.winner >= 0 ? 'Game over' : cpuRunning || game.current === RIVAL ? `${R()} moving…` : `Round ${(game.turn >> 1) + 1}`;
   const endBtn = /** @type {HTMLButtonElement} */ ($('btn-end'));
   endBtn.disabled = cpuRunning || game.current !== YOU || game.winner >= 0;
   renderPanel();
@@ -711,17 +725,14 @@ function openCompare() {
   const [a, b] = [YOU, RIVAL].map((c) => game.civs[c]);
   const need = game.params.relicsToWin;
   const row = (/** @type {string} */ name, /** @type {string} */ x, /** @type {string} */ y) => `<tr><th scope="row">${name}</th><td>${x}</td><td>${y}</td></tr>`;
-  const techs = (/** @type {import('./sim.js').Civ} */ c) => (c.techs.length ? c.techs.map((t) => TECH_NAMES[t]).join(', ') : 'none');
-  const lvl = (/** @type {number} */ c, /** @type {number} */ t) => {
-    const n = level(game, c, t);
-    return n ? `${n}: ${TECH_EFFECTS[t]}${n > 1 ? `, ×${n}` : ''}` : '0';
-  };
+  // each tech adds +1 to its type
+  const lvl = (/** @type {number} */ c, /** @type {number} */ t) => { const n = level(game, c, t); return n ? `+${n}` : '0'; };
   $('compare-body').innerHTML = `<table><thead><tr><th></th><th class="you">${civLabel[YOU]}</th><th class="cpu">${civLabel[RIVAL]}</th></tr></thead><tbody>`
-    + row('Banked RP', `${a.rp}`, `${b.rp}`)
-    + row('Techs researched', `${a.techs.length}: ${techs(a)}`, `${b.techs.length}: ${techs(b)}`)
+    + row('Resources', `${a.rp}`, `${b.rp}`)
+    + row('Techs', `${a.techs.length}`, `${b.techs.length}`)
     + TECH_TYPES.map((k, t) => row(k, lvl(YOU, t), lvl(RIVAL, t))).join('')
     + row('Relics held', `${relicsHeld(game, YOU)}/${need}`, `${relicsHeld(game, RIVAL)}/${need}`)
-    + `</tbody></table><p class="hint">Levels count techs only. Relics count toward the win, not toward any tech.</p>`;
+    + '</tbody></table>';
   $('compare-title').innerHTML = `<span class="you">${civLabel[YOU]}</span> vs. <span class="cpu">${civLabel[RIVAL]}</span>`;
   dlg('compare').showModal();
 }
@@ -747,53 +758,53 @@ function narrate(e, before, moments) {
   const mine = 'civ' in e && e.civ === YOU;
   switch (e.type) {
     case 'jump':
-      if (e.lost) toast(mine ? `Lost in space: ${e.n} fleet${e.n > 1 ? 's' : ''}${e.relic >= 0 ? ' and the relic, which goes back to where it was hidden' : ''}.` : `A rival stack was lost in space.`, mine ? 'bad' : 'cpu');
-      else if (e.scatter && mine) toast(`Missed: scattered ${e.scatter} hex${e.scatter > 1 ? 'es' : ''}${e.losses ? `, lost ${e.losses}` : ''}.`, 'bad');
+      if (e.lost) toast(mine ? `Lost in space: ${e.n} fleet${e.n > 1 ? 's' : ''}${e.relic >= 0 ? ' and their relic' : ''}.` : `${R()} fleets lost in space.`, mine ? 'bad' : 'cpu');
+      else if (e.scatter && mine) toast(e.losses ? `Off target: ${e.losses} fleet${e.losses > 1 ? 's' : ''} lost.` : 'Off target.', 'bad');
       break;
     case 'combat': {
       const [a, d] = e.after;
       if (e.attacker === YOU || e.defender === YOU) {
         const won = e.attacker === YOU ? a > 0 : d > 0;
         toast(won ? 'You won the fight.' : 'You lost the fight.', won ? 'you' : 'cpu');
-      } else if (e.defender === NEUTRAL && knewNeutral(game, YOU, e.cell, before.found)) toast(`${rv(true)} attacked a neutral system.`, 'cpu');
+      } else if (e.defender === NEUTRAL && knewNeutral(game, YOU, e.cell, before.found)) toast(`${R()} attacked the ${N(e.cell)} System.`, 'cpu');
       break;
     }
     case 'reveal':
-      toast(`A neutral system! It raids your stacks within ${game.params.neutralRange} hexes, and nobody can settle there until it's taken.`, 'you');
+      toast(`You've found the ${N(e.cell)} System. Keep your distance, or conquer it.`, 'you');
       break;
     case 'raid':
-      if (e.civ === YOU) toast('A neutral raided your stack.', 'bad');
+      if (e.civ === YOU) toast(`The ${neutralLabel.get(e.cell) ?? ''} raided your fleet.`, 'bad');
       break;
     case 'find':
-      toast(`You found a relic! Hold its hex through ${rv(false)}'s turn to pick it up.`, 'gold');
+      toast('A Precursor relic!', 'gold');
       break;
     case 'capture':
-      toast(mine ? `You took ${rv(false)}'s relic.` : `${rv(true)} took your relic.`, mine ? 'gold' : 'bad');
+      toast(mine ? `You seized a relic from ${R()}.` : `${R()} seized your relic.`, mine ? 'gold' : 'bad');
       break;
     case 'flip': {
-      if (e.ok && e.from === NEUTRAL) { toast(mine ? 'You took the neutral system.' : `${rv(true)} took a neutral system.`, mine ? 'you' : 'cpu'); break; }
-      if (!e.ok) { if (mine) toast(`Couldn't take it (rolled ${e.roll}, needed ${e.need}). Stay to try again next turn.`); break; }
+      if (e.ok && e.from === NEUTRAL) { toast(mine ? `The ${N(e.cell)} System is yours.` : `${R()} conquered the ${N(e.cell)} System.`, mine ? 'you' : 'cpu'); break; }
+      if (!e.ok) { if (mine) toast('The defenders held.'); break; }
       const n = visible(game, YOU).held.get(e.cell) ?? 0;
       const withRelics = n ? `, with ${n} relic${n > 1 ? 's' : ''}` : '';
-      toast(mine ? `Settlement taken${withRelics}!${e.tech >= 0 ? ` You learned ${TECH_NAMES[e.tech]}.` : ''}` : `${rv(true)} took one of your settlements${withRelics}.${e.tech >= 0 ? ` They copied ${TECH_NAMES[e.tech]} (${TECH_TYPES[techType(e.tech)]}).` : ''}`, mine ? 'you' : 'cpu');
+      toast(mine ? `Settlement captured${withRelics}!${e.tech >= 0 ? ` You learned ${TECH_NAMES[e.tech]}.` : ''}` : `${R()} captured one of your settlements${withRelics}.${e.tech >= 0 ? ` They copied ${TECH_NAMES[e.tech]}.` : ''}`, mine ? 'you' : 'cpu');
       break;
     }
-    case 'pickup': toast(mine ? 'Relic picked up! Get it to one of your settlements.' : `${rv(true)} picked up a relic!`, 'gold'); break;
+    case 'pickup': toast(mine ? 'Relic secured. Bring it home.' : `${R()} have a relic.`, 'gold'); break;
     case 'deliver': {
       if (moments.some((m) => m.civ === e.civ && m.kind === 'reached')) break; // the fourth gets its own toast
       const tally = `◆ ${e.total}/${game.params.relicsToWin}`;
-      toast(mine ? `Relic delivered: ${tally}.` : `${rv(true)} delivered a relic: ${tally}.`, 'gold');
+      toast(mine ? `Relic delivered: ${tally}.` : `${R()} delivered a relic: ${tally}.`, 'gold');
       break;
     }
-    case 'drop': toast('A relic was dropped.', 'gold'); break;
+    case 'drop': toast('A relic is left behind.', 'gold'); break;
     case 'research':
-      toast(mine ? `Learned ${TECH_NAMES[e.tech]}: ${TECH_EFFECTS[techType(e.tech)]}.` : `${rv(true)} learned ${TECH_NAMES[e.tech]} (${TECH_TYPES[techType(e.tech)]}).`, mine ? 'you' : 'cpu');
+      toast(mine ? `Discovered ${TECH_NAMES[e.tech]}.` : `${R()} discovered ${TECH_NAMES[e.tech]}.`, mine ? 'you' : 'cpu');
       break;
-    case 'hazard': toast(`The core's glare destroyed ${e.lost} ${mine ? '' : 'rival '}fleet${e.lost > 1 ? 's' : ''}.`, mine ? 'bad' : 'cpu'); break;
+    case 'hazard': toast(`The core's glare destroyed ${e.lost} ${mine ? '' : `${R()} `}fleet${e.lost > 1 ? 's' : ''}.`, mine ? 'bad' : 'cpu'); break;
     case 'income':
-      if (e.civ === YOU && (e.upkeep || e.starved)) toast(`Income ${e.rp} RP, upkeep ${e.upkeep}${e.starved ? `: ${e.starved} unpaid fleet${e.starved > 1 ? 's' : ''} lost` : ''}.`, e.starved ? 'bad' : '');
+      if (e.civ === YOU && e.starved) toast(`Supply lines failed: ${e.starved} fleet${e.starved > 1 ? 's' : ''} lost.`, 'bad');
       break;
-    case 'eliminated': toast(e.civ === YOU ? 'You have no settlements left.' : `${rv(true)} has no settlements left!`, e.civ === YOU ? 'bad' : 'you'); break;
+    case 'eliminated': toast(e.civ === YOU ? 'Your faction has fallen.' : `${R()} have fallen!`, e.civ === YOU ? 'bad' : 'you'); break;
   }
 }
 
@@ -891,7 +902,7 @@ function showPage(/** @type {number} */ n) {
 }
 $('page-prev').addEventListener('click', () => showPage(page - 1));
 $('page-next').addEventListener('click', () => showPage(page + 1));
-const openRules = () => { showPage(0); dlg('rules').showModal(); };
+const openRules = () => { $('rules-faction').textContent = civLabel[YOU]; showPage(0); dlg('rules').showModal(); };
 $('start-rules').addEventListener('click', openRules);
 $('btn-menu').addEventListener('click', () => {
   // Online the host's settings rule and new games go through rematches.

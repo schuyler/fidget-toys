@@ -1,4 +1,4 @@
-# Coreward Bound: relic count, scattered relics and neutrals
+# Outleap: relic count, scattered relics and neutrals
 
 Findings from one round of headless experiments (November 2026), with
 recommendations. None of this is in the game. Every number below comes

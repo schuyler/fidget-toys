@@ -1,4 +1,4 @@
-# Coreward Bound: the relic hunt (design notes)
+# Outleap: the relic hunt (design notes)
 
 The plan to replace the race to the core with a hunt. Seven relics are
 hidden anywhere around the galaxy, placed so that their distances from the two homes balance out. Whoever holds four in their
@@ -173,7 +173,7 @@ relics.
 ### How the placement plays out (two simulations)
 
 Two simulations of the placement rule, 300 games per galaxy size, no
-CPU: `node coreward-bound/tools/hunt-sim.js 300` reproduces both (within
+CPU: `node outleap/tools/hunt-sim.js 300` reproduces both (within
 a point or two of the tables here, which came from the scratch version
 it was cleaned up from). It also takes `balance=jumps|band`,
 `weight=rim` and `relics=9 need=5` for the variants below.
@@ -659,8 +659,11 @@ Each step is a separate review. Rough order:
    `CLAUDE.md`. In-game copy proposed to the owner word for word first.
 7. `tools/e2e.cjs` and `tools/e2e-two-tab.cjs` updated for the new board.
 
-The name (open question 1) waits until after the hunt is on main; it
-stays Coreward Bound until then.
+The game was called Coreward Bound while it was a race to the core. It
+is now Outleap, renamed once the relic hunt replaced the race. "The
+Outleap" is the StarForce setting's word for the wildfire spread into the
+Primary Known Volume (StarForce Rationale; Scenario 100), and Outreach's
+scenario 3 is "The PSL Outleap".
 
 ## What would show it works
 
@@ -726,14 +729,11 @@ What the numbers say about the open worries:
 
 ## Open questions
 
-1. **The name.** "Coreward Bound" no longer says what the game is about.
-   Something nearer the game that inspired it (Outreach) is one
-   direction; the owner's call.
-2. **Four of seven,** or five of nine as a long game on large galaxies?
+1. **Four of seven,** or five of nine as a long game on large galaxies?
    Nine relics place fine, but each extra relic needed has added 2–3
    rounds in past experiments.
-3. **Neutral numbers.** #49's garrisons and raid threshold were never
+2. **Neutral numbers.** #49's garrisons and raid threshold were never
    tuned. Raids on lone scouts are the point now, but whether a neutral
    is worth taking depends on the new CPU and on playtests.
-4. **Rim weighting**, only if the civs don't meet away from the centre
+3. **Rim weighting**, only if the civs don't meet away from the centre
    (see Relic placement).

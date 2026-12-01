@@ -5,7 +5,7 @@
 // reach, true sizes: an upper bound), and how often a fourth was taken back.
 // Reach is approximate: a safe-range jump, two more from a working settlement.
 //
-// Usage: node coreward-bound/tools/takebacks.js [games]
+// Usage: node outleap/tools/takebacks.js [games]
 import { createGame, act, safeRange, working, level, FORCE, relicsHeld } from '../src/sim.js';
 import { hexDist } from '../src/hex.js';
 import { createAI } from '../src/ai.js';

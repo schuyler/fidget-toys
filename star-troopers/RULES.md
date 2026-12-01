@@ -629,7 +629,7 @@ None of this is in the first version, but it's the plan.
 
 ## Notes
 
-- **Deterministic core.** As in Dot Army and Coreward Bound, the game
+- **Deterministic core.** As in Dot Army and Outleap, the game
   logic uses integer state and a seeded random generator, and nothing
   else. With simultaneous orders this pays off twice: each side only
   ever needs to send its orders, which makes lockstep network play
@@ -866,7 +866,7 @@ None of this is in the first version, but it's the plan.
 - **Homage.** Tom Walczyk's *StarSoldier* (SPI, 1977; developed by
   B.E. Hessel, art by Redmond A. Simonsen) was the tactical volume of
   SPI's StarForce trilogy, alongside StarForce and Outreach. Outreach is
-  also what inspired Coreward Bound. Its one big idea, and the reason
+  also what inspired Outleap. Its one big idea, and the reason
   this game exists, is that a soldier's actions and its health are the
   same pool of points. Get hit, and you can do less. Hessel's
   developer's notes, as quoted in a 2018 review: "We do not believe

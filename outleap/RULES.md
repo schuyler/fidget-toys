@@ -1,4 +1,4 @@
-# Coreward Bound — Rules
+# Outleap — Rules
 
 Two civilizations spread across a spiral galaxy by jumping their fleets
 from star to star, hunting for seven relics hidden around it. Jumps are

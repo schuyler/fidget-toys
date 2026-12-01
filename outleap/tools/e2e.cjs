@@ -1,14 +1,14 @@
-// Plays Coreward Bound's relic hunt in a browser: taps your homeworld, aims,
+// Plays Outleap's relic hunt in a browser: taps your homeworld, aims,
 // jumps, ends turns and watches the CPU move, in portrait and landscape. Then
 // plays a whole game with a CPU at your seat, to check nothing breaks on the
 // way to a win, and that the end screen names the winner.
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1)
 // and Playwright (preinstalled in Claude Code cloud sessions).
-// Usage: node coreward-bound/tools/e2e.cjs [screenshot-dir]
+// Usage: node outleap/tools/e2e.cjs [screenshot-dir]
 const { chromium } = require('playwright');
 
-const BASE = process.env.BASE ?? 'http://127.0.0.1:8765/coreward-bound/';
+const BASE = process.env.BASE ?? 'http://127.0.0.1:8765/outleap/';
 const shots = process.argv[2];
 const failures = [];
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failures.push(what); };
@@ -27,7 +27,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   };
   /** Screen position of a cell, by asking the page. */
   const cellXY = (p, cell) => p.evaluate((c) => {
-    const d = window.corewardDebug;
+    const d = window.outleapDebug;
     d.renderer.centerOn(c, { dur: 1 });
     return { x: innerWidth / 2, y: innerHeight / 2 };
   }, cell);
@@ -37,7 +37,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const welcome = await p.textContent('#toast');
     check(/Seven Precursor relics lie hidden/.test(welcome), `${name}: the welcome toast`);
     check((await p.textContent('#hud-you')).includes('◆ 0/4'), `${name}: the top bar counts relics held, out of four`);
-    const home = await p.evaluate(() => window.corewardDebug.game.civs[0].home);
+    const home = await p.evaluate(() => window.outleapDebug.game.civs[0].home);
     let xy = await cellXY(p, home);
     await p.waitForTimeout(100);
     await p.mouse.click(xy.x, xy.y);
@@ -48,28 +48,28 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(await p.locator('#panel [aria-label="4 fleets, 4 ready"]').count() === 1, `${name}: the panel shows 4 ready fleets as arrowheads`);
     // aim at a reachable hex two away
     const target = await p.evaluate(() => {
-      const d = window.corewardDebug;
+      const d = window.outleapDebug;
       return [...d.view.reach].find((c) => d.game.terrain[c] !== 0) ?? [...d.view.reach][0];
     });
     check(target !== undefined, `${name}: there are hexes in reach`);
-    await p.evaluate((t) => { window.corewardDebug.renderer.centerOn(t, { dur: 1 }); }, target);
+    await p.evaluate((t) => { window.outleapDebug.renderer.centerOn(t, { dur: 1 }); }, target);
     await p.waitForTimeout(600);
-    const probe = () => p.evaluate(() => { const r = window.corewardDebug.renderer; return [[40, 90], [innerWidth - 40, 90], [innerWidth / 2, innerHeight / 3]].map(([x, y]) => r.cellAtScreen(x, y)).join(); });
+    const probe = () => p.evaluate(() => { const r = window.outleapDebug.renderer; return [[40, 90], [innerWidth - 40, 90], [innerWidth / 2, innerHeight / 3]].map(([x, y]) => r.cellAtScreen(x, y)).join(); });
     const beforeAim = await probe();
     await p.mouse.click(vp.width / 2, vp.height / 2);
     await p.waitForTimeout(600);
     check(await probe() === beforeAim, `${name}: aiming doesn't move the map`);
-    const aimed = await p.evaluate(() => window.corewardDebug.view.preview?.to ?? -1);
+    const aimed = await p.evaluate(() => window.outleapDebug.view.preview?.to ?? -1);
     check(aimed === target, `${name}: tapping a reachable hex aims there (${aimed} vs ${target})`);
     const odds = await p.locator('#panel .odds').count() ? await p.textContent('#panel .odds') : '';
     check(/^\d+%$/.test(odds), `${name}: the panel shows the odds (${odds})`);
     if (shots) await p.screenshot({ path: `${shots}/aim-${name}.png` });
     // tapping the aimed hex again cancels the aim; nothing jumps and the map stays put
     // find a spot on the aimed hex that the panel isn't covering
-    await p.evaluate((t) => window.corewardDebug.renderer.reveal([t], document.getElementById('panel').getBoundingClientRect().top - 12), target);
+    await p.evaluate((t) => window.outleapDebug.renderer.reveal([t], document.getElementById('panel').getBoundingClientRect().top - 12), target);
     await p.waitForTimeout(500);
     const spot = await p.evaluate(async (t) => {
-      const d = window.corewardDebug;
+      const d = window.outleapDebug;
       const top = document.getElementById('panel').getBoundingClientRect().top;
       for (let y = 60; y < top - 4; y += 6) for (let x = 10; x < innerWidth - 10; x += 6) if (d.renderer.cellAtScreen(x, y) === t) return { x, y };
       return null;
@@ -78,7 +78,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.mouse.click(spot.x, spot.y);
     await p.waitForTimeout(200);
     const cancelled = await p.evaluate(() => {
-      const d = window.corewardDebug, g = d.game;
+      const d = window.outleapDebug, g = d.game;
       return { preview: d.view.preview, moved: g.stacks.filter((s) => s.owner === 0).length !== 1 || g.stacks.find((s) => s.owner === 0).fleets !== 4 };
     });
     check(cancelled.preview === null && !cancelled.moved, `${name}: tapping the aimed hex again cancels, no jump`);
@@ -90,18 +90,18 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.click('[data-act="jump"]');
     await p.waitForTimeout(300);
     const after = await p.evaluate(() => {
-      const g = window.corewardDebug.game;
+      const g = window.outleapDebug.game;
       return { atHome: g.stacks.find((s) => s.owner === 0 && s.cell === g.civs[0].home)?.fleets ?? 0, stacks: g.stacks.filter((s) => s.owner === 0).length };
     });
     check(after.atHome === 2, `${name}: two fleets stayed home (${after.atHome})`);
     // end turn, CPU moves, back to us
     await p.click('#btn-end');
-    await p.waitForFunction(() => { const g = window.corewardDebug.game; return g.current === 0 && !document.querySelector('#btn-end').disabled; }, null, { timeout: 15000 });
+    await p.waitForFunction(() => { const g = window.outleapDebug.game; return g.current === 0 && !document.querySelector('#btn-end').disabled; }, null, { timeout: 15000 });
     const round = await p.textContent('#hud-turn');
     check(/Round 2/.test(round), `${name}: back to you in round 2 (${round})`);
     await p.waitForTimeout(700); // the fit glide
     const unseen = await p.evaluate(() => {
-      const d = window.corewardDebug, g = d.game, seen = new Set();
+      const d = window.outleapDebug, g = d.game, seen = new Set();
       for (let y = 50; y < innerHeight - 70; y += 5) for (let x = 5; x < innerWidth - 5; x += 5) seen.add(d.renderer.cellAtScreen(x, y));
       const mine = [...g.stacks.filter((s) => s.owner === 0).map((s) => s.cell), ...[...g.owner.keys()].filter((i) => g.owner[i] === 0)];
       return mine.filter((c) => !seen.has(c)).length;
@@ -110,7 +110,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(await p.locator('#hud .ico.coin').count() === 2 && await p.locator('#hud .ico.flask').count() === 2, `${name}: the top bar shows the coin and flask for both sides`);
     // it may have settled on arrival or lost fleets in space, so: not "four fleets at home, nothing else"
     const cpuMoved = await p.evaluate(() => {
-      const g = window.corewardDebug.game;
+      const g = window.outleapDebug.game;
       const st = g.stacks.filter((s) => s.owner === 1);
       return st.some((s) => s.cell !== g.civs[1].home) || st.reduce((n, s) => n + s.fleets, 0) < 4 || g.owner.some((o, i) => o === 1 && i !== g.civs[1].home);
     });
@@ -133,12 +133,12 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     for (let i = 0; i < 30 && !(await p.isDisabled('#btn-next')); i++) {
       await p.click('#btn-next');
       await p.waitForTimeout(50);
-      seen.add(await p.evaluate(() => window.corewardDebug.view.selected));
+      seen.add(await p.evaluate(() => window.outleapDebug.view.selected));
     }
     check(seen.size >= 1 && await p.isDisabled('#btn-next'), `Next greys out after visiting everything (${seen.size} cells)`);
     check(await p.evaluate(() => document.querySelector('#btn-end').classList.contains('pulse')), 'End turn pulses when all is handled');
     await p.click('#btn-end');
-    await p.waitForFunction(() => window.corewardDebug.game.current === 0 && !document.querySelector('#btn-end').disabled, null, { timeout: 15000 });
+    await p.waitForFunction(() => window.outleapDebug.game.current === 0 && !document.querySelector('#btn-end').disabled, null, { timeout: 15000 });
     check(!(await p.isDisabled('#btn-next')), 'Next is enabled again on the next turn');
     await p.close();
   }
@@ -175,7 +175,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     ` });
     await p.waitForFunction(() => window.__me);
     const result = await p.evaluate(async () => {
-      const d = window.corewardDebug;
+      const d = window.outleapDebug;
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       for (let guard = 0; guard < 4000 && d.game.winner < 0; guard++) {
         if (d.game.current !== 0 || document.querySelector('#btn-end').disabled) { await wait(20); continue; }

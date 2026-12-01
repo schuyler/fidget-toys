@@ -18,7 +18,7 @@ The sources are transcribed in this repo (see [NOTICE.md](../NOTICE.md)):
 [STARFORCE-NOTES.md](STARFORCE-NOTES.md),
 [STARSOLDIER-RULES.md](STARSOLDIER-RULES.md),
 [STARSOLDIER-CHARTS.md](STARSOLDIER-CHARTS.md) and
-[../coreward-bound/OUTREACH-RULES.md](../coreward-bound/OUTREACH-RULES.md).
+[../outleap/OUTREACH-RULES.md](../outleap/OUTREACH-RULES.md).
 This document is a reading of them. The setting itself belongs to its
 authors and SPI.
 

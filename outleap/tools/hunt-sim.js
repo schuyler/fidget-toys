@@ -1,9 +1,9 @@
-// Simulates the relic hunt's placement rule (coreward-bound/DESIGN.md)
+// Simulates the relic hunt's placement rule (outleap/DESIGN.md)
 // without playing games: where relics land, what real routes do to the
 // balance, and an idealised race between two perfectly informed civs
 // that never fight.
 //
-// Usage: node coreward-bound/tools/hunt-sim.js [games] [key=value ...]
+// Usage: node outleap/tools/hunt-sim.js [games] [key=value ...]
 //
 //   galaxy=small,medium,large   sizes to run (default: all three)
 //   balance=hex|jumps|band      hex: the design's rule; jumps: balance on

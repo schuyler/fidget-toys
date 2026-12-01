@@ -1288,7 +1288,7 @@ as above (j=0 reproduces the mirrored row exactly):
 - **The lean really is in the terrain** (`tools/map-pairs.js`). Turning
   each jittered map over top to bottom (`flip=1`), so the sides swap
   halves, reverses each map's lean: 92% of it at j=1, all of it at j=8.
-  If the lean came from the CPU favouring a side, it wouldn't follow the
+  If the lean came from the CPU favoring a side, it wouldn't follow the
   terrain.
 - **A map's lean belongs to the map and the CPU together.** The same
   mirrored map jittered two ways (j=1 and j=8) leans unrelatedly (17% in

@@ -79,6 +79,8 @@ let net = null;
 const rv = (cap) => (cap ? 'Your rival' : 'your rival');
 /** The rival faction's name, plural ("the Orrin"): "Orrin move first." */
 const R = () => civLabel[RIVAL];
+/** A neutral system's name, as in the panel title: "Vell" for "the Vell System". @param {number} cell */
+const N = (cell) => SINGULAR[neutralLabel.get(cell) ?? ''] ?? '';
 let cpuRunning = false;
 let gameId = 0;
 
@@ -762,15 +764,15 @@ function narrate(e, before, moments) {
   const mine = 'civ' in e && e.civ === YOU;
   switch (e.type) {
     case 'jump':
-      if (e.lost) toast(mine ? `Lost in space: ${e.n} fleet${e.n > 1 ? 's' : ''}${e.relic >= 0 ? ' and the relic, which goes back to where it was hidden' : ''}.` : `A rival stack was lost in space.`, mine ? 'bad' : 'cpu');
-      else if (e.scatter && mine) toast(`Missed: scattered ${e.scatter} hex${e.scatter > 1 ? 'es' : ''}${e.losses ? `, lost ${e.losses}` : ''}.`, 'bad');
+      if (e.lost) toast(mine ? `Lost in space: ${e.n} fleet${e.n > 1 ? 's' : ''}${e.relic >= 0 ? ' and their relic' : ''}.` : `${R()} fleets lost in space.`, mine ? 'bad' : 'cpu');
+      else if (e.scatter && mine) toast(e.losses ? `Off target: ${e.losses} fleet${e.losses > 1 ? 's' : ''} lost.` : 'Off target.', 'bad');
       break;
     case 'combat': {
       const [a, d] = e.after;
       if (e.attacker === YOU || e.defender === YOU) {
         const won = e.attacker === YOU ? a > 0 : d > 0;
         toast(won ? 'You won the fight.' : 'You lost the fight.', won ? 'you' : 'cpu');
-      } else if (e.defender === NEUTRAL && knewNeutral(game, YOU, e.cell, before.found)) toast(`${rv(true)} attacked a neutral system.`, 'cpu');
+      } else if (e.defender === NEUTRAL && knewNeutral(game, YOU, e.cell, before.found)) toast(`${R()} attacked the ${N(e.cell)} System.`, 'cpu');
       break;
     }
     case 'reveal':

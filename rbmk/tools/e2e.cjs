@@ -1,7 +1,7 @@
 // Plays Prompt Critical's test panel in a browser and checks the interface:
 // controls reach the reactor, the short-period warning (and that nothing presses
 // AZ-5 for you), pause, the AZ-5 cover, the end screen, a shift left untended
-// until the operator is sacked, and the phone layout.
+// until the operator is sacked, and the phone layouts (portrait and landscape).
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1)
 // and Playwright (preinstalled in Claude Code cloud sessions).
@@ -308,6 +308,60 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.click('#dock .ctl .label >> nth=0');
     check((await dbg(p)).want.rodsTarget === s.want.rodsTarget, `${w}×${h}: tapping the "Control rods" label moves nothing`);
     if (shots) await p.screenshot({ path: `${shots}/phone-${w}x${h}.png` });
+    await ctx.close();
+  }
+
+  // 4. Phones held sideways: one screen, nothing scrolls, everything you watch
+  // and press is on it, and so is each dialog. Heights are a guess at what a
+  // browser leaves sideways: a small phone (667 × 320) and a common one (844 × 340).
+  const SIDEWAYS = [...PINNED.filter((q) => q !== '#s-band'), '#l-period', '#l-pump', '#order-status', '#g-temp', '#g-steam', '#g-flow'];
+  const CONTROLS = ['#rods-out', '#rods', '#rods-in', '#p-down', '#pressure', '#p-up'];
+  for (const [w, h] of [[667, 320], [844, 340]]) {
+    const { p, ctx } = await open({ width: w, height: h }, 'seed=3');
+    const fits = (id) => p.evaluate((id) => { const d = document.getElementById(id); return d.scrollHeight <= d.clientHeight; }, id);
+    check(await fits('start'), `${w}×${h}: the start dialog fits without scrolling`);
+    await p.click('#start-settings');
+    check(await fits('settings'), `${w}×${h}: the settings dialog fits without scrolling`);
+    await p.click('#settings menu button[value=cancel]');
+    await p.click('#start-rules');
+    const pagesSeen = [];
+    for (;;) {
+      pagesSeen.push(await fits('rules'));
+      if (await p.isDisabled('#page-next')) break;
+      await p.click('#page-next');
+    }
+    check(pagesSeen.length > 1 && pagesSeen.every(Boolean), `${w}×${h}: How to play fits on each of its ${pagesSeen.length} pages without scrolling`);
+    await p.click('#rules menu button');
+    await p.click('#start-go');
+    await until(p, (x) => x.ticks > 10, 'sideways ticks');
+    const over = await p.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]);
+    check(over[0] <= 0 && over[1] <= 0, `${w}×${h}: the page doesn't scroll (overflow ${over.join(' × ')})`);
+    const off = await p.evaluate((sel) => sel.filter((q) => {
+      const r = document.querySelector(q).getBoundingClientRect();
+      return !(r.width > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth);
+    }), SIDEWAYS);
+    check(off.length === 0, `${w}×${h}: order, output, gauges, lamps and controls all on screen${off.length ? ` (off: ${off.join(' ')})` : ''}`);
+    const small = await p.evaluate(() => ['#rods-out', '#rods-in', '#p-down', '#p-up', '#az5']
+      .filter((q) => document.querySelector(q).getBoundingClientRect().height < 44));
+    check(small.length === 0, `${w}×${h}: tap targets at least 44 px tall${small.length ? ` (short: ${small.join(' ')})` : ''}`);
+    const slider = await p.evaluate(() => document.getElementById('rods').getBoundingClientRect().width);
+    check(slider >= 100, `${w}×${h}: the rods slider is at least 100 px wide (${Math.round(slider)})`);
+    check((await p.textContent('#s-last')).includes('DISPATCH'), `${w}×${h}: the ticker shows the latest teletype line`);
+    // The opened AZ-5 cover lies flat in empty space, never over a control.
+    await p.click('#cover');
+    await p.waitForTimeout(500); // AZ-5 arms ARM_DELAY (400 ms) after the cover opens
+    check(!(await p.isDisabled('#az5')), `${w}×${h}: opening the cover arms AZ-5`);
+    const under = await p.evaluate((sel) => {
+      const c = document.getElementById('cover').getBoundingClientRect();
+      return sel.filter((q) => {
+        const r = document.querySelector(q).getBoundingClientRect();
+        return r.left < c.right && c.left < r.right && r.top < c.bottom && c.top < r.bottom;
+      });
+    }, CONTROLS);
+    const coverOn = await p.evaluate(() => { const r = document.getElementById('cover').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+    check(under.length === 0 && coverOn, `${w}×${h}: the open cover covers no control and stays on screen${under.length ? ` (over: ${under.join(' ')})` : ''}`);
+    await p.click('#cover');
+    if (shots) await p.screenshot({ path: `${shots}/sideways-${w}x${h}.png` });
     await ctx.close();
   }
 

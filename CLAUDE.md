@@ -41,7 +41,7 @@ last two also need a relay: `node multiplayer/server.js`. Wooden Ships has
 `wooden-ships/tools/sound-sampler.cjs <dir> [scene ...]` renders the
 synthesized sound (`src/audio.js`) offline to WAV and MP3 through the real
 code, for listening to sound changes (same server).
-`coreward-bound/tools/e2e.cjs` plays Coreward Bound turns and a whole game.
+`coreward-bound/tools/e2e.cjs` plays Coreward Bound turns and a whole game, and checks the panel, toasts and end screen.
 `star-troopers/tools/e2e-local.cjs` plays a whole Star Troopers game through
 taps and drags (same server, no relay). `star-troopers/tools/render-shots.cjs <dir>`
 draws Star Troopers scenes (shots, a busy fire beat, bombs, the fallen, beacons, captures,
@@ -82,7 +82,7 @@ the headless tool. Settings the player sees are the five presets in
 - Coreward Bound is a relic hunt (seven relics hidden around the galaxy,
   four held to win, #49's neutrals, no respawns). `RULES.md` is the game;
   `coreward-bound/DESIGN.md` keeps the reasoning, the measurements and
-  the steps still to do. Each player is shown only what their civ has
+  the open questions (the name among them). Each player is shown only what their civ has
   found, decided in `src/knows.js`, which the renderer and narration both
   go through.
 - Coreward Bound: a rule change updates `src/sim.js`, `test/sim.test.js`,

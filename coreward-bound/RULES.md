@@ -59,7 +59,7 @@ other (see Playing online). Built so that more civs can be added later
 - **Settlements** are permanent. They're never moved or destroyed, but
   they can change hands.
   - A settlement's **value** can be raised to the hex's potential.
-  - Each turn it produces resources (RP) equal to its value.
+  - Each turn it produces resources equal to its value.
   - It anchors your jumps (see below).
   - It keeps any relics delivered to it, for whoever owns it.
 
@@ -133,7 +133,7 @@ hits     = floor(strength * d6 / 10), minimum 1
   owner's turns while it stays.
 - The attempt succeeds if `d6 + fleets + Force >= settlement value + 4`.
 - A settlement with a rival stack in it is **besieged**: it produces no
-  RP and nothing can be built there.
+  resources and nothing can be built there.
 - A taken settlement becomes yours, with its value lowered by 1
   (minimum 0), **along with any relics it holds**. Like a new one, it
   isn't working until your next turn: it can't build or grow, anchor
@@ -306,8 +306,8 @@ Techs, where the names are listed), as "the Vell System" and so on.
   roll fails, your stack stays and tries again at the start of each of
   your turns.
 - **Its economy.** Once a round, a neutral with no stack on its hex gains
-  RP equal to its value, pays 1 RP for each fleet beyond the third, and,
-  with 3 RP and fewer than value + 3 fleets, builds one fleet. So its
+  resources equal to its value, pays 1 resource for each fleet beyond the third, and,
+  with 3 resources and fewer than value + 3 fleets, builds one fleet. So its
   garrison levels off at value + 3, and a neutral that just raided is
   back at 1 fleet plus survivors and rebuilds slowly.
 - Neutrals never hold relics.
@@ -315,7 +315,7 @@ Techs, where the names are listed), as "the Vell System" and so on.
 ## A turn
 
 Civs take whole turns, one after the other. Against the CPU you go first;
-online the host does. The civ going second starts with 1 extra RP to make
+online the host does. The civ going second starts with 1 extra resource to make
 up for it.
 
 At the start of your turn:
@@ -324,8 +324,8 @@ At the start of your turn:
    (see Winning).
 2. Once a round, the neutrals' economy.
 3. Carriers waiting at your settlements deliver their relics.
-4. **Income and upkeep:** gain RP equal to the total value of your
-   settlements that aren't besieged. Pay 1 RP for each fleet beyond the
+4. **Income and upkeep:** gain resources equal to the total value of your
+   settlements that aren't besieged. Pay 1 resource for each fleet beyond the
    third in any one hex. Fleets you can't pay for are lost, from your
    biggest stacks.
 5. Stacks holding a relic's hex pick one up.
@@ -337,7 +337,7 @@ Then, in any order:
 - **Jump** fleets.
 - **Build**, using only fleets that began the turn in the hex (fleets
   that jumped in this turn have to wait until next turn):
-  - **New fleet:** 3 RP, at a settlement of value 1 or more, not founded
+  - **New fleet:** 3 resources, at a settlement of value 1 or more, not founded
     or taken this turn. Up to
     1 + Industry per settlement per turn. A new fleet can't jump until
     next turn.
@@ -372,7 +372,7 @@ neutrals raid.
 
 - Each civ starts with:
   - one home settlement of value 3 (potential 5), at the end of its arm;
-  - 4 fleets and 3 RP;
+  - 4 fleets and 3 resources;
   - no techs, and two on offer.
 - Home hexes and the hexes around them are revealed to their owner.
 
@@ -414,7 +414,8 @@ neutrals raid.
   its value, its garrison and its territory's outline.
 - **Status bar:** for each side, banked resources (coin), techs
   researched (flask) and relics held (◆ n/4). Tap either side to compare
-  the two civs.
+  the two civs: resources, techs, each tech type's bonus and relics
+  held.
 - **End turn.** It pulses when you've seen everything that can still act.
 - During your rival's turn the camera follows its jumps if they're off
   screen. Arrows at the screen edge point to rival stacks near your
@@ -475,7 +476,7 @@ and why. These still hold.
   rule meant almost nothing was out of sight. "Strays too far from home"
   now means more than 5 hexes (+ Reach) from your nearest settlement.
 - **Upkeep starts after the third fleet in a hex**, not the first. As
-  drafted, the 3 starting fleets cost 2 of the home's 3 RP, and nothing
+  drafted, the 3 starting fleets cost 2 of the home's 3 resources, and nothing
   grew.
 - **New settlements have value 1, and you start with 4 fleets.** A
   value-0 settlement needed another fleet and another turn before it did

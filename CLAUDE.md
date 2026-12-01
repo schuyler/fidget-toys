@@ -77,15 +77,17 @@ the headless tool. Settings the player sees are the five presets in
 - `// @ts-check` files: `sim.js`, `hex.js`, `rng.js`, `ai.js`, `lockstep.js`,
   `net.js`, and `multiplayer/room.js`, `relay.js`, `dice.js`, `lobby.js`, `netpanel.js`,
   `lockstep.js`, `broadcast.js`, `session.js`, `turns.js`; in Wooden Ships, `sim.js`, `ai.js`, `rng.js` and `net.js`; in `coreward-bound/`,
-  `sim.js`, `hex.js`, `rng.js`, `ai.js`, `net.js` and `names.js` (Star Troopers has its own list
+  `sim.js`, `hex.js`, `rng.js`, `ai.js`, `net.js`, `knows.js` and `names.js` (Star Troopers has its own list
   below). Keep them type-clean.
-- Coreward Bound is being redesigned as a relic hunt (relics hidden
-  around the galaxy, #49's neutrals, no respawns): the plan and its steps
-  are in `coreward-bound/DESIGN.md`. Until it lands, `RULES.md` is the
-  game as it is.
+- Coreward Bound is a relic hunt (seven relics hidden around the galaxy,
+  four held to win, #49's neutrals, no respawns). `RULES.md` is the game;
+  `coreward-bound/DESIGN.md` keeps the reasoning, the measurements and
+  the steps still to do. Each player is shown only what their civ has
+  found, decided in `src/knows.js`, which the renderer and narration both
+  go through.
 - Coreward Bound: a rule change updates `src/sim.js`, `test/sim.test.js`,
   `RULES.md` and the How to play card in its `index.html`, then a headless
-  run. Its player settings are `CHOICES` in `main.js` (CPU, Galaxy, Turn
+  run. Its player settings are `CHOICES` in `main.js` (Rival, Galaxy, Turn
   clock). Online, actions go through `act()` on both devices and are
   checked by stateHash after each one (`src/net.js`, `multiplayer/turns.js`).
 - A rule change means updating, together: `sim.js`, a test in

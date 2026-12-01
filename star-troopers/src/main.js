@@ -454,7 +454,7 @@ function renderPopover() {
     // Swarm mates that could join a shot at this target: in sight of it.
     const foe = game.troopers[target];
     const able = plot.swarmMates(game, shotLead(u)).filter((id) => { const m = game.troopers[id]; return los(game, m.cell, foe.cell, m.air, foe.air); });
-    const pooling = '<p class="note">Tap other troopers to add them to the swarm.</p>';
+    const pooling = '<p class="note">Tap troopers to add to the swarm.</p>';
     if (pop.pool && shot) {
       const pv = plot.shotPreview(game, shot.ids, target, shot.points);
       html = `<h3>Swarm shot at ${nameOf(target)}</h3>

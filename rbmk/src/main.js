@@ -10,6 +10,7 @@
 import { createGame, tick, isOver, scramVerdict, byTheBook, TICK } from './shift.js';
 import { readouts, margin, DEFAULTS } from './sim.js';
 import { setSeg } from './seg7.js';
+import { createCutaway, cutawayView } from './cutaway.js';
 
 const HOUR = 3600;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -57,6 +58,8 @@ try { settings = sanitize(JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null
 let game;
 let seed = 0;
 let running = false;     // the loop is stepping (started, not paused, not over)
+/** For draw(), whose own `running` means the reactor is. */
+const stepping = () => running;
 let started = false;
 let over = false;
 /** What the controls ask for, and what the reactor was last told. */
@@ -182,12 +185,17 @@ let shownLamps = '';
 /** Amber thresholds: a step short of each red one (presentation only). */
 const AMBER = { doubling: 30, steam: 0.06, pressure: 1.5, temp: 200 };
 
+const cutaway = createCutaway($('cutaway'));
+
 /** Recent ratings, to show which way it's moving: [ticks, rating], about a real second's worth. */
 /** @type {[number, number][]} */
 let ratingHist = [];
 
 function draw() {
   const s = game.reactor, sh = game.shift, r = readouts(s), o = sh.order;
+
+  // The cutaway: the reactor as a wall chart. It only reads the state.
+  cutaway.update(cutawayView(s), performance.now(), stepping());
 
   // The order, the clock and where we are in the order.
   setSeg($('clock'), hhmm(r.clock));
@@ -634,6 +642,6 @@ newGame(Number(params.get('seed')) || 1 + Math.floor(Math.random() * 999999));
 // @ts-ignore
 window.promptCriticalDebug = () => ({
   seed, settings: { ...settings }, started, running, over, ticks: game.ticks, want: { ...want }, verdict, byTheBook: byTheBook(game),
-  reactor: { status: game.reactor.status, cause: game.reactor.cause, rodsTarget: game.reactor.rodsTarget * 60, pTarget: game.reactor.pTarget, slow: game.reactor.slow, clock: game.reactor.clock, xenonScale: game.reactor.params.xenonScale },
+  reactor: { status: game.reactor.status, cause: game.reactor.cause, rods: readouts(game.reactor).rods, rodsTarget: game.reactor.rodsTarget * 60, pTarget: game.reactor.pTarget, slow: game.reactor.slow, clock: game.reactor.clock, xenonScale: game.reactor.params.xenonScale },
   shift: { status: game.shift.status, endAt: game.shift.endAt, rating: game.shift.rating, order: { ...game.shift.order } },
 });

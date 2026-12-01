@@ -544,20 +544,39 @@ a diamond reads faster than a needle on a dial.
   redrawn only when the text changes); bar graphs, lamps and paper are
   CSS. The digits stay amber, though amber is also the warning color:
   red would mean danger everywhere.
-- **Cutaway** (step 6): the reactor and its steam circuit as an 80s
-  educational comic panel (bold ink outlines, flat spot colors,
-  halftone shading), drawn in SVG from a few readouts: the six rods drawn
-  move as the 60 do (some fully in, one moving), channels pale from
-  water to steam, fuel glows with temperature, pipes carry flow at the
-  pumps' speed. Each rod shows its graphite displacer and the water
-  column below it, which is the tip effect in one picture. No lettering
-  on the panel (the owner's call); a labeled copy for How to play is an
-  open question. Dimmed slightly, as a wall chart under night lighting.
-  For effect only: it shows sim state and takes no input. Placement: on
-  desktop above the teletype, on phones at the top of the scrolling
-  middle, sideways under the gauges. To do from the mockup: boiling that
-  shows (bubbles thickening with steam), a stronger fuel glow, a cleaner
-  line out to the grid.
+- **Cutaway**: built (step 6), `src/cutaway.js`. The reactor and its
+  steam circuit as an 80s educational comic panel (bold ink outlines,
+  flat spot colors, halftone shading), in inline SVG, dimmed as a wall
+  chart under night lighting (the colors are chosen dim; a CSS filter
+  would repaint it all every frame). No lettering on it (the owner's
+  call); a labeled copy for How to play is an open question. It shows
+  state and takes no input, and it's hidden from screen readers.
+  - Six rods drawn for the 60: each is a tenth of the bank, so some are
+    fully in and one is moving, in a scattered order. After AZ-5 the
+    ones that were out travel together, as the 60 do (it reads
+    `scramFrom` and `scramX`). Each rod shows its absorber, the link,
+    the graphite displacer and the water column below: the tip effect
+    in one picture.
+  - Seven fuel channels: the boiling line falls as steam rises, the
+    steam above it thickens and the bubbles crowd and grow. The fuel
+    glows dull red to white with temperature, and the graphite glows
+    with it from about 1000 °C.
+  - Pipes carry dashes, and the main pump's impeller turns, at the
+    pumps' speed. One wire runs from the generator to a pylon, brighter
+    with output. On a meltdown the lid lifts and steam bursts out (a CSS
+    transition, so it plays out in the second before the end screen).
+  - Placement: on desktop above the teletype. In portrait it scrolls
+    with the instruments, below the lamps and above the teletype, not at
+    the top: a 375 × 548 phone's scrolling middle is only ~120 px, and
+    the cutaway would push every instrument below the fold (on a tall
+    phone it's on screen anyway). Sideways it's left out: there's ~55 px
+    of height to spare.
+  - Cost: draw() calls `update()`, which sets an attribute only when its
+    rounded value changes and does nothing while the cutaway is off
+    screen. The motion steps at ~30 Hz, and the cutaway is its own
+    layer with contained layout and paint. At 6× CPU throttle the frame
+    median holds at 16.7 ms; the cutaway adds ~2 ms of main-thread work
+    per frame on desktop and ~6 ms on a tall phone while rods move.
 - **Not planned**: the round core map and the dot-matrix printer (the
   margin printout is off the panel).
 - **Phone**: portrait pins the order and output above, the controls
@@ -565,6 +584,7 @@ a diamond reads faster than a needle on a dial.
   screen (#154).
 - **Slow motion**: the panel's hum drops in pitch, lamps flash.
 - **Meltdown**: the cutaway shows the lid going up. Then the end screen.
+  *Built*.
 
 ## Code layout (following the repo's other toys)
 
@@ -578,6 +598,7 @@ rbmk/
   src/orders.js             order generator (pure, seeded)
   src/main.js               loop, input, time scaling, settings
   src/render.js             gauges, period meter, chart
+  src/cutaway.js            the cutaway: reactor and steam circuit, inline SVG
   src/audio.js              hum, alarms, slow-motion pitch
   test/sim.test.js          xenon pit timing, tip effect, prompt-critical threshold, scram outcomes
   test/orders.test.js       schedule, trap odds, rating, inspections
@@ -1076,7 +1097,7 @@ built for it yet, but steps 2 and 4 should keep it cheap.
    AZ-5 ends in a verdict (above, "Losing and ending").
 5. The control-panel look. *Built*: amber LED counters, LED bar graphs,
    incandescent lamps, the teletype on paper ("Look").
-6. The cutaway ("Look").
+6. The cutaway ("Look"). *Built*.
 7. End screen: replay chart and point of no return.
 8. `RULES.md`, the How to play card, links from the site index and
    `CLAUDE.md`, an e2e script.

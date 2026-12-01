@@ -1077,6 +1077,49 @@ Mirrors stay 45–55 throughout.
   Terrans on Standard reads 44 and 51 on the two blocks, inside their
   spread. Not yet measured with swarms on or the swarm planner.
 
+### 17. Swarms as part of the game, with the swarm planner
+
+Issue #151. Swarms are on in every game (`?swarms=off` is a feature
+flag), the player can plot swarm shots, and the CPU's swarm planner is
+its default at both levels. Fresh seeds for `versus.js`, 400 games a
+pairing; the Vell's share of decisive games below unless said.
+
+**The planner against the CPU without it** (`versus.js 400
+a=swarmPlan:1`, swarms on, seed 50000; A's wins–B's in the pairings with
+Vell; the others are the same CPU on both sides):
+
+| | Vell mirror | Terrans v Vell | Orrin v Vell |
+|---|---|---|---|
+| Hard, Standard | 257–142 | 199–200 | 243–157 |
+| Easy, Standard | 241–158 | 211–189 | 219–181 |
+| Hard, Lighter | 252–144 | 201–199 | 218–182 |
+| Easy, Lighter | 249–151 | 203–197 | 223–175 |
+
+Better in the Vell mirror by about five standard errors everywhere,
+better against the Orrin, level against the Terrans: it plays the Vell
+at least as well in every pairing, so its balance numbers can be
+trusted. Adopted as the default.
+
+**Balance** (`measure.js 400`, seed blocks 110000; 300000):
+
+| | V v T | V v O | O v T | Mirrors |
+|---|---|---|---|---|
+| Hard, Standard 7 / 10 / 8 | 48; 48 | 55; 48 | 54; 55 | 48–54 |
+| Easy, Standard | 47; 46 | 52; 44 | 44; 51 | 44–50 |
+| Hard, Lighter 4 / 6 / 5 | 64; 62 | 57; 46 | 48; 45 | 47–55 |
+| Easy, Lighter | 62; 63 | 56; 57 | 46; 40 | 48–51 |
+
+- **Standard is inside 50 ± 7 in every pairing at both levels,** as
+  with swarms off (Measurements 15 and 16): Vell over Orrin moves up 2
+  to 7 points, the rest within the block-to-block spread.
+- **Lighter:** Vell over Terrans stays 62–64 (#152, unchanged by
+  swarms). Orrin over Terrans on Easy, 300000, reads 40, the same as
+  before swarms (no Vell in it, so nothing here touches it); 46 on the
+  other block.
+- **Hard beats Easy** (`versus.js 400 cpu=easy a=level:hard seed=180000`):
+  84% of decisive games on Standard (mirrors: Terrans 88, Orrin 89,
+  Vell 75), 84% on Lighter (87, 86, 77).
+
 ## Names and ranks
 
 Presentation only; `src/names.js` holds the lists and nothing in the sim
@@ -1141,7 +1184,8 @@ homage, but they said "board game", and this isn't one.
   bob was tried and dropped: figures only walk during playback.
 - **Swarms** of two or three Vell in one hex are drawn as that many
   half-size Vell on one base, rather than one figure and a "×3". Three
-  overlapping full-size ones merged into a blob.
+  overlapping full-size ones merged into a blob. Nobody stacks now (#100), so this is
+  unused; `render.js` still has it.
 - **Victory hexes** are landing pads with a beacon whose lights climb and
   flare, and whose ring of dashes turns, about every 1.3 s, so they stand
   out. The lights are white while no one holds the hex and the holder's

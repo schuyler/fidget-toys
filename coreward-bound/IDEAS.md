@@ -10,78 +10,74 @@ The playtest that started this list: the CPU raced for the core, the
 player raced back, and nobody fought. In 40 headless CPU games before
 these changes, 100% ended by relics in about 10 rounds, the civ that
 delivered the first relic won 95% of them, and only 7% of arm and
-periphery hexes were ever visited.
+periphery hexes were ever visited. The relic hunt replaced that race
+(RULES.md, How the rules got here); entries tested during the race say
+so, since their numbers may not carry over.
 
 ## Economy
 
 - **Supply upkeep.** Fleets standing in your own settlements are free
-  (up to the usual 3 per hex); every fleet anywhere else costs 1 RP a
-  turn. If you can't pay, fleets out of supply are lost first. Makes core
-  runs and long expeditions cost money while garrisons and a network that
-  creeps coreward don't. This is the upkeep rule the owner had in mind;
-  postponed to measure the core hazard on its own first.
-- **Flat upkeep, 1 RP per fleet.** Rejected for now. With a value-3 home
-  and 4 starting fleets you'd be short from the first turn (the draft had
-  nearly this rule and nothing grew). It also taxes big stacks, which are
-  what fighting needs, more than it taxes a race, which needs few fleets.
+  (up to the usual 3 per hex); every fleet anywhere else costs 1 resource
+  a turn. If you can't pay, fleets out of supply are lost first. Makes
+  long expeditions cost money while garrisons and a network that creeps
+  outward don't. This is the upkeep rule the owner had in mind; during
+  the race it was postponed to measure the core hazard on its own. In
+  the hunt it would also tax searching, which the game wants more of.
+- **Flat upkeep, 1 resource per fleet.** Rejected for now. With a
+  value-3 home and 4 starting fleets you'd be short from the first turn
+  (the draft had nearly this rule and nothing grew). It also taxes big
+  stacks, which are what fighting needs, more than it taxes a few fast
+  scouts.
 - **An economic win.** The first civ to reach some total settlement value
-  wins. Tested; see "A value win" under Relics.
+  wins. Tested during the race; see "A value win" under Relics.
 
 ## Relics
 
 - **Homeward carrier chain.** Relics can only be delivered at your home,
   but a carrier may chain-jump through your settlements. A connected
-  network from the core to your home delivers in one turn; without one
+  network from the relic to your home delivers in one turn; without one
   you walk. Taking a settlement in the middle of a rival's chain cuts
-  their road. Rewards exactly the expansion the race skips, and gives
-  fights a point. Pairs well with supply upkeep.
-  Tested in a throwaway experiment (100 CPU games per galaxy size): it
-  changed almost nothing. The CPU's dash to the core already builds a
-  connected two- or three-link road home, so carriers chained home in the
-  same turn and almost never walked. Even forbidding carriers long jumps
-  (the carrier limit) changed nothing measurable. It would only bite if
-  roads had to be longer or more fragile.
+  their road. Rewards expansion and gives fights a point. Pairs well
+  with supply upkeep. Tested during the race (100 CPU games per galaxy
+  size), when relics sat at the center: it changed almost nothing. The
+  CPU's dash to the core already built a connected two- or three-link
+  road home, so carriers chained home in the same turn and almost never
+  walked. Even forbidding carriers long jumps changed nothing
+  measurable. With relics spread around the galaxy, roads would be
+  longer and more varied, so it might bite now; untested.
 - **Delivery only at your home, with no chaining.** Considered and
-  rejected: carriers can't chain, so the trip from the core to the end
-  of an arm is 4–6 risky single jumps.
+  rejected during the race: carriers couldn't chain, so the trip from
+  the core to the end of an arm was 4–6 risky single jumps. In the hunt
+  carriers already never chain, but can deliver at any of your working
+  settlements.
 - **Relics give everything except Focus.** A middle ground, if relics
   that give nothing (now the rule) feel too flat: the leader gets
-  stronger but the core stays dangerous for it.
+  stronger, but scatter stays as risky for it. In the hunt a delivered
+  relic stays in its settlement and goes to whoever takes it, so the
+  bonus would change hands with it. When relics gave +1 to every type,
+  whoever delivered first won 91–96% of race games.
 - **A value win.** Whoever's settlements first total some value wins,
-  alongside the relic win. Tested at 12 / 12 / 15 (small / medium /
-  large): games got shorter and peaceful, going first became a 62–74%
-  edge, and the CPU reached the threshold just by growing normally. At
-  16 / 16 / 20 wins split evenly between relics and value, still with no
-  fights in the arms.
-- **Why the arms stay quiet.** None of the victory experiments put the
-  two civs in contact away from the core. Each civ starts at the end of
-  its own arm and the relics are at the centre, so nothing on the
-  rival's arm is worth the trip. Fights in the arms probably need
-  something worth contesting between the civs (relics that sometimes
-  appear in the arms, neutrals both can reach, arms that come close),
-  not a different win condition. Untested.
-- **One relic on the board at a time.** Should slow the race a lot
-  (untested). The game keeps three at once for now.
-- **Are games long enough?** About 14–15 rounds in CPU games since
-  relics stopped giving techs, almost all ended by relics. Headless runs
-  needing 4 or 5 relics ran longer (medium: about 16 and 18 rounds) and
-  the first relic decided less; not tried in play.
+  alongside the relic win. Tested during the race at 12 / 12 / 15
+  (small / medium / large): games got shorter and peaceful, going first
+  became a 62–74% edge, and the CPU reached the threshold just by
+  growing normally. At 16 / 16 / 20 wins split evenly between relics and
+  value, still with no fights in the arms. The hunt uses value only as
+  the tiebreak after 60 rounds.
+- **Why the arms stay quiet.** During the race, each civ started at the
+  end of its own arm and the relics were at the center, so nothing on
+  the rival's arm was worth the trip, and no victory experiment changed
+  that. The hunt spreads relics around the galaxy, and its headless runs
+  (DESIGN.md, the step 4 measurements) show fights in all three thirds
+  of the map, most in the middle, with contact mostly over relics
+  between the civs. Play still reaches only about 30% of hexes, and
+  pickups from the rival's side are rare (0.2–0.3 a game). The Precursor
+  sites under "The map" are aimed at what's left.
 - **Floor relics at your own settlement deliver themselves.** A relic
-  lying in one of your working settlements (dropped by a carrier killed
-  attacking it, or by the core hazard during a siege) is delivered at
-  the start of your turn. Today a stack has to arrive and hold the hex.
-- **Respawn timing.** A relic picked up by the second player comes back
-  after about 2.5 rounds, by the first player after 3, because the timer
-  ticks at the start of each round. Old quirk; harmless so far.
-- **A cap on relic supply.** A relic that comes back to the board when
-  no respawn is pending can make four in play. A cap would need its own
-  bookkeeping.
-- **The respawn pause.** A relic's countdown pauses while a stack sits
-  on its hex. Superseded by "never appears on an occupied hex", which
-  does the same job without a timer that stops.
-- **More starting layouts.** Relics start on the centre and an opposite
-  pair of its neighbours, to keep the galaxy fair; that's only three
-  layouts.
+  lying in one of your working settlements (dropped when a carrier and
+  its attacker wipe each other out there, or one you founded a
+  settlement on top of) would be delivered at the start of your turn.
+  Today a stack has to hold the hex through your rival's turn to pick
+  it up, like anywhere else.
 
 ## The core
 
@@ -98,93 +94,74 @@ periphery hexes were ever visited.
   building, chaining or delivery until its new owner's next turn.
 - **No research at a new settlement.** Research is still allowed with
   fleets that began the turn there.
-- **CPU research pace.** The CPU researches on a schedule: one more tech
-  every 4 rounds on Hard, every 7 on Easy. Easy can look like it isn't
-  researching at all.
 
 ## Neutrals
 
-- **Neutral systems.** Settlements nobody owns, sitting in the arms with
-  a garrison. Meant to put risk and reward in the arms, which today are
-  empty, and to give fights a reason to happen away from the core. The
-  design so far, all numbers untested:
-  - **Placement.** Two mirrored pairs per galaxy, fixed when the map is
-    made, so both civs face the same neutrals. Hidden until one of your
-    stacks lands on the hex, like potential values. In arm hexes, none
-    within about 3 hexes of a home (so no home starts inside one's
-    territory). Value equal to the hex's potential; garrison about
-    value + 1 fleets.
+- **Neutral diplomacy.** Neutral systems are in the game (RULES.md,
+  Neutral systems): hidden garrisons in the arms that block founding in
+  their territory, raid any stack there, and can be taken by force. This
+  is the earlier design's other half, left out: neutrals that hold an
+  attitude toward each civ, which players change by courting or
+  offending them. It would make a neutral something to win over as well
+  as an obstacle, and give the two civs a reason to compete for the same
+  one. All numbers untested:
   - **Attitude.** Each neutral holds one toward each civ, on a ladder:
     Hostile ← Indifferent → Friendly → annexed. All start Indifferent.
     Nothing is rolled; attitudes change only through what players do.
-  - **Territory.** Every hex within 2 of the neutral (19 hexes). Nobody
-    can found a settlement on the neutral's own hex, since it already
-    is one.
-  - **Infringement.** Attacking a neutral, or founding a settlement in
-    its territory, makes it Hostile toward that civ. Jumping through or
-    standing in its territory doesn't count, and neither does growing a
-    settlement that was there before.
-  - **Indifferent:** does nothing, but blocks its hex.
-  - **Hostile:** at the start of each round, gains a fleet if below a
-    cap (value + 3?). With 3 or more fleets, sends all but one at the
-    weakest settlement or stack of the offending civ inside its
-    territory, using the ordinary jump, scatter and combat rules. A
-    small routine in `sim.js` on the seeded RNG, so it stays
-    deterministic.
+  - **Indifferent:** blocks founding in its territory, as today, but
+    doesn't raid.
+  - **Hostile:** raids as every neutral does today. Attacking a neutral
+    makes it Hostile toward that civ.
   - **Friendly:** works like your own settlement for jumping (chaining,
-    +1 to aim at it, sight), but pays no RP, builds nothing and takes no
-    relic deliveries. You may found settlements in its territory without
-    offence, and if your rival founds one there, it turns Hostile toward
-    them: a Friendly neutral guards your frontier.
+    +1 to aim at it, sight), but pays no resources, builds nothing and
+    takes no relic deliveries. You may found settlements in its
+    territory, and if your rival founds one there it turns Hostile
+    toward them: a Friendly neutral guards your frontier.
   - **Courting.** Indifferent → Friendly: spend fleets equal to its
     value, from fleets that began the turn in or next to it. Friendly →
-    annexed: pay RP equal to its value with one of your fleets present.
-    Fixed prices, no roll, like research.
-  - **Attacking.** Beat the garrison (it gets +1 defending, as at any
-    settlement), then the usual take roll. You get it at value − 1, not
-    working until your next turn, as with any taken settlement.
+    annexed: pay resources equal to its value with one of your fleets
+    present. Fixed prices, no roll, like research.
+  - **Attacking** stays as in the game: beat the garrison, which defends
+    at +1, then the take roll. You get it at value − 1, not working
+    until your next turn.
 
   Courting should pay at least as well as attacking, because attacking
   destroys what courting buys:
 
   | | Attack and take | Court and annex |
   |---|---|---|
-  | Cost | Fleets lost fighting the garrison, then the take roll | Fleets equal to its value, then RP equal to its value |
+  | Cost | Fleets lost fighting the garrison, then the take roll | Fleets equal to its value, then resources equal to its value |
   | Speed | A turn or two | At least two turns, in the open |
   | Settlement | Value − 1, waits a turn | Full value, working at once |
   | Garrison | Destroyed | Joins you |
-  | Its tech (if neutrals hold one) | Only on the conquest roll (5–6) | Yours for certain |
-  | Its territory | Nothing | Yours to settle |
+  | Its territory | Yours | Yours |
 
   For a value-4 neutral, courting costs about 5 fleets' worth (4 fleets
-  plus 4 RP) and returns a 5-fleet garrison, a value-4 settlement and its
-  territory. That may be too generous; what balances it is that courting
-  is slow and exposed. Attacking stays right for speed, for denial (your
-  rival is courting it, or it guards their border or carries their chain
-  coreward), and for a Hostile neutral you'd rather not pay off. So
-  courting is the way to grow and attacking is the way to interfere,
-  which makes neutrals something to fight over.
+  plus 4 resources) and returns its garrison (value + 1 to value + 3
+  fleets), a value-4 settlement and its territory. That may be too
+  generous; what balances it is that courting is slow and exposed.
+  Attacking stays right for speed, for denial (your rival is courting
+  it, or it guards their border), and for a Hostile neutral you'd rather
+  not pay off. So courting is the way to grow and attacking is the way
+  to interfere, which makes neutrals something to fight over.
 
   Open questions:
-  - **Winning back a Hostile neutral.** Perhaps hostility from founding
-    can be bought off (Hostile → Indifferent for twice its value in
-    fleets) while hostility from an attack is permanent. Otherwise one
-    careless settlement locks a neutral out for the game.
+  - **Winning back a Hostile neutral.** Perhaps hostility can be bought
+    off (Hostile → Indifferent for twice its value in fleets). Otherwise
+    one attack locks a neutral out for the game.
   - **Your rival attacks a neutral that's Friendly to you.** Simplest:
     an ordinary fight, it turns Hostile toward them, and if they take it
     your courting is lost. Courting is a stake your rival can burn.
-  - **Friendly neutrals as a road to the core.** A Friendly link midway
-    up an arm is a free chain toward the core, which could feed the race.
-    Fixes: keep neutrals out of the inner third of the arms, or don't let
-    a relic carrier chain through one.
+  - **Friendly neutrals as roads.** A Friendly link midway up an arm is
+    a free chain across the galaxy. Relic carriers already never chain,
+    so it can't speed a delivery, but it speeds searching and raids.
   - **Reputation.** Attacking one neutral could make the others less
     friendly toward you (Outreach's "domino effect", loosely). Probably
     unnecessary with annexation already this much better; leave it out
     at first.
-  - **The CPU** has to understand territory (don't found inside an
-    unfriendly one), court neutrals near its path, and attack the
-    rival's Friendly ones. Without that, headless runs measure nothing.
-    This is the biggest piece of work.
+  - **The CPU** has to court neutrals near its path and attack the
+    rival's Friendly ones. Today it takes 0.06–0.18 neutrals a game
+    (DESIGN.md), so this is the biggest piece of work.
   - **Interface:** each neutral needs a marker for its attitude toward
     you. Its attitude toward your rival should probably stay hidden, as
     stack sizes are.
@@ -289,12 +266,13 @@ periphery hexes were ever visited.
 - **Three or six civs.** A hex grid only maps onto itself under
   rotations by 60°, so a spiral with three arms (120°) or six (60°) gives
   every civ the same arm. Four can't be exactly fair. More civs would put
-  rivals on neighbouring arms and make the core a crowd.
-- **Network play without the honour system.** Two-player network play is
+  rivals on neighboring arms and make the core a crowd.
+- **Network play without the honor system.** Two-player network play is
   in (see "Playing online" in RULES.md), but on trust: with a shared
   seed, the scatter odds a jump shows are a known outcome to anyone who
-  looks, and every device holds the hidden potentials and true stack
-  sizes. Jumps could use the networked dice in `multiplayer/dice.js`;
+  looks, and every device holds everything hidden: potentials, true
+  stack sizes, and since the hunt, where every relic and neutral is.
+  `src/knows.js` only decides what the interface shows. Jumps could use the networked dice in `multiplayer/dice.js`;
   the fog leak needs a server that runs the game. See "Problems specific
   to turn-based games" in [multiplayer/README.md](../multiplayer/README.md).
 - **A CPU for more than one rival.** `src/ai.js` assumes exactly one
@@ -302,7 +280,7 @@ periphery hexes were ever visited.
 - **Stances.** Each civ holds a stance toward each other civ:
   **Cooperate**, **Neutral** or **Hostile**. Everyone starts Neutral. You
   can change your stance only while in contact (stacks or settlements in
-  the same or neighbouring hexes). Changes are chosen secretly and
+  the same or neighboring hexes). Changes are chosen secretly and
   revealed together.
 
   | You | Them | Effect |
@@ -316,14 +294,14 @@ periphery hexes were ever visited.
 
 - **Tech sharing.** Allied civs in contact can share techs. Sharing
   copies the tech, so both sides keep it. Trades can be uneven: a tech
-  for a tech, or a tech for RP.
+  for a tech, or a tech for resources.
 
 ## The map
 
-- **Map size, number of beacons, and how much dust.** Still guesses,
-  carried over from RULES.md's open questions. Worth revisiting once
-  games stop being a straight race, since then the middle of the arms
-  matters.
+- **Map size, number of beacons, and how much dust.** Still guesses
+  from the first version. Now that the hunt spreads play across the
+  galaxy, the middle of the arms matters, and these shape how hard
+  searching is and how far a scout can see.
 - **Why hide more Precursor sites.** In the hunt's headless runs, play
   reaches about 30% of the galaxy's hexes, fights cluster in the middle
   third, and neutrals are mostly obstacles (DESIGN.md, the step 4
@@ -487,11 +465,11 @@ periphery hexes were ever visited.
 ## Interface
 
 - **Next counts only what's easy to forget** (jumping, settling, building
-  with banked RP), ignoring growing and research. Simpler than "visited
-  counts as handled", but a fleet you meant to grow with can slip past.
-- **Techs spelled out in the status bar** ("Focus 1"). Fits now; won't
-  fit at phone width once each side has a few tech types.
+  with banked resources), ignoring growing and research. Simpler than
+  "visited counts as handled", which is what Next does today, but a
+  fleet you meant to grow with can slip past.
 - **Income and settlement count in the status bar.** Left out: both can
-  be read off the map. Banked RP can't, so that's what the bar shows.
+  be read off the map. Banked resources, tech count and relics held
+  can't, so those are what the bar shows.
 - **"Lost!" where the stack was lost.** The label appears over the hex
   you aimed at, not where the stack went.

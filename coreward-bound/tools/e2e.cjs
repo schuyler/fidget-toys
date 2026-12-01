@@ -1,6 +1,7 @@
-// Plays Coreward Bound in a browser: taps a stack, aims, jumps, ends turns
-// and watches the CPU move, in portrait and landscape. Then plays a whole
-// game with a CPU at your seat, to check nothing breaks on the way to a win.
+// Plays Coreward Bound's relic hunt in a browser: taps your homeworld, aims,
+// jumps, ends turns and watches the CPU move, in portrait and landscape. Then
+// plays a whole game with a CPU at your seat, to check nothing breaks on the
+// way to a win, and that the end screen names the winner.
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1)
 // and Playwright (preinstalled in Claude Code cloud sessions).
@@ -33,14 +34,18 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 
   for (const [name, vp] of [['portrait', { width: 390, height: 780 }], ['landscape', { width: 1000, height: 640 }]]) {
     const p = await open(vp);
+    const welcome = await p.textContent('#toast');
+    check(/Seven Precursor relics lie hidden/.test(welcome), `${name}: the welcome toast`);
+    check((await p.textContent('#hud-you')).includes('◆ 0/4'), `${name}: the top bar counts relics held, out of four`);
     const home = await p.evaluate(() => window.corewardDebug.game.civs[0].home);
     let xy = await cellXY(p, home);
     await p.waitForTimeout(100);
     await p.mouse.click(xy.x, xy.y);
     await p.waitForTimeout(200);
     check(await p.isVisible('#panel'), `${name}: tapping home opens the panel`);
-    const text = await p.textContent('#panel');
-    check(/Your home/.test(text) && /4 ready/.test(text), `${name}: panel shows home and 4 ready fleets`);
+    const title = await p.textContent('#panel h3');
+    check(/Homeworld/.test(title), `${name}: the panel's title is your homeworld (${title.replace('×', '').trim()})`);
+    check(await p.locator('#panel [aria-label="4 fleets, 4 ready"]').count() === 1, `${name}: the panel shows 4 ready fleets as arrowheads`);
     // aim at a reachable hex two away
     const target = await p.evaluate(() => {
       const d = window.corewardDebug;
@@ -56,7 +61,8 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(await probe() === beforeAim, `${name}: aiming doesn't move the map`);
     const aimed = await p.evaluate(() => window.corewardDebug.view.preview?.to ?? -1);
     check(aimed === target, `${name}: tapping a reachable hex aims there (${aimed} vs ${target})`);
-    check(/on target/.test(await p.textContent('#panel')), `${name}: panel shows the odds`);
+    const odds = await p.locator('#panel .odds').count() ? await p.textContent('#panel .odds') : '';
+    check(/^\d+%$/.test(odds), `${name}: the panel shows the odds (${odds})`);
     if (shots) await p.screenshot({ path: `${shots}/aim-${name}.png` });
     // tapping the aimed hex again cancels the aim; nothing jumps and the map stays put
     // find a spot on the aimed hex that the panel isn't covering
@@ -154,7 +160,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.click('#rules button[value="back"]');
     await p.click('#pause-resume');
     await p.click('#civ-cpu');
-    check(await p.isVisible('#compare') && /Banked RP/.test(await p.textContent('#compare')), `${vp.width}x${vp.height}: tapping the HUD opens the compare card`);
+    check(await p.isVisible('#compare') && /Resources/.test(await p.textContent('#compare')), `${vp.width}x${vp.height}: tapping the HUD opens the compare card`);
     await p.click('#compare button[value="close"]');
     if (shots) await p.screenshot({ path: `${shots}/hud-${vp.width}.png` });
     await p.close();
@@ -181,8 +187,11 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
       return { winner: d.game.winner, by: d.game.winBy, rounds: d.game.turn >> 1 };
     });
     check(result.winner >= 0, `a full game finishes (winner ${result.winner} by ${result.by} in ${result.rounds} rounds)`);
-    await p.waitForTimeout(400);
+    await p.waitForSelector('#over[open]', { timeout: 5000 }).catch(() => {});
     check(await p.isVisible('#over'), 'the game-over card shows');
+    const over = { title: await p.textContent('#over-title'), text: await p.textContent('#over-text') };
+    const titleOk = result.winner === 0 ? over.title === 'Victory' : result.winner === 1 ? / win$/.test(over.title) : over.title === 'Stalemate';
+    check(titleOk && /\d+ rounds\.$/.test(over.text), `the end screen names the winner ("${over.title}: ${over.text}")`);
     if (shots) await p.screenshot({ path: `${shots}/over.png` });
     await p.close();
   }

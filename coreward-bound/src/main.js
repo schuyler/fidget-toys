@@ -122,7 +122,7 @@ function newGame(quiet = false, deal) {
   civLabel = civNames(seed);
   const nn = neutralNames(seed, game.neutrals.length);
   neutralLabel = new Map(game.neutrals.map((n, i) => [n.cell, nn[i] ?? '']));
-  renderer.setNames(civLabel);
+  renderer.setNames(civLabel, new Map(game.neutrals.map((n) => [n.cell, `${N(n.cell)} System`])));
   renderer.startAt(game.civs[YOU].home);
   view.visited.clear();
   deselect();
@@ -776,10 +776,10 @@ function narrate(e, before, moments) {
       break;
     }
     case 'reveal':
-      toast(`A neutral system! It raids your stacks within ${game.params.neutralRange} hexes, and nobody can settle there until it's taken.`, 'you');
+      toast(`You've found the ${N(e.cell)} System. Keep your distance, or conquer it.`, 'you');
       break;
     case 'raid':
-      if (e.civ === YOU) toast('A neutral raided your stack.', 'bad');
+      if (e.civ === YOU) toast(`The ${neutralLabel.get(e.cell) ?? ''} raided your fleet.`, 'bad');
       break;
     case 'find':
       toast(`You found a relic! Hold its hex through ${rv(false)}'s turn to pick it up.`, 'gold');
@@ -788,7 +788,7 @@ function narrate(e, before, moments) {
       toast(mine ? `You took ${rv(false)}'s relic.` : `${rv(true)} took your relic.`, mine ? 'gold' : 'bad');
       break;
     case 'flip': {
-      if (e.ok && e.from === NEUTRAL) { toast(mine ? 'You took the neutral system.' : `${rv(true)} took a neutral system.`, mine ? 'you' : 'cpu'); break; }
+      if (e.ok && e.from === NEUTRAL) { toast(mine ? `The ${N(e.cell)} System is yours.` : `${R()} conquered the ${N(e.cell)} System.`, mine ? 'you' : 'cpu'); break; }
       if (!e.ok) { if (mine) toast(`Couldn't take it (rolled ${e.roll}, needed ${e.need}). Stay to try again next turn.`); break; }
       const n = visible(game, YOU).held.get(e.cell) ?? 0;
       const withRelics = n ? `, with ${n} relic${n > 1 ? 's' : ''}` : '';

@@ -88,7 +88,7 @@ const key = (/** @type {number} */ cell, /** @type {boolean} */ air) => cell * 2
  * @param {number} seed
  * @param {{level?: 'easy'|'hard', bombAware?: boolean, fly?: boolean, landOnHex?: boolean, airDanger?: boolean, heightSight?: boolean,
  *   reserveWeight?: number, bombReserve?: boolean, keep?: number, keepFrom?: number, keepNear?: number, stayUp?: number, focusHexes?: number, margin?: number, swarmBombs?: number, hoverHeld?: number, style?: boolean,
- *   swarmPlan?: number, swarmShots?: number, swarmAssume?: number, swarmPass?: number, swarmJoin?: number, stackRisk?: number, swarmForms?: number, formWeight?: number, anchorKeep?: number, easySpot?: boolean, easyMargin?: number, easyTop?: number,
+ *   swarmPlan?: number, swarmShots?: number, swarmAssume?: number, swarmPass?: number, swarmJoin?: number, stackRisk?: number, swarmForms?: number, formWeight?: number, anchorKeep?: number, easySpot?: boolean, easyMargin?: number, easyTop?: number, easyStage?: number,
  *   onDecide?: (info: {trooper: Trooper, goal: number, chosen: any, cands: any[], threatAt: Map<number, number>}) => void}} [opts]
  *   fly: false keeps it on the ground (a walker, as the CPU was before
  *   flight). landOnHex, airDanger and heightSight are on unless switched
@@ -135,6 +135,8 @@ export function createAI(side, seed, opts = {}) {
   const anchorKeep = Number(opts.anchorKeep ?? 4);
   // (Experimental) how Easy picks: among end spots rather than orders
   // (easySpot), only within easyMargin of the best, from the top easyTop.
+  // (Experimental) plays that stage of each turn the Easy way, whatever the level.
+  const easyStage = Number(opts.easyStage ?? 0);
   const easyPick = { spot: !!opts.easySpot, margin: Number(opts.easyMargin ?? Infinity), top: Number(opts.easyTop ?? 6) };
   /**
    * How it plays a faction against another: its STYLES entry and the
@@ -584,7 +586,7 @@ export function createAI(side, seed, opts = {}) {
       }
 
       cands.sort((a, b) => b.score - a.score);
-      const pick = inShot ? cands[0] : choose(cands, level, rng, margin, easyPick);
+      const pick = inShot ? cands[0] : choose(cands, easyStage && game.stage === easyStage ? 'easy' : level, rng, margin, easyPick);
       opts.onDecide?.({ trooper: t, goal, chosen: pick, cands, threatAt });
       /** @type {{fi: number, amount: number}[]} */
       const alloc = [];

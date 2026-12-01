@@ -101,8 +101,8 @@ button:disabled { opacity: 0.4; cursor: default; }
 #sel b.who-0 { color: var(--blue); }
 #sel b.who-1 { color: var(--red); }
 /* stars: a leader gold, under command silver, out of command dark gray; each
-   with a light stroke and a soft shadow, for a little depth */
-#sel .cmd { font-size: 17px; line-height: 1; paint-order: stroke fill; -webkit-text-stroke: 1px; filter: drop-shadow(0 2px 1px #000) drop-shadow(0 3px 4px #000); }
+   with a light stroke for a little depth */
+#sel .cmd { font-size: 17px; line-height: 1; paint-order: stroke fill; -webkit-text-stroke: 1px; }
 #sel .cmd.lead { color: #ffc83d; -webkit-text-stroke-color: #fff0b8; }
 #sel .cmd.on { color: #cdd5e2; -webkit-text-stroke-color: #f4f7fc; }
 #sel .cmd.off { color: #3c4352; -webkit-text-stroke-color: #8d97aa; }

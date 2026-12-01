@@ -8,6 +8,7 @@
 //   forces=lighter|standard, swarms=off|on, terrain=open|some|dense: browser settings
 //   seed=N        first seed (default 120000)
 //   p=k:v,...     sim parameters over the browser settings (e.g. p=swarmPool:0)
+//   squads=vell:8,...  squad sizes by faction, over the forces setting's (as measure.js)
 //   aiA=k:v,...   CPU options for f0's side; aiB=... for f1's
 //   log=1         print every order and shot of every game instead (one thread)
 // e.g. node star-troopers/tools/diag.js 200 vell terrans hard hard swarms=on aiA=swarmPlan:1
@@ -35,8 +36,9 @@ const blank = () => ({ games: 0, wins: 0, turns: 0, captures: 0,
   downs: 0, troopers: 0 });
 
 function play(/** @type {any} */ job) {
-  const { seed, f0, f1, l0, l1, settings, over, ai0, ai1, log } = job;
-  const game = createGame({ ...paramsFor({ ...DEFAULT_SETTINGS, ...settings, you: f0, enemy: f1 }, seed), ...over });
+  const { seed, f0, f1, l0, l1, settings, over, ai0, ai1, log, squads } = job;
+  const sizes = { ...(squads[f0] ? { squad0: squads[f0] } : {}), ...(squads[f1] ? { squad1: squads[f1] } : {}) };
+  const game = createGame({ ...paramsFor({ ...DEFAULT_SETTINGS, ...settings, you: f0, enemy: f1 }, seed), ...sizes, ...over });
   const ais = [0, 1].map((side) => createAI(side, (seed * 31 + side * 7 + 1) >>> 0, { level: side ? l1 : l0, ...(side ? ai1 : ai0) }));
   const st = [blank(), blank()];
   const hexes = new Set(game.victory.map((v) => v.cell));
@@ -138,12 +140,13 @@ if (!isMainThread) {
   const settings = Object.fromEntries(['forces', 'swarms', 'terrain'].filter((k) => kv[k]).map((k) => [k, kv[k]]));
   const first = Number(kv.seed ?? 120000), over = parse(kv.p), aiA = parse(kv.aiA), aiB = parse(kv.aiB);
   const log = Number(kv.log ?? 0);
+  const squads = Object.fromEntries((kv.squads ?? '').split(',').filter(Boolean).map((x) => { const [a, b] = x.split(':'); return [a, Number(b)]; }));
   const jobs = [];
   for (let i = 0; i < n; i++) {
     const aSide = i % 2;
     jobs.push(aSide === 0
-      ? { seed: first + i, f0: fa, f1: fb, l0: la, l1: lb, ai0: aiA, ai1: aiB, settings, over, aSide, log }
-      : { seed: first + i, f0: fb, f1: fa, l0: lb, l1: la, ai0: aiB, ai1: aiA, settings, over, aSide, log });
+      ? { seed: first + i, f0: fa, f1: fb, l0: la, l1: lb, ai0: aiA, ai1: aiB, settings, over, aSide, log, squads }
+      : { seed: first + i, f0: fb, f1: fa, l0: lb, l1: la, ai0: aiB, ai1: aiA, settings, over, aSide, log, squads });
   }
   const threads = log ? 1 : Math.max(1, Math.min(availableParallelism(), jobs.length));
   const chunks = Array.from({ length: threads }, (_, i) => jobs.filter((_, j) => j % threads === i));
@@ -191,7 +194,7 @@ if (!isMainThread) {
     row.turns = (X.turns / g).toFixed(1);
     out[name] = row;
   }
-  console.log(`${n} games, ${JSON.stringify(settings)}${Object.keys(over).length ? ' p=' + JSON.stringify(over) : ''}${kv.aiA ? ' aiA=' + kv.aiA : ''}${kv.aiB ? ' aiB=' + kv.aiB : ''}`);
+  console.log(`${n} games, ${JSON.stringify(settings)}${kv.squads ? ' squads=' + kv.squads : ''}${Object.keys(over).length ? ' p=' + JSON.stringify(over) : ''}${kv.aiA ? ' aiA=' + kv.aiA : ''}${kv.aiB ? ' aiB=' + kv.aiB : ''}`);
   const names = Object.keys(out);
   /** @type {Record<string, Record<string, any>>} */
   const T = {};

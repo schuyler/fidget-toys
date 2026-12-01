@@ -103,6 +103,23 @@ test('red herrings: harmless versions of the events, in load following, clear of
   assert.ok(nights > 200, `${nights} of 300 nights have a red herring`);
 });
 
+test('red herrings never stack: an hour apart, and none inside an urgent rise or a test', () => {
+  const gap = SP.herringGap * MIN;
+  let multi = 0;
+  for (let seed = 1; seed <= 1000; seed++) {
+    const { plan: pl } = plan(seed);
+    const at = pl.events.filter((e) => e.role === 'herring').map((e) => e.at).sort((a, b) => a - b);
+    if (at.length > 1) multi++;
+    for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] >= gap, `seed ${seed}: herrings at ${at[i - 1] / MIN} and ${at[i] / MIN} min`);
+    for (const u of pl.upsets) {
+      if (u.order !== -1) continue; // a bus or turbine trip, not a test's coastdown
+      const o = pl.orders.find((x) => (x.kind === 'urgent' || x.kind === 'test') && x.start - gap < u.at && u.at < x.end + gap);
+      assert.ok(!o, `seed ${seed}: ${u.kind} at ${u.at / MIN} min, by the ${o?.kind} order at ${o && o.start / MIN}–${o && o.end / MIN}`);
+    }
+  }
+  assert.ok(multi > 300, `${multi} of 1000 nights still have more than one herring`);
+});
+
 test('a night that starts in the pit: the evening shift\'s cut, never below the rule', () => {
   let n = 0;
   for (let seed = 1; seed <= 300; seed++) {

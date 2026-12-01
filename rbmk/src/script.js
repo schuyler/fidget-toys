@@ -304,11 +304,16 @@ export function planShift(seed, p, sp, orderRng, start = { pit: false, mwe: 0 })
 
   // Red herrings, in load following well clear of the pit and its trigger. A
   // bus loss or a turbine trip goes at a clear moment; an urgent rise or a
-  // test needs a whole clear order (else it becomes a turbine trip).
+  // test needs a whole clear order (else it becomes a turbine trip). Herrings
+  // keep herringGap from one another too: stacked, their effects add (two
+  // turbine trips, twice the pressure), and the night shows fewer events.
   const gap = sp.herringGap * MIN;
+  /** Spans taken by herrings placed so far, widened by the gap: [from, to] game s. @type {number[][]} */
+  const taken = [];
+  const free = (/** @type {number} */ a, /** @type {number} */ b) => taken.every(([from, to]) => b <= from || a >= to);
   const clearAt = (/** @type {number} */ t) => t >= HOUR && t <= H - 30 * MIN && (t <= pitStart - gap || t >= dangerEnd);
   const wholeClear = (/** @type {Order} */ x) => x.kind === 'follow' && x.end <= H && x.end - x.deadline >= 30 * MIN
-    && clearAt(Math.max(HOUR, x.start)) && clearAt(x.end);
+    && clearAt(Math.max(HOUR, x.start)) && clearAt(x.end) && free(x.start, x.end);
   /** @type {number[]} */
   const used = [];
   for (const h of herrings.slice(0, herringCount)) {
@@ -321,10 +326,11 @@ export function planShift(seed, p, sp, orderRng, start = { pit: false, mwe: 0 })
       const times = [];
       for (const x of orders) {
         if (x.kind !== 'follow' || used.includes(x.index)) continue;
-        for (let t = x.deadline + 10 * MIN; t < x.end; t += 10 * MIN) if (clearAt(t)) times.push(t);
+        for (let t = x.deadline + 10 * MIN; t < x.end; t += 10 * MIN) if (clearAt(t) && free(t, t)) times.push(t);
       }
-      if (!times.length) continue;
+      if (!times.length) continue; // no room left: one herring fewer, rather than two at once
       const at = times[h.slot % times.length];
+      taken.push([at - gap, at + gap]);
       if (kind === 'bus') upsets.push({ kind: 'bus', at, loss: h.busLoss, hold: h.busHold, order: -1 });
       else upsets.push({ kind: 'turbine', at, loss: 0, hold: h.turbineHold, order: -1, bar: h.bar });
       events.push({ kind, at, role: 'herring' });
@@ -332,6 +338,7 @@ export function planShift(seed, p, sp, orderRng, start = { pit: false, mwe: 0 })
     }
     const x = whole[h.slot % whole.length];
     used.push(x.index);
+    taken.push([x.start - gap, x.end + gap]);
     const i = orders.indexOf(x), next = orders[i + 1];
     const from = i > 0 ? orders[i - 1].target : p.startMWe;
     if (kind === 'urgent') {

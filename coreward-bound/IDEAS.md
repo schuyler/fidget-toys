@@ -242,6 +242,34 @@ periphery hexes were ever visited.
   mirrored pair of neutrals on hexes equally far from both homes would
   stay fair under the hunt's balance rule.
 
+## Turns
+
+- **Plotted turns, like StarSoldier.** Both civs plot their jumps in
+  secret, then the plots resolve together, the way Star Troopers runs its
+  stages (`star-troopers/RULES.md`, Orders; `src/plot.js` drafts orders
+  and `resolveTurn` plays them). The game now takes whole turns, one civ
+  after the other, with every action resolving the moment it's taken
+  (RULES.md, A turn). Outreach did neither: players shifted one after
+  another in an order redrawn each turn, then everyone's fights and
+  building happened together in later phases (`OUTREACH-RULES.md`, 4.2).
+  What plotting would change:
+  - Going first stops mattering: nobody sees the other's moves before
+    committing their own, so the second player's extra resource goes.
+  - "Hold through your rival's turn" (picking up a relic, winning with
+    four held) needs a new meaning, such as holding through one
+    resolution.
+  - Resolution needs an order for what happens when both civs land in
+    the same hex, chain through settlements that change hands, or scatter
+    into each other, and the dice have to be drawn in a fixed order so
+    both devices agree.
+  - The CPU plots without seeing your moves, and online play exchanges
+    plots (as Star Troopers' `net.js` does) instead of single actions.
+  - The interface needs a plotting mode and a playback, which Star
+    Troopers has (`plot.js`, `playback.js`).
+
+  Nothing is measured. It's the biggest change on this list: the sim's
+  turn, the CPU, the online code and most of the interface.
+
 ## More players
 
 - **Three or six civs.** A hex grid only maps onto itself under

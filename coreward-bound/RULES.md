@@ -1,28 +1,29 @@
 # Coreward Bound — Rules
 
 Two civilizations spread across a spiral galaxy by jumping their fleets
-from star to star. Jumps are instant but inaccurate: the farther you
-jump, the more likely you are to land somewhere you didn't mean to go,
-and a fleet that strays too far from home can be lost for good. At the
-centre of the galaxy lie relics of some older civilization. Carry three
-of them back to your settlements, or take every one of your rival's
-settlements, to win.
+from star to star, hunting for seven relics hidden around it. Jumps are
+instant but inaccurate: the farther you jump, the more likely you are to
+land somewhere you didn't mean to go, and a fleet that strays too far
+from home can be lost for good. Hold four relics in your settlements
+through your rival's turn, or take every one of your rival's
+settlements, to win. Relics can be taken from carriers and from
+settlements, so none is safe until the game ends.
 
 Turn-based. You play one civ; the CPU or another person online plays the
 other (see Playing online). Built so that more civs can be added later
 (see Later).
 
-> **First version.** Every number here is a starting guess, tuned only
-> with headless CPU-vs-CPU games (`tools/headless.js`). The tuning knobs
-> live in `DEFAULTS` in `src/sim.js`. Questions still open are marked
-> **(open)**.
+> **Tuning.** The numbers here were tuned with headless CPU-vs-CPU games
+> (`tools/headless.js`), not yet with many people. The knobs live in
+> `DEFAULTS` in `src/sim.js`. [DESIGN.md](DESIGN.md) has the reasoning
+> behind the hunt and the measurements.
 
 ## The galaxy
 
 - A hex map shaped like a two-armed spiral galaxy, generated from the
   game's seed. Small, medium and large galaxies have a radius of 10, 12
   and 14 hexes.
-- The layout is point-symmetric (turned 180° about the centre), so
+- The layout is point-symmetric (turned 180° about the center), so
   neither civ has an advantage. Each civ starts at the outer end of one
   arm.
 - Every hex is one of:
@@ -30,10 +31,10 @@ other (see Playing online). Built so that more civs can be added later
   - **Periphery:** the arm's fringe. Potential value 1–3.
   - **Void:** the space between arms. Worth nothing and can't be
     settled, though stacks can jump through it and stand in it.
-  - **Core:** every hex within 2 of the centre. Can't be settled. A
+  - **Core:** every hex within 2 of the center. Can't be settled. A
     jump into or out of the core that scatters destroys the stack, and
     the core's glare can destroy fleets that end a turn there (see The
-    core). Relics appear on the centre hex and the six around it.
+    core).
 - **Beacons:** two very bright stars on each arm. Jumps aimed at a
   beacon hex get +1.
 - **Dust lanes** run along stretches of the periphery, between the arm
@@ -44,6 +45,8 @@ other (see Playing online). Built so that more civs can be added later
   first time one of your stacks lands in it. Your rival learns it only by
   going there too.
 - The core blocks line of sight through it (not into or out of it).
+- **Seven relics** and **four neutral systems** are hidden around the
+  galaxy (see Relics and Neutral systems).
 
 ## Pieces
 
@@ -56,8 +59,9 @@ other (see Playing online). Built so that more civs can be added later
 - **Settlements** are permanent. They're never moved or destroyed, but
   they can change hands.
   - A settlement's **value** can be raised to the hex's potential.
-  - Each turn it produces resources (RP) equal to its value.
+  - Each turn it produces resources equal to its value.
   - It anchors your jumps (see below).
+  - It keeps any relics delivered to it, for whoever owns it.
 
 ## Jumping
 
@@ -120,7 +124,7 @@ hits     = floor(strength * d6 / 10), minimum 1
 
 - Both sides roll and deal hits at the same time, round after round,
   until one side (or both) is gone. Each hit destroys one fleet.
-- A stack carrying a relic that's destroyed drops it in that hex.
+- Destroying a stack that carries a relic captures it (see Relics).
 
 ### Taking settlements
 
@@ -129,14 +133,14 @@ hits     = floor(strength * d6 / 10), minimum 1
   owner's turns while it stays.
 - The attempt succeeds if `d6 + fleets + Force >= settlement value + 4`.
 - A settlement with a rival stack in it is **besieged**: it produces no
-  RP and nothing can be built there.
+  resources and nothing can be built there.
 - A taken settlement becomes yours, with its value lowered by 1
-  (minimum 0). Like a new one, it isn't working until your next turn:
-  it can't build or grow, anchor chain or over-range jumps, or take
-  delivery of a relic.
+  (minimum 0), **along with any relics it holds**. Like a new one, it
+  isn't working until your next turn: it can't build or grow, anchor
+  chain or over-range jumps, or take delivery of a relic.
 - **Conquest roll:** each successful take also rolls for a tech. On a 5
   or 6 you copy one random tech of the loser's that you don't already
-  have. Relics can't be taken this way.
+  have.
 
 ## Techs
 
@@ -150,7 +154,7 @@ effect is +1 to its type, and techs of the same type stack.
 | **Industry** | +1 fleet you can build per settlement per turn |
 | **Force** | +1 strength in combat and when taking settlements |
 
-There's no tech tree and no prerequisites.
+There's no tech tree and no prerequisites. Relics give no tech bonus.
 
 - **Research:** two named techs you don't know are on offer. They stay
   on offer until you research one; then a new one is drawn. Pay in
@@ -178,11 +182,59 @@ There's no tech tree and no prerequisites.
 - A stack wiped out this way drops its relic where it stood.
 - The danger of getting there is separate: a jump into or out of the
   core that scatters destroys the stack.
+- The core isn't the goal any more, but relics can be hidden there like
+  anywhere else (about two games in three on small galaxies, one in
+  three on large), and it stands between the two civs, so crossing the
+  galaxy means going around it or chancing it.
 
 ## Relics
 
-- Three relics are on the board at the start: on the centre hex and on
-  two opposite hexes next to it.
+### Where they are
+
+Seven relics are placed at the start of the game and hidden. There are
+never any more: nothing respawns.
+
+- A relic can be on any hex that's:
+  - at least 4 hexes from either home;
+  - outside every neutral's territory;
+  - either in the core, or within 2 hexes of an arm or periphery hex
+    that's outside every territory too, so there's somewhere nearby to
+    found a settlement.
+- Relics are at least 3 hexes apart. Every such hex is equally likely.
+- The seven are drawn again until they're balanced between the two
+  homes, by straight-line distance:
+  - their total distance to one home equals their total distance to the
+    other;
+  - their median distance to one home equals their median distance to
+    the other;
+  - neither civ has four or more relics that are each 3 or more hexes
+    nearer to it.
+- No relic is put on any particular hex to achieve this, so where any
+  one relic is can't be predicted. The rule balances the set. A typical
+  game gives each civ one or two relics deep in its own side, and the
+  rest in between or on the far side.
+- Players know this rule, so finding relics tells you something about
+  where the rest can be.
+- If no balanced draw turns up after 4,000 tries, the spacing drops to 2
+  hexes; after 4,000 more, the first draw that fits is used, balanced or
+  not. Over 500 seeds per galaxy size, it never came to that.
+
+### Finding them
+
+- A relic is hidden until one of your stacks lands near it: within **1
+  hex on small galaxies, 2 on medium and large**. On target or by
+  scattering both count, even if the stack is destroyed on landing. A
+  stack lost in space finds nothing.
+- Then it's revealed **to you**. Your rival doesn't see it until they
+  find it too.
+- Your settlements don't find relics, however close. Searching is a
+  stack's job.
+- **What's public:** stacks carrying relics, and how many relics each
+  settlement holds, either civ's. Anything you could capture, your rival
+  can see.
+
+### Picking up and carrying
+
 - A stack that lands in a hex with a relic and **holds it through the
   rival's turn** picks it up at the start of its owner's next turn. The
   rival gets one turn to knock it out.
@@ -190,88 +242,144 @@ There's no tech tree and no prerequisites.
   leaves any others lying there, and a stack already carrying one can't
   pick up another. Whoever jumps carries the relic with them. A jump that
   would put two of your relics in one hex isn't allowed, unless it's into
-  one of your settlements (not one founded or taken this turn), where the
-  relic is delivered on arrival.
-- A stack carrying a relic must reach one of your settlements (that
-  isn't besieged, and wasn't founded or taken this turn) to deliver it.
+  one of your working settlements, where the relic is delivered on
+  arrival.
+- **Capture:** when a stack destroys a carrier in combat, attacking or
+  defending, it takes the relic at once, unless it's already carrying
+  one. Then the relic drops in the hex, and the winner knows it's there.
+- A carrier destroyed by the core's glare or a neutral's raid, or one
+  that wipes out with its attacker, drops its relic in the hex. Anyone
+  can pick it up the same way: hold the hex for a turn. A dropped relic
+  stays hidden from a civ that had never found it.
+- A carrier lost in space loses its relic too: it goes back to the hex
+  it was placed on, still revealed to whoever had found it.
+
+### Holding them
+
+- **Delivering:** a carrier delivers its relic when it reaches one of
+  your working settlements that isn't besieged.
   - Founding a settlement where the carrier stands, or taking one, works
     too: the relic is delivered at the start of your next turn if the
     carrier is still there. Founding or researching can't spend a
     carrier's last fleets.
-  - If the stack is destroyed in combat or by the core's glare, the
-    relic drops in that hex. Anyone can pick it up the same way: hold the
-    hex for a turn.
-  - If the stack is lost in space, the relic goes back to a free hex at
-    the centre, or waits for one to come free.
-- A **delivered relic** counts toward a relic win. It gives no tech
-  bonus.
-- Delivered relics can't be shared, traded or taken by conquest.
-- **Respawns.** Three rounds after a relic is picked up, a new one
-  appears on a random hex among the centre and the six around it, never
-  where a stack stands or a relic already lies. If none is free, it waits
-  for one. A relic that comes back onto the board (dropped, or lost in
-  space) cancels a pending respawn, so there are normally three relics
-  out there.
+- **A delivered relic stays in that settlement for good.** Nobody can
+  pick it up or move it. It counts for whoever owns the settlement, even
+  while the settlement is besieged.
+- **Taking a settlement takes its relics.** They stay where they are,
+  now yours.
+- So where you deliver is a choice. A new settlement near the relic is
+  quick, but at value 1 it's easy to take (`d6 + fleets + Force >= 5`);
+  carrying the relic home is slow and risky.
+
+## Neutral systems
+
+Four settlements that nobody owns, sitting in the arms with a garrison.
+Each takes one of the four faction names the civs aren't using (see
+Techs, where the names are listed), as "the Vell System" and so on.
+
+- **Placement.** Two mirrored pairs (the layout is point-symmetric, so
+  both civs face the same ones). Each is on an arm hex (not a beacon),
+  outside the inner third of the map, at least 4 hexes from either home
+  and at least 5 from each other. Its **value** is the hex's potential,
+  and its garrison starts at value + 1 fleets.
+- **Territory.** Every hex within 2 of a neutral, its own hex included.
+  Nobody can found a settlement in a territory until the neutral is
+  taken, and then the territory goes with it. Stacks can still jump
+  through and stand in one.
+- **Finding.** A neutral is hidden until one of your stacks lands in its
+  territory, the same way as finding a relic. Then it's revealed **to
+  you**: its value, and its garrison as a size band (none, 1, 2–3, 4–6,
+  7+). Your rival has to find it too.
+- **Raids.** Right after a civ's turn ends, each neutral with 3 or more
+  fleets raids that civ's weakest stack inside its territory (fewest
+  fleets; a tie goes to the one nearer the neutral, then the lower hex).
+  It sends all but 1 fleet. The fight happens where the stack stands: no
+  jump, no scatter, and the stack gets its Force while the raiders get
+  none. Raiders that survive go home. A stack that lands in a territory
+  is safe for the rest of that turn and gets raided when it ends. A
+  neutral raids whether or not you've found it.
+- **Attacking and taking.** Landing on a neutral's hex, aimed or
+  scattered, fights its garrison, which defends at +1. If you win, the
+  usual take roll follows: `d6 + fleets + Force >= value + 4`, with no
+  conquest roll. A neutral you take becomes your settlement at value − 1,
+  not working until your next turn, like any taken settlement. If the
+  roll fails, your stack stays and tries again at the start of each of
+  your turns.
+- **Its economy.** Once a round, a neutral with no stack on its hex gains
+  resources equal to its value, pays 1 resource for each fleet beyond the third, and,
+  with 3 resources and fewer than value + 3 fleets, builds one fleet. So its
+  garrison levels off at value + 3, and a neutral that just raided is
+  back at 1 fleet plus survivors and rebuilds slowly.
+- Neutrals never hold relics.
 
 ## A turn
 
 Civs take whole turns, one after the other. Against the CPU you go first;
-online the host does. The civ going second starts with 1 extra RP to make
+online the host does. The civ going second starts with 1 extra resource to make
 up for it.
 
 At the start of your turn:
 
-1. Pending relics appear (once per round).
-2. Carriers at your settlements deliver their relics.
-3. **Income and upkeep:** gain RP equal to the total value of your
-   settlements that aren't besieged. Pay 1 RP for each fleet beyond the
+1. **Relic win:** if your settlements hold four or more relics, you win
+   (see Winning).
+2. Once a round, the neutrals' economy.
+3. Carriers waiting at your settlements deliver their relics.
+4. **Income and upkeep:** gain resources equal to the total value of your
+   settlements that aren't besieged. Pay 1 resource for each fleet beyond the
    third in any one hex. Fleets you can't pay for are lost, from your
    biggest stacks.
-4. Stacks holding a relic's hex pick one up.
-5. Stacks in rival settlements try again to take them.
+5. Stacks holding a relic's hex pick one up.
+6. Stacks in rival settlements and neutral systems try again to take
+   them.
 
 Then, in any order:
 
 - **Jump** fleets.
 - **Build**, using only fleets that began the turn in the hex (fleets
   that jumped in this turn have to wait until next turn):
-  - **New fleet:** 3 RP, at a settlement of value 1 or more, not founded
+  - **New fleet:** 3 resources, at a settlement of value 1 or more, not founded
     or taken this turn. Up to
     1 + Industry per settlement per turn. A new fleet can't jump until
     next turn.
   - **Found a settlement:** spend 2 fleets in a hex whose potential
-    you've seen and that has no settlement, outside the void and the
-    core. Fleets that jumped in this turn can found it straight away. The new settlement has value
-    1 (or 0 if that's the hex's potential).
+    you've seen and that has no settlement, outside the void, the core
+    and every neutral's territory. Fleets that jumped in this turn can
+    found it straight away. The new settlement has value 1 (or 0 if
+    that's the hex's potential).
   - **Grow:** spend 1 fleet for +1 value, up to the hex's potential. You
     can't grow a settlement in the turn it was founded, and you can't
     build fleets at a settlement in a turn you grow it (or grow it in a
     turn you built there).
   - **Research:** see Techs.
 
-Then end your turn. Your fleets in the core roll for the glare.
+Then end your turn. Your fleets in the core roll for the glare, then the
+neutrals raid.
 
 ## Winning
 
-- **Relic win:** deliver three relics.
+- **Relic win:** at the very start of your turn, before anything else,
+  if your settlements hold four or more relics, you win. So reaching four
+  during your turn, by delivering or by taking a settlement, gives your
+  rival one turn to take one back.
 - **Elimination:** a civ with no settlements is out, along with all its
-  fleets. The last civ standing wins.
-- **Time:** after 60 rounds, the civ with more relics wins, then the one
-  with more total settlement value. Equal is a draw. CPU games never get
-  near this.
+  fleets (their relics drop where they stand). The last civ standing
+  wins.
+- **Time:** after 60 rounds, the civ holding more relics wins, then the
+  one with more total settlement value. Equal is a draw. Between two
+  CPUs, 1–2% of games get there.
 
 ## Start
 
 - Each civ starts with:
   - one home settlement of value 3 (potential 5), at the end of its arm;
-  - 4 fleets and 3 RP;
+  - 4 fleets and 3 resources;
   - no techs, and two on offer.
 - Home hexes and the hexes around them are revealed to their owner.
 
 ## Controls
 
 - **Pan** by dragging, **pinch** or scroll to zoom. At the start of your
-  turn the map fits your settlements and stacks. **Home** recentres on
+  turn the map fits your settlements and stacks. **Home** recenters on
   your home. **Next** visits each stack and settlement that can still do
   something (jump, settle, build, grow, research) that you haven't looked
   at this turn; it goes grey, and End turn pulses, once you've seen them
@@ -282,10 +390,32 @@ Then end your turn. Your fleets in the core roll for the glare.
   target again cancels the aim. Selecting a stack moves the map just
   enough to show where it can reach; aiming never moves it.
 - **Settlement actions:** tap one of your settlements to build, grow or
-  research there. Tap a stack on an empty hex to settle it.
-- **Status bar:** for each side, banked RP (coin), techs researched
-  (flask) and relics delivered (◆ n/3). Tap either side to compare the
-  two civs' tech levels.
+  research there. Tap a stack on an empty hex to settle it. Costs show
+  as icons: the coin for resources, the arrowhead for fleets. A button
+  that can't be used now is greyed out; its tooltip says why.
+- **The hex panel** (tap any hex) shows what your civ knows of it. Its
+  title is whose world it is ("Cepheid Homeworld", "Orrin Settlement"),
+  a neutral system's name, or the terrain, with besieged, beacon and
+  dust lane after it. Under that, one line:
+  - size as one disc per point of potential, filled in the owner's
+    color, the rest dark ("?" where you haven't seen the potential);
+  - ◆ n for relics held there, ◇ n for a loose relic you've found;
+  - fleets as one arrowhead each: yours bright when ready to jump and
+    dimmed when not; a rival's or a neutral's as its size band, the
+    band's least bright and the rest up to its most dimmed (7+ shows
+    seven and a "+"); past ten, "+ n"; a gold ◆ after a stack carrying
+    a relic.
+- **Aiming** shows the chance of landing on target, colored green
+  (certain), gold (it may scatter) or red (the stack could be lost),
+  with Jump and Cancel.
+- **On the map:** a relic you've found glows as a gold diamond where it
+  lies; a stack carrying one shows a small diamond; a settlement holding
+  relics has a gold ◆n badge. A neutral you've found is a grey ring with
+  its value, its garrison and its territory's outline.
+- **Status bar:** for each side, banked resources (coin), techs
+  researched (flask) and relics held (◆ n/4). Tap either side to compare
+  the two civs: resources, techs, each tech type's bonus and relics
+  held.
 - **End turn.** It pulses when you've seen everything that can still act.
 - During your rival's turn the camera follows its jumps if they're off
   screen. Arrows at the screen edge point to rival stacks near your
@@ -298,7 +428,8 @@ player opens the link or types the code under **Join with code**. Games
 go through the relay in [`multiplayer/`](../multiplayer/README.md).
 
 - The host plays civ 0 and goes first; the host's galaxy size and turn
-  clock apply. Each player sees their own civ in blue.
+  clock apply. Each player sees their own civ in blue, and only what
+  their own civ has found.
 - Every move travels as you make it, and your rival's device plays it
   back at CPU pace, so you watch them move as you'd watch the CPU. Both
   devices run the same game from the host's seed and check they agree
@@ -311,17 +442,19 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 - If your rival goes quiet for their clock plus 30 seconds (a phone
   asleep in a pocket stops sending), a **Leave** button appears.
 - Rematches go through the host.
-- **Honour system.** Every device holds the whole game: hidden hex values,
-  true stack sizes and the seed the dice come from. Anyone who opens the
-  browser's developer tools can see through the fog, or find which jumps
-  will land. Fine among friends; the fix is in
-  [multiplayer/README.md](../multiplayer/README.md) under "Problems
+- **Honor system.** Every device holds the whole game: hidden hex values,
+  every relic and neutral, true stack sizes and the seed the dice come
+  from. Anyone who opens the browser's developer tools can see through
+  the fog, or find which jumps will land. Fine among friends; the fix is
+  in [multiplayer/README.md](../multiplayer/README.md) under "Problems
   specific to turn-based games".
 
-## Changes from the draft
+## How the rules got here
 
-What the first playable version does differently from the draft rules,
-and why:
+### From the draft to the first version
+
+What the first playable version did differently from the draft rules,
+and why. These still hold.
 
 - **Whole turns, one civ after the other**, instead of both civs
   jumping in one shared phase and then building together. Against a CPU
@@ -332,10 +465,10 @@ and why:
   diplomacy, it plays as Neutral/Neutral: either side can attack. See
   Later.
 - **Relics must be held through the rival's turn.** In CPU tests,
-  instant pickup let whoever reached the core first deliver all three
-  relics in two rounds while the other side watched. Holding the hex
-  gives the rival one turn to strike. Relic carriers also can't chain:
-  otherwise one stack delivered and dashed back to the core every turn.
+  instant pickup let whoever got to the relics first carry them all off
+  while the other side watched. Holding the hex gives the rival one turn
+  to strike. Relic carriers also can't chain: otherwise one stack
+  delivered and dashed back out every turn.
 - **Combat is fought to the finish**, rather than one exchange a turn.
   With whole turns, a fight left half done would leave both stacks
   sharing a hex until someone's next turn.
@@ -343,7 +476,7 @@ and why:
   rule meant almost nothing was out of sight. "Strays too far from home"
   now means more than 5 hexes (+ Reach) from your nearest settlement.
 - **Upkeep starts after the third fleet in a hex**, not the first. As
-  drafted, the 3 starting fleets cost 2 of the home's 3 RP, and nothing
+  drafted, the 3 starting fleets cost 2 of the home's 3 resources, and nothing
   grew.
 - **New settlements have value 1, and you start with 4 fleets.** A
   value-0 settlement needed another fleet and another turn before it did
@@ -361,24 +494,42 @@ and why:
 After the first playtests:
 
 - **The core is dangerous to stay in.** The CPU won early by sitting in
-  the core and carrying relics out, and the player won by doing the same.
-  Fleets that end a turn there now risk the glare, moved or not (a rule
-  only for stacks that stayed put could be dodged by hopping one hex,
-  which never scatters).
-- **Relics appear around the centre, never under a stack.** The old three
-  fixed relic hexes let a stack wait for a relic to reappear under it.
+  the core, and the player won by doing the same. Fleets that end a turn
+  there now risk the glare, moved or not (a rule only for stacks that
+  stayed put could be dodged by hopping one hex, which never scatters).
 - **One relic per stack.** The player won by carrying two out at once.
 - **Settle on arrival.** Waiting a turn to found was tedium with little
   point. To keep a new settlement from becoming an instant road or
   delivery point, it doesn't work until your next turn.
 - **Voids can't be settled.**
 - **Names.** Nucleus is now the core, arm core is the arm, arm edge is
-  the periphery; the old "core" relic hexes are gone.
+  the periphery.
 - **Relics don't give techs.** A delivered relic used to count as +1 to
   all four tech types, so the first relic made the next one easier: in
-  CPU games whoever delivered first won 91–96% of the time. Without the
-  bonus that's 74–82%, games run 2–4 rounds longer (about 14–15), and
-  both civs end with about a third more settlements.
+  CPU games whoever delivered first won 91–96% of the time.
+
+### From the race to the hunt
+
+The first version was a race: three relics at the center of the galaxy,
+respawning when picked up, three delivered to win, and a delivered relic
+could never be lost. It played, but the shortest path to winning was a
+straight line down your own arm to the core and back. Most of the map
+was never visited, the two civs met only in the core, and whoever
+delivered first won about three games in four.
+
+The hunt replaced it outright:
+
+- Seven relics hidden anywhere, balanced between the homes as a set but
+  not one by one, and found by searching.
+- Relics stay where they're delivered and can be captured, so four has
+  to be held, not just reached.
+- Neutral systems (first tried as an optional setting) are always on,
+  and found separately by each civ.
+
+Between two Hard CPUs over 6,000 games, about half the games now have a
+fight away from the center, about one relic a game changes hands, the
+first deliverer wins 52–54%, and games run 23–26 rounds. The numbers and
+what's left to try are in [DESIGN.md](DESIGN.md).
 
 ## Later
 
@@ -390,11 +541,11 @@ and more civs, are in [IDEAS.md](IDEAS.md).
 - **Deterministic core.** As in Dot Army, the game logic uses integer
   state and a seeded random generator, and nothing else. The spiral is
   drawn by an integer turtle walk, not trigonometry, so every device
-  builds the same galaxy from the same seed. That gives replays and
-  headless tuning, and lockstep network play.
+  builds the same galaxy and hides the same relics from the same seed.
+  That gives replays and headless tuning, and lockstep network play.
 - The CPU sees what a player sees: potentials only where it has been,
-  your stacks only as bands. It acts only through the same actions you
-  do.
+  relics and neutrals only once it has found them, your stacks only as
+  bands. It acts only through the same actions you do.
 - **What changed from the 1976 game that inspired this:**
   - Tech comes from choices, not a random roll every turn.
   - Each tech does one small thing, instead of one "level" feeding every

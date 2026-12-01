@@ -10,9 +10,10 @@ the goal.
 
 The aim: the two civs meet at the edges of the galaxy and fight there.
 
-None of this is built. `RULES.md` describes the game as it is and gets
-rewritten when the hunt lands. The current game doesn't need to be kept:
-it plays, but it's flawed, and the hunt replaces it rather than sitting
+The hunt is built: the rules, the CPU, the measurements, the interface,
+the words and the browser tests (steps 1–7 below). `RULES.md` describes it as it plays;
+this file keeps the reasoning and the numbers. The race it replaced
+played, but it was flawed, and the hunt replaced it rather than sitting
 beside it as a setting. `RELIC-FINDINGS.md` holds the experiments this
 design draws on; `IDEAS.md` holds what was set aside.
 
@@ -96,8 +97,8 @@ in hexes, straight-line. Negative means nearer civ 0.
    - outside every neutral's territory (at least 3 hexes from a
      neutral);
    - either in the core, or within 2 hexes of an arm or periphery hex
-     (so you can found a settlement near it to anchor sight and
-     delivery).
+     that's outside every territory too (so you can found a settlement
+     near it to anchor sight and delivery).
 2. **Draw seven candidates**, every hex equally likely, at least 3
    apart.
 3. **Keep the draw only if:**
@@ -442,6 +443,189 @@ can't play the hunt, which needs:
 This is probably a rewrite of the move planner rather than new terms in
 `landValue`. The build, grow and research logic can mostly stay.
 
+### The CPU as built (step 3)
+
+The move planner was rewritten; build, grow and research mostly stayed.
+Each action, the CPU:
+
+- **Gathers what a player could see** (`look`): its settlements and the
+  rival's, how many relics each holds, loose relics it has found, rival
+  carriers, rival stacks as band guesses and what they could reach next
+  turn, and how many relics are unaccounted for (seven, less those held,
+  carried, or found lying loose).
+- **Works out travel costs** (`field`) from or to a hex, in half-jumps: a
+  jump is 2, or 1 into one of its working settlements (it can chain on);
+  long jumps only from those settlements; extra for the core, a found
+  neutral's territory, and a jump that could scatter out of sight (a
+  one-hex hop never scatters). Built once a turn per hex asked about.
+- **Lists goals** (`goals`): pick up a found relic (with enough fleets to
+  hold the hex and outlast raids), found a settlement near it or near a
+  carrier far from home, catch a rival carrier, take a rival settlement
+  holding relics (or its last one), take a found neutral. Carriers get a
+  delivery goal: the nearest settlement it can be held in, weighed much
+  more toward safety when it would be the fourth.
+- **Hands goals to stacks** (`plan`): carriers deliver; goals that enough
+  fleets can reach this turn take the nearest stacks; one campaign at a
+  time gathers at the settlement nearest its target, first founding a
+  forward base within a long jump of it if there's none (a jump aimed at
+  your own settlement is never lost); then spare fleets search, one per
+  scout, and pairs expand. Settlements keep a garrison: all the threat
+  at one holding relics, a share elsewhere.
+- **Chooses the jump** (`move`) with `preview()`'s real odds, scoring how
+  near each landing is to the stack's goal (0.88 per turn away; staying
+  anywhere but the goal costs a turn) plus what landing does at once. A
+  goal no jump is worth making for is dropped for the turn and the plan
+  redone.
+
+Searching: a hex counts as searched once it's within reveal distance of a
+hex the civ knows (every landing makes one known; the only other known
+hexes are near home and on a found neutral, where no relic can be). Scouts
+head for the most unsearched candidate ground per turn of travel, using
+the placement filter with found neutrals only.
+
+Pressure: after six rounds with no change in relics held, found or left
+to find, relic settlements keep half the threat and one more scout goes
+out. When the rival is one relic short, campaigns don't wait for four
+settlements. When the rival holds four as its turn is about to start,
+nothing is kept back, losses count for nothing, any fight with a 5%+
+chance is taken, and searching and expanding stop.
+
+The galaxy is the same for both civs turned 180°, which takes cell `i` to
+`N − 1 − i`, so civ 1 looks at cells, stacks and the rest in reverse index
+order. Without that, ties broke in opposite directions for the two seats
+and civ 1 won 63% of large games. Easy plans no attacks, gives up on
+moving a third of the time, and is noisier; Hard beats it 65–85%.
+
+Measured (`tools/headless.js 100`, Hard against Hard):
+
+| Galaxy | First mover wins | At the 60-round limit | Rounds | Relics captured per game | Fourth relic taken back |
+|---|---|---|---|---|---|
+| small | 39% | 4% | 25.1 | 1.2 | ~25% |
+| medium | 42% | 2% | 23.5 | 0.8 | ~50% |
+| large | 44% | 2% | 26.4 | 1.2 | ~25% |
+
+Captures swing by about ±0.4 between runs of 100. The first deliverer
+wins 57–60% (60 games a size). The fourth-relic column comes from 40
+games a size with a scratch script, not headless.
+
+The second seat looked ahead in step 3 (civ 1 won about 56% of 600
+games), but those were seeds 1000–1099 played twice each, once with each
+civ first, so a galaxy that happened to suit civ 1 counted twice. Over
+1,000 galaxies per size (step 4, below) the seat makes no difference.
+
+Rough edges: stacks sometimes go back and forth between neighbouring
+hexes when two goals pull about evenly (5–9% of jumps go straight back);
+a few small games still stall at 3–3 with the last relic unfound behind
+the rival's lines; and the values (relic worth, the 0.88 decay, the
+garrison shares) were tuned by eye against these numbers (searched
+since: see below).
+
+### Tuning the CPU
+
+The CPU's hand-set values are `TUNING` in `src/ai.js`. `tools/headless.js
+try=key:v` plays a variant against the unchanged CPU, alternating seats,
+and `galaxy=mix` cycles the sizes. Each variant's win rate is compared
+with a control row (the unchanged CPU against itself on the same games),
+not with 50%.
+
+A first screen, 1,000 games each, tried every value at about half and
+double its distance from the default (relic worth 90 / 150 and +20 / +60
+per relic held, decay 0.82 / 0.93, stall 3 / 10 rounds, fight threshold
+0.3 / 0.5, campaign odds 0.6 / 0.8, loss cost 12 / 40, garrison caps,
+the pressed raid weight 1 / 2.5). Every variant won 48.4–51.9% against a
+control of 49.1%, about the spread twenty identical CPUs would show. The
+leaders, re-run on 3,000 games each (2,000 of them new galaxies):
+
+| Variant | Wins vs the unchanged CPU | Fights outside the inner third, per game |
+|---|---|---|
+| control (unchanged) | 49.5% | 1.84 |
+| decay 0.76 / 0.80 / 0.82 / 0.85 | 47.5 / 48.7 / 49.8 / 48.1% | 1.97 / 1.87 / 1.91 / 1.85 |
+| relic worth +20 per relic held | 50.0% | 1.76 |
+| garrisons elsewhere keep 1 | 49.1% | 2.12 |
+| the three together (decay 0.82) | 47.6% | 2.18 |
+
+One standard error is about 0.9 points here. decay 0.82's lead in the
+screen (+2.8) was the luck of picking the best of twenty, and nothing
+beats the current values. Their strength sits on a plateau, so the
+values stay. Gains in play are more likely to come from what the CPU
+does than from these numbers.
+
+Two values didn't change a single game in the screen and were taken out
+of `TUNING` (now fixed constants): the fight threshold, since fights are
+ruled in or out by their expected gain first, and home's garrison cap,
+since home nearly always holds relics and keeps what a relic settlement
+keeps.
+
+One value changes the game without changing strength: other settlements
+keeping at most 1 fleet instead of 2 raised fights outside the inner
+third from 1.84 to 2.12 a game, with only one side using it. It's a
+lever for contact if playtests want more.
+
+### Carriers and goal switching (measured)
+
+Two things looked like CPU weaknesses after step 4; measuring them (300
+games, a scratch script) showed one is the galaxy and the other costs
+little.
+
+**Carriers are rarely within reach.** A rival carrier is on the board at
+about 10 of a civ's turn starts a game. At 89% of them nothing of the
+civ's could reach it in one jump, and at 72% nothing was within 6 hexes:
+most relics are picked up on the picker's own side (about 4 of 6.6
+pickups a game), far from the rival's fleets. A strike with 70%+ odds
+(counting every fleet in reach, garrisons too, and true sizes rather
+than the bands the CPU sees) came up 0.6 times a game; the CPU made 0.16
+of them, and most of the rest were stacks that headed for the carrier
+without landing on it. Rival stacks sitting on a loose relic, waiting to
+pick it up, look the same (6.4 a game, 0.5 in reach). Better
+interception could add at most about 0.4 fights a game. More carriers
+caught would need relics between the civs (placement) or slower
+carrying (rules), not a different CPU.
+
+**Goal switching is common and mostly useful.** 62% of jumps by stacks
+outside our settlements serve a different goal from the one the stack
+had last turn, and a stack that switches goes straight back where it
+came from 7.4% of the time, against 2.4% for one that keeps its goal.
+Most switches are scouts retargeting as ground is covered, gathering
+stacks sent to search when the campaign changes target, and pickups
+handed between stacks. A trial switch that preferred last turn's
+assignments (stacks keep their goal, the campaign keeps its target
+unless another is clearly better, scouts pull harder toward their old
+target) brought switches down to 56% and going back to 4.6%, but won
+49.3 / 48.0 / 48.9% at three strengths against a control of 49.7%
+(2,000 games each, ±1.1), with slightly fewer fights away from the
+centre. It was taken out again.
+
+### Taking back a fourth (measured)
+
+A civ holding four wins as its next turn starts, so the rival gets one
+turn to take a relic settlement. That came up 1.5 times a game, and 33%
+were taken back (300 games, `tools/takebacks.js`). With a strike in
+reach that the script rated 60%+ (every fleet in reach, true sizes), the CPU took it
+back 71% of the time, about what the odds allow. But in 47% of those
+last turns nothing could reach any of the rival's relic settlements,
+and then it almost never happened (1%). The turns before look the same:
+with the rival one relic short (about 12 of a civ's turns a game), 76%
+had nothing in reach and 61% had no fleets within a strike of one.
+
+Relics aren't kept at home (12% are): a civ one short holds them in two
+or three settlements near where each was found, and only 22% of those
+are within a long jump of a rival settlement. A trial switch had a civ
+whose rival was one short gather toward the rival's relic settlement
+nearest its own settlements even before it could strike, founding a
+forward base if needed. It chose that campaign in most turns and
+brought the gathering point within a strike more often (58% out of
+range, from 85%), but four times in five no spare stack of two was
+within four turns to found the base, and few fleets reached the rally:
+garrisons on its own relic settlements and upkeep leave little spare.
+Takebacks didn't rise, and it won 50.4% against the unchanged CPU's
+49.7% (2,000 games each, ±1.1). It was taken out again.
+
+So takebacks are limited by spare force and the distance to the
+rival's relic settlements, not by where the CPU gathers. Levers, if
+playtests want more: the rules (relics held at fewer settlements, a
+longer last turn), the 1-fleet garrison found in the sweep, or
+upkeep.
+
 ## Implementation steps
 
 Each step is a separate review. Rough order:
@@ -473,26 +657,72 @@ Each step is a separate review. Rough order:
    knowledge.
 6. **Words:** `RULES.md` rewritten, the How to play card, `README.md`,
    `CLAUDE.md`. In-game copy proposed to the owner word for word first.
-7. **Name**, if it changes (open question 1).
-8. `tools/e2e.cjs` and `tools/e2e-two-tab.cjs` updated for the new board.
+7. `tools/e2e.cjs` and `tools/e2e-two-tab.cjs` updated for the new board.
+
+The name (open question 1) waits until after the hunt is on main; it
+stays Coreward Bound until then.
 
 ## What would show it works
 
 From CPU-vs-CPU games once the CPU can play it. The targets are guesses,
-set to be clearly better than now:
+set to be clearly better than now. Measured: `tools/headless.js 1000
+galaxy=small,medium,large first=0,1`, Hard against Hard, 1,000 galaxies
+per size played once with each civ moving first (6,000 games):
 
-| Measure | Now (main, `RELIC-FINDINGS.md`) | Target |
-|---|---|---|
-| Civ-vs-civ fights outside the inner third, per game | 0.03–0.15 | 1+ |
-| Games with at least one fight outside the inner third | 3–11% | half or more |
-| Relics taken from the rival's side or between, or captured, per game | n/a | 1+ |
-| First deliverer's win rate | 76–80% | under 65% |
-| First mover's win rate | 49–57% | 45–55% |
-| Games at the 60-round limit | 1–3% | under 5% |
-| Rounds per game | 14–15 | 15–25 |
+| Measure | Now (main, `RELIC-FINDINGS.md`) | Target | Measured (small / medium / large) |
+|---|---|---|---|
+| Civ-vs-civ fights outside the inner third, per game | 0.03–0.15 | 1+ | 1.7 / 1.8 / 2.1 |
+| Games with at least one fight outside the inner third | 3–11% | half or more | 50% / 49% / 48% |
+| Relics taken from the rival's side or between, or captured, per game | n/a | 1+ | 3.9 / 3.5 / 3.0 |
+| First deliverer's win rate | 76–80% | under 65% | 54% / 54% / 52% |
+| First mover's win rate | 49–57% | 45–55% | 50% / 47% / 49% |
+| Games at the 60-round limit | 1–3% | under 5% | 2% / 1% / 1% |
+| Rounds per game | 14–15 | 15–25 | 24.5 / 22.9 / 25.8 |
 
-Then a playtest, because whether people meet and fight at the edges is
-the actual question and headless runs can't answer it.
+With 1,000 games a percentage has a standard error of about 1.6 points
+(the `±` column rounds it to 2), so two rows differ for real only by
+about 4–5 points or more.
+
+Every target is met or on the line: half the games have a fight away
+from the centre, and large galaxies run 0.8 rounds over 25. The rest of
+step 4's table, per game (the two first-mover rows averaged, which
+differ by no more than noise):
+
+| Galaxy | Fights inner / middle / outer third | Pickups: own side / between / rival's | Captured from carriers / with settlements | Lead changes | Fourths reached / taken back | Hexes landed on | Neutral raids / neutrals taken |
+|---|---|---|---|---|---|---|---|
+| small | 0.6 / 1.1 / 0.7 | 3.9 / 2.5 / 0.2 | 0.13 / 1.05 | 1.2 | 1.4 / 31% | 32% | 7.5 / 0.18 |
+| medium | 0.8 / 1.3 / 0.5 | 4.2 / 2.1 / 0.3 | 0.13 / 0.94 | 1.3 | 1.4 / 31% | 29% | 6.3 / 0.06 |
+| large | 0.5 / 1.5 / 0.7 | 4.6 / 1.8 / 0.3 | 0.08 / 0.88 | 1.3 | 1.4 / 31% | 28% | 6.0 / 0.11 |
+
+A relic's side is its placement advantage as the picker sees it:
+between is within 3 hexes (as in `hunt-sim.js`), else own side or the
+rival's. A fourth is taken back if the civ that reached four held no
+longer holds four by its next turn.
+
+**Seat and move order.** Civ 1's seat wins 50% (49.8% of 6,000 games),
+whoever moves first, and the first mover wins 48.5%, within the target.
+A separate check (`tools/mirror.js`) backs this up: turning real mid-game positions 180°
+(civs swapped, cell i to N − 1 − i) and running a fresh CPU in both, the
+CPU chose the mirrored action every time over 343 turns on all three
+sizes, and the sim stayed mirrored through every turn's end (raids, the
+core's hazard, income, pickups). The only differences came from scatter
+directions and the order dice are drawn in, which are the same odds for
+both seats. `raid()`'s lowest-cell tie-break is the one rule that isn't
+mirrored, and no tie came up in those games.
+
+What the numbers say about the open worries:
+
+- **Contact is mostly over relics between the civs.** Of 3–4 contested
+  relics a game, about 2 are pickups between the civs and only 0.2–0.3
+  come from the rival's side. Captures (about 1 a game) are nearly all
+  settlements taken, about half of them fourths taken back in the rival's
+  last turn (0.4 a game).
+  Carriers are almost never caught (0.1 a game).
+- **No ping-pong:** about 1.3 lead changes a game and 1–2% at the limit.
+- **Going first doesn't matter**, though games run 23–26 rounds.
+- **Neutrals are mostly obstacles:** 6–7.5 raids a game, 0.06–0.18
+  neutrals taken a game.
+- Play reaches about 30% of the galaxy's hexes.
 
 ## Open questions
 

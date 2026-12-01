@@ -13,12 +13,12 @@
 //   relics=7 need=4             relics placed, relics to win
 //   seed=1                      first seed
 //
-// Neutral systems aren't on main yet, so this places them itself with
-// #49's rule, drawing from the game's RNG in the same order #49 does: the
-// galaxies and neutrals match that branch with `neutrals: 2`. Nothing
-// here changes the game; it only reads createGame's galaxy.
-import { createGame, crossesDust, ARM, PERIPHERY, CORE } from '../src/sim.js';
-import { hexDist, within, ring, rotate } from '../src/hex.js';
+// It reads createGame's galaxy and neutrals, and places relics with its
+// own copy of the rule (sim.js's placeRelics, plus the variants below) on
+// its own RNG, so the game's relics and these differ hex by hex but follow
+// the same rule. Nothing here changes the game.
+import { createGame, crossesDust, DEFAULTS, ARM, PERIPHERY, CORE } from '../src/sim.js';
+import { hexDist, within, ring } from '../src/hex.js';
 import { createRng } from '../src/rng.js';
 
 const args = process.argv.slice(2);
@@ -31,33 +31,11 @@ const K = Number(opt.relics ?? 7), NEED = Number(opt.need ?? 4), SEED0 = Number(
 const SAFE = 2;          // safe jump range with no Reach
 const HOLD = 1;          // turns a stack holds a relic's hex before picking it up
 const TAIL = 3;          // the tail check: no civ gets NEED relics this many hexes nearer
-const NEUTRAL = { pairs: 2, range: 2, homeGap: 4, gap: 5 }; // #49's DEFAULTS
 
 const med = (/** @type {number[]} */ a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 const sum = (/** @type {number[]} */ a) => a.reduce((x, y) => x + y, 0);
 const mean = (/** @type {number[]} */ a) => (a.length ? sum(a) / a.length : 0);
 const pct = (/** @type {number} */ x, /** @type {number} */ n) => `${n ? Math.round((100 * x) / n) : 0}%`;
-
-/** #49's placeNeutrals: mirrored pairs on arm hexes outside the inner third. */
-function placeNeutrals(game) {
-  const g = game.grid, rng = game.rng, out = [];
-  const cands = [];
-  for (let i = 0; i < g.N; i++) {
-    if (game.terrain[i] !== ARM || game.beacon[i] || ring(g, i) * 3 <= g.R) continue;
-    if (game.civs.every((c) => hexDist(g, i, c.home) >= NEUTRAL.homeGap)) cands.push(i);
-  }
-  for (let pair = 0; pair < NEUTRAL.pairs; pair++) {
-    for (let i = cands.length - 1; i > 0; i--) {
-      const j = rng.int(i + 1);
-      [cands[i], cands[j]] = [cands[j], cands[i]];
-    }
-    const far = (c) => out.every((n) => hexDist(g, n, c) >= NEUTRAL.gap);
-    const pick = cands.find((c) => far(c) && far(rotate(g, c)));
-    if (pick === undefined) break;
-    out.push(pick, rotate(g, pick));
-  }
-  return out;
-}
 
 /** Which part of the galaxy a hex is in. */
 function zone(game, i) {
@@ -96,7 +74,7 @@ function jumpMap(game, inTerritory, from) {
 /** The design's placement rule. Returns the relic hexes, or null if no draw fits. */
 function placeRelics(game, ctx, seed) {
   const g = game.grid, h = ctx.homes;
-  const settleable = (i) => game.terrain[i] === ARM || game.terrain[i] === PERIPHERY;
+  const settleable = (i) => (game.terrain[i] === ARM || game.terrain[i] === PERIPHERY) && !ctx.inTerritory[i];
   const cand = [], w = [];
   for (let i = 0; i < g.N; i++) {
     if (h.some((x) => hexDist(g, i, x) < 4) || ctx.inTerritory[i]) continue;
@@ -197,9 +175,8 @@ for (const galaxy of galaxies) {
   for (let seed = SEED0; seed < SEED0 + games; seed++) {
     const game = createGame({ galaxy, seed });
     const g = game.grid;
-    const neutrals = placeNeutrals(game);
     const inTerritory = new Uint8Array(g.N);
-    for (let i = 0; i < g.N; i++) if (neutrals.some((n) => hexDist(g, n, i) <= NEUTRAL.range)) inTerritory[i] = 1;
+    for (let i = 0; i < g.N; i++) if (game.neutrals.some((n) => hexDist(g, n.cell, i) <= DEFAULTS.neutralRange)) inTerritory[i] = 1;
     const cache = new Map();
     const ctx = {
       homes: game.civs.map((c) => c.home), inTerritory, draws: 0,

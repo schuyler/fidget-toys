@@ -59,6 +59,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ico { width: 14px; height: 14px; vertical-align: -2px; flex: none; }
 .ico.coin { color: #e9c46a; }
 .ico.flask { color: #9fe0d6; }
+.ico.fleet { color: var(--you); }
 #hud-you, #hud-cpu { display: inline-flex; align-items: center; gap: 4px; }
 @media (max-width: 520px) { #hud { font-size: 12px; gap: 4px; } #hud-you, #hud-cpu { gap: 3px; } }
 #hud-turn { color: var(--muted); white-space: nowrap; }
@@ -236,20 +237,43 @@ dialog.menu h1 { margin: 0 0 18px; font-size: 28px; letter-spacing: 0.5px; }
 .pill:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 
-.page h3 { margin: 0 0 6px; font-size: 15px; }
 .page p { margin: 6px 0; font-size: 14px; line-height: 1.4; color: var(--muted); }
 .page b { color: var(--text); }
-.page[hidden] { display: none; }
+.pages { display: grid; }
+.pages > .page { grid-area: 1 / 1; }
+.pages > .page[hidden] { display: block; visibility: hidden; }
+.rules-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.rules-foot menu { margin: 0; }
 .icon-key { white-space: nowrap; }
 .icon-key.gold { color: var(--gold); }
-.pager { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 8px 0 4px; font-size: 14px; color: var(--muted); }
+.pager { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); }
 .pager button { width: 40px; height: 32px; border-radius: 8px; border: 1px solid var(--edge); background: var(--bg); }
 .pager button:disabled { opacity: 0.4; cursor: default; }
 
 #compare table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.35; }
 #compare th, #compare td { text-align: left; vertical-align: top; padding: 5px 6px; border-bottom: 1px solid var(--edge); }
+#rules .you { color: var(--you); }
 #compare h2 .you { color: var(--you); }
 #compare h2 .cpu { color: var(--cpu); }
 #compare thead th.you { color: var(--you); }
 #compare thead th.cpu { color: var(--cpu); }
 #compare tbody th { color: var(--muted); font-weight: 600; width: 28%; }
+
+/* The panel's line of size and fleet icons. */
+#panel p.line { display: flex; align-items: center; flex-wrap: wrap; color: var(--text); }
+#panel .pips { display: inline-flex; align-items: center; gap: 2px; }
+.pip { width: 14px; height: 14px; flex: none; }
+.pip.you { color: var(--you); }
+.pip.cpu { color: var(--cpu); }
+.pip.neutral { color: #b8bfd8; }
+.pip.empty { color: #3a3f5c; }
+.pip.dim { opacity: 0.4; }
+#panel .pip-more { margin-left: 3px; color: var(--muted); }
+#panel .pip-more.you { color: var(--you); }
+#panel .pip-more.cpu { color: var(--cpu); }
+#panel .relics, #panel .relic-carried { color: var(--gold); }
+#panel .relic-carried { margin-left: 4px; font-size: 12px; }
+#panel .sep { opacity: 0.55; margin: 0 8px; }
+#panel h3 .you { color: var(--you); }
+#panel h3 .cpu { color: var(--cpu); }
+#panel h3 .neutral { color: #b8bfd8; }

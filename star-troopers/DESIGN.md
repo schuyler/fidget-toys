@@ -969,7 +969,8 @@ no squad size can fix) shrinks from 15 to 20 points (the CPU before) to 0 to 10.
 
 - **Standard 7 / 10 / 8 is fair on Hard** (every pairing 46–55 on both
   seed blocks) and leaves the Vell about 9 points short on Easy; 9 Vell
-  is 8 to 13 points too strong on both. Proposed, not adopted.
+  is 8 to 13 points too strong on both. Adopted, after Measurements 16
+  fixed the Easy shortfall.
 - **Lighter is too small to tune by squads:** one Terran more swings two
   pairings by 20 or more. 4 / 6 / 5 stays the best of those tried; what's
   left is the Vell's cycle (about 10 points each way on Hard, a little

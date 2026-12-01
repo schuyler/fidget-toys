@@ -6,12 +6,13 @@
 
 /**
  * Squad sizes for Meeting, by faction, measured with the Vell starting in
- * the air (DESIGN.md, Measurements 12). Standard is the original's
+ * the air (DESIGN.md, Measurements 12; Standard's 8 Vell, Measurements 15
+ * and 16). Standard is the original's
  * equal-cost ratio of Orrin to Terrans (7 to 10). Change them here.
  */
 export const FORCES = {
   lighter: { orrin: 4, terrans: 6, vell: 5 },
-  standard: { orrin: 7, terrans: 10, vell: 9 },
+  standard: { orrin: 7, terrans: 10, vell: 8 },
 };
 
 /** Fixed for playtesting: the original rules, in the Meeting scenario. */

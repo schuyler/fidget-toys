@@ -23,7 +23,7 @@ test('R3: forces come from the FORCES table, by each side\'s faction', () => {
     }
   }
   assert.deepEqual(FORCES.lighter, { orrin: 4, terrans: 6, vell: 5 });
-  assert.deepEqual(FORCES.standard, { orrin: 7, terrans: 10, vell: 9 });
+  assert.deepEqual(FORCES.standard, { orrin: 7, terrans: 10, vell: 8 });
 });
 
 test('R3: the defaults: you Terrans, enemy Orrin, CPU Easy, Lighter forces, some terrain, no swarms, 30 s clock', () => {

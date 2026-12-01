@@ -503,7 +503,7 @@ The browser game has seven, remembered between visits:
 | You | Terrans, Orrin, Vell |
 | Enemy | Terrans, Orrin, Vell |
 | CPU | Easy, Hard |
-| Forces | Lighter (4 Orrin, 6 Terrans or 5 Vell a side), Standard (7, 10 or 9) |
+| Forces | Lighter (4 Orrin, 6 Terrans or 5 Vell a side), Standard (7, 10 or 8) |
 | Terrain | Open, Some, Dense |
 | Vell swarms | Off, On |
 | Turn clock | 30 s, 60 s, 2 min, Off (online only) |
@@ -761,7 +761,12 @@ None of this is in the first version, but it's the plan.
       the fire they'd dodge. Hard and Easy are within 2–5 points of each
       other in every Vell pairing, but the Vell over Terrans on Standard
       is 68 / 72% and the Vell over Orrin on Lighter 36 / 40%.
-      **(open: the forces table, after swarms the original's way, #100)**
+    - **Standard with 8 Vell** (DESIGN.md, Measurements 15 and 16). With
+      the CPU's styles per matchup (#100), and Easy keeping to hexes, 9
+      Vell were 8–13 points too strong. With 8, every pairing on
+      Standard is 44–55% at both levels, swarms on or off. Lighter
+      stays 4 / 6 / 5, though the Vell beat the Terrans there by 10–18
+      points (**open: #152**).
     - The original's unit chart (STARSOLDIER-CHARTS.md) prices squads of
       10 Humans, 7 L'Chal Dah and 6 Rame the same. Lighter's 6 Terrans
       to 5 Vell is more Vell than that; Standard's 7 Orrin to 10

@@ -7,6 +7,15 @@
 // and Playwright (preinstalled in Claude Code cloud sessions). ffmpeg, if
 // present, adds an .mp3 of each scene beside the .wav.
 // Usage: node wooden-ships/tools/sound-sampler.cjs <dir> [scene ...]
+//
+// Math.random is seeded per scene (SEED=<n>, default 1; SEED=random for the
+// real one), so a scene renders to the same samples, give or take float noise
+// in the audio engine (about 1 LSB of 16-bit). That makes a refactor of
+// src/audio.js checkable: render before into one directory, then after with
+// COMPARE=<that directory>; each scene reports its largest sample difference
+// and the run fails above 2 LSB. It holds only while the order of Math.random
+// calls is unchanged, e.g. the noise buffers built in createSynth: a change
+// that reorders them changes every sample.
 const { chromium } = require('playwright');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -14,6 +23,18 @@ const { execFileSync } = require('node:child_process');
 
 const BASE = process.env.BASE ?? 'http://127.0.0.1:8765/wooden-ships/';
 const [dir = 'sound-samples', ...only] = process.argv.slice(2);
+const SEED = process.env.SEED === 'random' ? null : Number(process.env.SEED ?? 1);
+const COMPARE = process.env.COMPARE;
+const TOLERANCE = 2; // LSB of 16-bit samples
+let failed = false;
+
+/** Largest sample difference between two of this tool's WAVs (null if the lengths differ). @param {Buffer} a @param {Buffer} b */
+function maxDiff(a, b) {
+  if (a.length !== b.length) return null;
+  let m = 0;
+  for (let i = 44; i + 1 < a.length; i += 2) m = Math.max(m, Math.abs(a.readInt16LE(i) - b.readInt16LE(i)));
+  return m;
+}
 
 // Each scene: seconds long, the bed at time t, and one-off events.
 // bed: { wind, speed, luff, shore, level }; events: [t, name, ...args].
@@ -101,10 +122,25 @@ const SCENES = {
   const browser = await chromium.launch();
   const page = await browser.newPage();
   page.on('pageerror', (e) => console.error('page error:', e.message));
+  // A blank page at the game's URL, so ./src/audio.js still resolves but
+  // main.js doesn't run: its frame loop would draw from the seeded
+  // Math.random between awaits and change every scene's samples.
+  await page.route('**/index.html', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>sampler</title>' }));
   await page.goto(BASE + 'index.html');
   for (const [name, scene] of Object.entries(SCENES)) {
     if (only.length && !only.includes(name)) continue;
-    const b64 = await page.evaluate(async ({ secs, bedSrc, events }) => {
+    const b64 = await page.evaluate(async ({ secs, bedSrc, events, seed }) => {
+      if (seed !== null) {
+        // mulberry32: a small seeded generator, replacing Math.random for this scene
+        let a = seed >>> 0;
+        Math.random = () => {
+          a = (a + 0x6D2B79F5) >>> 0;
+          let t = a;
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
       const { createSynth } = await import('./src/audio.js');
       const sr = 44100;
       const ctx = new OfflineAudioContext(2, sr * secs, sr);
@@ -160,10 +196,17 @@ const SCENES = {
       let s = '';
       for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       return { wav: btoa(s), peak };
-    }, { secs: scene.secs, bedSrc: scene.bed.toString(), events: scene.events });
+    }, { secs: scene.secs, bedSrc: scene.bed.toString(), events: scene.events, seed: SEED });
     const wav = path.join(dir, `${name}.wav`);
-    fs.writeFileSync(wav, Buffer.from(b64.wav, 'base64'));
+    const wavBytes = Buffer.from(b64.wav, 'base64');
+    fs.writeFileSync(wav, wavBytes);
     let note = `peak ${b64.peak.toFixed(2)}${b64.peak > 1 ? ' (CLIPPED)' : ''}`;
+    if (COMPARE) {
+      const ref = path.join(COMPARE, `${name}.wav`);
+      const d = fs.existsSync(ref) ? maxDiff(wavBytes, fs.readFileSync(ref)) : null;
+      note += d === null ? ', COMPARE: no matching render' : `, max diff ${d} LSB${d > TOLERANCE ? ' (DIFFERS)' : ''}`;
+      if (d === null || d > TOLERANCE) failed = true;
+    }
     if (hasFfmpeg) {
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', wav, '-b:a', '160k', wav.replace(/\.wav$/, '.mp3')]);
       note += ', + mp3';
@@ -171,4 +214,5 @@ const SCENES = {
     console.log(`${name}: ${wav} (${scene.secs} s, ${note})`);
   }
   await browser.close();
+  if (failed) { console.error(`differs from ${COMPARE}`); process.exit(1); }
 })();

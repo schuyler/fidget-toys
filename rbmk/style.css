@@ -102,7 +102,6 @@ header .home { color: var(--dim); text-decoration: none; font-size: 20px; }
 .timeline .ramp { background: repeating-linear-gradient(135deg, #3a423b 0 4px, #2a302b 4px 8px); }
 .timeline .hold { background: #2f5a2a; }
 .timeline .now { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--digits); box-shadow: 0 0 4px var(--seg-glow); }
-.timeline-labels { display: flex; justify-content: space-between; margin-top: -4px; }
 
 /* Bar graphs: one strip of LED segments, lit to the value, in a black window. */
 .rating, .meter, .bar-gauge { position: relative; background: #1d1810; border-radius: 2px; }

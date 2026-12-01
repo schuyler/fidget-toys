@@ -60,7 +60,7 @@ the test: each thing on the panel has to say what to do about it.
   for where output is heading in 15 s. The diamond is the period meter in
   a form you can act on: it's output × e^(15 s × growth rate), worked
   out in the interface, so it moves the moment reactivity changes. Keep
-  it in the band. It turns red, and the trend word reads RUNAWAY, at the
+  it in the band. It turns red, and the trend word reads EXCURSION, at the
   short-period warning (`alarmDoubling`, 15 s). The doubling time itself
   isn't shown: as a number it had no visible consequence.
 - **Fuel temperature** and **steam**, as small bars with their red zones

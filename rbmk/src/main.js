@@ -82,11 +82,11 @@ const rodsText = (r) => String(Math.round(r * 4) / 4);
 
 /** How fast output is moving, in words, from the growth rate (1/s). @param {number} g */
 function trend(g) {
-  if (!Number.isFinite(g)) return { text: 'RUNAWAY', cls: 'bad' };
+  if (!Number.isFinite(g)) return { text: 'EXCURSION', cls: 'bad' };
   const t = Math.LN2 / Math.abs(g); // doubling (or halving) time, s
   if (t > 600) return { text: 'steady', cls: '' };
   if (g < 0) return { text: t < 60 ? 'falling fast' : 'falling', cls: '' };
-  if (t < DEFAULTS.alarmDoubling) return { text: 'RUNAWAY', cls: 'bad' };
+  if (t < DEFAULTS.alarmDoubling) return { text: 'EXCURSION', cls: 'bad' };
   return t < 60 ? { text: 'rising fast', cls: 'warn' } : { text: 'rising', cls: '' };
 }
 
@@ -210,12 +210,9 @@ function draw() {
   const side = r.electricMW < o.target ? 'Below order' : 'Above order';
   if (r.clock < o.deadline) {
     bandTile(inBand ? 'In band' : side, inBand ? 'in' : 'amber');
-    $('tl-left').textContent = `reach it by ${hhmm(o.deadline)} (${hhmm(o.deadline - r.clock)} left)`;
   } else {
     bandTile(inBand ? 'In band' : side, inBand ? 'in' : 'out');
-    $('tl-left').textContent = 'holding';
   }
-  $('tl-right').textContent = sh.endAt && o.end >= sh.endAt ? `handover ${hhmm(sh.endAt)}` : `next order ${hhmm(o.end)}`;
   setSeg($('rating'), String(Math.max(0, Math.round(sh.rating))).padStart(3));
   $('rating-bar').style.width = `${Math.max(0, sh.rating)}%`;
   $('rating-bar').classList.toggle('low', sh.rating < 30);

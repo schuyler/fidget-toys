@@ -211,7 +211,6 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(lines.some((l) => /^00:48 TURBINE 8 RUNDOWN TEST SCHEDULED FOR \d\d:\d\d\.$/.test(l)), 'the test is announced on the teletype');
     check(lines.some((l) => /HOLD TO HANDOVER\.$/.test(l)), 'an order past handover holds to handover');
     check(lines[lines.length - 1] === '01:00 HANDED OVER TO THE MORNING SHIFT.', `last line: ${lines[lines.length - 1]}`);
-    check((await p.textContent('#tl-right')) === 'handover 01:00', 'the timeline counts down to handover');
     check(s.shift.status === 'done' && (await p.textContent('#end-title')) === 'SHIFT HANDED OVER', `handover: ${await p.textContent('#end-title')}`);
     const stats = await p.$$eval('#end-stats dt, #end-stats dd', (els) => els.map((e) => e.textContent));
     check(stats[stats.indexOf('Score') + 1] === String(Math.round(s.shift.rating)), `the score is the rating at handover (${stats[stats.indexOf('Score') + 1]})`);

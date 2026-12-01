@@ -88,7 +88,7 @@ const key = (/** @type {number} */ cell, /** @type {boolean} */ air) => cell * 2
  * @param {number} seed
  * @param {{level?: 'easy'|'hard', bombAware?: boolean, fly?: boolean, landOnHex?: boolean, airDanger?: boolean, heightSight?: boolean,
  *   reserveWeight?: number, bombReserve?: boolean, keep?: number, keepFrom?: number, keepNear?: number, stayUp?: number, focusHexes?: number, margin?: number, swarmBombs?: number, hoverHeld?: number, style?: boolean,
- *   swarmPlan?: number, swarmShots?: number, swarmAssume?: number, swarmPass?: number, swarmJoin?: number, stackRisk?: number, swarmForms?: number, formWeight?: number, anchorKeep?: number,
+ *   swarmPlan?: number, swarmShots?: number, swarmAssume?: number, swarmPass?: number, swarmJoin?: number, stackRisk?: number, swarmForms?: number, formWeight?: number, anchorKeep?: number, easySpot?: boolean, easyMargin?: number, easyTop?: number,
  *   onDecide?: (info: {trooper: Trooper, goal: number, chosen: any, cands: any[], threatAt: Map<number, number>}) => void}} [opts]
  *   fly: false keeps it on the ground (a walker, as the CPU was before
  *   flight). landOnHex, airDanger and heightSight are on unless switched
@@ -133,6 +133,9 @@ export function createAI(side, seed, opts = {}) {
   // (the original's Killer Swarm "with one detailed to provide defensive
   // cover", 44.2); 0 = no anchor.
   const anchorKeep = Number(opts.anchorKeep ?? 4);
+  // (Experimental) how Easy picks: among end spots rather than orders
+  // (easySpot), only within easyMargin of the best, from the top easyTop.
+  const easyPick = { spot: !!opts.easySpot, margin: Number(opts.easyMargin ?? Infinity), top: Number(opts.easyTop ?? 6) };
   /**
    * How it plays a faction against another: its STYLES entry and the
    * entry's changes against that foe (unless style: false), with anything
@@ -581,7 +584,7 @@ export function createAI(side, seed, opts = {}) {
       }
 
       cands.sort((a, b) => b.score - a.score);
-      const pick = inShot ? cands[0] : choose(cands, level, rng, margin);
+      const pick = inShot ? cands[0] : choose(cands, level, rng, margin, easyPick);
       opts.onDecide?.({ trooper: t, goal, chosen: pick, cands, threatAt });
       /** @type {{fi: number, amount: number}[]} */
       const alloc = [];
@@ -1241,11 +1244,22 @@ function scoreOrder(game, t, order, end, goal, gd, gdHere, foes, see, shareOf, u
  * @param {'easy'|'hard'} level
  * @param {import('./rng.js').Rng} rng
  * @param {number} [margin]
+ * @param {{spot: boolean, margin: number, top: number}} [easy]
  * @returns {T|undefined}
  */
-function choose(cands, level, rng, margin = Infinity) {
+function choose(cands, level, rng, margin = Infinity, easy = { spot: false, margin: Infinity, top: 6 }) {
   if (!cands.length) return undefined;
-  if (level === 'easy') return cands[rng.int(Math.min(6, cands.length))];
+  if (level === 'easy') {
+    // (Experimental) spot: pick among end spots, each with its best split;
+    // margin: only those within that much of the best.
+    let pool = cands;
+    if (easy.spot) {
+      const seen = new Set();
+      pool = cands.filter((c) => { const k = /** @type {any} */ (c).end * 2 + (/** @type {any} */ (c).air ? 1 : 0); if (seen.has(k)) return false; seen.add(k); return true; });
+    }
+    pool = pool.slice(0, easy.top).filter((c) => c.score >= cands[0].score - easy.margin);
+    return pool[rng.int(pool.length)];
+  }
   const top = cands.slice(0, 3).filter((c) => c.score >= cands[0].score - margin);
   const weights = [3, 2, 1].slice(0, top.length);
   let roll = rng.int(weights.reduce((a, b) => a + b, 0));

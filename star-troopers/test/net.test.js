@@ -9,10 +9,12 @@ import { createSimultaneous } from '../../multiplayer/turns.js';
 const wire = (m) => JSON.parse(JSON.stringify(m));
 
 test('checkDeal takes a well-formed deal and refuses anything else', () => {
-  const deal = { seed: 123, settings: { ...DEFAULT_SETTINGS, you: 'vell', clock: 'off' }, swarms: true };
+  const deal = { seed: 123, settings: { ...DEFAULT_SETTINGS, you: 'vell', clock: 'off' }, swarms: true, fog: false };
   assert.deepEqual(checkDeal(wire(deal)), deal);
   assert.deepEqual(checkDeal(wire({ ...deal, swarms: false })), { ...deal, swarms: false });
-  assert.equal(checkDeal({ seed: 1, settings: DEFAULT_SETTINGS }), null, 'the swarms flag always goes with the deal');
+  assert.deepEqual(checkDeal(wire({ ...deal, fog: true })), { ...deal, fog: true });
+  assert.equal(checkDeal({ seed: 1, settings: DEFAULT_SETTINGS, fog: false }), null, 'the swarms flag always goes with the deal');
+  assert.equal(checkDeal({ seed: 1, settings: DEFAULT_SETTINGS, swarms: true }), null, 'and so does the fog flag');
   assert.equal(checkDeal({ seed: 1, settings: DEFAULT_SETTINGS, swarms: 'off' }), null);
   assert.equal(checkDeal(null), null);
   assert.equal(checkDeal({ seed: -1, settings: DEFAULT_SETTINGS }), null);

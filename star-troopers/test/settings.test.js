@@ -36,14 +36,14 @@ test('R3: terrain maps onto the sim parameters', () => {
 });
 
 test('swarms are part of the game (#151): on unless the URL\'s feature flag says swarms=off', () => {
-  assert.deepEqual(FLAGS, { swarms: true });
+  assert.deepEqual(FLAGS, { swarms: true, fog: false });
   assert.equal(paramsFor(DEFAULT_SETTINGS, 1).swarm, 1);
-  assert.equal(paramsFor(DEFAULT_SETTINGS, 1, { swarms: false }).swarm, 0);
+  assert.equal(paramsFor(DEFAULT_SETTINGS, 1, { swarms: false, fog: false }).swarm, 0);
   const q = (s) => flagsFrom(new URLSearchParams(s));
-  assert.deepEqual(q(''), { swarms: true });
-  assert.deepEqual(q('?debug&swarms=off'), { swarms: false });
-  assert.deepEqual(q('?swarms=on'), { swarms: true });
-  assert.deepEqual(q('?swarms=no'), { swarms: true }, 'only "off" turns them off');
+  assert.deepEqual(q(''), { swarms: true, fog: false });
+  assert.deepEqual(q('?debug&swarms=off'), { swarms: false, fog: false });
+  assert.deepEqual(q('?swarms=on'), { swarms: true, fog: false });
+  assert.deepEqual(q('?swarms=no'), { swarms: true, fog: false }, 'only "off" turns them off');
   // A stored setting from before is dropped, not obeyed.
   assert.equal('swarms' in sanitize({ swarms: 'off' }), false);
 });
@@ -56,4 +56,13 @@ test('R3: stored settings are sanitized: junk and partial values fall back to th
   assert.deepEqual(s, { you: 'vell', enemy: 'terrans', cpu: 'hard', forces: 'standard', terrain: 'dense', clock: 'off' });
   assert.equal(sanitize({ clock: '45' }).clock, '30');
   assert.deepEqual(sanitize({ you: 'orrin' }), { ...DEFAULT_SETTINGS, you: 'orrin' });
+});
+
+test('fog of war is a feature flag while it\'s playtested: off unless the URL says fog=on', () => {
+  const q = (s) => flagsFrom(new URLSearchParams(s));
+  assert.equal(q('?fog=on').fog, true);
+  assert.equal(q('?fog=1').fog, false, 'only "on" turns it on');
+  assert.equal(paramsFor(DEFAULT_SETTINGS, 1).fog, 0);
+  assert.equal(paramsFor(DEFAULT_SETTINGS, 1, { swarms: true, fog: true }).fog, 1);
+  assert.equal('fog' in sanitize({ fog: 'on' }), false, 'not a stored setting');
 });

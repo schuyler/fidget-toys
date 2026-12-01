@@ -4,7 +4,8 @@
 // for playtesting. The turn clock only applies online, where the host's
 // settings (all but CPU) are the ones both players play. Feature flags are
 // switches in the URL, for measuring and debugging, not settings: Vell
-// swarms are part of the game, and `?swarms=off` turns them off.
+// swarms are part of the game, and `?swarms=off` turns them off; fog of
+// war is being playtested, and `?fog=on` turns it on.
 
 /**
  * Squad sizes for Meeting, by faction, measured with the Vell starting in
@@ -39,12 +40,13 @@ export const DEFAULT_SETTINGS = { you: 'terrans', enemy: 'orrin', cpu: 'easy', f
 
 /**
  * Feature flags: `swarms`, Vell swarms (RULES.md, Swarms), on unless the
- * URL says `swarms=off`. Online, the host's flags go with the deal.
- * @typedef {{ swarms: boolean }} Flags
+ * URL says `swarms=off`; `fog`, fog of war (RULES.md, Fog of war), off
+ * unless it says `fog=on`. Online, the host's flags go with the deal.
+ * @typedef {{ swarms: boolean, fog: boolean }} Flags
  */
 
 /** @type {Flags} */
-export const FLAGS = { swarms: true };
+export const FLAGS = { swarms: true, fog: false };
 
 /**
  * Flags from a URL's query (or anything with `get`).
@@ -52,7 +54,7 @@ export const FLAGS = { swarms: true };
  * @returns {Flags}
  */
 export function flagsFrom(query) {
-  return { swarms: query.get('swarms') !== 'off' };
+  return { swarms: query.get('swarms') !== 'off', fog: query.get('fog') === 'on' };
 }
 
 /**
@@ -84,6 +86,7 @@ export function paramsFor(s, seed, flags = FLAGS) {
     squad1: forces[/** @type {keyof typeof forces} */ (s.enemy)],
     terrain: s.terrain,
     swarm: flags.swarms ? 1 : 0,
+    fog: flags.fog ? 1 : 0,
     seed,
   };
 }

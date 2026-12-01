@@ -11,10 +11,12 @@
 // read. It uses its own seeded RNG, so games stay reproducible.
 
 import { createRng } from './rng.js';
+import { createMemory, fogView, snapshot, stageCount, watchStage } from './fog.js';
+import { buildTimeline } from './playback.js';
 import { hexDist, reflect } from './hex.js';
 import {
   living, usable, spendable, enterCost, blastCells, meanBlastShock, landChance, dodgeValue, BLAST, los, defenceOf, meanFireShock, held, isCover, coverValue,
-  inZone, idle, occupants, canShare, flyCost, halfDodge, holdsFromAir, FACTIONS, swarmsOf, swarmDodge, blastCM, orderMoveCost,
+  inZone, idle, occupants, canShare, flyCost, halfDodge, holdsFromAir, FACTIONS, swarmsOf, swarmDodge, blastCM, orderMoveCost, checkOrder,
 } from './sim.js';
 
 // The CPU judges cover, defence and damage with the same functions the
@@ -93,8 +95,10 @@ const key = (/** @type {number} */ cell, /** @type {boolean} */ air) => cell * 2
  * @param {number} seed
  * @param {{level?: 'easy'|'hard', bombAware?: boolean, fly?: boolean, landOnHex?: boolean, airDanger?: boolean, heightSight?: boolean,
  *   reserveWeight?: number, bombReserve?: boolean, keep?: number, keepFrom?: number, keepNear?: number, stayUp?: number, focusHexes?: number, margin?: number, swarmBombs?: number, hoverHeld?: number, caution?: number, style?: boolean,
- *   swarmPlan?: number, swarmShots?: number, swarmAssume?: number, swarmPass?: number, swarmJoin?: number, stackRisk?: number, swarmForms?: number, formWeight?: number, anchorKeep?: number, easyStage?: number, easyHold?: number,
+ *   swarmPlan?: number, swarmShots?: number, swarmAssume?: number, swarmPass?: number, swarmJoin?: number, stackRisk?: number, swarmForms?: number, formWeight?: number, anchorKeep?: number, easyStage?: number, easyHold?: number, fog?: number,
  *   onDecide?: (info: {trooper: Trooper, goal: number, chosen: any, cands: any[], threatAt: Map<number, number>}) => void}} [opts]
+ *   fog: 0 lets it see through fog of war (it plans from the whole game
+ *   whatever the fog parameter says), for measuring what the fog costs it.
  *   fly: false keeps it on the ground (a walker, as the CPU was before
  *   flight). landOnHex, airDanger and heightSight are on unless switched
  *   off, to measure what each part of flying is worth: knowing only the
@@ -176,18 +180,21 @@ export function createAI(side, seed, opts = {}) {
   let focus = /** @type {number[]|null} */ (null);
 
   /**
-   * Orders for this side's living troopers, indexed by trooper id.
+   * Orders for this side's living troopers, indexed by trooper id, from the
+   * game as it knows it (with fog of war, fogView's).
    * @param {Game} game
    * @returns {(Order|null)[]}
    */
-  function plan(game) {
+  function planIn(game) {
     const p = game.params;
     const g = game.grid;
     const mine = living(game, side);
     const foes = living(game, 1 - side);
     /** @type {(Order|null)[]} */
     const orders = game.troopers.map(() => null);
-    if (!mine.length || !foes.length) return orders;
+    // With fog of war it may know of no foes at all, and still has hexes to take.
+    if (!mine.length) return orders;
+    const foeFaction = /** @type {import('./sim.js').FactionKey} */ (side === 0 ? p.faction1 : p.faction0);
     // Its squad as it started (the forces), fallen included.
     const squad = game.troopers.filter((t) => t.side === side).length;
 
@@ -312,7 +319,7 @@ export function createAI(side, seed, opts = {}) {
      * @param {Trooper} t
      */
     const planOne = (t) => {
-      const { keep, keepFrom, keepNear, stayUp, margin, hoverHeld, reserveWeight, caution } = styleOf(t.faction, foes[0].faction, squad);
+      const { keep, keepFrom, keepNear, stayUp, margin, hoverHeld, reserveWeight, caution } = styleOf(t.faction, foeFaction, squad);
       const inShot = forced && forced.ids.includes(t.id) ? forced : null;
       let budget = spendable(game, t);
       // Keep points back for the second stage, from turn keepFrom on, and
@@ -830,6 +837,47 @@ export function createAI(side, seed, opts = {}) {
       taken.add(h);
     }
     return { goals, takers };
+  }
+
+  // Fog of war (fog.js): it remembers what it has seen, stage by stage, by
+  // watching each stage played from where things stood when it last planned.
+  /** @type {Game|null} */ let fogGame = null;
+  /** @type {import('./fog.js').Memory} */ let memory = [];
+  /** @type {import('./fog.js').Before|null} */ let prev = null;
+  let prevAt = -1;
+
+  /** The game as this side knows it: with fog, what it has seen; else all of it. @param {Game} game */
+  function known(game) {
+    if (!game.params.fog || Number(opts.fog ?? 1) === 0) return game;
+    const at = stageCount(game);
+    if (fogGame !== game || at < prevAt) { fogGame = game; memory = createMemory(game); prev = null; prevAt = -1; }
+    if (at !== prevAt) {
+      if (prev && game.last && prevAt === at - 1) watchStage(game, side, memory, prev, buildTimeline(prev, game.last, null), prevAt);
+      prev = snapshot(game);
+      prevAt = at;
+    }
+    return fogView(game, side, memory);
+  }
+
+  /**
+   * Orders for this side's living troopers, indexed by trooper id. With fog
+   * of war it plans from what it knows, and anything that turns out illegal
+   * in the real game (it shouldn't: a remembered enemy is never in sight)
+   * loses its shot, or failing that, the whole order.
+   * @param {Game} game
+   * @returns {(Order|null)[]}
+   */
+  function plan(game) {
+    const view = known(game);
+    const orders = planIn(view);
+    if (view === game) return orders;
+    return orders.map((o, id) => {
+      if (!o) return o;
+      const t = game.troopers[id];
+      if (!checkOrder(game, t, o)) return o;
+      const calm = { ...o, target: -1, fire: 0, swarmLead: -1 };
+      return checkOrder(game, t, calm) ? null : calm;
+    });
   }
 
   return { side, plan };

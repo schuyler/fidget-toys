@@ -386,6 +386,50 @@ A game-turn is two stages, and each stage runs the whole sequence below.
 5. **Control:** victory hexes change hands (see below).
 6. **Win check.** The turn limit counts whole game-turns.
 
+## Fog of war (feature flag)
+
+Being playtested: the browser game plays it only when the URL says
+`?fog=on` (online, the host's flag applies to both devices). It changes
+what each side knows, not how a turn plays: `resolveTurn` never looks at
+it. The code is `src/fog.js`.
+
+- **You see an enemy while any of your troopers has a line of sight to
+  it**, heights and all (see Line of sight). Sight works both ways, so
+  whoever shoots at you, directly or on overwatch, is in sight as it
+  fires.
+- **Out of sight, an enemy is drawn faded where you last saw it,** with
+  the shock it had then, for up to 4 stages (`fogMemory`). The faded
+  figure goes as soon as one of yours can see that spot and nobody's
+  there. Its cell counts as empty when you plot: you can't shoot it,
+  and you can plot a move into it (if it's still there, the move is
+  blocked, as usual).
+- **Some things give a trooper away:** launching a bomb shows where it
+  was launched from, and taking a victory hex shows who took it. Bombs
+  going off, and who holds each hex, are seen by everyone. In the
+  original, a hidden base was revealed the moment it spent task points
+  (StarSoldier 27.27).
+- **Playback shows only what you can see:** hidden enemies' moves,
+  take-offs and landings, the damage bombs do them, and their recovery
+  aren't shown, and the camera doesn't go to them. A movement step with
+  nothing in it you can see takes no time, and steps are numbered by the
+  ones you saw, so the length of a hidden move isn't given away.
+- **An enemy that goes down out of sight** stays a faded figure until
+  you see the spot. Its body shows once you have.
+- **The log** lists only what you saw, and keeps the other side's
+  orders back until the game ends. Then the fog lifts: the board, the
+  log and replays show everything.
+- **The CPU plays by the same rule.** It plans from what it has seen and
+  remembers, the same way, and never from the game itself.
+- **Online, fog is honor system too:** both devices still run the whole
+  game, so the browser's developer tools show everything (see Playing
+  online).
+- **(open)** Whether fog becomes a setting after playtesting, and
+  shading the cells your squad can't see.
+
+Measured with the CPU on both sides (DESIGN.md, Measurements 19): faction
+balance and game length don't move, and the CPU doesn't play worse for
+not seeing everything.
+
 ## Scenarios
 
 ### Victory hexes
@@ -503,7 +547,7 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
   holds what. Everything on the field is visible, including enemy shock:
   a hurt trooper has a bar under its feet showing the pool it has left
   (no bar means unhurt). Leaders wear gold shoulder pads. Only orders are
-  secret. **(open: fog of war)**
+  secret, unless the game has fog of war (see Fog of war).
 - The end screen shows how long you spent plotting and how many taps it
   took, per plot. Whether plotting 4–8 troopers twice a turn is bearable
   on a phone is the main thing the first playtests are for.
@@ -537,8 +581,8 @@ player opens the link or types the code under **Join with code**. Games
 go through the relay in [`multiplayer/`](../multiplayer/README.md).
 
 - The host plays side 0 (blue) and their settings apply: both factions,
-  forces, terrain and the turn clock, and the swarms flag
-  (`?swarms=off`) if they used it. The guest plays the
+  forces, terrain and the turn clock, and the swarms and fog flags
+  (`?swarms=off`, `?fog=on`) if they used them. The guest plays the
   Enemy faction as side 1 (red), with the board turned round so their
   own edge is at the bottom too.
 - Each stage, your orders travel the moment you commit them, and the
@@ -554,10 +598,11 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 - If the other side goes quiet for their clock plus 30 seconds (a phone
   asleep in a pocket stops sending), you're offered **Leave**.
 - Rematches go through the host.
-- **Honour system.** Their committed orders sit on your device until the
+- **Honor system.** Their committed orders sit on your device until the
   stage plays, and the dice come from the host's seed, so anyone who
-  opens the browser's developer tools could peek at both. Fine among
-  friends. The design for closing that (hashed orders and shared dice)
+  opens the browser's developer tools could peek at both. With fog of
+  war, the same goes for where their troopers are: each device runs the
+  whole game. Fine among friends. The design for closing that (hashed orders and shared dice)
   is under "Simultaneous orders" in
   [multiplayer/README.md](../multiplayer/README.md).
 
@@ -590,6 +635,8 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `mirrorHexes` | 1 | Tuning: 1 = Meeting victory hexes are a mirror image; 0 = three anywhere in the centre band |
 | `startAir` | 1 | The Vell deploy flying (1), or everyone on the ground (0); Assault defenders always start on the ground (DESIGN.md, Measurements 12) |
 | `airHold` | 0 | Tuning: who takes and holds a victory hex flying over it: 0 nobody, 1 any flyer, 2 the Vell only (no help to the Vell: DESIGN.md, Measurements 9) |
+| `fog` | 0 | Fog of war on (1) or off (0): information only, `resolveTurn` ignores it; the browser game plays 1 only when the URL says `fog=on` |
+| `fogMemory` | 4 | With fog: stages a last-known position is kept for |
 | `airHalfTurn` | 0 | Tuning: 1 = a Terran or Orrin that spent any of a game-turn's first stage in the air dodges at half strength in the second too (rule 8.23 read per game-turn; the Vell keep the per-stage rule, 23.2). No effect on balance with the current CPU (DESIGN.md, Measurements 13) |
 | `seed` | random | Same seed and same orders = same game |
 
@@ -625,7 +672,6 @@ None of this is in the first version, but it's the plan.
 - **Breakthrough:** an attacker that must get troopers off the far
   edge.
 - **Wildlife:** a neutral predator that attacks whoever's nearest.
-- **Fog of war.**
 
 ## Notes
 

@@ -59,8 +59,9 @@ const SWARM = [[], [], [[-4, -1], [5, 2]], [[-5, -3], [5, -2], [0, 3]]];
  * with a shadow on the ground under it.
  * `cell` is the hex it's in (or moving to), which playback effects find it by.
  * `dying` is how long ago (ms) it was downed, while it falls.
+ * `ghost`: an enemy out of sight, drawn faded where it was last seen (fog of war).
  * @typedef {{ id: number, x: number, y: number, cell: number, side: number, faction: string, shock: number, pool: number,
- *   leader: boolean, count: number, air: number, dim?: boolean, selected?: boolean, done?: boolean, dying?: number }} Piece
+ *   leader: boolean, count: number, air: number, dim?: boolean, selected?: boolean, done?: boolean, dying?: number, ghost?: boolean }} Piece
  */
 
 /**
@@ -662,14 +663,14 @@ export function createRenderer(canvas) {
       const turn = turns.get(p.cell), left = turn && now < turn.until ? turn.dir < 0 : p.side === 1;
       const white = !!hits.get(p.cell)?.some((at) => flashing(now - at)) || (p.dying !== undefined && p.dying < FALL_WHITE && flashing(p.dying));
       const halo = p.side ? 'HE' : 'HA';
-      b.globalAlpha = p.dim ? 0.45 : 1;
+      b.globalAlpha = p.ghost ? 0.3 : p.dim ? 0.45 : 1;
       if (p.dying !== undefined && p.dying >= FALL_KNEEL) { // fallen: drawn as a body, no base or bar
         const { sx, sy } = figure(p.faction + 'D', cx, cy, 0, left);
         b.drawImage(spriteCanvas(p.faction + 'D', { side: p.side, mirror: left, halo }), sx - 1, sy - 1);
         b.globalAlpha = 1;
         continue;
       }
-      base(cx, cy + 8, p.side, lift > 0);
+      if (!p.ghost) base(cx, cy + 8, p.side, lift > 0);
       if (p.selected) { b.fillStyle = pal.cy; b.fillRect(cx - 9, cy + 11, 19, 1); }
       let name = p.leader && SPRITES[p.faction + 'L'] ? p.faction + 'L' : p.faction;
       if (p.dying !== undefined && p.dying >= FALL_WHITE) name = p.faction + 'K';

@@ -98,6 +98,8 @@ export const DEFAULTS = {
   startAir: 1,              // 1 = the Vell (whose dodge is full only in the air) deploy flying; 0 = everyone on the ground
   swarmPool: 1,             // tuning, with swarms on: 1 = swarm shots allowed (rule 23.12, our way); 0 = shared dodge only
   airHalfTurn: 0,           // tuning: 1 = a Terran or Orrin that flew in the first stage dodges at half strength all game-turn (rule 8.23, read per game-turn); 0 = per stage
+  fog: 0,                   // fog of war (fog.js): 1 = each side sees only the enemies in its line of sight. Information only: resolveTurn ignores it
+  fogMemory: 4,             // with fog: stages a last-known position is kept for (shown, and planned around by the CPU)
   seed: 1,
 };
 

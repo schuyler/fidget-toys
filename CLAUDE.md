@@ -121,9 +121,15 @@ the headless tool. Settings the player sees are the five presets in
   grid once per game as palette keys. `render.js` draws at that native
   size and scales up by whole device pixels, so zoom moves in steps. The
   world comes from the seed (`worldFor`), so both players see the same one.
+- Fog of war is a feature flag (`?fog=on`, RULES.md): information only,
+  so `resolveTurn` ignores it. `src/fog.js` (pure, tested in
+  `test/fog.test.js`) is what a side has seen; the CPU and the interface
+  plan and draw from its `fogView`, never the game itself, and
+  `star-troopers/tools/e2e-fog.cjs` checks the board shows no more than
+  is in sight (same server, no relay).
 - `// @ts-check` files: `sim.js`, `hex.js`, `rng.js`, `ai.js`, `plot.js`,
   `playback.js`, `settings.js`, `net.js`, `pixgeom.js`, `sprites.js`,
-  `backdrop.js`, `names.js`.
+  `backdrop.js`, `names.js`, `fog.js`.
 - Online, each side's orders go through `src/net.js` (packed, then
   checked with `checkOrder` on arrival) and both devices run
   `resolveTurn` on the same orders (`test/net.test.js`).

@@ -194,18 +194,21 @@ export const NEXT_GROUP_MS = 500;
  * (where it landed, or was aimed if it went off the map, and whoever it
  * hit), or each capture. `index` is the shot's, the launch's or the
  * capture's place in the beat. Other beats (moving, taking off, launching)
- * have none, so they never move the camera.
+ * have none, so they never move the camera. With fog of war, `shown` says
+ * who the player sees in this beat: a bomb's hits on anyone else aren't
+ * followed.
  * @param {Before} before @param {Beat[]} beats @param {number} k
+ * @param {(id: number) => boolean} [shown]
  * @returns {{ cells: number[], index: number }[]}
  */
-export function beatItems(before, beats, k) {
+export function beatItems(before, beats, k, shown = () => true) {
   const b = beats[k];
   if (!b) return [];
   const at = stateAfter(before, beats, b.kind === 'step' ? k : k - 1);
   if (b.kind === 'fire' || b.kind === 'step') return b.shots.map((s, index) => ({ cells: [at.cell[s.from], at.cell[s.to]], index }));
   if (b.kind === 'blast') {
     return b.launches.map((l, index) => ({
-      cells: l.landed < 0 ? [l.aimed] : [l.landed, ...b.shots.filter((s) => s.from === l.from).map((s) => at.cell[s.to])], index,
+      cells: l.landed < 0 ? [l.aimed] : [l.landed, ...b.shots.filter((s) => s.from === l.from && shown(s.to)).map((s) => at.cell[s.to])], index,
     }));
   }
   if (b.kind === 'end') return b.captures.map((c, index) => ({ cells: [c.cell], index }));

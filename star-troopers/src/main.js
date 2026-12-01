@@ -9,6 +9,7 @@ import { createRenderer, COLORS, BASE_SIZE, HIT_MS } from './render.js';
 import * as plot from './plot.js';
 import { buildTimeline, stateAfter, bodiesAfter, beatTimes, DURATION, beatItems, clusterItems, beatPlan, GLIDE_MS } from './playback.js';
 import { sanitize, paramsFor, flagsFrom, DEFAULT_SETTINGS } from './settings.js';
+import { createMemory, fogView, ghosts, seenIn, snapshot, stageCount, watchStage } from './fog.js';
 import { PROTOCOL, checkDeal, packOrders, unpackOrders } from './net.js';
 import { createOnline, STATUS_TEXT, ended } from '../../multiplayer/session.js';
 import { createSimultaneous, createClock, clockMs, STALL_GRACE_MS } from '../../multiplayer/turns.js';
@@ -85,8 +86,10 @@ let plotStart = 0, plotTaps = 0;
  * started (`view0`); `cur` is the beat being played's, and `waiting` is set
  * while its camera glides before it starts at `t0`. `follow` goes off when
  * the player moves the view during playback.
+ * With fog of war, `frames` is the stage through your eyes (fog.js,
+ * watchStage: frames[k + 1] is after beat k), and `at` its stageCount.
  * @type {null | { before: ReturnType<typeof snapshot>, beats: Beat[], ev: import('./sim.js').TurnEvents, cpuOrders: (Order|null)[], k: number, t0: number, started: boolean, replaying: boolean, bodies0: import('./playback.js').Body[],
- *   plans: Plan[], cur: Plan | null, waiting: boolean, follow: boolean, view0: { ox: number, oy: number } }}
+ *   plans: Plan[], cur: Plan | null, waiting: boolean, follow: boolean, view0: { ox: number, oy: number }, frames: import('./fog.js').Frame[] | null, at: number }}
  */
 let show = null;
 /** Where the fallen lie, between stages (playback works them out beat by beat). @type {import('./playback.js').Body[]} */
@@ -109,6 +112,24 @@ const falling = new Map();
  */
 let net = null;
 
+/**
+ * Fog of war (fog.js), when the game has it (`?fog=on`; online, the
+ * host's): what you've seen of the other side (`memory`), the game as you
+ * know it, for plotting and drawing (`view`: the game itself without fog),
+ * and the enemies in it you only remember (`ghostAges`, trooper id →
+ * stages since seen). It lifts when the game ends.
+ */
+/** @type {import('./fog.js').Memory} */ let memory = [];
+/** @type {Game} */ let view;
+let ghostAges = /** @type {Map<number, number>} */ (new Map());
+let lifted = false;
+const fogged = () => !!game && !!game.params.fog && !lifted;
+/** The game as you know it now. */
+function refreshView() {
+  if (fogged()) { view = fogView(game, me, memory); ghostAges = ghosts(view, me, memory); }
+  else { view = game; ghostAges = new Map(); }
+}
+
 
 // ---------------------------------------------------------------------------
 // Game setup
@@ -119,9 +140,12 @@ let net = null;
  */
 function newGame(start = true, deal) {
   const seed = deal ? deal.seed : query.has('seed') ? Number(query.get('seed')) >>> 0 : (Math.random() * 2 ** 31) >>> 0;
-  game = createGame(paramsFor(deal ? deal.settings : settings, seed, deal ? { swarms: deal.swarms } : flags));
+  game = createGame(paramsFor(deal ? deal.settings : settings, seed, deal ? { swarms: deal.swarms, fog: deal.fog } : flags));
   me = net ? net.session.seat : 0;
   them = 1 - me;
+  memory = createMemory(game);
+  lifted = false;
+  refreshView();
   cpu = createAI(them, (seed ^ 0x5bd1e995) >>> 0, { level: settings.cpu === 'hard' ? 'hard' : 'easy' });
   renderer.setGame(game, me === 1);
   layout();
@@ -139,6 +163,7 @@ function newGame(start = true, deal) {
 
 function beginPlot() {
   phase = 'plot';
+  refreshView();
   units = plot.unitsFor(game, me);
   drafts = new Map();
   select(-1);
@@ -172,10 +197,10 @@ function select(/** @type {number} */ id) {
   refreshReach();
   // What it can see of the ground from where it is (a flyer sees over forest
   // only to others in the air).
-  const sight = new Uint8Array(game.grid.N);
-  for (let c = 0; c < game.grid.N; c++) sight[c] = los(game, u.cell, c, u.air, false) ? 1 : 0;
+  const sight = new Uint8Array(view.grid.N);
+  for (let c = 0; c < view.grid.N; c++) sight[c] = los(view, u.cell, c, u.air, false) ? 1 : 0;
   selSight = sight;
-  selVisible = new Set(plot.visibleEnemies(game, u));
+  selVisible = new Set(plot.visibleEnemies(view, u));
 }
 
 /**
@@ -187,10 +212,10 @@ function refreshReach() {
   const u = unitById(selected);
   if (!u) return;
   const d = draftOf(u);
-  const room = plot.budget(game, u) - d.fire - (d.launch ?? 0);
+  const room = plot.budget(view, u) - d.fire - (d.launch ?? 0);
   const air = plot.endHeight(u, d);
-  selReach = plot.reachable(game, u, room, air);
-  selReachAlt = plot.reachable(game, u, room, !air);
+  selReach = plot.reachable(view, u, room, air);
+  selReachAlt = plot.reachable(view, u, room, !air);
 }
 
 /** Drop the move from a unit's draft, keeping the rest; a draft left doing nothing goes. */
@@ -329,9 +354,9 @@ function heightFor(u, cell) {
 function moveLabel(/** @type {Unit} */ u, /** @type {Order} */ d) {
   const cell = d.path[d.path.length - 1];
   const air = plot.endHeight(u, d);
-  const seen = living(game, them).filter((f) => los(game, f.cell, cell, f.air, air)).length;
+  const seen = living(view, them).filter((f) => los(view, f.cell, cell, f.air, air)).length;
   const how = u.air ? (air ? 'fly' : 'fly + land') : (air ? 'take off' : '');
-  return `${how ? `${how} · ` : ''}${plot.moveOf(game, u, d)} pts · ${seen ? `seen by ${seen}` : 'unseen'}`;
+  return `${how ? `${how} · ` : ''}${plot.moveOf(view, u, d)} pts · ${seen ? `seen by ${seen}` : 'unseen'}`;
 }
 
 function dropUnit(/** @type {number} */ id, /** @type {number} */ cell) {
@@ -342,11 +367,11 @@ function dropUnit(/** @type {number} */ id, /** @type {number} */ cell) {
   let d = draftOf(u);
   const takeoff = air !== plot.endHeight(u, d);
   if (takeoff) {
-    const up = plot.setHeight(game, u, { ...d, path: [] }, air);
+    const up = plot.setHeight(view, u, { ...d, path: [] }, air);
     if (!up) { toast('Not enough TP'); return; }
     d = up;
   }
-  if (!setDraft(u, plot.setDestination(game, u, d, cell))) toast('Not enough TP');
+  if (!setDraft(u, plot.setDestination(view, u, d, cell))) toast('Not enough TP');
   else if (takeoff) toast('Taking off to get there');
 }
 
@@ -363,7 +388,7 @@ function tap(/** @type {number} */ cell) {
       return;
     }
     aiming = false;
-    if (setDraft(u, plot.bombAt(game, u, draftOf(u), cell))) openPopover({ kind: 'bomb' });
+    if (setDraft(u, plot.bombAt(view, u, draftOf(u), cell))) openPopover({ kind: 'bomb' });
     else toast('Not enough TP for a bomb');
     return;
   }
@@ -372,8 +397,8 @@ function tap(/** @type {number} */ cell) {
   // Plotting a swarm shot: tapping a swarm mate adds it or takes it out.
   if (mine && u && pop?.kind === 'fire' && pop.pool) {
     const lead = shotLead(u);
-    if (mine.id !== lead && plot.swarmMates(game, lead).includes(mine.id)) {
-      setDrafts(plot.toggleMate(game, drafts, lead, mine.id));
+    if (mine.id !== lead && plot.swarmMates(view, lead).includes(mine.id)) {
+      setDrafts(plot.toggleMate(view, drafts, lead, mine.id));
       return;
     }
   }
@@ -382,14 +407,14 @@ function tap(/** @type {number} */ cell) {
     else { select(mine.id); updateUI(); }
     return;
   }
-  const foe = living(game, them).find((t) => t.cell === cell);
+  const foe = living(view, them).find((t) => t.cell === cell && !ghostAges.has(t.id));
   if (foe && u) {
     if (!selVisible.has(foe.id)) { closePopover(); toast('No Line of Sight'); return; }
     const d = draftOf(u);
     // Already in a swarm shot at it: that shot's popover.
     if (plot.shotOf(drafts, u.id)?.target === foe.id) { openPopover({ kind: 'fire', target: foe.id, pool: true }); return; }
-    const points = d.target === foe.id && d.fire > 0 ? d.fire : plot.free(game, u, { ...d, fire: 0 });
-    if (setDrafts(plot.fireAt(game, drafts, u.id, foe.id, Math.max(1, points)))) openPopover({ kind: 'fire', target: foe.id });
+    const points = d.target === foe.id && d.fire > 0 ? d.fire : plot.free(view, u, { ...d, fire: 0 });
+    if (setDrafts(plot.fireAt(view, drafts, u.id, foe.id, Math.max(1, points)))) openPopover({ kind: 'fire', target: foe.id });
     return;
   }
   const path = u ? draftOf(u).path : [];
@@ -425,26 +450,26 @@ function stepper(label, key, value, cls = '', off = false) {
  * @param {Unit} u @param {Order} d @param {number} free
  */
 function tpPills(u, d, free) {
-  const t = game.troopers[u.id];
+  const t = view.troopers[u.id];
   const shock = Math.min(t.shock, t.pool);
   const spent = Math.min(t.spent, t.pool - shock);
-  const allocated = Math.min(plot.used(game, u, d), t.pool - shock - spent);
+  const allocated = Math.min(plot.used(view, u, d), t.pool - shock - spent);
   const unspent = t.pool - shock - spent - allocated;
   const kinds = [[allocated, 'alloc'], [unspent, 'free'], [spent, 'spent'], [shock, 'shock']];
   const pills = kinds.flatMap(([n, k]) => Array(n).fill(`<span class="tp-pill ${k}"></span>`)).join('');
-  return `<span class="tp-pills" role="img" aria-label="${free} of ${plot.budget(game, u)} TP free">${pills}</span>`;
+  return `<span class="tp-pills" role="img" aria-label="${free} of ${plot.budget(view, u)} TP free">${pills}</span>`;
 }
 
 function renderPopover() {
   const u = unitById(selected);
   if (!pop || !u || phase !== 'plot') { closePopover(); return; }
   const d = draftOf(u);
-  const free = plot.free(game, u, d);
+  const free = plot.free(view, u, d);
   let html = '';
   if (pop.kind === 'unit') {
     const air = plot.endHeight(u, d);
     const heights = u.air ? [['Land', false], ['Stay up', true]] : [['Stay down', false], ['Take off', true]];
-    const can = (/** @type {boolean} */ h) => h === air || !!plot.setHeight(game, u, d, h);
+    const can = (/** @type {boolean} */ h) => h === air || !!plot.setHeight(view, u, d, h);
     html = `<h3>${unitName(u)}${u.air ? ' (flying)' : ''} ${tpPills(u, d, free)}</h3>
       <div class="line height"><span class="name">Ends</span>${heights.map(([label, h]) =>
         `<button class="seg ${h === air ? 'on' : ''}" data-height="${h ? 1 : 0}" ${can(/** @type {boolean} */ (h)) ? '' : 'disabled'} aria-pressed="${h === air}">${label}</button>`).join('')}</div>
@@ -452,27 +477,27 @@ function renderPopover() {
       ${stepper('Overwatch', 'overwatch', d.overwatch)}
       ${(d.launch ?? 0) > 0 ? stepper('Bomb', 'launch', d.launch ?? 0) : ''}
       <div class="presets">
-        <button data-act="bomb" ${plot.bombAt(game, u, d, u.cell) ? '' : 'disabled'}>${(d.launch ?? 0) > 0 ? 'Re-aim bomb' : 'Bomb…'}</button>
+        <button data-act="bomb" ${plot.bombAt(view, u, d, u.cell) ? '' : 'disabled'}>${(d.launch ?? 0) > 0 ? 'Re-aim bomb' : 'Bomb…'}</button>
         <button data-act="nomove" ${d.path.length ? '' : 'disabled'}>Cancel move</button>
       </div>
       ${plot.inShot(d) ? '<p class="note">In a swarm shot: no dodging.</p>' : ''}
-      <p class="note">Flying: 3 TP to take off, ½ a cell, landing free. Dodge counts half in a stage spent ${FACTIONS[game.troopers[u.id].faction].airDodge ? 'partly on the ground' : 'partly in the air'}.</p>`;
+      <p class="note">Flying: 3 TP to take off, ½ a cell, landing free. Dodge counts half in a stage spent ${FACTIONS[view.troopers[u.id].faction].airDodge ? 'partly on the ground' : 'partly in the air'}.</p>`;
   } else if (pop.kind === 'fire') {
     const target = pop.target;
     const shot = plot.shotOf(drafts, u.id);
     // Swarm mates that could join a shot at this target: in sight of it.
-    const foe = game.troopers[target];
-    const able = plot.swarmMates(game, shotLead(u)).filter((id) => { const m = game.troopers[id]; return los(game, m.cell, foe.cell, m.air, foe.air); });
+    const foe = view.troopers[target];
+    const able = plot.swarmMates(view, shotLead(u)).filter((id) => { const m = view.troopers[id]; return los(view, m.cell, foe.cell, m.air, foe.air); });
     const pooling = '<p class="note">Tap troopers to add to the swarm.</p>';
     if (pop.pool && shot) {
-      const pv = plot.shotPreview(game, shot.ids, target, shot.points);
+      const pv = plot.shotPreview(view, shot.ids, target, shot.points);
       html = `<h3>Swarm shot at ${nameOf(target)}</h3>
         ${stepper('Each', 'fire', shot.points)}
         <p class="note"><b>~${fmt(pv.shock)} damage</b>, one shot of ${shot.points * shot.ids.length} TP from ${shot.ids.length} Vell</p>
         ${pooling}
         <div class="presets"><button data-act="nofire">Cancel shot</button><button data-act="done">Done</button></div>`;
     } else {
-      const pv = plot.shotPreview(game, [u.id], target, d.fire);
+      const pv = plot.shotPreview(view, [u.id], target, d.fire);
       html = `<h3>${pop.pool ? 'Swarm shot' : 'Fire'} at ${nameOf(target)}</h3>
         ${stepper('Fire', 'fire', d.fire)}
         <p class="note">${d.fire === 0 && free === 0
@@ -484,7 +509,7 @@ function renderPopover() {
   } else if (pop.kind === 'bomb') {
     const at = d.launchAt ?? -1;
     if (at < 0 || !(d.launch ?? 0)) { openPopover({ kind: 'unit' }); return; }
-    const bp = plot.bombPreview(game, u, at, d.launch ?? 0, drafts);
+    const bp = plot.bombPreview(view, u, at, d.launch ?? 0, drafts);
     const hits = bp.hits.map((h) => `${nameOf(h.id)} ≈${fmt(h.shock)}`).join(', ') || 'nobody there now';
     html = `<h3>Bomb</h3>
       ${stepper('Points', 'launch', d.launch ?? 0)}
@@ -508,7 +533,7 @@ function placePopover() {
   const u = unitById(selected);
   if (!u) return;
   const d = draftOf(u);
-  const cell = pop.kind === 'fire' ? game.troopers[pop.target].cell
+  const cell = pop.kind === 'fire' ? view.troopers[pop.target].cell
     : pop.kind === 'bomb' ? (d.launchAt ?? u.cell)
     : (d.path.length ? d.path[d.path.length - 1] : u.cell);
   const [x, y] = renderer.toScreen(cell);
@@ -539,12 +564,12 @@ popEl.addEventListener('click', (e) => {
   plotTaps++;
   const d = draftOf(u);
   if (b.dataset.height) {
-    const nd = plot.setHeight(game, u, d, b.dataset.height === '1');
+    const nd = plot.setHeight(view, u, d, b.dataset.height === '1');
     if (!setDraft(u, nd)) toast('Not enough TP');
   } else if (b.dataset.adj === 'fire' && plot.inShot(d)) {
-    setDrafts(plot.adjustShot(game, drafts, shotLead(u), Number(b.dataset.d)));
+    setDrafts(plot.adjustShot(view, drafts, shotLead(u), Number(b.dataset.d)));
   } else if (b.dataset.adj) {
-    setDraft(u, plot.adjust(game, u, d, /** @type {'fire'|'dodge'|'overwatch'|'launch'} */ (b.dataset.adj), Number(b.dataset.d)));
+    setDraft(u, plot.adjust(view, u, d, /** @type {'fire'|'dodge'|'overwatch'|'launch'} */ (b.dataset.adj), Number(b.dataset.d)));
     if (pop?.kind === 'bomb' && !(draftOf(u).launch ?? 0)) pop = { kind: 'unit' };
   } else {
     const act = b.dataset.act;
@@ -552,7 +577,7 @@ popEl.addEventListener('click', (e) => {
     if (act === 'nomove') cancelMove(u);
     if (act === 'pool' && pop?.kind === 'fire') pop = { ...pop, pool: true };
     if (act === 'nofire') {
-      if (plot.shotOf(drafts, u.id)) setDrafts(plot.cancelShot(game, drafts, u.id));
+      if (plot.shotOf(drafts, u.id)) setDrafts(plot.cancelShot(view, drafts, u.id));
       else setDraft(u, { ...d, target: -1, fire: 0 });
       if (pop?.kind === 'fire') pop = { kind: 'fire', target: pop.target };
     }
@@ -722,18 +747,6 @@ confirmDialog.addEventListener('close', () => {
   }
 });
 
-function snapshot() {
-  return {
-    cell: game.troopers.map((t) => t.cell),
-    air: game.troopers.map((t) => t.air),
-    shock: game.troopers.map((t) => t.shock),
-    down: game.troopers.map((t) => t.down),
-    pool: game.troopers.map((t) => t.pool),
-    owner: game.victory.map((v) => v.owner),
-    victoryCells: game.victory.map((v) => v.cell),
-  };
-}
-
 function commit() {
   const mine = plot.ordersFor(game, me, drafts);
   for (const t of living(game, me)) {
@@ -787,11 +800,13 @@ function resolve(orders, theirs) {
     const why = checkOrder(game, t, { ...idle(), ...(orders[t.id] ?? {}) });
     if (why) { toast(`Can't play the stage: ${nameOf(t.id)}: ${why}`); return false; }
   }
-  const before = snapshot();
+  const before = snapshot(game), at = stageCount(game);
   const cmd = game.params.command ? new Set(living(game).filter((t) => inCommand(game, t)).map((t) => t.id)) : null;
   const ev = resolveTurn(game, orders);
-  show = { before, beats: buildTimeline(before, ev, cmd), ev, cpuOrders: theirs, k: 0, t0: 0, started: false, replaying: false, bodies0: bodies,
-    plans: [], cur: null, waiting: false, follow: true, view0: renderer.view() };
+  const beats = buildTimeline(before, ev, cmd);
+  const frames = fogged() ? watchStage(game, me, memory, before, beats, at) : null;
+  show = { before, beats, ev, cpuOrders: theirs, k: 0, t0: 0, started: false, replaying: false, bodies0: bodies,
+    plans: [], cur: null, waiting: false, follow: true, view0: renderer.view(), frames, at };
   select(-1);
   startPlayback();
   return true;
@@ -842,9 +857,36 @@ function finishPlayback() {
     if (phase === 'waiting') tryResolve();
     return;
   }
-  if (game.winner >= 0) { phase = 'over'; updateUI(); showOver(); return; }
+  if (game.winner >= 0) { lifted = true; refreshView(); phase = 'over'; updateUI(); showOver(); return; }
   beginPlot();
 }
+
+/**
+ * Whether you see trooper `id` during beat k of the stage shown: always
+ * without fog of war; with it, your own, and enemies in sight before or
+ * after the beat (or giving themselves away in it).
+ * @param {number} k @param {number} id
+ */
+function shownIn(k, id) {
+  if (!fogged() || !show?.frames || game.troopers[id].side === me) return true;
+  const f = show.frames, last = f.length - 1;
+  return !!(f[Math.min(k, last)].seen[id] || f[Math.min(k + 1, last)].seen[id]);
+}
+
+/** A beat with nothing in it you can see (fog of war): it takes no time, so it gives nothing away. */
+function quiet(/** @type {number} */ k) {
+  if (!fogged() || !show?.frames) return false;
+  const b = show.beats[k], seen = (/** @type {number} */ id) => shownIn(k, id);
+  if (!b) return false;
+  if (b.kind === 'step') return !b.moves.some((m) => seen(m.id)) && !b.shots.length && !b.blocked.some((x) => seen(x.id));
+  if (b.kind === 'takeoff') return !b.ids.some(seen);
+  if (b.kind === 'settle') return !b.heights.some((h) => seen(h.id));
+  if (b.kind === 'end') return !b.captures.length && !b.recovered.some((r) => seen(r.id));
+  return false;
+}
+
+/** A quiet beat's plan: no time, no camera. @param {Plan} plan */
+const silenced = (plan) => ({ ...plan, glides: [], hold: false, length: 0 });
 
 /** Glides queued for this beat: where to, and when. @type {{ at: number, to: { ox: number, oy: number } }[]} */
 let camQueue = [];
@@ -859,21 +901,23 @@ function planCamera() {
   const s = /** @type {NonNullable<typeof show>} */ (show);
   let v = renderer.view();
   return s.beats.map((b, k) => {
-    const items = beatItems(s.before, s.beats, k), groups = clusterItems(items, renderer.fits), views = [];
+    const items = beatItems(s.before, s.beats, k, (id) => shownIn(k, id)), groups = clusterItems(items, renderer.fits), views = [];
     const moves = groups.map((g) => {
       const to = renderer.viewFor(g.flatMap((i) => items[i].cells), v), move = Math.hypot(to.ox - v.ox, to.oy - v.oy) > 2;
       views.push(to);
       v = to;
       return move;
     });
-    return { ...beatPlan(b, items, groups, moves), views };
+    const plan = { ...beatPlan(b, items, groups, moves), views };
+    return quiet(k) ? silenced(plan) : plan;
   });
 }
 
 /** Beat k as it plays with the view left alone: every item in one group, no glides. */
 function plainPlan(/** @type {number} */ k) {
-  const s = /** @type {NonNullable<typeof show>} */ (show), items = beatItems(s.before, s.beats, k);
-  return { ...beatPlan(s.beats[k], items, items.length ? [items.map((_, i) => i)] : [], []), views: [] };
+  const s = /** @type {NonNullable<typeof show>} */ (show), items = beatItems(s.before, s.beats, k, (id) => shownIn(k, id));
+  const plan = { ...beatPlan(s.beats[k], items, items.length ? [items.map((_, i) => i)] : [], []), views: [] };
+  return quiet(k) ? silenced(plan) : plan;
 }
 
 /** Beat show.k is next, from `at`: it waits while the camera glides to its first group, if it must. */
@@ -911,12 +955,14 @@ function startBeat(/** @type {Beat} */ b, /** @type {number} */ now) {
     const txt = shot.stun ? 'stunned' : shot.miss ? 'miss' : shot.shock ? `−${shot.shock}` : '0';
     fx.text(to, txt, shot.shock ? '#ff8a8a' : COLORS.neutral, now + hit);
   };
+  // With fog of war, what happens to enemies you can't see isn't shown.
+  const seen = (/** @type {number} */ id) => shownIn(s.k, id);
   // whoever this beat downs falls from the moment they're hit (after their own shots)
   falling.clear();
   for (const [id, ms] of times.falls) falling.set(id, now + ms);
   if (b.kind === 'fire') {
     caption.textContent = b.wave === 'command' ? 'Fire: troopers under command' : b.wave === 'rest' ? 'Fire: everyone else' : 'Fire';
-    b.shots.forEach(shotFx);
+    b.shots.forEach((shot, i) => { if (seen(shot.to)) shotFx(shot, i); });
   } else if (b.kind === 'launch') {
     caption.textContent = `Bombs away (${b.launches.length})`;
     for (const l of b.launches) fx.arc(s.before.cell[l.from], l.aimed, now);
@@ -926,13 +972,15 @@ function startBeat(/** @type {Beat} */ b, /** @type {number} */ now) {
     const down = b.heights.filter((h) => !h.air).length, up = b.heights.length - down;
     caption.textContent = down && up ? 'Landing and taking off' : down ? 'Landing' : 'Taking off';
   } else if (b.kind === 'step') {
-    caption.textContent = `Moving · step ${b.index + 1}`;
-    b.shots.forEach(shotFx);
-    for (const id of b.pinned) { // just after the overwatch that hurt it lands
+    // with fog of war, steps count the ones you saw something in
+    const n = fogged() && s.frames ? s.beats.filter((x, j) => j <= s.k && x.kind === 'step' && !quiet(j)).length : b.index + 1;
+    caption.textContent = `Moving · step ${n}`;
+    b.shots.forEach((shot, i) => { if (seen(shot.to)) shotFx(shot, i); });
+    for (const id of b.pinned.filter(seen)) { // just after the overwatch that hurt it lands
       const first = b.shots.findIndex((x) => x.to === id && x.shock > 0);
       fx.text(at.cell[id], 'pinned', COLORS.watch, now + times.shots[first].hit + 155);
     }
-    for (const bl of b.blocked) fx.text(at.cell[bl.id], 'blocked', COLORS.neutral, now, 1);
+    for (const bl of b.blocked) if (seen(bl.id)) fx.text(at.cell[bl.id], 'blocked', COLORS.neutral, now, 1);
   } else if (b.kind === 'blast') {
     caption.textContent = 'Bombs go off';
     b.launches.forEach((l, j) => {
@@ -941,10 +989,10 @@ function startBeat(/** @type {Beat} */ b, /** @type {number} */ now) {
       else if (l.landed !== l.aimed) fx.arrow(l.aimed, l.landed, t);
       if (l.landed >= 0) fx.blast(blastCells(game, l.landed).map((x) => x.cell), l.landed, t + 200);
     });
-    b.shots.forEach(shotFx);
+    b.shots.forEach((shot, i) => { if (seen(shot.to)) shotFx(shot, i); });
   } else if (b.kind === 'end') {
     caption.textContent = b.captures.length > 1 ? 'Bases change hands' : b.captures.length ? 'A base changes hands' : 'Recovery';
-    for (const r of b.recovered) fx.text(at.cell[r.id], `+${r.amount}`, '#7dffb0', now);
+    for (const r of b.recovered) if (seen(r.id)) fx.text(at.cell[r.id], `+${r.amount}`, '#7dffb0', now);
     // each beacon takes its new colour, with a flare, as its capture plays (ownersNow)
     b.captures.forEach((c, j) => {
       fx.capture(c.cell, c.to, now + plan.capture[j]);
@@ -979,7 +1027,17 @@ function piecesNow(/** @type {number} */ now) {
   const pieces = [];
   const u = unitById(selected);
   const inShotWith = phase === 'plot' && u ? plot.shotOf(drafts, u.id)?.ids ?? [] : [];
+  // Fog of war: enemies you don't see aren't drawn, except where you last
+  // saw them (within fogMemory stages), faded.
+  const fog = fogSight();
   for (const t of game.troopers) {
+    if (fog && !fog.see(t.id)) {
+      const m = fog.memory[t.id];
+      if (!m || m.down || fog.at - m.at > game.params.fogMemory) continue;
+      const [x, y] = centres[m.cell];
+      pieces.push({ id: t.id, x, y, cell: m.cell, side: t.side, faction: t.faction, shock: m.shock, pool: t.pool, leader: t.leader, count: 1, air: m.air ? 1 : 0, ghost: true });
+      continue;
+    }
     if (state.down[t.id]) continue;
     const fell = falling.get(t.id), dying = fell !== undefined && now >= fell ? now - fell : undefined;
     const m = moving.get(t.id);
@@ -1000,6 +1058,27 @@ function piecesNow(/** @type {number} */ now) {
     });
   }
   return pieces;
+}
+
+/**
+ * With fog of war, who you see in what's on the board now, what you
+ * remember, and the stageCount ages count from; null without it.
+ * @returns {null | { see: (id: number) => boolean, memory: import('./fog.js').Memory, at: number }}
+ */
+function fogSight() {
+  if (!fogged()) return null;
+  if (show && phase === 'playback' && show.frames) {
+    const k = show.k, f = show.frames;
+    return { see: (id) => shownIn(k, id), memory: f[Math.min(k + 1, f.length - 1)].memory, at: show.at };
+  }
+  return { see: (id) => game.troopers[id].side === me || (!view.troopers[id].down && !ghostAges.has(id)), memory, at: stageCount(game) };
+}
+
+/** The fallen you know of: with fog of war, an enemy's body only once it's been seen down. @param {import('./playback.js').Body[]} list */
+function knownBodies(list) {
+  if (!fogged()) return list;
+  const mem = show && phase === 'playback' && show.frames ? show.frames[Math.min(show.k, show.frames.length - 1)].memory : memory;
+  return list.filter((d) => game.troopers[d.id].side === me || mem[d.id]?.down);
 }
 
 function scene(/** @type {number} */ now) {
@@ -1025,7 +1104,7 @@ function scene(/** @type {number} */ now) {
     // the selected trooper's plotted move, labelled at its end while no popover covers it
     dest: plotting && u && !aiming && !pop && draftOf(u).path.length
       ? { cell: draftOf(u).path[draftOf(u).path.length - 1], label: moveLabel(u, draftOf(u)) } : null,
-    bodies: show && phase === 'playback' ? bodiesAfter(show.bodies0, show.before, show.beats, show.k - 1) : bodies,
+    bodies: knownBodies(show && phase === 'playback' ? bodiesAfter(show.bodies0, show.before, show.beats, show.k - 1) : bodies),
     still: phase === 'playback' || reduceMotion.matches,
   };
 }
@@ -1041,7 +1120,7 @@ function frame(/** @type {number} */ now) {
         if (show.waiting) {
           if (now < show.t0) break;
           show.waiting = false;
-          if (show.k < show.beats.length) startBeat(show.beats[show.k], show.t0);
+          if (show.k < show.beats.length && !quiet(show.k)) startBeat(show.beats[show.k], show.t0);
           updateUI();
         }
         if (show.k >= show.beats.length || now - show.t0 < /** @type {Plan} */ (show.cur).length) break;
@@ -1080,16 +1159,25 @@ function renderLog() {
   const body = $('log-body');
   if (!show) { body.innerHTML = '<p>Nothing has happened yet.</p>'; return; }
   const { beats, ev, cpuOrders } = show;
+  // With fog of war, the log keeps to what you saw, and their orders wait for the end of the game.
+  const fog = fogged() && !!show.frames;
   let html = `<h4>Turn ${ev.turn}, stage ${ev.stage}</h4>`;
-  for (const b of beats) {
-    if (b.kind === 'fire') { html += `<h4>Fire${b.wave === 'command' ? ' (under command)' : b.wave === 'rest' ? ' (everyone else)' : ''}</h4>`; html += b.shots.map(shotLine).join(''); }
+  beats.forEach((b, k) => {
+    const seen = (/** @type {number} */ id) => shownIn(k, id);
+    const shots = 'shots' in b ? b.shots.filter((x) => seen(x.to)) : [];
+    if (b.kind === 'fire') { html += `<h4>Fire${b.wave === 'command' ? ' (under command)' : b.wave === 'rest' ? ' (everyone else)' : ''}</h4>`; html += shots.map(shotLine).join(''); }
     if (b.kind === 'launch') { html += '<h4>Launches</h4>'; html += b.launches.map((l) => `<p>${who(l.from)} bombs ${cellName(l.aimed)}</p>`).join(''); }
-    if (b.kind === 'takeoff') html += `<h4>Taking off</h4><p>${b.ids.map(who).join(', ')}</p>`;
-    if (b.kind === 'settle') html += `<h4>Heights</h4>${b.heights.map((h) => `<p>${who(h.id)} ${h.air ? 'takes off' : 'lands'}</p>`).join('')}`;
-    if (b.kind === 'step' && (b.shots.length || b.blocked.length)) {
-      html += `<h4>Step ${b.index + 1}</h4>${b.shots.map(shotLine).join('')}`;
-      html += b.blocked.map((x) => `<p>${who(x.id)} is blocked</p>`).join('');
-      html += b.pinned.map((id) => `<p>${who(id)} is pinned</p>`).join('');
+    const ids = b.kind === 'takeoff' ? b.ids.filter(seen) : [];
+    if (ids.length) html += `<h4>Taking off</h4><p>${ids.map(who).join(', ')}</p>`;
+    const heights = b.kind === 'settle' ? b.heights.filter((h) => seen(h.id)) : [];
+    if (heights.length) html += `<h4>Heights</h4>${heights.map((h) => `<p>${who(h.id)} ${h.air ? 'takes off' : 'lands'}</p>`).join('')}`;
+    if (b.kind === 'step') {
+      const blocked = b.blocked.filter((x) => seen(x.id));
+      if (shots.length || blocked.length) {
+        html += `<h4>Step ${fog ? beats.filter((x, j) => j <= k && x.kind === 'step' && !quiet(j)).length : b.index + 1}</h4>${shots.map(shotLine).join('')}`;
+        html += blocked.map((x) => `<p>${who(x.id)} is blocked</p>`).join('');
+        html += b.pinned.filter(seen).map((id) => `<p>${who(id)} is pinned</p>`).join('');
+      }
     }
     if (b.kind === 'blast') {
       html += '<h4>Bombs</h4>';
@@ -1097,13 +1185,15 @@ function renderLog() {
         const where = l.landed < 0 ? 'off the map' : l.landed === l.aimed ? 'on target' : `${cellName(l.landed)}, off target`;
         html += `<p>${who(l.from)}'s bomb (scatter ${l.sd}${l.die ? `, die ${l.die}` : ''}) lands ${where}</p>`;
       }
-      html += b.shots.map(shotLine).join('');
+      html += shots.map(shotLine).join('');
     }
     if (b.kind === 'end') {
-      html += b.recovered.length ? `<h4>Recovery</h4>${b.recovered.map((r) => `<p>${who(r.id)} +${r.amount} TP</p>`).join('')}` : '';
+      const recovered = b.recovered.filter((r) => seen(r.id));
+      html += recovered.length ? `<h4>Recovery</h4>${recovered.map((r) => `<p>${who(r.id)} +${r.amount} TP</p>`).join('')}` : '';
       html += b.captures.map((c) => `<p>${c.to === me ? 'You take' : net ? 'They take' : 'The CPU takes'} the base at ${cellName(c.cell)}</p>`).join('');
     }
-  }
+  });
+  if (fog) { body.innerHTML = html; return; }
   html += `<h4>${net ? 'Their' : 'The CPU\'s'} orders</h4>`;
   for (const t of game.troopers) {
     if (t.side !== them || show.before.down[t.id]) continue;
@@ -1287,7 +1377,7 @@ $('pause-rules').addEventListener('click', () => detour(pauseDialog, openRules))
 // committed for you, and troopers without orders stand idle.
 
 /** The host's deal for a new game. @returns {import('./net.js').Deal} */
-const deal = () => ({ seed: (Math.random() * 2 ** 31) >>> 0, settings: { ...settings }, swarms: flags.swarms });
+const deal = () => ({ seed: (Math.random() * 2 ** 31) >>> 0, settings: { ...settings }, swarms: flags.swarms, fog: flags.fog });
 
 const online = createOnline({
   game: 'star-troopers', protocol: PROTOCOL, lobby: /** @type {HTMLDialogElement} */ ($('lobby')), checkDeal, query, debug,
@@ -1447,6 +1537,10 @@ if (debug) {
       theirsIn: net ? net.sync.committed(net.stage, them) : false,
     } : null,
     over: overDialog.open ? { title: $('over-title').textContent, button: $('over-new').textContent } : null,
+    // fog of war: enemies drawn on the board now (ghost: where last seen), and those really in sight
+    fog: fogged(),
+    drawn: piecesNow(performance.now()).filter((p) => p.side === them).map((p) => ({ id: p.id, cell: p.cell, ghost: !!p.ghost })),
+    seen: [...seenIn(game, me, snapshot(game))].flatMap((v, id) => (v && game.troopers[id].side === them ? [id] : [])),
   });
   /** @type {any} */ (window).starTroopersCell = (/** @type {number} */ c) => renderer.toScreen(c);
   /** For browser tests: this device's turn clock, in ms (enforced here only, as every clock is). */

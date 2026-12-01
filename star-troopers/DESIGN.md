@@ -1221,6 +1221,55 @@ pairings play the same.
   83% of decisive games on Lighter (mirrors: Terrans 87, Orrin 86,
   Vell 77), 84% on Standard (88, 89, 75).
 
+### 19. Fog of war
+
+`?fog=on` (RULES.md, Fog of war). Browser settings (Hard, Lighter, some
+terrain, swarms on) unless said.
+
+**How much each side sees** at the start of a stage: the share of living
+enemies in line of sight of at least one of its troopers, and how often it
+sees none or all of them (60 games a terrain, mixed pairings, seeds 500+;
+a scratch script, not a tool):
+
+| Terrain | CPUs see everything: in sight / none / all | Both under fog |
+|---|---|---|
+| open | 63% / 17% / 33% | 66% / 19% / 35% |
+| some | 45% / 35% / 16% | 49% / 31% / 21% |
+| dense | 44% / 32% / 17% | 47% / 32% / 20% |
+
+On the default terrain a side sees nothing of the other at about one stage
+in three, and late in a game (turns 9–12) it sees 5–15% of it. That is why
+fog keeps last-known positions instead of only hiding things.
+
+**Balance and game length** (`measure.js 200`, then the same with
+`p=fog:1`; side 0's share in mirrors, the first-named faction's
+otherwise):
+
+| | T mirror | O mirror | V mirror | O v T | T v V | O v V |
+|---|---|---|---|---|---|---|
+| no fog | 54 | 42 | 52 | 46 | 53 | 52 |
+| fog | 49 | 49 | 48 | 49 | 51 | 56 |
+
+All inside the ±7 points 200 games give, and game length moved by less
+than half a turn in every pairing (8.5 → 8.7 turns for the Terran mirror,
+5.8 → 5.3 for Orrin v Vell).
+
+**What fog costs the CPU** (`versus.js 200 p=fog:1 b=fog:0`: A plans from
+what it has seen, B through the fog, from the whole game):
+
+| | A wins | B wins | Margin |
+|---|---|---|---|
+| Hard | 660 | 536 | +124 (about 3.5 SE) |
+| Easy | 650 | 542 | +108 (about 3 SE) |
+
+The CPU under fog *beats* the one that sees everything. Fog can't give it
+information, so it has to be how the CPU uses what it knows. Unchecked
+guess: its danger estimates count every enemy that could see a spot,
+however far away and whatever it will do, so knowing fewer enemies makes it
+bolder about taking hexes, and bolder pays. Worth a look at `caution` and
+`threatNextTurn` with fog off: the CPU you play without fog may be too
+careful. Either way, under fog the CPU you play isn't any weaker.
+
 ## Names and ranks
 
 Presentation only; `src/names.js` holds the lists and nothing in the sim

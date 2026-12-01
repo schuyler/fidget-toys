@@ -14,6 +14,8 @@
 //   ai=opt:v,...   CPU options for both sides, e.g. ai=fly:0
 //   p=key:v,...    sim parameters, e.g. p=mirror:0 or p=mirror:0,mirrorHexes:0
 //   seed=N         first map's seed (default 90000)
+//   round=N        play games N*gamesPerMap onwards on each map: fresh games on the same maps
+//   maps=file.json the maps (seeds and factions) from a saved results file, instead of a seed range
 //   out=file.json  also save each map's result (seed, faction, wins, draws, turns)
 // e.g. node star-troopers/tools/fairness.js 240 20 p=mirror:0 ai=fly:0
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
@@ -28,9 +30,9 @@ const FACTIONS = ['terrans', 'orrin', 'vell'];
 
 /** Every game on one map; returns side 0's wins, side 1's wins and draws. */
 function playMap(/** @type {any} */ job) {
-  const { settings, seed, faction, games, ai, over } = job;
+  const { settings, seed, faction, games, ai, over, round = 0 } = job;
   const out = { seed, faction, w0: 0, w1: 0, draws: 0, turns: 0 };
-  for (let k = 0; k < games; k++) {
+  for (let k = round * games; k < (round + 1) * games; k++) {
     const game = createGame({ ...paramsFor({ ...settings, you: faction, enemy: faction }, seed, { swarms: settings.swarms !== 'off' }), ...over });
     game.rng = createRng((seed * 7919 + k * 104729 + 1) >>> 0);
     const ais = [0, 1].map((side) => createAI(side, (seed * 31 + k * 977 + side * 7 + 1) >>> 0, { level: settings.cpu, ...ai }));
@@ -74,7 +76,7 @@ if (!isMainThread) {
 } else {
   const args = process.argv.slice(2);
   const nMaps = Number(args[0] ?? 240), games = Number(args[1] ?? 20);
-  let first = 90000, faction = '', out = '';
+  let first = 90000, faction = '', out = '', round = 0, mapsFile = '';
   /** @type {Record<string, any>} */
   let ai = {}, over = {};
   const settings = { ...DEFAULT_SETTINGS, cpu: 'hard' };
@@ -83,11 +85,16 @@ if (!isMainThread) {
     if (k === 'seed') first = Number(v);
     else if (k === 'faction') faction = v;
     else if (k === 'out') out = v;
+    else if (k === 'round') round = Number(v);
+    else if (k === 'maps') mapsFile = v;
     else if (k === 'ai') ai = parse(v, true);
     else if (k === 'p') over = parse(v);
     else /** @type {any} */ (settings)[k] = v;
   }
-  const jobs = Array.from({ length: nMaps }, (_, m) => ({ settings, seed: first + m, faction: faction || FACTIONS[m % 3], games, ai, over }));
+  const picked = mapsFile ? JSON.parse((await import('node:fs')).readFileSync(mapsFile, 'utf8')).maps : null;
+  const jobs = picked
+    ? picked.map((/** @type {any} */ m) => ({ settings, seed: m.seed, faction: m.faction, games, ai, over, round }))
+    : Array.from({ length: nMaps }, (_, m) => ({ settings, seed: first + m, faction: faction || FACTIONS[m % 3], games, ai, over, round }));
   const threads = Math.min(availableParallelism(), 8);
   const chunks = Array.from({ length: threads }, (_, i) => jobs.filter((_, j) => j % threads === i));
   const results = (await Promise.all(chunks.map((c) => new Promise((resolve, reject) => {
@@ -112,5 +119,5 @@ if (!isMainThread) {
       draws: `${Math.round((100 * draws) / (r.length * games))}%`, turns: +(turns / (r.length * games)).toFixed(1) };
   }
   console.table(rows);
-  console.log(`${nMaps} maps, ${games} games each. By chance alone the spread is 1.0, give or take about ${(Math.sqrt(2 / (nMaps - 1))).toFixed(2)} (${(Math.sqrt(2 / (nMaps / 3 - 1))).toFixed(2)} for a third of the maps).`);
+  console.log(`${jobs.length} maps, ${games} games each. By chance alone the spread is 1.0, give or take about ${(Math.sqrt(2 / (jobs.length - 1))).toFixed(2)} (${(Math.sqrt(2 / (jobs.length / 3 - 1))).toFixed(2)} for a third of the maps).`);
 }

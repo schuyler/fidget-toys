@@ -1221,6 +1221,103 @@ pairings play the same.
   83% of decisive games on Lighter (mirrors: Terrans 87, Orrin 86,
   Vell 77), 84% on Standard (88, 89, 75).
 
+### 19. Unmirrored terrain, again: what makes a map lean
+
+Measurements 8 was taken before the faction and CPU work of 10–18, so
+the question was whether that work changed the answer. It didn't, and
+the follow-up experiments say why a fair unmirrored generator is hard.
+Same method as 8 (`fairness.js 240 20`: mirror matches between Hard
+CPUs, Lighter, swarms on, seeds from 90000, a third of the maps for each
+faction); a spread of 1.0 is chance, ±0.09 for 240 maps.
+
+**Unmirrored terrain is still unfair, a little more than before:**
+
+| Terrain / hexes | Spread vs chance | Lean | Maps 80/20 or worse | (In 8) |
+|---|---|---|---|---|
+| Mirrored / mirrored (the game) | 1.09 | 3 | 2% | 1.09, 3 |
+| Unmirrored / mirrored | 3.98 | 19 | 23% | 3.37, 17 |
+| Unmirrored / unmirrored | 5.29 | 23 | 35% | 4.44, 21 |
+| Unmirrored / mirrored, Easy CPU | 2.34 | 13 | 10% | |
+
+By faction (unmirrored / mirrored, Hard): Terrans 5.00, Orrin 3.27,
+Vell 3.65. On Easy: 3.32, 2.17, 1.36.
+
+**Simple features of a map don't predict its lean**
+(`tools/map-features.js`). For each map, the difference between the two
+sides in: cover and sight-blocking terrain in each half, cover just ahead
+of each deployment zone, walking cost to the nearest cover and to the
+hexes, cover on each side's approach to the hexes, and open ground in
+each half that the other side's start row can see. On two sets of 240
+unmirrored maps (seeds 90000 and 91000):
+
+- The only one that holds up on both sets is sight-blocking terrain
+  (forest, mountains, buildings) in your own half, at r ≈ −0.3: about
+  12% of the lean, and **the side with more of it does worse**. It's
+  strongest for the Terrans (r ≈ −0.4, about 20%) and weakest for the
+  Vell (−0.1 to −0.3). A guess, not tested: blocking terrain in your own
+  half slows a walking squad's start and hides the enemy's approach,
+  and a flying squad cares less.
+- All the features together, fitted on one set and scored on the other,
+  explain none of the lean (0% both ways; 2–4% leave-one-out on the set
+  they were fitted to).
+
+**Nearly mirrored is nearly as bad as not mirrored** (`tools/jitter.js`).
+Each map made the usual way, then every clump of terrain in side 0's
+half (a connected group of non-clear cells, so a broken patch moves with
+its mountains) moved up to j cells in a random direction, keeping its
+shape, staying in its half, out of the deployment rows and off clear
+ground only. Both sides have exactly the same terrain, cell for cell
+in kind and count; the victory hexes stay mirrored. Same maps and games
+as above (j=0 reproduces the mirrored row exactly):
+
+| j | Clumps moved (cells, mean) | Spread vs chance | Lean | Maps 80/20 or worse |
+|---|---|---|---|---|
+| 0 | 0 | 1.09 | 3 | 2% |
+| 1 | 0.7 | 2.25 | 13 | 9% |
+| 2 | 1.2 | 2.55 | 14 | 13% |
+| 3 | 1.7 | 2.85 | 15 | 15% |
+| 5 | 2.5 | 3.11 | 16 | 16% |
+| 8 | 3.3 | 2.53 | 14 | 13% |
+| 1, Easy CPU | 0.7 | 1.23 | 5 | 3% |
+
+- **Fairness isn't a dial here; it's a cliff.** Moving clumps a cell
+  (most move one or none at j=1) costs most of what mirroring buys. After
+  that it levels off around 13–16 points, against 19 for terrain grown
+  without mirroring at all. So matching how much terrain each side has
+  buys only a few points; where it sits is what matters.
+- **The lean really is in the terrain** (`tools/map-pairs.js`). Turning
+  each jittered map over top to bottom (`flip=1`), so the sides swap
+  halves, reverses each map's lean: 92% of it at j=1, all of it at j=8.
+  If the lean came from the CPU favouring a side, it wouldn't follow the
+  terrain.
+- **A map's lean belongs to the map and the CPU together.** The same
+  mirrored map jittered two ways (j=1 and j=8) leans unrelatedly (17% in
+  common), and the features above explain none of the jittered maps'
+  lean either. On the j=1 maps the Easy CPU leans 5 points to Hard's 13,
+  and only about 40% of Hard's lean, map by map, shows in Easy's. On
+  fully unmirrored maps the two agree more (73%): big differences in
+  terrain lean the same way for both, small ones depend on how the CPU
+  plays them. Hard plays the same plan every game, give or take the
+  dice, so a small edge comes up every game; a guess, not tested, is
+  that people play a map less consistently and feel small edges less.
+
+**What this says about the ways forward:**
+
+- **Jittered symmetry is out** as a route to fair maps: any jitter at all
+  gives most of the lean.
+- **Grow, score and reject needs a score nobody has.** Cheap static
+  measures of a map explain nothing of its lean, and the jitter results
+  suggest the cause is fine-grained: a cell here or there, as the CPU
+  plays it.
+- **A curated pool of measured maps** is the one route these numbers
+  leave open: grow unmirrored maps offline, play each one many times,
+  and ship the seeds of the ones that measure fair. The catch is that a
+  map that measured fair on a few games is partly lucky, so the pool has
+  to be checked on fresh games (below). It would also have to be
+  measured again whenever the generator, the rules or the CPU change,
+  since the map comes from the seed, and it's fair against the CPU,
+  which only partly agrees with itself across levels.
+
 ## Names and ranks
 
 Presentation only; `src/names.js` holds the lists and nothing in the sim

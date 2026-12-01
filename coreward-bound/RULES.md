@@ -274,6 +274,8 @@ never any more: nothing respawns.
 ## Neutral systems
 
 Four settlements that nobody owns, sitting in the arms with a garrison.
+Each takes one of the four faction names the civs aren't using (see
+Techs, where the names are listed), as "the Vell System" and so on.
 
 - **Placement.** Two mirrored pairs (the layout is point-symmetric, so
   both civs face the same ones). Each is on an arm hex (not a beacon),
@@ -388,14 +390,31 @@ neutrals raid.
   target again cancels the aim. Selecting a stack moves the map just
   enough to show where it can reach; aiming never moves it.
 - **Settlement actions:** tap one of your settlements to build, grow or
-  research there. Tap a stack on an empty hex to settle it.
+  research there. Tap a stack on an empty hex to settle it. Costs show
+  as icons: the coin for resources, the arrowhead for fleets. A button
+  that can't be used now is greyed out; its tooltip says why.
+- **The hex panel** (tap any hex) shows what your civ knows of it. Its
+  title is whose world it is ("Cepheid Homeworld", "Orrin Settlement"),
+  a neutral system's name, or the terrain, with besieged, beacon and
+  dust lane after it. Under that, one line:
+  - size as one disc per point of potential, filled in the owner's
+    color, the rest dark ("?" where you haven't seen the potential);
+  - ◆ n for relics held there, ◇ n for a loose relic you've found;
+  - fleets as one arrowhead each: yours bright when ready to jump and
+    dimmed when not; a rival's or a neutral's as its size band, the
+    band's least bright and the rest up to its most dimmed (7+ shows
+    seven and a "+"); past ten, "+ n"; a gold ◆ after a stack carrying
+    a relic.
+- **Aiming** shows the chance of landing on target, colored green
+  (certain), gold (it may scatter) or red (the stack could be lost),
+  with Jump and Cancel.
 - **On the map:** a relic you've found glows as a gold diamond where it
   lies; a stack carrying one shows a small diamond; a settlement holding
   relics has a gold ◆n badge. A neutral you've found is a grey ring with
   its value, its garrison and its territory's outline.
-- **Status bar:** for each side, banked RP (coin), techs researched
-  (flask) and relics held (◆ n/4). Tap either side to compare the two
-  civs.
+- **Status bar:** for each side, banked resources (coin), techs
+  researched (flask) and relics held (◆ n/4). Tap either side to compare
+  the two civs.
 - **End turn.** It pulses when you've seen everything that can still act.
 - During your rival's turn the camera follows its jumps if they're off
   screen. Arrows at the screen edge point to rival stacks near your

@@ -1318,6 +1318,39 @@ as above (j=0 reproduces the mirrored row exactly):
   since the map comes from the seed, and it's fair against the CPU,
   which only partly agrees with itself across levels.
 
+**A curated pool, tried once** (`fairness.js` with `round=` for fresh
+games on the same maps and `maps=` for a list of them). 240 new
+unmirrored maps (seed 93000), 100 games each, Hard; kept the ones side 0
+won 45–55% of; then 100 fresh games on each kept map:
+
+| | Maps | Spread vs chance | Lean | Outside 35–65% |
+|---|---|---|---|---|
+| All 240, first 100 games | 240 | 16.6 | 20 | |
+| Kept, the same 100 games | 38 | | | 0 (by choice) |
+| Kept, 100 fresh games | 38 | 2.22 (±0.23) | 6 | 3 |
+
+(Kept by faction: Terrans 5 of 80, Orrin 17, Vell 16. On fresh games:
+Terrans 3.41, Orrin 1.40, Vell 1.99; few maps, so rough.)
+
+- **It mostly holds up.** The kept maps lean 6 points on fresh games,
+  against 20 for maps as grown and 3 for mirrored ones. Some of what
+  looked fair was luck (100 games is ±5 points on a map), but most of
+  it was the map.
+- **It's expensive:** about 630 games played for each map kept, 24,000
+  games for 38 maps (roughly 25 minutes on four cores), before checking
+  them again. A second round on the kept maps, keeping the ones that
+  pass both, would tighten the pool for less than the first round cost.
+- **The Terrans are the problem:** only one map in sixteen measured fair
+  for them, against one in five for the others. Their games lean on
+  maps more than the others' (spread 20.7 at 100 games, against 13.4
+  and 16.2).
+- **Mirror matches only, so far.** Every map here was measured with one
+  faction on both sides. A pool for the game would need each map fair
+  for the pairing being played (nine of them, each from both sides), and
+  fair at both CPU levels, or at least the one being played. Not
+  measured: whether a map fair for the Orrin mirror is fair for Orrin
+  against the Vell.
+
 ## Names and ranks
 
 Presentation only; `src/names.js` holds the lists and nothing in the sim
@@ -1341,9 +1374,12 @@ what follows is our own reading of the setting:
 
 ## After this
 
-**A terrain layout that's fair without mirroring** (8 shows that growing
-it at random over the whole field isn't: a 17-point lean, and flight
-doesn't help). Then the Vell CPU (12: what's left of the balance is how it plays them),
+**A terrain layout that's fair without mirroring** (8 and 19 show that
+growing it at random over the whole field isn't: a 19-point lean, flight
+doesn't help, simple features of a map don't predict it, and moving
+mirrored terrain by a single cell gives most of it back). The open route
+is a curated pool of measured maps (19), which needs measuring across
+faction pairings before it could join the game. Then the Vell CPU (12: what's left of the balance is how it plays them),
 and swarms the original's way (#100), then shared cells (rebased, with the
 standoff it found on shared victory hexes fixed), then High Altitude and
 craters. The review against the 1977 Rules of Play turned up more:

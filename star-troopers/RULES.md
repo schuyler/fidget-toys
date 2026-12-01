@@ -783,8 +783,16 @@ None of this is in the first version, but it's the plan.
       the CPU's styles per matchup (#100), and Easy keeping to hexes, 9
       Vell were 8–13 points too strong. With 8, every pairing on
       Standard is 44–55% at both levels, swarms on or off. Lighter
-      stays 4 / 6 / 5, though the Vell beat the Terrans there by 10–18
-      points (**open: #152**).
+      stays 4 / 6 / 5.
+    - **Lighter's Vell and Terrans** (DESIGN.md, Measurements 18). With
+      swarms, the Vell beat Lighter's six Terrans 62–64% at both levels.
+      The CPU's Terrans were too wary of the Vell's next shots, and kept
+      off the hexes; with six or fewer they now mind them less (beating
+      the CPU before by 235–165 on Hard). Vell over Terrans on Lighter
+      is 44–46% on Hard and 50–52% on Easy, and every faction pairing on
+      both forces is inside 50 ± 7 at both levels, except Easy Lighter
+      Orrin over Terrans on one seed block (40%; 46% on the other),
+      which no Vell change touches.
     - The original's unit chart (STARSOLDIER-CHARTS.md) prices squads of
       10 Humans, 7 L'Chal Dah and 6 Rame the same. Lighter's 6 Terrans
       to 5 Vell is more Vell than that; Standard's 7 Orrin to 10

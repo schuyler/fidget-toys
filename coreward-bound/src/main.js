@@ -210,15 +210,12 @@ function show(ev, before) {
     if (e.type === 'combat' || e.type === 'flip' || e.type === 'pickup' || e.type === 'deliver' || e.type === 'find' || e.type === 'capture') wait = Math.max(wait, 1100);
   }
   if (game.winner < 0) {
+    // A hold of four broken gets no toast of its own: the capture that broke it has one.
     for (const m of moments) {
-      if (m.kind === 'reached') {
-        renderer.fourth(m.civ);
-        toast(m.civ === YOU ? `Four relics! Hold them through ${rv(false)}'s turn to win.` : `${rv(true)} holds four relics. Take one back this turn or they win.`, m.civ === YOU ? 'gold' : 'bad');
-        wait = Math.max(wait, 1600);
-      } else {
-        const n = `${m.held} relic${m.held === 1 ? '' : 's'}`;
-        toast(m.civ === YOU ? `${rv(true)} took one back: you're down to ${n}.` : `Taken back! ${rv(true)} is down to ${n}.`, m.civ === YOU ? 'bad' : 'gold');
-      }
+      if (m.kind !== 'reached') continue;
+      renderer.fourth(m.civ);
+      toast(m.civ === YOU ? 'Four relics! Hold them one more turn.' : `${R()} hold four relics. Take one back, or lose.`, m.civ === YOU ? 'gold' : 'bad');
+      wait = Math.max(wait, 1600);
     }
   }
   return { wait, raided };
@@ -782,10 +779,10 @@ function narrate(e, before, moments) {
       if (e.civ === YOU) toast(`The ${neutralLabel.get(e.cell) ?? ''} raided your fleet.`, 'bad');
       break;
     case 'find':
-      toast(`You found a relic! Hold its hex through ${rv(false)}'s turn to pick it up.`, 'gold');
+      toast('A Precursor relic!', 'gold');
       break;
     case 'capture':
-      toast(mine ? `You took ${rv(false)}'s relic.` : `${rv(true)} took your relic.`, mine ? 'gold' : 'bad');
+      toast(mine ? `You seized a relic from ${R()}.` : `${R()} seized your relic.`, mine ? 'gold' : 'bad');
       break;
     case 'flip': {
       if (e.ok && e.from === NEUTRAL) { toast(mine ? `The ${N(e.cell)} System is yours.` : `${R()} conquered the ${N(e.cell)} System.`, mine ? 'you' : 'cpu'); break; }
@@ -795,14 +792,14 @@ function narrate(e, before, moments) {
       toast(mine ? `Settlement taken${withRelics}!${e.tech >= 0 ? ` You learned ${TECH_NAMES[e.tech]}.` : ''}` : `${rv(true)} took one of your settlements${withRelics}.${e.tech >= 0 ? ` They copied ${TECH_NAMES[e.tech]} (${TECH_TYPES[techType(e.tech)]}).` : ''}`, mine ? 'you' : 'cpu');
       break;
     }
-    case 'pickup': toast(mine ? 'Relic picked up! Get it to one of your settlements.' : `${rv(true)} picked up a relic!`, 'gold'); break;
+    case 'pickup': toast(mine ? 'Relic secured. Bring it home.' : `${R()} have a relic.`, 'gold'); break;
     case 'deliver': {
       if (moments.some((m) => m.civ === e.civ && m.kind === 'reached')) break; // the fourth gets its own toast
       const tally = `◆ ${e.total}/${game.params.relicsToWin}`;
-      toast(mine ? `Relic delivered: ${tally}.` : `${rv(true)} delivered a relic: ${tally}.`, 'gold');
+      toast(mine ? `Relic delivered: ${tally}.` : `${R()} delivered a relic: ${tally}.`, 'gold');
       break;
     }
-    case 'drop': toast('A relic was dropped.', 'gold'); break;
+    case 'drop': toast('A relic is left behind.', 'gold'); break;
     case 'research':
       toast(mine ? `Learned ${TECH_NAMES[e.tech]}: ${TECH_EFFECTS[techType(e.tech)]}.` : `${rv(true)} learned ${TECH_NAMES[e.tech]} (${TECH_TYPES[techType(e.tech)]}).`, mine ? 'you' : 'cpu');
       break;

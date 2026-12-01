@@ -786,10 +786,10 @@ function narrate(e, before, moments) {
       break;
     case 'flip': {
       if (e.ok && e.from === NEUTRAL) { toast(mine ? `The ${N(e.cell)} System is yours.` : `${R()} conquered the ${N(e.cell)} System.`, mine ? 'you' : 'cpu'); break; }
-      if (!e.ok) { if (mine) toast(`Couldn't take it (rolled ${e.roll}, needed ${e.need}). Stay to try again next turn.`); break; }
+      if (!e.ok) { if (mine) toast('The defenders held.'); break; }
       const n = visible(game, YOU).held.get(e.cell) ?? 0;
       const withRelics = n ? `, with ${n} relic${n > 1 ? 's' : ''}` : '';
-      toast(mine ? `Settlement taken${withRelics}!${e.tech >= 0 ? ` You learned ${TECH_NAMES[e.tech]}.` : ''}` : `${rv(true)} took one of your settlements${withRelics}.${e.tech >= 0 ? ` They copied ${TECH_NAMES[e.tech]} (${TECH_TYPES[techType(e.tech)]}).` : ''}`, mine ? 'you' : 'cpu');
+      toast(mine ? `Settlement captured${withRelics}!${e.tech >= 0 ? ` You learned ${TECH_NAMES[e.tech]}.` : ''}` : `${R()} captured one of your settlements${withRelics}.${e.tech >= 0 ? ` They copied ${TECH_NAMES[e.tech]}.` : ''}`, mine ? 'you' : 'cpu');
       break;
     }
     case 'pickup': toast(mine ? 'Relic secured. Bring it home.' : `${R()} have a relic.`, 'gold'); break;
@@ -801,13 +801,13 @@ function narrate(e, before, moments) {
     }
     case 'drop': toast('A relic is left behind.', 'gold'); break;
     case 'research':
-      toast(mine ? `Learned ${TECH_NAMES[e.tech]}: ${TECH_EFFECTS[techType(e.tech)]}.` : `${rv(true)} learned ${TECH_NAMES[e.tech]} (${TECH_TYPES[techType(e.tech)]}).`, mine ? 'you' : 'cpu');
+      toast(mine ? `Discovered ${TECH_NAMES[e.tech]}.` : `${R()} discovered ${TECH_NAMES[e.tech]}.`, mine ? 'you' : 'cpu');
       break;
-    case 'hazard': toast(`The core's glare destroyed ${e.lost} ${mine ? '' : 'rival '}fleet${e.lost > 1 ? 's' : ''}.`, mine ? 'bad' : 'cpu'); break;
+    case 'hazard': toast(`The core's glare destroyed ${e.lost} ${mine ? '' : `${R()} `}fleet${e.lost > 1 ? 's' : ''}.`, mine ? 'bad' : 'cpu'); break;
     case 'income':
-      if (e.civ === YOU && (e.upkeep || e.starved)) toast(`Income ${e.rp} RP, upkeep ${e.upkeep}${e.starved ? `: ${e.starved} unpaid fleet${e.starved > 1 ? 's' : ''} lost` : ''}.`, e.starved ? 'bad' : '');
+      if (e.civ === YOU && e.starved) toast(`Supply lines failed: ${e.starved} fleet${e.starved > 1 ? 's' : ''} lost.`, 'bad');
       break;
-    case 'eliminated': toast(e.civ === YOU ? 'You have no settlements left.' : `${rv(true)} has no settlements left!`, e.civ === YOU ? 'bad' : 'you'); break;
+    case 'eliminated': toast(e.civ === YOU ? 'Your faction has fallen.' : `${R()} have fallen!`, e.civ === YOU ? 'bad' : 'you'); break;
   }
 }
 

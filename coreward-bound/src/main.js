@@ -725,14 +725,13 @@ function openCompare() {
   const [a, b] = [YOU, RIVAL].map((c) => game.civs[c]);
   const need = game.params.relicsToWin;
   const row = (/** @type {string} */ name, /** @type {string} */ x, /** @type {string} */ y) => `<tr><th scope="row">${name}</th><td>${x}</td><td>${y}</td></tr>`;
-  const techs = (/** @type {import('./sim.js').Civ} */ c) => (c.techs.length ? c.techs.map((t) => TECH_NAMES[t]).join(', ') : 'none');
   const lvl = (/** @type {number} */ c, /** @type {number} */ t) => {
     const n = level(game, c, t);
     return n ? `${n}: ${TECH_EFFECTS[t]}${n > 1 ? `, ×${n}` : ''}` : '0';
   };
   $('compare-body').innerHTML = `<table><thead><tr><th></th><th class="you">${civLabel[YOU]}</th><th class="cpu">${civLabel[RIVAL]}</th></tr></thead><tbody>`
     + row('Resources', `${a.rp}`, `${b.rp}`)
-    + row('Techs', `${a.techs.length}: ${techs(a)}`, `${b.techs.length}: ${techs(b)}`)
+    + row('Techs', `${a.techs.length}`, `${b.techs.length}`)
     + TECH_TYPES.map((k, t) => row(k, lvl(YOU, t), lvl(RIVAL, t))).join('')
     + row('Relics held', `${relicsHeld(game, YOU)}/${need}`, `${relicsHeld(game, RIVAL)}/${need}`)
     + '</tbody></table>';

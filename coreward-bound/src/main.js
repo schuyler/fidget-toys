@@ -437,9 +437,9 @@ function lobbyFrame() {
 function gameOver() {
   const w = game.winner;
   const by = game.winBy;
-  $('over-title').textContent = w === YOU ? 'You win' : w === DRAW ? 'A draw' : `${rv(true)} wins`;
-  const text = by === 'relics' ? (w === YOU ? `Four relics held through ${rv(false)}'s turn.` : `${rv(true)} held four relics through your turn.`)
-    : by === 'elimination' ? (w === YOU ? `${rv(true)} has no settlements left.` : 'You have no settlements left.')
+  $('over-title').textContent = w === YOU ? 'Victory' : w === DRAW ? 'Stalemate' : `${R()} win`;
+  const text = by === 'relics' ? (w === YOU ? 'Four Precursor relics are yours.' : `${R()} hold four Precursor relics.`)
+    : by === 'elimination' ? (w === YOU ? `${R()} have fallen.` : 'Your faction has fallen.')
     : `Time ran out. Score: you ${scoreText(YOU)}, ${rv(false)} ${scoreText(RIVAL)}.`;
   $('over-text').textContent = `${text} ${game.turn >> 1} rounds.`;
   if (net) net.clock.stop();

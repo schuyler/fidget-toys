@@ -4,8 +4,8 @@
 // shading, dimmed like a wall chart under night lighting. Presentation only:
 // it shows state and takes no input. Floats and Math.random are fine here.
 //
-// DRAFT for the look: built once as inline SVG, then update() moves rods,
-// tints channels and turns the pump from a handful of values.
+// Built once as inline SVG (cutawaySVG); createCutaway's update() then moves
+// the rods, tints the channels and turns the pump from cutawayView(state).
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -207,49 +207,143 @@ function mix(a, b, t) {
   const p = (/** @type {string} */ c, /** @type {number} */ i) => parseInt(c.slice(1 + 2 * i, 3 + 2 * i), 16);
   return `#${[0, 1, 2].map((i) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * t).toString(16).padStart(2, '0')).join('')}`;
 }
+/** @type {[number, string][]} °C and the fuel's color there */
+const FUEL_STOPS = [[280, '#7a2a1c'], [600, '#c4502a'], [1000, '#ff8a1e'], [1400, '#ffd23a'], [2200, '#fff6d8']];
 /** The fuel's color at a temperature: dull red, orange, yellow, white. @param {number} t °C */
 export function fuelColor(t) {
-  const stops = [[280, '#7a2a1c'], [600, '#c4502a'], [1000, '#ff8a1e'], [1400, '#ffd23a'], [2200, '#fff6d8']];
-  if (t <= stops[0][0]) return /** @type {string} */ (stops[0][1]);
-  for (let i = 1; i < stops.length; i++) {
-    const [t1, c1] = stops[i];
-    if (t <= Number(t1)) {
-      const [t0, c0] = stops[i - 1];
-      return mix(String(c0), String(c1), (t - Number(t0)) / (Number(t1) - Number(t0)));
+  if (t <= FUEL_STOPS[0][0]) return FUEL_STOPS[0][1];
+  for (let i = 1; i < FUEL_STOPS.length; i++) {
+    const [t1, c1] = FUEL_STOPS[i];
+    if (t <= t1) {
+      const [t0, c0] = FUEL_STOPS[i - 1];
+      return mix(c0, c1, (t - t0) / (t1 - t0));
     }
   }
-  return /** @type {string} */ (stops[stops.length - 1][1]);
+  return FUEL_STOPS[FUEL_STOPS.length - 1][1];
 }
 
 /**
- * Show a state on a cutaway built from cutawaySVG(). Static, for the mockup.
- * @param {SVGSVGElement} svg
- * @param {{ rods: number[], steam: number, temp: number, flow: number, power: number, meltdown?: boolean, phase?: number }} v
+ * What the cutaway shows, from the reactor's state. Running, the bank is
+ * s.rods; after AZ-5, the rods that were out travel together (scramX).
+ * @param {import('./sim.js').State} s
+ * @returns {View}
  */
-export function showState(svg, v) {
-  const q = (/** @type {string} */ s) => /** @type {NodeListOf<SVGElement>} */ (svg.querySelectorAll(s));
-  q('.cw-rod').forEach((g) => g.setAttribute('transform', `translate(0 ${CORE.top + v.rods[Number(g.dataset.rod)] * H})`));
-  // Boiling: the boiling line falls as steam rises; bubbles thicken.
-  const boil = Math.max(0.04, Math.min(1, (v.steam - 0.02) / 0.6));
-  const top = CORE.top, hh = H * boil;
-  q('.cw-steam').forEach((r) => { r.setAttribute('height', String(hh)); r.setAttribute('fill-opacity', String(Math.min(1, 0.3 + v.steam * 1.4))); });
-  q('.cw-bub').forEach((r) => {
-    r.setAttribute('y', String(top + hh * 0.15)); r.setAttribute('height', String(hh * 0.95));
-    r.setAttribute('fill', `url(#cw-b${v.steam < 0.2 ? 1 : v.steam < 0.45 ? 2 : 3})`);
-    r.setAttribute('opacity', v.steam < 0.03 ? '0' : '1');
-  });
-  const fc = fuelColor(v.temp);
-  q('.cw-pin').forEach((p) => p.setAttribute('stroke', fc));
-  const glow = Math.max(0, Math.min(1, (v.temp - 350) / 1100));
-  q('.cw-halo').forEach((p) => { p.setAttribute('stroke', fc); p.setAttribute('stroke-opacity', String(0.15 + 0.6 * glow)); p.setAttribute('stroke-width', String(4 + 5 * glow)); });
-  q('.cw-coreglow').forEach((p) => p.setAttribute('fill-opacity', String(0.6 * glow * glow)));
-  q('.cw-riser-c').forEach((p) => p.setAttribute('stroke', mix('#2f86b8', '#e6e6dc', Math.min(1, v.steam * 1.6))));
-  q('.cw-flow').forEach((p) => p.setAttribute('stroke-dashoffset', String(-(v.phase ?? 0) * 7.5)));
-  q('.cw-flow').forEach((p) => p.setAttribute('stroke-opacity', String(v.flow > 0.02 ? 0.6 : 0)));
-  q('.cw-impeller').forEach((p) => p.setAttribute('transform', `rotate(${(v.phase ?? 0) * 40 * v.flow} 326 170)`));
-  q('.cw-wire').forEach((p) => { p.setAttribute('stroke', v.power > 0.02 ? C.wire : '#5c5848'); p.setAttribute('stroke-width', String(1.2 + 1.4 * Math.min(1, v.power))); });
-  if (v.meltdown) {
-    q('.cw-lid').forEach((p) => p.setAttribute('transform', 'translate(18 -34) rotate(-9 134 64)'));
-    q('.cw-burst').forEach((p) => p.setAttribute('opacity', '1'));
+export function cutawayView(s) {
+  const p = s.params;
+  const scrammed = s.status !== 'running' && s.scramX > 0;
+  return {
+    rods: drawnRods(s.rods * p.rodCount, { scramming: scrammed, scramFrom: s.scramFrom, scramX: s.scramX }),
+    steam: s.alpha,
+    temp: s.Tf,
+    flow: s.flow,
+    power: Math.max(0, s.n),
+    meltdown: s.status === 'meltdown',
+  };
+}
+/** @typedef {{ rods: number[], steam: number, temp: number, flow: number, power: number, meltdown: boolean }} View */
+
+/** Bubble pattern tiles' heights, by density (cw-b1..3). */
+const BUBBLE_TILE = [12, 8, 5.5];
+
+/**
+ * Build the cutaway inside `host` and return its updater. update() runs every
+ * frame: it changes an attribute only when its (rounded) value changes, as
+ * seg7.js does, and does nothing while the cutaway is off screen (scrolled
+ * away, or hidden in the sideways layout). The pipes' dashes, the pump and the
+ * bubbles move with real time; with reduced motion they hold still.
+ * @param {HTMLElement} host
+ */
+export function createCutaway(host) {
+  host.innerHTML = cutawaySVG();
+  const svg = /** @type {SVGSVGElement} */ (host.querySelector('svg'));
+  const all = (/** @type {string} */ q) => /** @type {SVGElement[]} */ (Array.from(svg.querySelectorAll(q)));
+  const one = (/** @type {string} */ q) => /** @type {SVGElement} */ (svg.querySelector(q));
+  const rods = all('.cw-rod').sort((a, b) => Number(a.dataset.rod) - Number(b.dataset.rod));
+  const steam = one('.cw-steam'), bubbles = all('.cw-bub'), patterns = all('.cw-bubbles');
+  const pin = one('.cw-pin'), halo = one('.cw-halo'), coreGlow = one('.cw-coreglow');
+  const risers = all('.cw-riser-c'), flows = all('.cw-flow'), impeller = one('.cw-impeller'), wire = one('.cw-wire');
+
+  /** @type {WeakMap<Element, Record<string, string>>} */
+  const shown = new WeakMap();
+  /** @param {Element} node @param {string} name @param {string} value */
+  const set = (node, name, value) => {
+    let m = shown.get(node);
+    if (!m) shown.set(node, m = {});
+    if (m[name] === value) return;
+    m[name] = value;
+    node.setAttribute(name, value);
+  };
+  /** @param {Element[]} nodes @param {string} name @param {string} value */
+  const setAll = (nodes, name, value) => { for (const n of nodes) set(n, name, value); };
+  const f1 = (/** @type {number} */ x) => x.toFixed(1);
+  const f2 = (/** @type {number} */ x) => x.toFixed(2);
+
+  let visible = true;
+  if (typeof IntersectionObserver !== 'undefined') {
+    new IntersectionObserver((e) => { visible = e[e.length - 1].isIntersecting; }).observe(host);
   }
+  const still = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)');
+  let phase = 0, rise = 0, last = 0, lastMove = 0;
+
+  return {
+    svg,
+    /**
+     * @param {View} v
+     * @param {number} now ms (performance.now)
+     * @param {boolean} [moving] false while paused or over: the flow stops moving
+     */
+    update(v, now, moving = true) {
+      const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+      last = now;
+      // The lid is a CSS transition, so it plays out after the last frame.
+      svg.classList.toggle('melt', v.meltdown);
+      if (!visible) return;
+      // The motion steps at about 30 Hz: half the repaints, and it still reads as flowing.
+      const animate = moving && !(still && still.matches);
+      if (animate) {
+        phase = (phase + dt * 12 * v.flow) % 1500;
+        rise = (rise + dt * (4 + 10 * Math.min(1, v.steam * 2))) % 1320;
+      }
+      const tick = animate && now - lastMove >= 30;
+      if (tick) lastMove = now;
+
+      v.rods.forEach((x, k) => set(rods[k], 'transform', `translate(0 ${f1(CORE.top + x * H)})`));
+
+      // Boiling: the boiling line falls as steam rises, the steam above it
+      // thickens, and the bubbles crowd closer and grow.
+      const hh = H * Math.max(0.04, Math.min(1, (v.steam - 0.02) / 0.6));
+      set(steam, 'height', f1(hh));
+      set(steam, 'fill-opacity', f2(Math.min(1, 0.3 + v.steam * 1.4)));
+      const density = v.steam < 0.2 ? 0 : v.steam < 0.45 ? 1 : 2;
+      for (const b of bubbles) {
+        set(b, 'y', f1(CORE.top + hh * 0.15));
+        set(b, 'height', f1(hh * 0.95));
+        set(b, 'fill', `url(#cw-b${density + 1})`);
+        set(b, 'opacity', v.steam < 0.03 ? '0' : '1');
+      }
+      if (tick) set(patterns[density], 'patternTransform', `translate(0 ${f1(-(rise % BUBBLE_TILE[density]))})`);
+
+      // Fuel: dull red to white with temperature, a halo, and the graphite glowing.
+      const t = Math.round(v.temp / 5) * 5;
+      const fc = fuelColor(t);
+      const glow = Math.max(0, Math.min(1, (t - 350) / 1100));
+      set(pin, 'stroke', fc);
+      set(halo, 'stroke', fc);
+      set(halo, 'stroke-opacity', f2(0.15 + 0.6 * glow));
+      set(halo, 'stroke-width', f1(4 + 5 * glow));
+      set(coreGlow, 'fill-opacity', f2(0.6 * glow * glow));
+      setAll(risers, 'stroke', mix('#2f86b8', '#e6e6dc', Math.round(Math.min(1, v.steam * 1.6) * 20) / 20));
+
+      // Flow: the dashes in the pipes and the pump's impeller, at the pumps' speed.
+      if (tick) {
+        setAll(flows, 'stroke-dashoffset', f1(-phase));
+        set(impeller, 'transform', `rotate(${Math.round(phase * 8) % 360} 326 170)`);
+      }
+      setAll(flows, 'stroke-opacity', v.flow > 0.02 ? '0.55' : '0');
+
+      // The line out to the grid, live with output.
+      set(wire, 'stroke', v.power > 0.02 ? C.wire : '#5c5848');
+      set(wire, 'stroke-width', f1(1.2 + 1.4 * Math.min(1, v.power)));
+    },
+  };
 }

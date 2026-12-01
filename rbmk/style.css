@@ -79,7 +79,7 @@ header .home { color: var(--dim); text-decoration: none; font-size: 20px; }
   padding: 12px 16px;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-areas:
-    "watch    teletype"
+    "watch    cutaway"
     "gauges   teletype"
     "lamps    teletype"
     "controls teletype"
@@ -212,6 +212,20 @@ header .home { color: var(--dim); text-decoration: none; font-size: 20px; }
 #az5 { background: #8a1e14; border-color: #c03526; font-weight: 700; letter-spacing: 0.08em; padding: 10px 18px; }
 button.step { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 
+/* The cutaway (src/cutaway.js): a wall chart, so it sits in the panel's frame
+   with a thin margin. The lid lifts on a meltdown as a CSS transition, so it
+   plays out after the shift's last frame. */
+.app .cutaway-box { grid-area: cutaway; padding: 6px; contain: layout paint; }
+/* Its own layer: redrawing the cutaway doesn't repaint the panel, or the reverse. */
+.cutaway { display: block; width: 100%; height: auto; will-change: transform; }
+.cutaway .cw-lid { transform-origin: 134px 64px; transition: transform 0.9s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.cutaway .cw-burst { opacity: 0; transition: opacity 0.4s; }
+.cutaway.melt .cw-lid { transform: translate(18px, -34px) rotate(-9deg); }
+.cutaway.melt .cw-burst { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .cutaway .cw-lid, .cutaway .cw-burst { transition: none; }
+}
+
 .teletype { grid-area: teletype; display: flex; flex-direction: column; min-height: 0; }
 /* The teletype prints on paper: black, red for trouble, blue for orders. */
 #teletype {
@@ -318,7 +332,7 @@ dialog menu button { min-height: 44px; white-space: nowrap; }
     padding: 10px 12px;
     align-content: start;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "gauges" "lamps" "teletype" "debug";
+    grid-template-areas: "gauges" "lamps" "cutaway" "teletype" "debug";
     -webkit-overflow-scrolling: touch;
   }
   #teletype { max-height: none; }
@@ -363,7 +377,7 @@ dialog menu button { min-height: 44px; white-space: nowrap; }
     align-content: start;
   }
   .app section { padding: 6px 10px; }
-  .teletype, .debug { display: none; }
+  .teletype, .debug, .app .cutaway-box { display: none; }
   #watch { gap: 3px; align-self: start; }
   .window { padding: 1px 4px; }
   .window.small { padding: 1px 3px; }

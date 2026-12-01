@@ -1,7 +1,8 @@
 // Plays Prompt Critical's test panel in a browser and checks the interface:
 // controls reach the reactor, the short-period warning (and that nothing presses
 // AZ-5 for you), pause, the AZ-5 cover, the end screen, a shift left untended
-// until the operator is sacked, and the phone layouts (portrait and landscape).
+// until the operator is sacked, a meltdown, the cutaway (where it sits in each
+// layout, and that it follows the rods), and the phone layouts (portrait and landscape).
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1)
 // and Playwright (preinstalled in Claude Code cloud sessions).
@@ -30,6 +31,12 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     return { p, ctx };
   };
   const dbg = (p) => p.evaluate(() => promptCriticalDebug());
+  // The cutaway's six drawn rods: how far down each is drawn (translate y, 72 out to 158 in).
+  const drawn = (p) => p.evaluate(() => [...document.querySelectorAll('#cutaway .cw-rod')]
+    .sort((a, b) => a.dataset.rod - b.dataset.rod)
+    .map((g) => Number(g.getAttribute('transform').match(/translate\(0 ([\d.]+)\)/)[1])));
+  const sum = (a) => a.reduce((x, y) => x + y, 0);
+  const rect = (p, q) => p.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }; }, q);
   const until = async (p, fn, what, ms = 20000) => {
     const end = Date.now() + ms;
     while (Date.now() < end) { const s = await dbg(p); if (fn(s)) return s; await p.waitForTimeout(50); }
@@ -49,6 +56,15 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(s.running, 'running after Start');
     check((await p.locator('#teletype li').count()) >= 2, 'teletype prints the shift start and the first order');
     if (shots) await p.screenshot({ path: `${shots}/desktop.png` });
+    // The cutaway sits above the teletype, in its column, and draws the rods where they are.
+    const cw = await rect(p, '#cutaway'), tt = await rect(p, '.teletype');
+    check(cw.height > 150 && cw.bottom <= tt.top && Math.abs(cw.left - tt.left) < 1 && Math.abs(cw.width - tt.width) < 1,
+      `desktop: the cutaway is above the teletype (${Math.round(cw.width)}×${Math.round(cw.height)})`);
+    // Paused, so the drawing and the reactor are the same moment.
+    const drawnTenths = async () => sum((await drawn(p)).map((v) => (v - 72) / 86));
+    const pausedRods = async () => { await p.keyboard.press('p'); await p.waitForTimeout(100); const r = (await dbg(p)).reactor.rods; const d = await drawnTenths(); await p.keyboard.press('p'); return [r, d]; };
+    let [rodsNow, tenths] = await pausedRods();
+    check(Math.abs(tenths - rodsNow / 10) < 0.02, `the cutaway draws the rods in: ${rodsNow.toFixed(2)} rods, ${tenths.toFixed(3)} drawn rods`);
 
     const r0 = Math.round(s.reactor.rodsTarget);
     for (let i = 0; i < 3; i++) await p.keyboard.press('ArrowDown');
@@ -72,6 +88,8 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check((await p.getAttribute('#p-ghost', 'class')).includes('bad'), 'a power surge lights the warning and turns the diamond red');
     s = await dbg(p);
     check(s.reactor.status === 'running', 'nothing presses AZ-5 for you');
+    [rodsNow, tenths] = await pausedRods();
+    check(rodsNow < r0 - 1 && Math.abs(tenths - rodsNow / 10) < 0.02, `the cutaway's rods follow a withdrawal: ${rodsNow.toFixed(2)} rods, ${tenths.toFixed(3)} drawn`);
     await p.locator('#rods').fill(String(r0 + 5));
     await p.waitForSelector('#l-period:not(.on), #l-period.amber', { timeout: 10000 });
     s = await dbg(p);
@@ -126,9 +144,16 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.keyboard.press('Enter');
     s = await until(p, (x) => x.reactor.status !== 'running', 'AZ-5 scrams');
     check(s.reactor.status === 'scramming' || s.reactor.status === 'shutdown', `AZ-5: ${s.reactor.status}`);
+    await p.waitForTimeout(1500);
+    const mid = await drawn(p);
+    // The rods that were fully out move as one (the one part-way in is ahead of them).
+    const outY = Math.min(...mid);
+    check(mid.filter((y) => Math.abs(y - outY) < 0.05).length >= 2 && outY > 73 && outY < 157,
+      `on AZ-5 the withdrawn rods travel together (${mid.map((y) => y.toFixed(1)).join(' ')})`);
     check(await p.isDisabled('#rods'), 'controls lock after AZ-5');
     s = await until(p, (x) => x.over, 'shift ends once the rods are in (~8 s)', 20000);
     await p.waitForSelector('#end[open]');
+    check((await drawn(p)).every((y) => Math.abs(y - 158) < 0.05), 'after AZ-5, the cutaway shows every rod in');
     const title = await p.textContent('#end-title');
     const want = { heroic: 'DECORATED FOR HEROISM', sacked: 'SACKED', sabotage: 'PUT ON TRIAL FOR SABOTAGE' }[s.verdict];
     check(Boolean(want) && title === want, `end screen: ${title} (verdict ${s.verdict})`);
@@ -150,6 +175,23 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.waitForSelector('#end[open]');
     const title = await p.textContent('#end-title');
     check(s.shift.status === 'sacked' && title === 'SACKED', `untended: ${title} after ${(s.reactor.clock / 3600).toFixed(1)} game h`);
+    await ctx.close();
+  }
+
+  // 2a. A meltdown: every rod pulled at once. The cutaway's lid lifts before the end screen.
+  {
+    const { p, ctx } = await open({ width: 1200, height: 860 }, 'seed=7');
+    await p.click('#start-go');
+    await until(p, (x) => x.ticks > 30, 'ticks');
+    await p.locator('#rods').fill('0');
+    const s = await until(p, (x) => x.reactor.status === 'meltdown', 'a meltdown with every rod out', 40000);
+    check(s.reactor.status === 'meltdown', `pulling every rod melts the reactor (${s.reactor.cause})`);
+    await p.waitForTimeout(1100); // the lid's transition
+    const lid = await p.evaluate(() => [document.querySelector('#cutaway svg').classList.contains('melt'), getComputedStyle(document.querySelector('#cutaway .cw-lid')).transform]);
+    check(lid[0] && !['none', 'matrix(1, 0, 0, 1, 0, 0)'].includes(lid[1]), `the cutaway's lid lifts on a meltdown (${lid[1]})`);
+    await p.click('#end-new');
+    await until(p, (x) => x.running, 'a new shift');
+    check(!(await p.evaluate(() => document.querySelector('#cutaway svg').classList.contains('melt'))), 'a new shift puts the lid back');
     await ctx.close();
   }
 
@@ -271,6 +313,10 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const scrolls = await p.evaluate(() => { const m = document.getElementById('panel'); return m.scrollHeight > m.clientHeight; });
     check(scrolls, `${w}×${h}: the instruments scroll between the pinned order and the dock`);
     check((await p.textContent('#s-last')).includes('DISPATCH'), `${w}×${h}: the ticker shows the latest teletype line`);
+    // The cutaway scrolls with the instruments, below the lamps and above the teletype, full width.
+    const [cw, lamps, tt, panel] = [await rect(p, '#cutaway'), await rect(p, '.lamps'), await rect(p, '.teletype'), await rect(p, '#panel')];
+    check(cw.top >= lamps.bottom && cw.bottom <= tt.top && cw.width >= panel.width - 30 && cw.height > 100,
+      `${w}×${h}: the cutaway is below the lamps, above the teletype (${Math.round(cw.width)}×${Math.round(cw.height)})`);
 
     // How to play is pages that never scroll, and opens on the first.
     await p.click('#btn-rules');
@@ -345,6 +391,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(small.length === 0, `${w}×${h}: tap targets at least 44 px tall${small.length ? ` (short: ${small.join(' ')})` : ''}`);
     const slider = await p.evaluate(() => document.getElementById('rods').getBoundingClientRect().width);
     check(slider >= 100, `${w}×${h}: the rods slider is at least 100 px wide (${Math.round(slider)})`);
+    check(!(await p.isVisible('#cutaway')), `${w}×${h}: no cutaway sideways`);
     check((await p.textContent('#s-last')).includes('DISPATCH'), `${w}×${h}: the ticker shows the latest teletype line`);
     // The opened AZ-5 cover lies flat in empty space, never over a control.
     await p.click('#cover');

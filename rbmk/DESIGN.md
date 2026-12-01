@@ -825,7 +825,16 @@ shift (the default setting).
   (announced an order ahead), an urgent rise from a healthy state, or a
   turbine trip. Herrings never move the schedule: an urgent rise or a
   test takes a whole clear order (or becomes a turbine trip), and the
-  next order's ramp comes out of its own hold.
+  next order's ramp comes out of its own hold. Herrings are also an hour
+  clear of one another, and a herring with no room left is dropped. At
+  first nothing kept them apart: over seeds 1–1000, 103 nights had two
+  on the same minute (74 of them two turbine trips: twice the pressure
+  rise), 69 had a bus loss or turbine trip inside an urgent rise or a
+  test, and most nights with several herrings showed them as one
+  moment. Spaced, the herrings placed fell from 1765 to 1481, but
+  nights with two or three separate moments rose from 264 to 433. The
+  night's balance barely moved (seeds 1–200: human 79.4 to 80.0 on
+  Hard, cautious unchanged, herrings still never deadly).
 - **A postponement is news, not a plan.** The pit order ends at the time
   the test was announced for; the postponement reaches the teletype then,
   with a fresh order to hold the same target to the new time. (At first

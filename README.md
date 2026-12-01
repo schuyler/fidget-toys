@@ -1,11 +1,12 @@
 # fidget-toys
 
-Experiments in smol browser strategy gaming. JavaScript games, one per directory, no fancy build pipeline.
+Experiments in casual browser gaming. JavaScript games, one per directory, no fancy build pipeline.
 
 - [Dot Army](dot-army/) — two swarms of dots fight over spawn points. You vs the CPU, or another person online.
 - [Wooden Ships](wooden-ships/) — a two-ship sailing duel. You steer, the wind sets your speed. You vs the CPU, or another person online.
 - [Outleap](outleap/) — jump fleets across a spiral galaxy, hunting for seven hidden relics. Turn-based. You vs the CPU, or another person online.
 - [Star Troopers](star-troopers/) — turn-based squad tactics, after SPI's *StarSoldier* (1977). Plot every trooper's orders in secret, then watch them play out. You vs the CPU, or another person online. Still being balanced: it's here to be playtested.
+- [Prompt Critical](rbmk/) — run a Soviet nuclear reactor through an eight-hour night shift, in real time. Meet the dispatcher's power orders, keep the reactor out of runaway, and think twice before pressing AZ-5. Single player. Nobody has playtested it yet.
 
 Every two-player game is one player per device: there's no pass-and-play. Online games go through a small relay in [multiplayer/](multiplayer/).
 

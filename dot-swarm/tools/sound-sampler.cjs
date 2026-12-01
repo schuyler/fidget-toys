@@ -28,7 +28,7 @@ const SEED = process.env.SEED === 'random' ? null : Number(process.env.SEED ?? 1
 const COMPARE = process.env.COMPARE;
 if (COMPARE && SEED === null) { console.error('COMPARE needs a seed: leave SEED unset or give a number'); process.exit(2); }
 // A render may differ from the reference by 2 LSB of 16-bit samples, or 0.05%
-// of its peak if that is more (a gain such as VOLUME is rounded), and by
+// of the reference's peak if that is more (a gain such as VOLUME is rounded), and by
 // 0.1 dB in level.
 const TOLERANCE_LSB = 2, TOLERANCE_REL = 0.0005, TOLERANCE_DB = 0.1;
 let failed = false;
@@ -56,15 +56,12 @@ const SCENES = {
   },
 };
 
-/** A peak as a 16-bit sample value. @param {number} peak 0–1 */
-const ref32767 = (peak) => peak * 32767;
-
 /**
  * Compares two of this tool's WAVs, allowing the second to be a little later
  * than the first (the shared output chain's compressor looks ahead 6 ms, so
  * the same sound arrives about 264 samples late): finds the delay that fits
  * best, then reports the largest sample difference there and the change in
- * level. @param {Buffer} a the new render @param {Buffer} b the reference
+ * level, and the reference's peak (its tolerance scales with it). @param {Buffer} a the new render @param {Buffer} b the reference
  */
 function compareWavs(a, b) {
   if (a.length !== b.length) return null;
@@ -79,12 +76,13 @@ function compareWavs(a, b) {
     err /= n - lag;
     if (err < best.err) best = { lag, err };
   }
-  let max = 0, sx = 0, sy = 0;
+  let max = 0, sx = 0, sy = 0, refPeak = 0;
   for (let i = best.lag; i < n; i++) {
     max = Math.max(max, Math.abs(x[i] - y[i - best.lag]));
+    refPeak = Math.max(refPeak, Math.abs(y[i - best.lag]));
     sx += x[i] * x[i]; sy += y[i - best.lag] * y[i - best.lag];
   }
-  return { max, db: sx > 0 && sy > 0 ? 10 * Math.log10(sx / sy) : 0, lag: best.lag / 2 };
+  return { max, refPeak, db: sx > 0 && sy > 0 ? 10 * Math.log10(sx / sy) : 0, lag: best.lag / 2 };
 }
 
 (async () => {
@@ -162,7 +160,7 @@ function compareWavs(a, b) {
     if (COMPARE) {
       const ref = path.join(COMPARE, `${name}.wav`);
       const d = fs.existsSync(ref) ? compareWavs(wavBytes, fs.readFileSync(ref)) : null;
-      const off = d !== null && (d.max > Math.max(TOLERANCE_LSB, TOLERANCE_REL * ref32767(b64.peak)) || Math.abs(d.db) > TOLERANCE_DB);
+      const off = d !== null && (d.max > Math.max(TOLERANCE_LSB, TOLERANCE_REL * d.refPeak) || Math.abs(d.db) > TOLERANCE_DB);
       note += d === null ? ', COMPARE: no matching render'
         : `, delay ${d.lag} samples, max diff ${d.max} LSB, level ${d.db >= 0 ? '+' : ''}${d.db.toFixed(2)} dB${off ? ' (DIFFERS)' : ''}`;
       if (d === null || off) failed = true;

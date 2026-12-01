@@ -15,6 +15,9 @@
 // the order they are built in is part of a game's sound: Wooden Ships reads
 // `white`, `brown` and `echoIn` in that order when it is created, as it
 // always built them. Changing that order changes every sample.
+//
+// So take only what a game uses: destructure the returned object. Spreading
+// it ({...core}), or listing its keys, reads all three and builds them.
 
 /**
  * @param {BaseAudioContext} ctx

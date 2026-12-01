@@ -18,6 +18,9 @@
 //
 // Usage: node star-troopers/tools/jitter.js [maps] [gamesPerMap] j=0,1,2,4,8 [key=value ...]
 //   cpu=, forces=, terrain=, swarms=off, seed=N  as for fairness.js
+//   flip=1       then turn the whole map over top to bottom, so the sides swap
+//                halves (the troopers stay put: side 0 still starts at the bottom).
+//                If the lean is in the terrain, each map's result flips with it.
 //   out=prefix   save each j's per-map results to prefix-j<j>.json (for map-features.js)
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
@@ -26,7 +29,7 @@ import { fileURLToPath } from 'node:url';
 import { createGame, resolveTurn, DRAW, CLEAR, URBAN } from '../src/sim.js';
 import { createAI } from '../src/ai.js';
 import { createRng } from '../src/rng.js';
-import { rowOf, hexDist, axialToIndex } from '../src/hex.js';
+import { rowOf, hexDist, axialToIndex, reflect } from '../src/hex.js';
 import { paramsFor, DEFAULT_SETTINGS } from '../src/settings.js';
 
 const FACTIONS = ['terrans', 'orrin', 'vell'];
@@ -35,7 +38,7 @@ const FACTIONS = ['terrans', 'orrin', 'vell'];
  * The mirrored map for this seed, with side 0's half jittered by up to j.
  * Returns the game and how far, on average, its clumps moved.
  */
-export function jitteredGame(/** @type {any} */ params, /** @type {number} */ j, /** @type {number} */ seed) {
+export function jitteredGame(/** @type {any} */ params, /** @type {number} */ j, /** @type {number} */ seed, flip = false) {
   const base = createGame(params);
   const { grid } = base;
   const mid = (grid.H - 1) >> 1;
@@ -84,19 +87,19 @@ export function jitteredGame(/** @type {any} */ params, /** @type {number} */ j,
     at.forEach((c, k) => { terrain[c] = ty[k]; });
   }
   const layout = {
-    terrain: Array.from(terrain, (t, c) => /** @type {[number, number]} */ ([c, t])),
+    terrain: Array.from(terrain, (t, c) => /** @type {[number, number]} */ ([flip ? reflect(grid, c) : c, t])),
     troopers: base.troopers.map((t) => ({ side: t.side, faction: t.faction, cell: t.cell, air: t.air, leader: t.leader, dugIn: t.dugIn, shock: t.shock })),
-    victory: base.victory,
+    victory: base.victory.map((v) => ({ ...v, cell: flip ? reflect(grid, v.cell) : v.cell })),
   };
   return { game: createGame(params, layout), moved: clumps.length ? moved / clumps.length : 0 };
 }
 
 function playMap(/** @type {any} */ job) {
-  const { settings, seed, faction, games, j } = job;
+  const { settings, seed, faction, games, j, flip } = job;
   const params = paramsFor({ ...settings, you: faction, enemy: faction }, seed, { swarms: settings.swarms !== 'off' });
   const out = { seed, faction, w0: 0, w1: 0, draws: 0, turns: 0, moved: 0 };
   for (let k = 0; k < games; k++) {
-    const { game, moved } = jitteredGame(params, j, seed);
+    const { game, moved } = jitteredGame(params, j, seed, flip);
     out.moved = moved;
     game.rng = createRng((seed * 7919 + k * 104729 + 1) >>> 0);
     const ais = [0, 1].map((side) => createAI(side, (seed * 31 + k * 977 + side * 7 + 1) >>> 0, { level: settings.cpu }));
@@ -124,13 +127,14 @@ if (!isMainThread) {
 } else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const nMaps = Number(args[0] ?? 240), games = Number(args[1] ?? 20);
-  let first = 90000, js = [0, 2], out = '';
+  let first = 90000, js = [0, 2], out = '', flip = false;
   const settings = { ...DEFAULT_SETTINGS, cpu: 'hard' };
   for (const kv of args.slice(2)) {
     const [k, v] = kv.split('=');
     if (k === 'seed') first = Number(v);
     else if (k === 'j') js = v.split(',').map(Number);
     else if (k === 'out') out = v;
+    else if (k === 'flip') flip = v === '1';
     else /** @type {any} */ (settings)[k] = v;
   }
   const threads = Math.min(availableParallelism(), 8);
@@ -138,20 +142,20 @@ if (!isMainThread) {
   /** @type {Record<string, any>} */
   const rows = {};
   for (const j of js) {
-    const jobs = Array.from({ length: nMaps }, (_, m) => ({ settings, seed: first + m, faction: FACTIONS[m % 3], games, j }));
+    const jobs = Array.from({ length: nMaps }, (_, m) => ({ settings, seed: first + m, faction: FACTIONS[m % 3], games, j, flip }));
     const chunks = Array.from({ length: threads }, (_, i) => jobs.filter((_, k) => k % threads === i));
     const results = (await Promise.all(chunks.map((c) => new Promise((resolve, reject) => {
       const w = new Worker(fileURLToPath(import.meta.url), { workerData: { jobs: c } });
       w.on('message', resolve);
       w.on('error', reject);
     })))).flat();
-    if (out) writeFileSync(`${out}-j${j}.json`, JSON.stringify({ settings, ai: {}, over: {}, games, jitter: j, maps: results }));
+    if (out) writeFileSync(`${out}-j${j}${flip ? '-flip' : ''}.json`, JSON.stringify({ settings, ai: {}, over: {}, games, jitter: j, flip, maps: results }));
     const s = spread(results, games);
     const draws = results.reduce((a, m) => a + m.draws, 0), turns = results.reduce((a, m) => a + m.turns, 0);
-    rows[`j=${j}`] = { 'clumps moved (cells)': +(results.reduce((a, m) => a + m.moved, 0) / results.length).toFixed(1),
+    rows[`j=${j}${flip ? ' flipped' : ''}`] = { 'clumps moved (cells)': +(results.reduce((a, m) => a + m.moved, 0) / results.length).toFixed(1),
       'side 0': `${Math.round(100 * s.mean)}%`, 'spread vs chance': +s.index.toFixed(2), 'lean (points)': Math.round(s.lean),
       'maps 80/20 or worse': `${Math.round(100 * s.lopsided)}%`, draws: `${Math.round((100 * draws) / (results.length * games))}%`, turns: +(turns / (results.length * games)).toFixed(1) };
-    console.log(`j=${j}: ${JSON.stringify(rows[`j=${j}`])}`);
+    console.log(`j=${j}${flip ? ' flipped' : ''}: ${JSON.stringify(rows[`j=${j}${flip ? ' flipped' : ''}`])}`);
   }
   console.table(rows);
   console.log(`${nMaps} maps, ${games} games each. By chance alone the spread is 1.0, give or take about ${(Math.sqrt(2 / (nMaps - 1))).toFixed(2)}.`);

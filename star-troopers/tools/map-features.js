@@ -14,11 +14,14 @@
 // first file's maps and scored on the other file's, a check on maps it
 // never saw.
 //
+// Results from `jitter.js ... out=` work too: the maps are rebuilt jittered.
+//
 // Usage: node star-troopers/tools/map-features.js results.json [faction=...] [test=other.json]
 import { readFileSync } from 'node:fs';
 import { createGame, isCover, los, enterCost, TERRAIN_VALUE, MOUNTAIN, URBAN, FOREST, CLEAR } from '../src/sim.js';
 import { rowOf, hexDist } from '../src/hex.js';
 import { paramsFor } from '../src/settings.js';
+import { jitteredGame } from './jitter.js';
 
 const [file, ...rest] = process.argv.slice(2);
 const opt = Object.fromEntries(rest.map((kv) => kv.split('=')));
@@ -109,7 +112,9 @@ const predict = (/** @type {number[]} */ b, /** @type {number[]} */ x) => b[0] +
 /** Each map's side-0 win rate and side-0-minus-side-1 features. */
 function measure(/** @type {any} */ d) {
   return d.maps.filter((/** @type {any} */ m) => !only || m.faction === only).map((/** @type {any} */ m) => {
-    const game = createGame({ ...paramsFor({ ...d.settings, you: m.faction, enemy: m.faction }, m.seed, { swarms: d.settings.swarms !== 'off' }), ...d.over });
+    const params = { ...paramsFor({ ...d.settings, you: m.faction, enemy: m.faction }, m.seed, { swarms: d.settings.swarms !== 'off' }), ...d.over };
+    // results from jitter.js: rebuild the jittered map, not the plain one
+    const game = d.jitter != null ? jitteredGame(params, d.jitter, m.seed, !!d.flip).game : createGame(params);
     const f0 = features(game, 0), f1 = features(game, 1);
     const diff = Object.fromEntries(Object.keys(f0).map((k) => [k, /** @type {any} */ (f0)[k] - /** @type {any} */ (f1)[k]]));
     return { rate: (m.w0 + m.draws / 2) / d.games, diff };

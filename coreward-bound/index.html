@@ -70,40 +70,45 @@
 
   <dialog id="rules" aria-label="How to play">
     <form method="dialog">
-      <section class="page">
-        <h2>The goal</h2>
-        <p>Seven powerful artifacts of the ancient Precursors are scattered around the galaxy. Expand your faction among the stars, and secure four Precursor relics or crush your opponents to achieve victory. You are playing as the <b class="you" id="rules-faction">Terrans</b>. Against the CPU you move first; online, the host does, and each turn has a clock (it ends your turn when it runs out).</p>
-        <p>During your turn, you may issue orders to move fleets, build and expand settlements, and research techs. <b>Next</b> will take you to the next fleet or settlement awaiting instructions. Each order happens as soon as you give it; tap <b>End turn</b> when you're done.</p>
-        <p>Explore the galaxy to discover new systems. Your sensors pick up the presence of your opposition, but not the precise number of their forces.</p>
-      </section>
-      <section class="page" hidden>
-        <h2>Jumping</h2>
-        <p>Interstellar jumps can be unpredictable. Tap a fleet and then select its destination to see the odds of its safely arriving there in one jump. A missed jump can scatter a fleet, or worse.</p>
-        <p>Settlements provide StarGates that guide navigation: departing fleets can attempt longer jumps, and arriving fleets land more safely. A fleet jumping from one settlement to the next can traverse the galaxy quite quickly.</p>
-      </section>
-      <section class="page" hidden>
-        <h2>Settlements and Techs</h2>
-        <p>Establish new settlements by expending two ships there. The galactic arms are more suitable for habitation, the periphery less so, and the voids and galactic core not at all.</p>
-        <p>A settlement supplies resources equal to its value each turn. Use resources to build fleets, and expend fleets to grow settlements and discover techs. A settlement founded or captured this turn can't build, grow, assist fleet navigation, or receive Precursor relics until your next turn.</p>
-        <p>New Techs enhance your faction's capabilities: Reach extends fleet and sensor range, Focus improves jump accuracy, Industry accelerates fleet construction, and Force improves combat effectiveness.</p>
-        <p>Concentrating your fleets adds logistical complexity, costing one resource per turn for each fleet in a system beyond the first 3.</p>
-      </section>
-      <section class="page" hidden>
-        <h2>Relics, the core and fights</h2>
-        <p><b>Relics</b> appear on the centre hex and the six around it. Land on one and hold it through your rival's turn to pick it up, then jump to any of your settlements. A stack carries one relic and can't chain-jump. A new relic appears 3 rounds after one is picked up.</p>
-        <p><b>The core</b> is the bright middle of the galaxy. Nothing can be settled there, and every fleet that ends a turn there is destroyed on a roll of 1 in 6.</p>
-        <p><b>Fights</b> happen when you jump onto a rival stack, and go on until one side is gone. Land on an undefended rival settlement to try to take it; stay to keep trying.</p>
-        <p><b>Dust lanes</b> (brown walls) block sight and jumps, except one-hex hops and jumps between your own settlements. Beacons make jumps aimed at them more accurate.</p>
-      </section>
-      <div class="pager">
-        <button type="button" id="page-prev" aria-label="Previous page">←</button>
-        <span id="page-num">1 / 4</span>
-        <button type="button" id="page-next" aria-label="Next page">→</button>
+      <div class="pages">
+        <section class="page">
+          <h2>The Goal</h2>
+          <p>Seven powerful artifacts of the ancient Precursors are scattered around the galaxy. Expand your faction among the stars, and secure four Precursor relics or crush your opponents to achieve victory. You are playing as the <b class="you" id="rules-faction">Terrans</b>.</p>
+          <p>During your turn, issue orders to move fleets, build and expand settlements, and research techs. Each is carried out at once. <b>Next</b> finds the next fleet or settlement awaiting instructions; tap <b>End turn</b> when you're done.</p>
+          <p>Explore the galaxy to discover new systems. Your sensors pick up the presence of your opposition, but not the precise number of their forces.</p>
+        </section>
+        <section class="page" hidden>
+          <h2>Jumping</h2>
+          <p>Interstellar jumps are unpredictable. Tap a fleet, then its destination, to see the odds of arriving on target. A missed jump can scatter a fleet, or worse.</p>
+          <p>Settlements provide StarGates: fleets can attempt longer jumps from them, and land more safely at them. Hopping from one settlement to the next, a fleet can cross the galaxy in a single turn.</p>
+          <p>Dust lanes block sensors and jumps. Bright beacon stars steady jumps aimed at them.</p>
+        </section>
+        <section class="page" hidden>
+          <h2>Settlements and Techs</h2>
+          <p>Two fleets can found a settlement. The galactic arms are the most habitable, the periphery less so, the voids and the core not at all.</p>
+          <p>Settlements supply resources each turn, more as they grow. Resources build fleets; fleets grow settlements and discover techs. A new or captured settlement needs a turn to get going.</p>
+          <p>Each tech improves your Reach, Focus, Industry or Force.</p>
+          <p>Massing more than three fleets in one system strains your supply lines.</p>
+        </section>
+        <section class="page" hidden>
+          <h2>Relics and Rivals</h2>
+          <p>Relics lie hidden until your fleets come near. Hold a relic's system through your rival's turn to claim it, then bring it to one of your settlements. Whatever you hold, your rival can take.</p>
+          <p>Jump onto a rival fleet to fight it to the finish. Land on an undefended rival settlement to try to capture it.</p>
+          <p>Not every system is empty: unaligned factions guard their territory, and raid fleets that come too close. They can be conquered.</p>
+          <p>The galactic core is deadly. Nothing can settle there, and fleets that linger may not survive.</p>
+          <p class="hint">Learn more about the game from the full <a href="https://github.com/schuyler/fidget-toys/blob/main/coreward-bound/RULES.md" target="_blank" rel="noopener">rule set</a>.</p>
+        </section>
       </div>
-      <p class="hint">Drag to pan, pinch or scroll to zoom. <a href="https://github.com/schuyler/fidget-toys/blob/main/coreward-bound/RULES.md" target="_blank" rel="noopener">Full rules</a>, for the curious.</p>
-      <menu>
-        <button value="back" class="primary">Back</button>
-      </menu>
+      <div class="rules-foot">
+        <div class="pager">
+          <button type="button" id="page-prev" aria-label="Previous page">←</button>
+          <span id="page-num">1 / 4</span>
+          <button type="button" id="page-next" aria-label="Next page">→</button>
+        </div>
+        <menu>
+          <button value="back" class="primary">Back</button>
+        </menu>
+      </div>
     </form>
   </dialog>
 

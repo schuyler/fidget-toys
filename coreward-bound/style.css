@@ -239,10 +239,14 @@ dialog.menu h1 { margin: 0 0 18px; font-size: 28px; letter-spacing: 0.5px; }
 
 .page p { margin: 6px 0; font-size: 14px; line-height: 1.4; color: var(--muted); }
 .page b { color: var(--text); }
-.page[hidden] { display: none; }
+.pages { display: grid; }
+.pages > .page { grid-area: 1 / 1; }
+.pages > .page[hidden] { display: block; visibility: hidden; }
+.rules-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.rules-foot menu { margin: 0; }
 .icon-key { white-space: nowrap; }
 .icon-key.gold { color: var(--gold); }
-.pager { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 8px 0 4px; font-size: 14px; color: var(--muted); }
+.pager { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); }
 .pager button { width: 40px; height: 32px; border-radius: 8px; border: 1px solid var(--edge); background: var(--bg); }
 .pager button:disabled { opacity: 0.4; cursor: default; }
 

@@ -4,7 +4,7 @@ Experiments in smol browser strategy gaming. JavaScript games, one per directory
 
 - [Dot Army](dot-army/) — two swarms of dots fight over spawn points. You vs the CPU, or another person online.
 - [Wooden Ships](wooden-ships/) — a two-ship sailing duel. You steer, the wind sets your speed. You vs the CPU, or another person online.
-- [Outleap](outleap/) — jump fleets across a spiral galaxy and race to bring three relics home from the core. Turn-based. You vs the CPU, or another person online.
+- [Outleap](outleap/) — jump fleets across a spiral galaxy, hunting for seven hidden relics. Turn-based. You vs the CPU, or another person online.
 - [Star Troopers](star-troopers/) — turn-based squad tactics, after SPI's *StarSoldier* (1977). Plot every trooper's orders in secret, then watch them play out. You vs the CPU, or another person online. Still being balanced: it's here to be playtested.
 
 Every two-player game is one player per device: there's no pass-and-play. Online games go through a small relay in [multiplayer/](multiplayer/).

@@ -88,7 +88,7 @@ const key = (/** @type {number} */ cell, /** @type {boolean} */ air) => cell * 2
  * @param {number} seed
  * @param {{level?: 'easy'|'hard', bombAware?: boolean, fly?: boolean, landOnHex?: boolean, airDanger?: boolean, heightSight?: boolean,
  *   reserveWeight?: number, bombReserve?: boolean, keep?: number, keepFrom?: number, keepNear?: number, stayUp?: number, focusHexes?: number, margin?: number, swarmBombs?: number, hoverHeld?: number, style?: boolean,
- *   swarmPlan?: number, swarmShots?: number, swarmAssume?: number, swarmPass?: number, swarmJoin?: number, stackRisk?: number, swarmForms?: number, formWeight?: number, anchorKeep?: number, easySpot?: boolean, easyMargin?: number, easyTop?: number, easyStage?: number, easyHold?: boolean,
+ *   swarmPlan?: number, swarmShots?: number, swarmAssume?: number, swarmPass?: number, swarmJoin?: number, stackRisk?: number, swarmForms?: number, formWeight?: number, anchorKeep?: number, easySpot?: boolean, easyMargin?: number, easyTop?: number, easyStage?: number, easyHold?: number,
  *   onDecide?: (info: {trooper: Trooper, goal: number, chosen: any, cands: any[], threatAt: Map<number, number>}) => void}} [opts]
  *   fly: false keeps it on the ground (a walker, as the CPU was before
  *   flight). landOnHex, airDanger and heightSight are on unless switched
@@ -137,7 +137,7 @@ export function createAI(side, seed, opts = {}) {
   // (easySpot), only within easyMargin of the best, from the top easyTop.
   // (Experimental) plays that stage of each turn the Easy way, whatever the level.
   const easyStage = Number(opts.easyStage ?? 0);
-  const easyHold = !!opts.easyHold;
+  const easyHold = Number(opts.easyHold ?? 0);
   const easyPick = { spot: !!opts.easySpot, margin: Number(opts.easyMargin ?? Infinity), top: Number(opts.easyTop ?? 6) };
   /**
    * How it plays a faction against another: its STYLES entry and the
@@ -589,8 +589,10 @@ export function createAI(side, seed, opts = {}) {
       cands.sort((a, b) => b.score - a.score);
       const lvl = easyStage && game.stage === easyStage ? 'easy' : level;
       // (Experimental) Easy doesn't walk off a hex it should hold: when the
-      // best order ends on its goal on the ground, it picks among those.
-      const holds = easyHold && lvl === 'easy' && cands.length && cands[0].end === goal && !cands[0].air && game.victory.some((v) => v.cell === goal);
+      // best order ends on its goal on the ground, it picks among those
+      // (with chance easyHold).
+      const holds = easyHold > 0 && lvl === 'easy' && cands.length && cands[0].end === goal && !cands[0].air && game.victory.some((v) => v.cell === goal)
+        && (easyHold >= 1 || rng.int(100) < easyHold * 100);
       const pool = holds ? cands.filter((c) => c.end === goal && !c.air) : cands;
       const pick = inShot ? cands[0] : choose(pool, lvl, rng, margin, easyPick);
       opts.onDecide?.({ trooper: t, goal, chosen: pick, cands, threatAt });

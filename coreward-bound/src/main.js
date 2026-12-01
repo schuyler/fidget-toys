@@ -3,12 +3,12 @@
 
 import {
   createGame, act, preview, buildOptions, researchCost, stackAt, enemyAt, neutralAt, besieged, band, level, safeRange, relicsHeld,
-  TERRAIN_NAMES, TECH_NAMES, TECH_TYPES, TECH_EFFECTS, techType, isCore, stateHash, DRAW, VOID, NEUTRAL,
+  TERRAIN_NAMES, TECH_NAMES, TECH_TYPES, TECH_EFFECTS, techType, isCore, stateHash, DRAW, VOID, ARM, PERIPHERY, NEUTRAL,
 } from './sim.js';
 import { visible, foundNeutrals, knewNeutral, shown, heldCounts, fourths } from './knows.js';
 import { createAI } from './ai.js';
 import { createRenderer } from './render.js';
-import { civNames } from './names.js';
+import { civNames, neutralNames, SINGULAR } from './names.js';
 import { within } from './hex.js';
 import { PROTOCOL, checkDeal, checkAction } from './net.js';
 import { createOnline, STATUS_TEXT, ended } from '../../multiplayer/session.js';
@@ -31,6 +31,8 @@ for (const type of ['gesturestart', 'gesturechange']) {
 let YOU = 0, RIVAL = 1;
 /** Each civ's name, by civ, from the seed. Flavor only. */
 let civLabel = civNames(1);
+/** Each neutral system's name, by its cell, from the seed. Flavor only. @type {Map<number, string>} */
+let neutralLabel = new Map();
 
 // Settings the player sees: three presets. Online, the host's galaxy and
 // turn clock apply; the CPU level doesn't.
@@ -93,6 +95,7 @@ const view = {
 // Icons for the HUD, drawn once; colour comes from the text colour, size from CSS.
 const ICONS = {
   coin: '<svg class="ico coin" viewBox="0 0 16 16" aria-label="RP" role="img"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
+  fleet: '<svg class="ico fleet" viewBox="0 0 16 16" aria-label="fleets" role="img"><path d="M8 0.6 14.6 15.4 8 11.8 1.4 15.4Z" fill="currentColor"/></svg>',
   flask: '<svg class="ico flask" viewBox="0 0 16 16" aria-label="Techs" role="img"><path d="M6 2h4M6.5 2v4.5L2.8 13a1 1 0 0 0 .9 1.5h8.6a1 1 0 0 0 .9-1.5L9.5 6.5V2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><path d="M4.6 10.5h6.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
 };
 
@@ -115,6 +118,8 @@ function newGame(quiet = false, deal) {
   cpuRunning = false;
   renderer.setGame(game, YOU);
   civLabel = civNames(seed);
+  const nn = neutralNames(seed, game.neutrals.length);
+  neutralLabel = new Map(game.neutrals.map((n, i) => [n.cell, nn[i] ?? '']));
   renderer.setNames(civLabel);
   renderer.startAt(game.civs[YOU].home);
   view.visited.clear();
@@ -565,6 +570,37 @@ const panel = $('panel'), body = $('panel-body');
 let researchOpen = false;
 panel.addEventListener('toggle', (e) => { if (e.target instanceof HTMLDetailsElement) researchOpen = e.target.open; }, true);
 
+// The panel's second line: size as one disc per point of potential (filled in
+// the owner's color, empty ones dark), fleets as one arrowhead each (dimmed:
+// not ready, or as many more as a rival's size band allows).
+const PIP = {
+  disc: '<circle cx="8" cy="8" r="6" fill="currentColor" fill-opacity=".28" stroke="currentColor" stroke-width="2"/>',
+  fleet: '<path d="M8 0.6 14.6 15.4 8 11.8 1.4 15.4Z" fill="currentColor"/>',
+};
+const MAX_PIPS = 10;
+const pip = (/** @type {'disc'|'fleet'} */ kind, /** @type {string} */ cls) => `<svg class="pip ${cls}" viewBox="0 0 16 16" aria-hidden="true">${PIP[kind]}</svg>`;
+const pips = (/** @type {string} */ label, /** @type {string} */ inner) => `<span class="pips" role="img" aria-label="${label}">${inner}</span>`;
+const side = (/** @type {number} */ c) => (c === YOU ? 'you' : c === RIVAL ? 'cpu' : 'neutral');
+/** @param {string} cls @param {number} n @param {number | null} m  potential, null if unknown */
+function sizePips(cls, n, m) {
+  if (m === null) return pips(`size ${n}, potential unknown`, pip('disc', cls).repeat(n) + '<span class="pip-more">?</span>');
+  return pips(`size ${n} of ${m}`, pip('disc', cls).repeat(n) + pip('disc', 'empty').repeat(m - n));
+}
+/** @param {string} cls @param {number} bright @param {number} dim  @param {string} label @param {string} [more] */
+function fleetPips(cls, bright, dim, label, more = '') {
+  const b = Math.min(bright, MAX_PIPS), d = Math.min(dim, MAX_PIPS - b), rest = bright + dim - b - d;
+  return pips(label, pip('fleet', cls).repeat(b) + pip('fleet', `${cls} dim`).repeat(d)
+    + (more || rest ? `<span class="pip-more ${cls}">${more || `+ ${rest}`}</span>` : ''));
+}
+/** A stack you see only as a size band: the band's least full, the rest up to its most dimmed. @param {string} cls @param {number} n */
+function bandPips(cls, n) {
+  const b = band(n);
+  if (b === '7+') return fleetPips(cls, 7, 0, '7 or more fleets', '+');
+  const [lo, hi] = b.split('–').map(Number);
+  return fleetPips(cls, lo, (hi ?? lo) - lo, `${b} fleets`);
+}
+const carried = '<span class="relic-carried" role="img" aria-label="carrying a relic">◆</span>';
+
 function renderPanel() {
   const cell = view.selected;
   if (cell < 0 || !game) { panel.hidden = true; return; }
@@ -573,40 +609,38 @@ function renderPanel() {
   const t = g.terrain[cell];
   const known = g.civs[YOU].known[cell];
   const parts = [];
-  const worth = isCore(g, cell) ? '' : known ? ` · worth ${g.potential[cell]}` : ' · worth ?';
   const sees = visible(g, YOU);
   const loose = sees.loose.get(cell) ?? 0, held = sees.held.get(cell) ?? 0;
-  const extras = [g.beacon[cell] ? 'beacon' : '', g.dust[cell] ? 'dust lane' : '', loose ? `relic${loose > 1 ? `s ×${loose}` : ''}` : ''].filter(Boolean).join(' · ');
-  parts.push(`<h3>${TERRAIN_NAMES[t]}<span class="sub">${worth}${extras ? ` · ${extras}` : ''}</span><button class="close" data-act="close" aria-label="Close">×</button></h3>`);
   const yourTurn = g.current === YOU && !cpuRunning && g.winner < 0;
-
-  // settlement
   const o = g.owner[cell];
-  if (o >= 0) {
-    const who = o === YOU ? (g.civs[YOU].home === cell ? 'Your home' : 'Your settlement') : (g.civs[RIVAL].home === cell ? `${rvShort()} home` : `${rvShort()} settlement`);
-    const potential = o === YOU || known ? ` of ${g.potential[cell]}` : '';
-    const holding = held ? `, holding ${held} relic${held > 1 ? 's' : ''}` : '';
-    parts.push(`<p><b>${who}</b>, value ${g.value[cell]}${potential}${holding}${besieged(g, cell) ? ' · <b>besieged</b>: makes nothing' : ''}.</p>`);
-  } else if (t === VOID && known) {
-    parts.push('<p>Empty space. Nothing can be settled here, but stacks can jump to it.</p>');
-  } else if (isCore(g, cell)) {
-    parts.push('<p>The core. Nothing can be settled here; a jump in or out that misses is fatal, and every fleet that ends a turn here risks the glare (1 in 6).</p>');
-  }
   const nb = neutralAt(g, cell);
-  if (nb && sees.neutrals.includes(nb)) {
-    parts.push(`<p><b style="color:var(--muted)">Neutral system</b>, value ${nb.value}, garrison ${nb.fleets ? `${band(nb.fleets)} fleets` : 'none'}. It raids your stacks within ${g.params.neutralRange} hexes at the end of your turn, and nobody can settle within ${g.params.neutralRange} hexes until it's taken.</p>`);
-  }
-  if (loose) parts.push(`<p>A relic lies here. Hold the hex through ${rv(false)}'s turn to pick it up.</p>`);
+  const neutral = nb && sees.neutrals.includes(nb) ? nb : null;
 
-  const foe = enemyAt(g, YOU, cell);
-  if (foe) parts.push(`<p><b style="color:var(--cpu)">${rvShort()} stack</b>: ${band(foe.fleets)} fleets${foe.relic >= 0 ? ', carrying a relic' : ''}.</p>`);
+  // title: whose world, or the terrain; extras after it
+  const title = o >= 0 ? `<span class="${side(o)}">${SINGULAR[civLabel[o]] ?? ''} ${g.civs[o].home === cell ? 'Homeworld' : 'Settlement'}</span>`
+    : neutral ? `<span class="neutral">${SINGULAR[neutralLabel.get(cell) ?? ''] ?? ''} System</span>`
+    : TERRAIN_NAMES[t];
+  const extras = [o >= 0 && besieged(g, cell) ? 'besieged' : '', g.beacon[cell] ? 'beacon' : '', g.dust[cell] ? 'dust lane' : ''].filter(Boolean).join(' · ');
+  parts.push(`<h3>${title}${extras ? `<span class="sub">${extras}</span>` : ''}<button class="close" data-act="close" aria-label="Close">×</button></h3>`);
 
+  // size, relics, fleets
+  const line = [];
+  if (o >= 0) line.push(sizePips(side(o), g.value[cell], o === YOU || known ? g.potential[cell] : null));
+  else if (neutral) line.push(sizePips('neutral', neutral.value, neutral.value));
+  else if (t === ARM || t === PERIPHERY) line.push(known ? sizePips('empty', 0, g.potential[cell]) : '<span class="pip-more">?</span>');
+  if (held) line.push(`<span class="relics" role="img" aria-label="${held} relic${held > 1 ? 's' : ''} held">◆ ${held}</span>`);
+  if (loose) line.push(`<span class="relics" role="img" aria-label="${loose} relic${loose > 1 ? 's' : ''} lying here">◇ ${loose}</span>`);
   const s = stackAt(g, YOU, cell);
   if (s) {
-    const arrived = s.fleets - s.idle;
-    const bits = [`${s.ready} ready to jump`];
-    if (arrived > 0 && yourTurn) bits.push(`${arrived} arrived this turn`);
-    parts.push(`<p><b style="color:var(--you)">Your stack</b>: ${s.fleets} fleet${s.fleets > 1 ? 's' : ''}${yourTurn ? ` (${bits.join(', ')})` : ''}${s.relic >= 0 ? ', <b style="color:var(--gold)">carrying a relic</b>' : ''}.</p>`);
+    const ready = yourTurn ? s.ready : s.fleets;
+    line.push(fleetPips('you', ready, s.fleets - ready, `${s.fleets} fleet${s.fleets > 1 ? 's' : ''}${yourTurn ? `, ${s.ready} ready` : ''}`) + (s.relic >= 0 ? carried : ''));
+  }
+  const foe = enemyAt(g, YOU, cell);
+  if (foe) line.push(bandPips('cpu', foe.fleets) + (foe.relic >= 0 ? carried : ''));
+  if (neutral && neutral.fleets) line.push(bandPips('neutral', neutral.fleets));
+  if (line.length) parts.push(`<p class="line">${line.join('<span class="sep">·</span>')}</p>`);
+
+  if (s) {
     if (yourTurn && s.ready > 0) {
       if (s.ready > 1) {
         parts.push(`<div class="row"><span class="why">Send</span><span class="stepper"><button data-act="less" aria-label="Fewer">−</button><span>${view.send} of ${s.ready}</span><button data-act="more" aria-label="More">+</button></span></div>`);
@@ -616,22 +650,8 @@ function renderPanel() {
         const pct = Math.round((pv.hits / 6) * 100);
         const lose = Math.round((pv.loseChance / 36) * 100);
         const cls = lose > 0 ? 'bad' : pct === 100 ? 'good' : 'risky';
-        const maxScatter = pv.outcomes.reduce((m, x) => Math.max(m, x.scatter), 0);
-        const maxLoss = pv.outcomes.reduce((m, x) => Math.max(m, x.lost ? pv.n : x.losses), 0);
-        const notes = [];
-        if (pct < 100) notes.push(`a miss scatters up to ${maxScatter} hex${maxScatter > 1 ? 'es' : ''}${maxLoss ? `, losing up to ${maxLoss >= pv.n ? 'everything' : `${maxLoss} fleet${maxLoss > 1 ? 's' : ''}`}` : ''}`);
-        if (lose > 0) notes.push(`<b style="color:var(--bad)">${lose}% chance the stack is lost</b>`);
-        if (pv.over) notes.push('over range: harder, and the move ends');
-        if (pv.chain) notes.push('lands at your settlement: it can jump again');
-        const tn = neutralAt(g, pv.to);
-        const target = enemyAt(g, YOU, pv.to) ? ' · <b>attack!</b>'
-          : tn && sees.neutrals.includes(tn) ? (tn.fleets ? ' · <b>attack the neutral</b>' : ' · try to take it')
-          : g.owner[pv.to] === RIVAL ? ' · try to take it' : '';
-        parts.push(`<hr><div class="row"><span class="odds ${cls}">${pct}%</span><span class="why">on target · ${pv.dist} hex${pv.dist > 1 ? 'es' : ''} · roll ${pv.need}+${pv.bonus ? ` with ${pv.bonus > 0 ? '+' : ''}${pv.bonus}` : ''}${target}</span></div>`);
-        if (notes.length) parts.push(`<p>${notes.join('; ')}.</p>`);
-        parts.push(`<div class="row"><button class="act go" data-act="jump">Jump ${pv.n} fleet${pv.n > 1 ? 's' : ''}</button><button class="act" data-act="unaim">Cancel</button><span class="why">or tap the hex again to cancel</span></div>`);
-      } else {
-        parts.push('<p class="why">Tap a highlighted hex to aim. Blue: safe range. Gold: over range.</p>');
+        parts.push(`<hr><div class="row"><span class="odds ${cls}">${pct}%</span></div>`);
+        parts.push(`<div class="row"><button class="act go" data-act="jump">Jump ${pv.n} fleet${pv.n > 1 ? 's' : ''}</button><button class="act" data-act="unaim">Cancel</button></div>`);
       }
     }
   }
@@ -642,13 +662,9 @@ function renderPanel() {
     const btn = (/** @type {string} */ actName, /** @type {string} */ label, /** @type {string|null} */ why) =>
       `<button class="act" data-act="${actName}" ${why ? 'disabled' : ''} title="${why ?? ''}">${label}</button>`;
     const lines = [];
-    if (o < 0 && s) lines.push(btn('found', `Settle (${g.params.foundCost} fleets)`, opts.found) + (opts.found ? `<span class="why">${opts.found}</span>` : ''));
+    if (o < 0 && s) lines.push(btn('found', `Settle (${g.params.foundCost} ${ICONS.fleet})`, opts.found));
     if (o === YOU) {
-      lines.push(btn('build', `Build fleet (${g.params.fleetCost} RP)`, opts.build) + btn('grow', 'Grow +1 (1 fleet)', opts.grow));
-      const fresh = g.founded[cell] === g.turn;
-      if (fresh) lines.push('<span class="why">Ready next turn: until then it can\'t build or grow, launch long jumps, let stacks chain on, or take delivery of a relic.</span>');
-      const why = [opts.build, opts.grow].filter((x) => x && !/^Not your/.test(x) && !(fresh && /^Founded this turn/.test(x)));
-      if (why.length) lines.push(`<span class="why">${[...new Set(why)].join(' ')}</span>`);
+      lines.push(btn('build', `Build fleet (${g.params.fleetCost} ${ICONS.coin})`, opts.build) + btn('grow', `Grow (1 ${ICONS.fleet})`, opts.grow));
     }
     if (lines.length) parts.push(`<hr>${lines.map((l) => `<div class="row">${l}</div>`).join('')}`);
     if (o === YOU) {
@@ -657,8 +673,8 @@ function renderPanel() {
         const why = opts.research[i];
         return `<button class="tech" data-act="research" data-pick="${i}" ${why ? 'disabled' : ''} title="${why ?? ''}"><b>${TECH_NAMES[tech]}</b><i>${TECH_TYPES[techType(tech)]}: ${TECH_EFFECTS[techType(tech)]}</i><i>Costs ${cost} fleet${cost > 1 ? 's' : ''} here</i></button>`;
       }).join('');
-      const ready = opts.research.some((x) => !x);
-      parts.push(`<details ${researchOpen ? 'open' : ''}><summary class="why">Research${ready ? '' : ' (needs fleets that began the turn here)'}</summary><div class="techs">${cards}</div></details>`);
+      const costs = [...new Set(g.civs[YOU].offer.map((tech) => researchCost(g, YOU, tech)))].sort((a, b) => a - b);
+      parts.push(`<details ${researchOpen ? 'open' : ''}><summary class="why">Research (${costs.join('–')} ${ICONS.fleet})</summary><div class="techs">${cards}</div></details>`);
     }
   }
   body.innerHTML = parts.join('');

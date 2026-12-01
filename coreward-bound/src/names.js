@@ -8,6 +8,11 @@
 import { createRng } from './rng.js';
 
 export const CIV_NAMES = ['Terrans', 'Orrin', 'Vell', 'Cepheids', 'Rigelians', 'Wezeni'];
+/** Each name as an adjective or for one of them ("Cepheid Homeworld"). Wezen is
+ * inferred: Outreach spells the people both Wezens and Wezeni. */
+export const SINGULAR = /** @type {Record<string, string>} */ ({
+  Terrans: 'Terran', Orrin: 'Orrin', Vell: 'Vell', Cepheids: 'Cepheid', Rigelians: 'Rigelian', Wezeni: 'Wezen',
+});
 
 /**
  * The two civs' names for a game, indexed by civ (0 moves first), never the
@@ -22,4 +27,22 @@ export function civNames(seed) {
   const a = rng.int(CIV_NAMES.length);
   const b = (a + 1 + rng.int(CIV_NAMES.length - 1)) % CIV_NAMES.length;
   return [CIV_NAMES[a], CIV_NAMES[b]];
+}
+
+/**
+ * Names for the neutral systems: the names the two civs don't use, shuffled
+ * from the seed on a stream of their own, one per neutral in the order
+ * they're placed. Like civNames, presentation only.
+ * @param {number} seed @param {number} count
+ * @returns {string[]}
+ */
+export function neutralNames(seed, count) {
+  const used = civNames(seed);
+  const rest = CIV_NAMES.filter((n) => !used.includes(n));
+  const rng = createRng((seed ^ 0x5eed0002) >>> 0);
+  for (let i = rest.length - 1; i > 0; i--) {
+    const j = rng.int(i + 1);
+    [rest[i], rest[j]] = [/** @type {string} */ (rest[j]), /** @type {string} */ (rest[i])];
+  }
+  return rest.slice(0, count);
 }

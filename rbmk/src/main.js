@@ -128,13 +128,17 @@ function pumps(k) {
   return all.map((n) => `MCP-${n}`).join(',');
 }
 
+/** Turbine trips in progress, so stacked ones get one pair of teletype lines. */
+let turbineTrips = 0;
+
 /** @param {{ sim: import('./sim.js').SimEvent[], shift: import('./orders.js').ShiftEvent[] }} ev */
 function report(ev) {
   for (const e of ev.sim) {
-    // A turbine trip has no line of its own yet: the relief valves' lines tell it.
-    if (e.type === 'upset' && e.kind === 'turbine') continue;
-    if (e.type === 'upsetEnd' && e.kind === 'turbine') continue;
-    if (e.type === 'upset') {
+    // Turbine trips are always turbine 7 (turbine 8 is the night's test
+    // turbine). The night plan can stack two at once: one line for the lot.
+    if (e.type === 'upset' && e.kind === 'turbine') { if (turbineTrips++ === 0) teletype('TURBINE 7 TRIPPED.', 'bad'); }
+    else if (e.type === 'upsetEnd' && e.kind === 'turbine') { if (--turbineTrips === 0) teletype('TURBINE 7 BACK ON LINE.'); }
+    else if (e.type === 'upset') {
       if (e.kind === 'pump') teletype(`${pumps(1)} TRIPPED. STANDBY STARTING.`, 'bad');
       else if (e.kind === 'coast') teletype('TURBINE 8 RUNDOWN STARTED. MCP-5,6,7,8 COASTING DOWN.', 'bad');
       else teletype(`6 kV BUS ${1 + Math.floor(Math.random() * 4)} LOST. ${pumps(3)} TRIPPED.`, 'bad');
@@ -393,6 +397,7 @@ function newGame(s) {
   scramPressed = false;
   verdict = '';
   $('teletype').replaceChildren();
+  turbineTrips = 0;
   ratingHist = [];
   $('start-seed').textContent = `#${seed} · ${SHIFT_NAMES[settings.shift]} · ${LEVEL_NAMES[settings.level]}`;
   syncControls();

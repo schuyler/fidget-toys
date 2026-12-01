@@ -292,7 +292,7 @@ dX/dt = yX · n + λI · I − λX · X − σ · n · X
 
   Why the rules and not "was AZ-5 necessary": probed on the headless
   bots' scrams, steady rod insertion saved every one, even started 20 s
-  late, so AZ-5 is never strictly necessary (as How to play promises),
+  late, so AZ-5 is never strictly necessary,
   and "left alone, it melts" alone held for almost every scram during a
   surge, including the operator's own rod pulls. The rule is what the
   inquiry would ask. The look-ahead is physics time because 30 real
@@ -719,8 +719,9 @@ gentle still clearly behind cautious.
   scores the rating at the scram, any other safe AZ-5 the rating times
   the share of the night worked; a sabotage AZ-5, a sacking or a meltdown,
   0. The open-ended shift still scores hours.
-- **Turbine trips** have no teletype line yet: the relief valves' lines
-  ("RELIEF VALVES OPEN.") tell them, and power dips.
+- **Turbine trips** have teletype lines of their own: "TURBINE 7
+  TRIPPED." and "TURBINE 7 BACK ON LINE." (turbine 8 is the test
+  turbine).
 - Refusal stays off (it wasn't a real decision; below).
 - `?debug&handover=H` ends the night at H:00, for the e2e.
 
@@ -1090,8 +1091,8 @@ pressure needs a reason not to sit at maximum.
   the rods can follow even with a healthy margin, then judge necessity
   instead: after a reaction delay, would steady insertion still melt
   where the scram saves it? Then AZ-5 is right with a healthy margin and
-  deadly in a pit, which is the 1986 lesson. How to play's "inserting
-  rods is always safe" becomes "always safe, but sometimes too slow".
+  deadly in a pit, which is the 1986 lesson. (How to play no longer
+  promises that inserting rods is always safe, so it wouldn't change.)
   Check the open-ended balance and the night's deception checks after.
 - **A by-the-book night may be boring** (the owner's worry). Cautious
   never needs anything but a few rods; the tension is the temptation to
@@ -1102,14 +1103,12 @@ pressure needs a reason not to sit at maximum.
   The boredom proxy (above) is the number to tune against.
 - ~~**Danger never comes before 03:00.**~~ Settled: a third of nights
   start in the pit ("The night plan", below).
-- **Text for the copy pass** (gameplay changed under it): How to play's
-  first page says the rating climbs fast early and the dispatcher stops
-  being impressed later; on the night it now climbs a steady 4 an hour.
-  How to play's
-  score line says anything that ends the night early scores nothing
-  unless you're decorated; a safe AZ-5 now scores the rating times the
-  share of the night. Turbine trips have no teletype line of their own.
-  The AZ-5 page's "that's always safe" for steady insertion still holds.
+- ~~**Text for the copy pass.**~~ Done: the owner rewrote How to play
+  line by line, as five pages (Reactor operation, Controls 1/2 and 2/2,
+  Failure modes, Reactor shutdown). It leaves out the scoring, the
+  deadline, the red diamond and steady rod insertion on purpose, for
+  players to find; the end screen explains the score. Turbine trips got
+  teletype lines.
 - **Decided so far**: score a fixed-length shift by the rating at
   handover (or at a heroic AZ-5), anything else 0; refusal dropped (it
   wasn't a real decision); the sabotage trial stays as flavour (easy to

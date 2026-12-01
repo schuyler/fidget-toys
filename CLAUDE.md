@@ -40,7 +40,9 @@ last two also need a relay: `node multiplayer/server.js`. Wooden Ships has
 `RELAY=ws://127.0.0.1:8788`, through a relay).
 `wooden-ships/tools/sound-sampler.cjs <dir> [scene ...]` renders the
 synthesized sound (`src/audio.js`) offline to WAV and MP3 through the real
-code, for listening to sound changes (same server).
+code, for listening to sound changes (same server). `dot-swarm/tools/sound-sampler.cjs`
+does the same for Dot Swarm. Both seed `Math.random`, and `COMPARE=<dir>` checks a
+render against an earlier one, e.g. after changing `synth/`.
 `outleap/tools/e2e.cjs` plays Outleap turns and a whole game, and checks the panel, toasts and end screen.
 `star-troopers/tools/e2e-local.cjs` plays a whole Star Troopers game through
 taps and drags (same server, no relay). `star-troopers/tools/render-shots.cjs <dir>`
@@ -76,7 +78,8 @@ the headless tool. Settings the player sees are the five presets in
   never touch game state directly.
 - `// @ts-check` files: `sim.js`, `hex.js`, `rng.js`, `ai.js`, `lockstep.js`,
   `net.js`, and `multiplayer/room.js`, `relay.js`, `dice.js`, `lobby.js`, `netpanel.js`,
-  `lockstep.js`, `broadcast.js`, `session.js`, `turns.js`; in Wooden Ships, `sim.js`, `ai.js`, `rng.js` and `net.js`; in `outleap/`,
+  `lockstep.js`, `broadcast.js`, `session.js`, `turns.js`; `synth/core.js` and `synth/page.js` (the shared Web Audio
+  building blocks and page wrapper that `audio.js` in Dot Swarm and Wooden Ships is built on); in Wooden Ships, `sim.js`, `ai.js`, `rng.js` and `net.js`; in `outleap/`,
   `sim.js`, `hex.js`, `rng.js`, `ai.js`, `net.js`, `knows.js` and `names.js` (Star Troopers has its own list
   below). Keep them type-clean.
 - Outleap is a relic hunt (seven relics hidden around the galaxy,

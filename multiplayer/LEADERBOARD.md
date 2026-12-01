@@ -1,8 +1,7 @@
 # Leaderboards — design
 
 Shared high score boards for the toys, with arcade initials. A board is
-one game at one combination of settings, against the CPU (or, in Prompt
-Critical, alone). Scores show up on the board as soon as they're sent, and
+one game at one combination of settings, against the CPU. Scores show up on the board as soon as they're sent, and
 a checker on the owner's machine replays every game afterward and takes
 off any score that doesn't reproduce.
 
@@ -12,12 +11,11 @@ off any score that doesn't reproduce.
 
 ## What counts
 
-- Only games against the CPU, or Prompt Critical's shifts, which are
-  single player. Online games against a person never go on a board:
+- Only games against the CPU. Online games against a person never go on a board:
   either side could lie about the result, and a win depends on who you
   played.
 - The score is worked out by the game's own pure code from the final
-  state (a `scoreOf(game)` beside `sim.js` or `shift.js`), never by the
+  state (a `scoreOf(game)` beside `sim.js`), never by the
   interface. The browser and the checker call the same function.
 - No accounts. A score is three letters, A to Z, plus the number and the
   date.
@@ -107,7 +105,7 @@ its top 20 replays for auditing.
 
 A replay only reproduces under the exact rules it was played on, and this
 repo changes its sims often. Each game gets a `RULES_VERSION` integer in
-its `sim.js` (Prompt Critical: `shift.js`), sent with every ticket.
+its `sim.js`, sent with every ticket.
 
 - A board is `(game, version, settings)`, so bumping the version starts
   fresh boards. Old ones stay readable as an archive **(open: shown
@@ -129,7 +127,7 @@ clocks are online only). The board key is the settings in a fixed order,
 e.g. `size=medium,speed=fast,...`.
 
 That makes a lot of boards: Dot Army 486, Star Troopers 216, Wooden Ships
-108, Coreward Bound 6, Prompt Critical 6. They're stored as they come.
+108, Coreward Bound 6. They're stored as they come.
 The end screen and the board button show the board for the settings just
 played; a boards list shows only boards that have entries. A small
 audience will see "#1 of 1" often, which is fine.
@@ -170,11 +168,19 @@ and what has to change in the game.
 
 ### Prompt Critical
 
-To discuss. It already has a score (`main.js`, end screen): the night
-scores the rating at handover or at a heroic AZ-5, a bail-out scores the
-rating times the share of the night worked, and the rest score 0; the
-open-ended shift scores hours on shift, 0 for a meltdown. Boards: Shift ×
-Difficulty, 6.
+Left out, for now. It has a score already (the night: the rating at
+handover; open-ended: hours on shift), but with a fresh seed per game
+both boards would mostly rank the seed:
+
+- The night's rating is capped at 100, and headless nights (200 seeds)
+  score 62 / 94 / 100 at p10 / p50 / p90 for the cautious bot, 40 / 91 /
+  100 for the human bot. The top of a board would be a pile of 100s.
+- The same bot scores anywhere from 62 to 100 on the night, and lasts
+  8.9 / 53.8 / 96 h at p10 / p50 / p90 on the open-ended shift: the
+  same player, ten times apart, from the seed alone.
+
+The orders and upsets come from the seed, so what would fix both is
+everyone playing the same seed (a daily seed). Not now.
 
 ### Dot Army
 
@@ -201,13 +207,13 @@ its boards don't start on rules about to be replaced.
 
 1. Shared parts: Worker routes and D1, tickets, `verify.js`, initials
    entry and the board screen, in `multiplayer/`.
-2. Prompt Critical.
-3. The other games in the order above, each once its score is agreed.
+2. The first game whose score is agreed, then the others in the order
+   above.
 
 ## Open questions
 
 - Daily seed: one seed per board per day, the same for everyone, so
-  scores compare directly. Suits Prompt Critical, whose design already
-  says the same seed gives everyone the same shift. Later, if at all.
+  scores compare directly. It's what Prompt Critical would need. Not
+  now.
 - Archived boards: shown, or just kept?
 - Pending entries: marked or not?

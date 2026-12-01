@@ -8,7 +8,7 @@
 // Expect cpuDiverged: 0 and every simDiverged cause to be 'scatter'.
 // Step 4 found the CPU and sim fully mirrored (DESIGN.md, step 4).
 //
-// Usage: node coreward-bound/tools/mirror.js [small|medium|large] [games]
+// Usage: node outleap/tools/mirror.js [small|medium|large] [games]
 // test/mirror.test.js runs checkGame() on a few short games.
 import { createGame, act, relicsHeld } from '../src/sim.js';
 import { rotate } from '../src/hex.js';

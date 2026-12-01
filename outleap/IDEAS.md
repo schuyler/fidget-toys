@@ -1,4 +1,4 @@
-# Coreward Bound — Ideas not in the game yet
+# Outleap — Ideas not in the game yet
 
 Rules and features that came up in playtesting and were set aside, so they
 don't get lost or re-argued from scratch. None of this is in the game.

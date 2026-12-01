@@ -2,12 +2,12 @@
 
 Small browser games, one per directory. No build step: plain ES modules,
 served as static files. The toys are `dot-army/`, `wooden-ships/`,
-`coreward-bound/` and `star-troopers/`, with `rbmk/` (Prompt Critical) in
+`outleap/` and `star-troopers/`, with `rbmk/` (Prompt Critical) in
 progress (design in `rbmk/DESIGN.md`); read a toy's `RULES.md` before
 touching its game logic, and Dot Army's `NETWORK.md` for online play. All
 four two-player games play online; the shared parts are in `multiplayer/`
 (`lockstep.js` for the real-time ones, `session.js` and `turns.js` for
-Coreward Bound and Star Troopers). **No local multiplayer:** a game never
+Outleap and Star Troopers). **No local multiplayer:** a game never
 puts two players on one device, so no pass-and-play or hot-seat modes.
 
 ## Running and checking
@@ -19,8 +19,8 @@ npm test                          # node:test
 npm run typecheck                 # tsc --checkJs on files marked // @ts-check
 node dot-army/tools/headless.js 20 [key=value ...]   # CPU-vs-CPU balance runs
 node wooden-ships/tools/headless.js 40 [key=value ...]
-node coreward-bound/tools/headless.js 40 [key=value ...]
-node coreward-bound/tools/hunt-sim.js 300 [key=value ...]  # relic hunt placement (DESIGN.md), no games
+node outleap/tools/headless.js 40 [key=value ...]
+node outleap/tools/hunt-sim.js 300 [key=value ...]  # relic hunt placement (DESIGN.md), no games
 ```
 
 `npm test` needs `ws` installed: without `npm install` first,
@@ -41,13 +41,13 @@ last two also need a relay: `node multiplayer/server.js`. Wooden Ships has
 `wooden-ships/tools/sound-sampler.cjs <dir> [scene ...]` renders the
 synthesized sound (`src/audio.js`) offline to WAV and MP3 through the real
 code, for listening to sound changes (same server).
-`coreward-bound/tools/e2e.cjs` plays Coreward Bound turns and a whole game, and checks the panel, toasts and end screen.
+`outleap/tools/e2e.cjs` plays Outleap turns and a whole game, and checks the panel, toasts and end screen.
 `star-troopers/tools/e2e-local.cjs` plays a whole Star Troopers game through
 taps and drags (same server, no relay). `star-troopers/tools/render-shots.cjs <dir>`
 draws Star Troopers scenes (shots, a busy fire beat, bombs, the fallen, beacons, captures,
 plotting, figures; `reduced` for reduced motion) with the real renderer at set moments, as PNGs and a contact sheet,
 for looking at art changes; `render-shots.cjs perf` times `draw()` with the
-CPU throttled (same server). `coreward-bound/tools/e2e-two-tab.cjs`
+CPU throttled (same server). `outleap/tools/e2e-two-tab.cjs`
 and `star-troopers/tools/e2e-two-tab.cjs` play online games between two
 tabs (with `RELAY=ws://127.0.0.1:8788`, through a relay).
 
@@ -76,16 +76,16 @@ the headless tool. Settings the player sees are the five presets in
   never touch game state directly.
 - `// @ts-check` files: `sim.js`, `hex.js`, `rng.js`, `ai.js`, `lockstep.js`,
   `net.js`, and `multiplayer/room.js`, `relay.js`, `dice.js`, `lobby.js`, `netpanel.js`,
-  `lockstep.js`, `broadcast.js`, `session.js`, `turns.js`; in Wooden Ships, `sim.js`, `ai.js`, `rng.js` and `net.js`; in `coreward-bound/`,
+  `lockstep.js`, `broadcast.js`, `session.js`, `turns.js`; in Wooden Ships, `sim.js`, `ai.js`, `rng.js` and `net.js`; in `outleap/`,
   `sim.js`, `hex.js`, `rng.js`, `ai.js`, `net.js`, `knows.js` and `names.js` (Star Troopers has its own list
   below). Keep them type-clean.
-- Coreward Bound is a relic hunt (seven relics hidden around the galaxy,
+- Outleap is a relic hunt (seven relics hidden around the galaxy,
   four held to win, #49's neutrals, no respawns). `RULES.md` is the game;
-  `coreward-bound/DESIGN.md` keeps the reasoning, the measurements and
-  the open questions (the name among them). Each player is shown only what their civ has
+  `outleap/DESIGN.md` keeps the reasoning, the measurements and
+  the open questions. Each player is shown only what their civ has
   found, decided in `src/knows.js`, which the renderer and narration both
   go through.
-- Coreward Bound: a rule change updates `src/sim.js`, `test/sim.test.js`,
+- Outleap: a rule change updates `src/sim.js`, `test/sim.test.js`,
   `RULES.md` and the How to play card in its `index.html`, then a headless
   run. Its player settings are `CHOICES` in `main.js` (Rival, Galaxy, Turn
   clock). Online, actions go through `act()` on both devices and are
@@ -202,7 +202,7 @@ owner word for word and approved before it's committed.
 
 ### Writing game text
 
-Learned rewriting Coreward Bound's How to play card and hex panel with
+Learned rewriting Outleap's How to play card and hex panel with
 the owner:
 
 - **Spark curiosity; don't explain.** The How to play card gives just
@@ -219,7 +219,7 @@ the owner:
   (titles, icons, counts), not sentences: no hints like "tap a hex to
   aim", no reasons under disabled buttons, no descriptions of terrain.
   Players can read the card. Prefer icons to words for costs and counts
-  (Coreward Bound's coin, ringed disc and arrowhead).
+  (Outleap's coin, ringed disc and arrowhead).
 - **One noun per thing, everywhere.** Pick the player's word (fleets,
   systems, settlements, resources, "your rival") and use it on the card,
   the panel, buttons and toasts alike. Abbreviations like "RP" are out.

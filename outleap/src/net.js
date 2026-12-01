@@ -1,5 +1,5 @@
 // @ts-check
-// Coreward Bound online: its protocol version, the host's deal, and incoming
+// Outleap online: its protocol version, the host's deal, and incoming
 // actions checked for shape before the simulation sees them. The exchange
 // is the shared alternating-turn lockstep in multiplayer/turns.js; the
 // session (lobby, hello/start, rematches) is multiplayer/session.js.

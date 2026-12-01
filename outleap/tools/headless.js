@@ -1,7 +1,7 @@
 // Runs CPU-vs-CPU games without a browser, to tune the rules' numbers and
 // measure how the relic hunt plays (DESIGN.md, "What would show it works").
 //
-// Usage: node coreward-bound/tools/headless.js [games] [key=value ...] [-v]
+// Usage: node outleap/tools/headless.js [games] [key=value ...] [-v]
 //
 // Any sim parameter can be set, and a comma list sweeps it: every
 // combination of the listed values gets its own row. `level=easy|hard`
@@ -17,10 +17,10 @@
 // threads; each is fixed by its seed, so the numbers don't depend on how
 // many. For example:
 //
-//   node coreward-bound/tools/headless.js 40 galaxy=small,medium,large
-//   node coreward-bound/tools/headless.js 40 level0=hard level1=easy
-//   node coreward-bound/tools/headless.js 1000 galaxy=small,medium,large first=0,1
-//   node coreward-bound/tools/headless.js 1000 galaxy=mix try=decay:0.84,decay:0.92
+//   node outleap/tools/headless.js 40 galaxy=small,medium,large
+//   node outleap/tools/headless.js 40 level0=hard level1=easy
+//   node outleap/tools/headless.js 1000 galaxy=small,medium,large first=0,1
+//   node outleap/tools/headless.js 1000 galaxy=mix try=decay:0.84,decay:0.92
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';

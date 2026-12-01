@@ -9,8 +9,8 @@ stay the property of their authors and owners.
 They are here as a convenience for players: the games in this repo borrow
 from these ones, and the source rules are easier to follow when they sit
 next to the code. They are not an official release, and nobody named below
-has endorsed this repo or its games. Dot Army, Wooden Ships, Coreward
-Bound, Star Troopers and Prompt Critical are independent games, not SPI
+has endorsed this repo or its games. Dot Army, Wooden Ships, Outleap,
+Star Troopers and Prompt Critical are independent games, not SPI
 products.
 
 If you own rights in any of this and want a file changed or removed, open
@@ -24,7 +24,7 @@ an issue and I'll deal with it.
 | [`star-troopers/STARFORCE-NOTES.md`](star-troopers/STARFORCE-NOTES.md) | "The StarForce Tapes" and "StarForce as Fiction", printed with the game |
 | [`star-troopers/STARSOLDIER-RULES.md`](star-troopers/STARSOLDIER-RULES.md) | Rules of play for *StarSoldier* |
 | [`star-troopers/STARSOLDIER-CHARTS.md`](star-troopers/STARSOLDIER-CHARTS.md) | The charts and tables from *StarSoldier* |
-| [`coreward-bound/OUTREACH-RULES.md`](coreward-bound/OUTREACH-RULES.md) | Rules of play for *Outreach* (2023 revision) |
+| [`outleap/OUTREACH-RULES.md`](outleap/OUTREACH-RULES.md) | Rules of play for *Outreach* (2023 revision) |
 
 ## Credits
 

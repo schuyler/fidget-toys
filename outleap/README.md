@@ -1,4 +1,4 @@
-# Coreward Bound
+# Outleap
 
 Two civilizations jump fleets across a spiral galaxy, hunting for seven hidden relics. Hold four through your rival's turn to win.
 
@@ -16,17 +16,17 @@ No build step, but browsers won't load ES modules from `file://`, so serve the r
 python3 -m http.server 8000
 ```
 
-Then open <http://localhost:8000/coreward-bound/>.
+Then open <http://localhost:8000/outleap/>.
 
 ## Tests
 
 ```
 npm test                                      # rules, the CPU's mirror check, what each player sees (node:test)
 npm run typecheck                             # the // @ts-check files
-node coreward-bound/tools/headless.js 40      # CPU-vs-CPU games, for tuning
-node coreward-bound/tools/hunt-sim.js 300     # relic placement alone, no games
-node coreward-bound/tools/e2e.cjs             # turns and a whole CPU game in a browser; needs the repo served on port 8765
-node coreward-bound/tools/e2e-two-tab.cjs     # an online game between two tabs (RELAY=ws://... for a relay)
+node outleap/tools/headless.js 40      # CPU-vs-CPU games, for tuning
+node outleap/tools/hunt-sim.js 300     # relic placement alone, no games
+node outleap/tools/e2e.cjs             # turns and a whole CPU game in a browser; needs the repo served on port 8765
+node outleap/tools/e2e-two-tab.cjs     # an online game between two tabs (RELAY=ws://... for a relay)
 ```
 
 `headless.js` takes any sim parameter as `key=value`, and a comma list sweeps it: `galaxy=small,medium,large`, `level0=hard level1=easy`.

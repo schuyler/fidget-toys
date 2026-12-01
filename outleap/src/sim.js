@@ -1,5 +1,5 @@
 // @ts-check
-// Coreward Bound simulation core. Deterministic: integer state plus a
+// Outleap simulation core. Deterministic: integer state plus a
 // seeded RNG, with no dependence on wall-clock time or Math.random. See
 // RULES.md for the rules this implements.
 //

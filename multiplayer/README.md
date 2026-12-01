@@ -9,7 +9,7 @@ otherwise.
 Status: **steps 1 and 3 of the plan below, and part of step 2.** All four
 two-player games play online through the relay, with a Play online / Join
 with code lobby: Dot Army and Wooden Ships on a shared tick lockstep
-(`lockstep.js`), Coreward Bound and Star Troopers on turn lockstep
+(`lockstep.js`), Outleap and Star Troopers on turn lockstep
 (`turns.js`) with a shared session (`session.js`). Every game message goes
 through the relay; peer-to-peer would come later, if it's ever worth it.
 The dice are built and unit-tested but no game uses them yet: the turn
@@ -44,7 +44,7 @@ transport and the dice. With the static server and a relay running:
   code and by link, a code with no host yet, leaving, ROOM FULL and an
   unreachable relay.
   `RELAY=default` runs it against the deployed relay.
-- `node coreward-bound/tools/e2e-two-tab.cjs` and
+- `node outleap/tools/e2e-two-tab.cjs` and
   `node star-troopers/tools/e2e-two-tab.cjs` play whole online games
   between two tabs, including a turn clock running out and a rematch.
   With `RELAY=ws://127.0.0.1:8788` they go through the relay and check
@@ -157,7 +157,7 @@ in `main.js`.
 - `createAlternating(send)`: whoever's turn it is sends each action as
   it's made, numbered, with the hash of the state after it. The other
   device takes them with `next()` when it's ready to show one, applies
-  it, and `check`s the hash. Coreward Bound.
+  it, and `check`s the hash. Outleap.
 - `createSimultaneous(seats, local, send)`: each seat commits its orders
   for turn t once; when every seat's are in, everyone resolves the turn
   and swaps hashes. Star Troopers.
@@ -208,7 +208,7 @@ design in `dot-army/NETWORK.md`.
 
 ## Goals
 
-- Works for Dot Army (real-time, 8 ticks/s), Coreward Bound (turn-based,
+- Works for Dot Army (real-time, 8 ticks/s), Outleap (turn-based,
   dice, hidden information), and whatever comes next that looks like either.
 - Runs on the Cloudflare Workers free plan, which fails rather than bills
   when you go over, or on a home server.
@@ -362,7 +362,7 @@ Built: `turns.js` (see The browser side, above). As designed:
 
 - One shared, ordered command log. During a seat's turn, only that seat
   adds commands. Everyone applies them in order.
-- **Simultaneous phases** (Coreward's stance changes) collect one command
+- **Simultaneous phases** (Outleap's stance changes) collect one command
   from every seat, then apply them in seat order.
 - The state hash is checked after every turn instead of every N ticks.
 
@@ -386,13 +386,13 @@ like Dot Army's `sim.js`.
 ## Problems specific to turn-based games
 
 Every device runs the whole game from a shared seed. That's fine for Dot
-Army, but it breaks two things Coreward Bound relies on.
+Army, but it breaks two things Outleap relies on.
 
 ### Dice can be predicted
 
 Each device holds the seed and the full state, so a player can copy the
 state in devtools, try jumps, and find the ones that won't scatter.
-Coreward's scatter preview ("exact odds") would become a known outcome.
+Outleap's scatter preview ("exact odds") would become a known outcome.
 
 The fix is the dice in `dice.js` (see Dice, above): every seat contributes
 to every roll from a hash chain it committed to before play, so no single
@@ -470,7 +470,7 @@ leak is accepted among friends, for now.
    (handshake, statuses, rematches) is still a copy in each game's
    `main.js`; a third game would show which parts of it are really shared.
 3. **Turn lockstep (done):** `turns.js` and `session.js`, used by
-   Coreward Bound and Star Troopers. [boardgame.io](https://github.com/boardgameio/boardgame.io)
+   Outleap and Star Troopers. [boardgame.io](https://github.com/boardgameio/boardgame.io)
    was the alternative; its randomness and secret state rely on a server
    that runs the game, which this layer avoids.
 

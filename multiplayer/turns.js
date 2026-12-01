@@ -3,7 +3,7 @@
 // the host's seed; seats exchange only their moves, plus a state hash so a
 // desync shows up at the move where it happened. Two shapes:
 //
-// - Alternating turns (Coreward Bound): whoever's turn it is sends each
+// - Alternating turns (Outleap): whoever's turn it is sends each
 //   action as they make it, numbered, with the hash of the state after it.
 //   The other device applies them in order (at its own pace, for
 //   animation) and compares hashes.

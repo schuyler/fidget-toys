@@ -37,7 +37,7 @@ let neutralLabel = new Map();
 // Settings the player sees: three presets. Online, the host's galaxy and
 // turn clock apply; the CPU level doesn't.
 const CHOICES = { level: ['easy', 'hard'], galaxy: ['small', 'medium', 'large'], clock: CLOCK_CHOICES };
-const SETTINGS_KEY = 'coreward-bound-settings-v1';
+const SETTINGS_KEY = 'outleap-settings-v1';
 const defaultSettings = { level: 'easy', galaxy: 'medium', clock: '60' };
 /** @param {any} raw */
 function sanitize(raw) {
@@ -130,7 +130,7 @@ function newGame(quiet = false, deal) {
   if (!quiet) toast(net ? (YOU === 0 ? 'You move first.' : `${R()} move first.`) : 'Seven Precursor relics lie hidden. Find four, and hold them.', 'you');
   if (net && YOU !== game.current) net.theirTurnAt = performance.now();
   if (debug) {
-    /** @type {any} */ (window).corewardDebug = {
+    /** @type {any} */ (window).outleapDebug = {
       get game() { return game; }, act: playerAct, view, renderer, endTurn: playerEnd, auto: autoMove,
       get you() { return YOU; }, get busy() { return cpuRunning; }, hash: () => stateHash(game),
       get net() {
@@ -332,7 +332,7 @@ function startMyTurn() {
 }
 
 const online = createOnline({
-  game: 'coreward-bound', protocol: PROTOCOL, lobby: /** @type {HTMLDialogElement} */ ($('lobby')), checkDeal, query, debug,
+  game: 'outleap', protocol: PROTOCOL, lobby: /** @type {HTMLDialogElement} */ ($('lobby')), checkDeal, query, debug,
   onReady(session) { session.start(deal()); },
   onStart(d, session) {
     net = { session, sync: createAlternating((m) => session.send(m)), clock: createClock(clockMs(d.clock)), theirTurnAt: performance.now() };

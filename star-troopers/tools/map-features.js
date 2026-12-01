@@ -10,16 +10,21 @@
 // combined model is ordinary least squares on every feature, scored by
 // leave-one-out cross-validation so it can't flatter itself by overfitting.
 //
-// Usage: node star-troopers/tools/map-features.js results.json [faction]
+// With test=other.json, the combined model is also fitted on all of the
+// first file's maps and scored on the other file's, a check on maps it
+// never saw.
+//
+// Usage: node star-troopers/tools/map-features.js results.json [faction=...] [test=other.json]
 import { readFileSync } from 'node:fs';
 import { createGame, isCover, los, enterCost, TERRAIN_VALUE, MOUNTAIN, URBAN, FOREST, CLEAR } from '../src/sim.js';
 import { rowOf, hexDist } from '../src/hex.js';
 import { paramsFor } from '../src/settings.js';
 
-const [file, only] = process.argv.slice(2);
+const [file, ...rest] = process.argv.slice(2);
+const opt = Object.fromEntries(rest.map((kv) => kv.split('=')));
+const only = opt.faction ?? '';
 const data = JSON.parse(readFileSync(file, 'utf8'));
 const { settings, over, games } = data;
-const maps = data.maps.filter((/** @type {any} */ m) => !only || m.faction === only);
 
 /** Cheapest walking cost from any of `starts` to every cell. */
 function walk(/** @type {any} */ game, /** @type {number[]} */ starts) {
@@ -101,12 +106,16 @@ function ols(/** @type {number[][]} */ X, /** @type {number[]} */ y) {
 }
 const predict = (/** @type {number[]} */ b, /** @type {number[]} */ x) => b[0] + x.reduce((s, v, i) => s + v * b[i + 1], 0);
 
-const rows = maps.map((/** @type {any} */ m) => {
-  const game = createGame({ ...paramsFor({ ...settings, you: m.faction, enemy: m.faction }, m.seed, { swarms: settings.swarms !== 'off' }), ...over });
-  const f0 = features(game, 0), f1 = features(game, 1);
-  const diff = Object.fromEntries(Object.keys(f0).map((k) => [k, /** @type {any} */ (f0)[k] - /** @type {any} */ (f1)[k]]));
-  return { rate: (m.w0 + m.draws / 2) / games, diff };
-});
+/** Each map's side-0 win rate and side-0-minus-side-1 features. */
+function measure(/** @type {any} */ d) {
+  return d.maps.filter((/** @type {any} */ m) => !only || m.faction === only).map((/** @type {any} */ m) => {
+    const game = createGame({ ...paramsFor({ ...d.settings, you: m.faction, enemy: m.faction }, m.seed, { swarms: d.settings.swarms !== 'off' }), ...d.over });
+    const f0 = features(game, 0), f1 = features(game, 1);
+    const diff = Object.fromEntries(Object.keys(f0).map((k) => [k, /** @type {any} */ (f0)[k] - /** @type {any} */ (f1)[k]]));
+    return { rate: (m.w0 + m.draws / 2) / d.games, diff };
+  });
+}
+const rows = measure(data);
 const y = rows.map((/** @type {any} */ r) => r.rate);
 const n = y.length;
 const mean = y.reduce((a, b) => a + b, 0) / n;
@@ -139,3 +148,15 @@ for (let i = 0; i < n; i++) {
 }
 const cvExplained = (variance * (n - 1) - press) / (n - 1);
 console.log(`\nAll features together (least squares, leave-one-out): ${Math.round((100 * cvExplained) / excess)}% of the lean explained`);
+
+if (opt.test) {
+  const other = JSON.parse(readFileSync(opt.test, 'utf8'));
+  const t = measure(other);
+  const ty = t.map((/** @type {any} */ r) => r.rate);
+  const tm = ty.reduce((a, b) => a + b, 0) / ty.length;
+  const tv = ty.reduce((a, r) => a + (r - tm) ** 2, 0) / (ty.length - 1);
+  const tExcess = tv - (tm * (1 - tm)) / other.games;
+  const b = ols(X, y);
+  const sse = t.reduce((a, /** @type {any} */ r, i) => a + (ty[i] - predict(b, names.map((k) => r.diff[k]))) ** 2, 0) / (ty.length - 1);
+  console.log(`Fitted on these maps, scored on ${t.length} others (${opt.test}): ${Math.round((100 * (tv - sse)) / tExcess)}% of their lean explained`);
+}

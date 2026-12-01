@@ -2259,7 +2259,9 @@ The list below is a bibliography of articles about *StarForce* in game magazines
   - *Beyond 3000: An Extended StarForce History and Additional Scenarios:* Phil Kosnett (Scenarios)
   - *Errata: StarForce*
 - **Moves #22** — *StarForce Scenario 100 Follow-Up:* Arnold Hendrick (Variant)
-- **Moves #33** — *StarForce Scenario 10: A Strategy for Humans:* Tony Watson (Strategy)
+- **Moves #32** — *StarSoldier: Doctrine, Tactics, and Capabilities:* Steve List (Tactical Analysis and Variant; see [STARSOLDIER-TACTICS.md](STARSOLDIER-TACTICS.md))
+  - *Starship Trooper/StarSoldier: A Comparison of SF Treatments:* Phil Kosnett (Game Profiles; see [STARSOLDIER-REVIEW.md](STARSOLDIER-REVIEW.md))
+- **Moves #33** — *StarForce Scenario 10: A Strategy for Humans:* Tony Watson (Strategy; see [STARFORCE-STRATEGY.md](STARFORCE-STRATEGY.md))
   - *Science Fiction Games in Print:* Phil Kosnett (Review)
 
 ### Strategy & Tactics Magazine

@@ -1,10 +1,10 @@
 # fidget-toys
 
 Small browser games, one per directory. No build step: plain ES modules,
-served as static files. The toys are `dot-army/`, `wooden-ships/`,
+served as static files. The toys are `dot-swarm/`, `wooden-ships/`,
 `outleap/` and `star-troopers/`, with `rbmk/` (Prompt Critical) in
 progress (design in `rbmk/DESIGN.md`); read a toy's `RULES.md` before
-touching its game logic, and Dot Army's `NETWORK.md` for online play. All
+touching its game logic, and Dot Swarm's `NETWORK.md` for online play. All
 four two-player games play online; the shared parts are in `multiplayer/`
 (`lockstep.js` for the real-time ones, `session.js` and `turns.js` for
 Outleap and Star Troopers). **No local multiplayer:** a game never
@@ -13,11 +13,11 @@ puts two players on one device, so no pass-and-play or hot-seat modes.
 ## Running and checking
 
 ```
-python3 -m http.server 8000      # then http://localhost:8000/dot-army/
+python3 -m http.server 8000      # then http://localhost:8000/dot-swarm/
 npm install                       # once per fresh checkout: the relay's one dependency (ws)
 npm test                          # node:test
 npm run typecheck                 # tsc --checkJs on files marked // @ts-check
-node dot-army/tools/headless.js 20 [key=value ...]   # CPU-vs-CPU balance runs
+node dot-swarm/tools/headless.js 20 [key=value ...]   # CPU-vs-CPU balance runs
 node wooden-ships/tools/headless.js 40 [key=value ...]
 node outleap/tools/headless.js 40 [key=value ...]
 node outleap/tools/hunt-sim.js 300 [key=value ...]  # relic hunt placement (DESIGN.md), no games
@@ -31,8 +31,8 @@ first `npm test`.
 
 Browser checks use the preinstalled Playwright (`require('playwright')`).
 Browser checks need the static server on port 8765:
-`dot-army/tools/e2e-local.cjs` (CPU play), `dot-army/tools/e2e-two-tab.cjs`
-(two tabs, `?relay=bc`), `dot-army/tools/e2e-online.cjs` (lobby, leaving,
+`dot-swarm/tools/e2e-local.cjs` (CPU play), `dot-swarm/tools/e2e-two-tab.cjs`
+(two tabs, `?relay=bc`), `dot-swarm/tools/e2e-online.cjs` (lobby, leaving,
 errors) and `multiplayer/tools/e2e-relay.cjs` (a game through a relay). The
 last two also need a relay: `node multiplayer/server.js`. Wooden Ships has
 `wooden-ships/tools/e2e-local.cjs` (a CPU game, steering, fire buttons) and
@@ -53,7 +53,7 @@ tabs (with `RELAY=ws://127.0.0.1:8788`, through a relay).
 
 ## Rules for wooden-ships code
 
-The same determinism rule as Dot Army, with one difference: `sim.js` state
+The same determinism rule as Dot Swarm, with one difference: `sim.js` state
 is floats, so it may only use `+ − × ÷`, `sqrt`, `abs`, `min`, `max` and
 `Math.round` on them. No `Math.sin`, `atan2`, `hypot` or `**`: use `isin`,
 `icos` and `angleOf`, which work on integer headings (65,536 to a turn).
@@ -64,7 +64,7 @@ the headless tool. Settings the player sees are the five presets in
 `main.js` (`CHOICES`; steering is the wheel, with `?steer=drag` as a hidden override); tuning parameters are `DEFAULTS` and `SHIP_TYPES` in
 `sim.js`.
 
-## Rules for dot-army code
+## Rules for dot-swarm code
 
 - **The simulation must stay deterministic.** `src/sim.js` (and anything it
   calls) uses integers and the seeded RNG in `src/rng.js` only: no

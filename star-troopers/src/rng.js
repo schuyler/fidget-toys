@@ -1,5 +1,5 @@
 // @ts-check
-// Copied from dot-army/src/rng.js (each toy stands alone).
+// Copied from dot-swarm/src/rng.js (each toy stands alone).
 // Small seeded PRNG (mulberry32). Integer-only state so the simulation is
 // reproducible across JS engines: same seed + same inputs = same game.
 

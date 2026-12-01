@@ -144,20 +144,20 @@ test('a spawn with every exit blocked emits nothing; guarding dots face outward'
   for (const e of s.exits) assert.equal(game.occ[e]?.facing, dirToward(game.grid, s.center, e));
 });
 
-test('production: extra spawns add a fraction, a bigger army slows it', () => {
+test('production: extra spawns add a fraction, a bigger swarm slows it', () => {
   const sp = (dq, owner) => ({ center: at(game0(), dq, 0), owner });
-  const one = board({ spawns: [sp(-7, BLUE), sp(7, RED)] }, { spawnInterval: 2, extraSpawnRate: 50, armyHalfRate: 100 });
+  const one = board({ spawns: [sp(-7, BLUE), sp(7, RED)] }, { spawnInterval: 2, extraSpawnRate: 50, swarmHalfRate: 100 });
   assert.equal(productionRate(one, BLUE), PROD_UNIT / 2, 'one spawn: a dot every 2 ticks');
-  const three = board({ spawns: [sp(-7, BLUE), sp(0, BLUE), sp(7, BLUE)] }, { spawnInterval: 2, extraSpawnRate: 50, armyHalfRate: 100 });
+  const three = board({ spawns: [sp(-7, BLUE), sp(0, BLUE), sp(7, BLUE)] }, { spawnInterval: 2, extraSpawnRate: 50, swarmHalfRate: 100 });
   assert.equal(productionRate(three, BLUE), PROD_UNIT, 'three spawns: 2× not 3×');
   for (let i = 0; i < 100; i++) placeDot(one, BLUE, one.grid.N - 1 - i, E);
   assert.equal(productionRate(one, BLUE), PROD_UNIT / 4, '100 dots halve it');
-  assert.equal(productionRate(one, RED), PROD_UNIT / 2, "red's rate ignores blue's army");
+  assert.equal(productionRate(one, RED), PROD_UNIT / 2, "red's rate ignores blue's swarm");
 });
 
 test('dots come out of owned spawns in turn, skipping blocked ones', () => {
   const sp = (dq, owner) => ({ center: at(game0(), dq, 0), owner });
-  const game = board({ spawns: [sp(-7, BLUE), sp(0, RED), sp(7, BLUE)] }, { spawnInterval: 1, extraSpawnRate: 0, armyHalfRate: 0 });
+  const game = board({ spawns: [sp(-7, BLUE), sp(0, RED), sp(7, BLUE)] }, { spawnInterval: 1, extraSpawnRate: 0, swarmHalfRate: 0 });
   const [a, , c] = game.spawns;
   const newest = () => game.dots.filter((d) => d.player === BLUE).reduce((x, y) => (y.id > x.id ? y : x));
   const from = () => { step(game); return a.exits.includes(newest().cell) ? 'a' : 'c'; };

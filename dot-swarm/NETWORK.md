@@ -1,4 +1,4 @@
-# Dot Army: online play
+# Dot Swarm: online play
 
 Status: **phases 1 and 2 done, phase 3 partly.** Two devices play through
 the relay in `multiplayer/`, starting from Play online or Join with code.
@@ -24,7 +24,7 @@ device runs the whole game itself, and the only thing sent is each player's
 target inputs (add, remove or move a target), stamped with the tick they take
 effect on.
 
-`src/lockstep.js` (Dot Army's adapter for the shared `multiplayer/lockstep.js`):
+`src/lockstep.js` (Dot Swarm's adapter for the shared `multiplayer/lockstep.js`):
 
 - **Inputs.** The same `Input` objects the sim takes (`applyInput` in
   `sim.js`), which the CPU also produces:
@@ -93,9 +93,9 @@ targets only. You never see the other player's markers, only their dots.
 - `src/main.js`: network session (handshake, host deals games, rematches by
   host tap), "You win/You lose", the pause menu hides New game and Settings
   online, and rotating the phone doesn't pause an online game.
-- Try it: open `/dot-army/?room=TEST&host&relay=bc` in one tab and
-  `/dot-army/?room=TEST&relay=bc` in another tab of the same browser. Add `&debug` to expose
-  `window.dotArmyDebug()` (tick, state hash, status) for automated checks.
+- Try it: open `/dot-swarm/?room=TEST&host&relay=bc` in one tab and
+  `/dot-swarm/?room=TEST&relay=bc` in another tab of the same browser. Add `&debug` to expose
+  `window.dotSwarmDebug()` (tick, state hash, status) for automated checks.
   `tools/e2e-two-tab.cjs` does exactly that.
 
 ## Phase 2: relay and lobby
@@ -156,7 +156,7 @@ then gets a custom domain in `wrangler.toml`
   dev option (`?via=bc`). The relay URL is a constant in `net.js` (fill it in
   once deployed), overridable with `?relay=`.
 - Start menu: add **Play online**. The host gets a room code and a link
-  (`https://toys.axolotl.club/dot-army/?room=CODE`), shown as text,
+  (`https://toys.axolotl.club/dot-swarm/?room=CODE`), shown as text,
   a QR code, and a Share button (`navigator.share` where available). Also add
   a **Join with code** box for typing a code.
 - QR code: no build step means either vendoring a small MIT-licensed

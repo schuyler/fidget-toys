@@ -2,7 +2,7 @@
 // The session layer for turn-based games: the hello/start/bye handshake,
 // the per-game PROTOCOL check, game numbers (so a rematch ignores
 // stragglers from the last game), peer-left and the statuses that end a
-// session. Dot Army and Wooden Ships still carry their own copies of this
+// session. Dot Swarm and Wooden Ships still carry their own copies of this
 // in their main.js; Outleap and Star Troopers use this one.
 //
 // Seat 0 is the host, whose settings apply; seat 1 is the guest. The host

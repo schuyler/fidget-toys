@@ -1,12 +1,12 @@
-// Checks Dot Army's local (vs CPU) play after the removal of the shared-screen
+// Checks Dot Swarm's local (vs CPU) play after the removal of the shared-screen
 // two-player mode, and the end screen's Settings button.
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1)
 // and Playwright (preinstalled in Claude Code cloud sessions).
-// Usage: node dot-army/tools/e2e-local.cjs
+// Usage: node dot-swarm/tools/e2e-local.cjs
 const { chromium } = require('playwright');
 
-const BASE = process.env.BASE ?? 'http://127.0.0.1:8765/dot-army/';
+const BASE = process.env.BASE ?? 'http://127.0.0.1:8765/dot-swarm/';
 const failures = [];
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failures.push(what); };
 
@@ -32,7 +32,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   // 2. A stored shared-screen setting falls back to Easy CPU.
   {
     const p = await page({ width: 390, height: 780 }, () => {
-      localStorage.setItem('dot-army-settings-v2', JSON.stringify({ mode: '2p', size: 'medium', speed: 'average', spawns: 'some', obstacles: 'none' }));
+      localStorage.setItem('dot-swarm-settings-v2', JSON.stringify({ mode: '2p', size: 'medium', speed: 'average', spawns: 'some', obstacles: 'none' }));
     });
     await p.click('#start-settings');
     const checked = await p.$eval('input[name="mode"]:checked', (e) => e.value).catch(() => null);
@@ -44,14 +44,14 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const p = await page(vp);
     await p.click('#start-new');
     await p.waitForTimeout(4000); // countdown
-    const a = await p.evaluate(() => dotArmyDebug());
+    const a = await p.evaluate(() => dotSwarmDebug());
     let b = a, moved = false;
     for (let i = 0; i < 25 && !moved; i++) { // poll up to 5 s for the CPU to move
       await p.waitForTimeout(200);
-      b = await p.evaluate(() => dotArmyDebug());
+      b = await p.evaluate(() => dotSwarmDebug());
       moved = Array.isArray(b.targets) && JSON.stringify(b.targets[1]) !== JSON.stringify(a.targets?.[1]);
     }
-    if (moved) { await p.waitForTimeout(500); b = await p.evaluate(() => dotArmyDebug()); }
+    if (moved) { await p.waitForTimeout(500); b = await p.evaluate(() => dotSwarmDebug()); }
     check(b.tick > a.tick, `${vp.width}x${vp.height}: game advances (${a.tick} → ${b.tick})`);
     check(moved, `${vp.width}x${vp.height}: CPU moves red's target`);
   }
@@ -60,18 +60,18 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   // there: the top half no longer belongs to red. With the default Targets = 1
   // the tap moves blue's only target; with Targets = 3 it adds one.
   for (const targets of ['1', '3']) {
-    const init = targets === '1' ? undefined : new Function(`localStorage.setItem('dot-army-settings-v2', JSON.stringify({ targets: '${targets}' }))`);
+    const init = targets === '1' ? undefined : new Function(`localStorage.setItem('dot-swarm-settings-v2', JSON.stringify({ targets: '${targets}' }))`);
     const p = await page({ width: 390, height: 780 }, init);
     await p.click('#start-new');
     await p.waitForTimeout(3500);
-    const before = await p.evaluate(() => JSON.stringify(dotArmyDebug().targets?.[0]));
+    const before = await p.evaluate(() => JSON.stringify(dotSwarmDebug().targets?.[0]));
     await p.evaluate(() => {
       const c = document.getElementById('game');
       const fire = (type) => c.dispatchEvent(new PointerEvent(type, { pointerId: 7, clientX: 300, clientY: 150, pointerType: 'touch', bubbles: true }));
       fire('pointerdown'); fire('pointerup');
     });
     await p.waitForTimeout(300);
-    const after = await p.evaluate(() => JSON.stringify(dotArmyDebug().targets?.[0]));
+    const after = await p.evaluate(() => JSON.stringify(dotSwarmDebug().targets?.[0]));
     const [nb, na] = [JSON.parse(before).length, JSON.parse(after).length];
     if (targets === '1') check(nb === 1 && na === 1 && before !== after, `Targets 1: top-half tap moves the only blue target (${before} → ${after})`);
     else check(na === nb + 1, `Targets 3: top-half tap adds a blue target (${before} → ${after})`);
@@ -83,7 +83,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const p = await page({ width: 390, height: 844 });
     await p.click('#start-new');
     await p.waitForTimeout(500);
-    const b = await p.evaluate(() => dotArmyDebug().board);
+    const b = await p.evaluate(() => dotSwarmDebug().board);
     const menuTop = await p.evaluate(() => document.getElementById('btn-menu').getBoundingClientRect().top);
     check(!!b && b.y <= 12, `portrait: board top ${b?.y?.toFixed(1)} is at most 12 px (was ~34)`);
     check(!!b && b.y + b.h <= menuTop, `portrait: board bottom ${(b?.y + b?.h)?.toFixed(1)} is above ☰ (${menuTop})`);
@@ -93,7 +93,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const p = await page({ width: cw, height: ch });
     await p.click('#start-new');
     await p.waitForTimeout(500);
-    const b = await p.evaluate(() => dotArmyDebug().board);
+    const b = await p.evaluate(() => dotSwarmDebug().board);
     const near = (x, y) => Math.abs(x - y) < 0.01;
     // Before: fitted into (cw - 20) × (ch - 56), centred horizontally, and
     // vertically in the space below the 38 px HUD strip.
@@ -110,33 +110,33 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const tag = `${vp.width}x${vp.height}`;
     const p = await page(vp);
     await p.click('#start-new');
-    await p.waitForFunction(() => dotArmyDebug().phase === 'play', null, { timeout: 6000 });
+    await p.waitForFunction(() => dotSwarmDebug().phase === 'play', null, { timeout: 6000 });
     check(await p.isHidden('#over-settings'), `${tag}: no Settings button during play`);
-    await p.evaluate(() => dotArmyDebugEnd(0));
-    await p.waitForFunction(() => dotArmyDebug().phase === 'over', null, { timeout: 3000 });
+    await p.evaluate(() => dotSwarmDebugEnd(0));
+    await p.waitForFunction(() => dotSwarmDebug().phase === 'over', null, { timeout: 3000 });
     check(await p.isHidden('#over-settings'), `${tag}: Settings button waits before showing`);
     await p.waitForTimeout(500);
     check(await p.isHidden('#over-settings'), `${tag}: Settings button still hidden 500 ms in`);
     await p.waitForSelector('#over-settings', { state: 'visible', timeout: 3000 });
     const box = await p.locator('#over-settings').boundingBox();
-    const st = (await p.evaluate(() => dotArmyDebug())).overlayBox;
+    const st = (await p.evaluate(() => dotSwarmDebug())).overlayBox;
     check(!!st && box.y >= st.bottom, `${tag}: Settings button is under the stats (button top ${Math.round(box.y)}; stats end at y ${Math.round(st?.bottom)})`);
     check(Math.abs(box.x + box.width / 2 - vp.width / 2) <= 2, `${tag}: Settings button is centred (centre x ${Math.round(box.x + box.width / 2)} of ${vp.width})`);
     check(box.x >= 0 && box.y >= 0 && box.x + box.width <= vp.width && box.y + box.height <= vp.height, `${tag}: Settings button is on screen`);
     // The spawn bar (render.js hudBar): 10 px tall, centred at y = ch - 20 in portrait, 22 in landscape.
     const barY = vp.height > vp.width ? vp.height - 20 : 22;
     check(box.y >= barY + 5 || box.y + box.height <= barY - 5, `${tag}: Settings button is off the spawn bar (button y ${Math.round(box.y)}–${Math.round(box.y + box.height)}, bar at ${barY})`);
-    await p.screenshot({ path: `/tmp/dot-army-end-${tag}.png` });
+    await p.screenshot({ path: `/tmp/dot-swarm-end-${tag}.png` });
 
     await p.click('#over-settings');
     check(await p.isVisible('#settings[open]'), `${tag}: Settings button opens Settings`);
-    check((await p.evaluate(() => dotArmyDebug())).phase === 'over', `${tag}: opening Settings didn't start a game`);
+    check((await p.evaluate(() => dotSwarmDebug())).phase === 'over', `${tag}: opening Settings didn't start a game`);
     await p.click('#settings-form button[value=cancel]');
-    check(!(await p.isVisible('#settings[open]')) && (await p.evaluate(() => dotArmyDebug())).phase === 'over', `${tag}: Cancel goes back to the end screen`);
+    check(!(await p.isVisible('#settings[open]')) && (await p.evaluate(() => dotSwarmDebug())).phase === 'over', `${tag}: Cancel goes back to the end screen`);
 
     await p.click('#over-settings');
     await p.click('#settings-form button[value=apply]');
-    await p.waitForFunction(() => ['countdown', 'play'].includes(dotArmyDebug().phase), null, { timeout: 3000 });
+    await p.waitForFunction(() => ['countdown', 'play'].includes(dotSwarmDebug().phase), null, { timeout: 3000 });
     const hid = await p.waitForSelector('#over-settings', { state: 'hidden', timeout: 1000 }).then(() => true, () => false);
     check(hid, `${tag}: New game from Settings starts a game and hides the button`);
   }

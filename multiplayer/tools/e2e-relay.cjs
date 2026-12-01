@@ -1,4 +1,4 @@
-// Plays a Dot Army network game between two pages that can only reach each
+// Plays a Dot Swarm network game between two pages that can only reach each
 // other through a relay server, and checks both compute the same game.
 // The pages are in separate browser contexts, so they share no
 // BroadcastChannel: if they stay in sync, the relay carried every message.
@@ -9,7 +9,7 @@
 // Usage: RELAY=ws://127.0.0.1:8788 node multiplayer/tools/e2e-relay.cjs
 const { chromium } = require('playwright');
 
-const BASE = process.env.BASE ?? 'http://127.0.0.1:8765/dot-army/';
+const BASE = process.env.BASE ?? 'http://127.0.0.1:8765/dot-swarm/';
 const RELAY = process.env.RELAY ?? 'ws://127.0.0.1:8788';
 
 (async () => {
@@ -45,7 +45,7 @@ const RELAY = process.env.RELAY ?? 'ws://127.0.0.1:8788';
     await host.waitForTimeout(2500);
     let a, b, tries = 0;
     do {
-      [a, b] = await Promise.all([host.evaluate(() => dotArmyDebug()), guest.evaluate(() => dotArmyDebug())]);
+      [a, b] = await Promise.all([host.evaluate(() => dotSwarmDebug()), guest.evaluate(() => dotSwarmDebug())]);
     } while (a.tick !== b.tick && ++tries < 50);
     const verdict = a.tick !== b.tick ? 'ticks differ' : a.hash === b.hash ? 'MATCH' : 'DIFFERENT';
     if (verdict !== 'MATCH' || a.status !== 'playing' || b.status !== 'playing' || a.desync >= 0 || b.desync >= 0 || a.tick < 20) failures++;

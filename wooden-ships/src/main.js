@@ -744,9 +744,9 @@ $('pause-rules').addEventListener('click', () => detour(pauseDialog, openRules))
 muteBtn.addEventListener('click', () => { audio.setMuted(!audio.muted); syncMute(); });
 
 // ---------------------------------------------------------------------------
-// Network play, as in Dot Army: the host (blue) picks the sea and settings and
+// Network play, as in Dot Swarm: the host (blue) picks the sea and settings and
 // sends them to the guest (red); after that only lockstep inputs and hashes
-// flow. See dot-army/NETWORK.md for the messages.
+// flow. See dot-swarm/NETWORK.md for the messages.
 
 /** How long a guest waits on JOINING before being told no one is hosting. */
 const NO_HOST_MS = 5000;

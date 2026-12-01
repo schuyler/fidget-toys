@@ -8,7 +8,7 @@ otherwise.
 
 Status: **steps 1 and 3 of the plan below, and part of step 2.** All four
 two-player games play online through the relay, with a Play online / Join
-with code lobby: Dot Army and Wooden Ships on a shared tick lockstep
+with code lobby: Dot Swarm and Wooden Ships on a shared tick lockstep
 (`lockstep.js`), Outleap and Star Troopers on turn lockstep
 (`turns.js`) with a shared session (`session.js`). Every game message goes
 through the relay; peer-to-peer would come later, if it's ever worth it.
@@ -26,7 +26,7 @@ node multiplayer/server.js                   # relay on ws://127.0.0.1:8788
 python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
-Then open `http://127.0.0.1:8765/dot-army/?relay=ws://127.0.0.1:8788` in
+Then open `http://127.0.0.1:8765/dot-swarm/?relay=ws://127.0.0.1:8788` in
 two browsers (or two windows side by side), choose **Play online** in one
 and **Join with code** in the other. The share link carries the `relay=`
 override with it. `?debug` adds the network panel.
@@ -40,7 +40,7 @@ transport and the dice. With the static server and a relay running:
 
 - `RELAY=ws://127.0.0.1:8788 node multiplayer/tools/e2e-relay.cjs` plays a
   game between two isolated browser contexts and compares their state.
-- `node dot-army/tools/e2e-online.cjs` goes through the lobby, joining by
+- `node dot-swarm/tools/e2e-online.cjs` goes through the lobby, joining by
   code and by link, a code with no host yet, leaving, ROOM FULL and an
   unreachable relay.
   `RELAY=default` runs it against the deployed relay.
@@ -136,7 +136,7 @@ catch a desync. The game plugs in through an adapter:
 createLockstep(game, { applyInput, step, hash, tick, merge }, mySeat, send, { seats: 2, delay: 3 });
 ```
 
-`merge` (optional) folds an input into the ones not yet sent: Dot Army
+`merge` (optional) folds an input into the ones not yet sent: Dot Swarm
 keeps one pending move per marker, Wooden Ships one pending rudder. Each
 game's adapter is its own `lockstep.js` or `net.js`, next to its
 `PROTOCOL`.
@@ -149,7 +149,7 @@ statuses that end a session (`STATUS_TEXT` says what to tell the player).
 node:test; `createOnline` adds the lobby, `?room=` links and the
 `?relay=` choice. The host (seat 0) deals: whatever the game puts in
 `session.start(deal)` arrives at the guest, checked by the game's
-`checkDeal`. Dot Army and Wooden Ships still have their own copies of this
+`checkDeal`. Dot Swarm and Wooden Ships still have their own copies of this
 in `main.js`.
 
 `turns.js` is turn lockstep, in two shapes:
@@ -202,13 +202,13 @@ address won't have it.
 
 # The plan
 
-This is the design for the whole layer. It builds on Dot Army's
-deterministic lockstep (`dot-army/src/lockstep.js`) and replaces the relay
-design in `dot-army/NETWORK.md`.
+This is the design for the whole layer. It builds on Dot Swarm's
+deterministic lockstep (`dot-swarm/src/lockstep.js`) and replaces the relay
+design in `dot-swarm/NETWORK.md`.
 
 ## Goals
 
-- Works for Dot Army (real-time, 8 ticks/s), Outleap (turn-based,
+- Works for Dot Swarm (real-time, 8 ticks/s), Outleap (turn-based,
   dice, hidden information), and whatever comes next that looks like either.
 - Runs on the Cloudflare Workers free plan, which fails rather than bills
   when you go over, or on a home server.
@@ -220,7 +220,7 @@ design in `dot-army/NETWORK.md`.
 
 The relay in NETWORK.md forwards every message through a Durable Object. It
 estimates about **170 ten-minute games a day** before hitting the free limit.
-The limit is Durable Object *duration*, not requests. A Dot Army room gets a
+The limit is Durable Object *duration*, not requests. A Dot Swarm room gets a
 message every 125 ms, so it never goes idle long enough to hibernate, and
 it's billed for the whole game (128 MB × 600 s ≈ 77 GB-s, against 13,000
 GB-s a day).
@@ -245,7 +245,7 @@ fallback. Two options:
    NETWORK.md already designed, now used only as a fallback, so only failed
    games pay its duration cost. It stays inside the Workers free plan.
 2. **Cloudflare Realtime TURN.** $0.05/GB after 1,000 GB free per month,
-   shared with the Realtime SFU. Dot Army's traffic is small enough that
+   shared with the Realtime SFU. Dot Swarm's traffic is small enough that
    this is effectively unlimited. But the Worker has to mint short-lived
    credentials with an API token, and it's a second product that can bill.
    I haven't checked whether it needs a payment method on file.
@@ -336,7 +336,7 @@ deployed default.
 
 ### Session
 
-This will be Dot Army's network code, moved out of its `main.js` and made
+This will be Dot Swarm's network code, moved out of its `main.js` and made
 game-agnostic:
 
 - `hello` / `start` / `bye` handshake. `PROTOCOL` belongs to each game's
@@ -350,7 +350,7 @@ game-agnostic:
 
 ### Sync model 1: tick lockstep
 
-Built: `lockstep.js` (see The browser side, above), moved out of Dot Army
+Built: `lockstep.js` (see The browser side, above), moved out of Dot Swarm
 with its sim functions turned into an adapter and its two players into N
 seats, where a tick is ready when every seat's input for it has arrived.
 Input delay, hash checks every few ticks, and the replay log are as they
@@ -381,12 +381,12 @@ export default {
 ```
 
 The simulation has to be deterministic: integers and a seeded RNG only,
-like Dot Army's `sim.js`.
+like Dot Swarm's `sim.js`.
 
 ## Problems specific to turn-based games
 
 Every device runs the whole game from a shared seed. That's fine for Dot
-Army, but it breaks two things Outleap relies on.
+Swarm, but it breaks two things Outleap relies on.
 
 ### Dice can be predicted
 
@@ -464,9 +464,9 @@ leak is accepted among friends, for now.
    which does WebRTC introductions over public trackers with no server of
    ours. [PeerJS](https://peerjs.com/) is the self-hostable alternative.
 2. **Shared client:** transports, session, tick lockstep, in
-   `multiplayer/`. Move Dot Army onto them and keep its two-tab e2e test
+   `multiplayer/`. Move Dot Swarm onto them and keep its two-tab e2e test
    passing. *Partly done:* the lockstep and the two-tab transport are
-   shared, and Dot Army and Wooden Ships both use them. The session
+   shared, and Dot Swarm and Wooden Ships both use them. The session
    (handshake, statuses, rematches) is still a copy in each game's
    `main.js`; a third game would show which parts of it are really shared.
 3. **Turn lockstep (done):** `turns.js` and `session.js`, used by

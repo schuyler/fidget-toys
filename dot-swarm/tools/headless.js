@@ -1,5 +1,5 @@
 // Runs CPU-vs-CPU games without a browser, to tune default parameters.
-// Usage: node dot-army/tools/headless.js [games] [key=value ...]
+// Usage: node dot-swarm/tools/headless.js [games] [key=value ...]
 import { createGame, applyInput, step } from '../src/sim.js';
 import { createAI } from '../src/ai.js';
 

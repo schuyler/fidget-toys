@@ -1,5 +1,5 @@
 // @ts-check
-// Dot Army's game adapter for the shared tick lockstep in
+// Dot Swarm's game adapter for the shared tick lockstep in
 // multiplayer/lockstep.js, which describes the protocol.
 
 import { createLockstep as createShared } from '../../multiplayer/lockstep.js';

@@ -577,7 +577,7 @@ fast enough to feel like a fidget toy)**
   each player starts at the bottom of their own screen, heading up.
 - Both devices run the same game from the same seed, and only rudder
   and fire inputs cross the network, through the repo's shared relay and
-  lockstep (as in Dot Army). An input takes effect 4 ticks (133 ms)
+  lockstep (as in Dot Swarm). An input takes effect 4 ticks (133 ms)
   after you give it, on both devices at once. The host's device sets
   that delay and sends it to the guest's with the settings.
 - ☰ pauses your device, and the other one waits for you with WAITING.
@@ -870,7 +870,7 @@ Each is a sketch, not a rule yet.
     would make gusts swing too hard. **(open)**
 - **Deterministic core.** As in the other toys, `sim.js` runs on a
   seeded random generator and fixed ticks, and nothing else. State is
-  in floats, unlike the integer state of Dot Army, because sailing is
+  in floats, unlike the integer state of Dot Swarm, because sailing is
   continuous. Floats stay deterministic across browsers as long as the
   sim only uses `+ − × ÷` and `sqrt`, which IEEE 754 defines exactly.
   `Math.sin` and `atan2` aren't defined exactly, so headings are stored

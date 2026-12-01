@@ -107,7 +107,7 @@ export function createAI(player, seed, opts = {}) {
     const mine = game.dots.filter((d) => d.player === player);
     if (!mine.length) { aim.defend = -1; return; }
 
-    // Army centre: the dot nearest the average position.
+    // Swarm center: the dot nearest the average position.
     let sq = 0, sr = 0;
     for (const d of mine) { sq += grid.q[d.cell]; sr += grid.r[d.cell]; }
     sq /= mine.length; sr /= mine.length;

@@ -769,7 +769,7 @@ function narrate(e, before, moments) {
       if (!e.ok) { if (mine) toast(`Couldn't take it (rolled ${e.roll}, needed ${e.need}). Stay to try again next turn.`); break; }
       const n = visible(game, YOU).held.get(e.cell) ?? 0;
       const withRelics = n ? `, with ${n} relic${n > 1 ? 's' : ''}` : '';
-      toast(mine ? `Settlement taken${withRelics}!${e.tech >= 0 ? ` You learned ${TECH_NAMES[e.tech]}.` : ''}` : `${rv(true)} took one of your settlements${withRelics}.${e.tech >= 0 ? ` It copied ${TECH_NAMES[e.tech]} (${TECH_TYPES[techType(e.tech)]}).` : ''}`, mine ? 'you' : 'cpu');
+      toast(mine ? `Settlement taken${withRelics}!${e.tech >= 0 ? ` You learned ${TECH_NAMES[e.tech]}.` : ''}` : `${rv(true)} took one of your settlements${withRelics}.${e.tech >= 0 ? ` They copied ${TECH_NAMES[e.tech]} (${TECH_TYPES[techType(e.tech)]}).` : ''}`, mine ? 'you' : 'cpu');
       break;
     }
     case 'pickup': toast(mine ? 'Relic picked up! Get it to one of your settlements.' : `${rv(true)} picked up a relic!`, 'gold'); break;

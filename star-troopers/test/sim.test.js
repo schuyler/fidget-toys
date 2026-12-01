@@ -1153,3 +1153,22 @@ test('forest hides a trooper on the ground from flyers, so it can\'t be shot', (
   game.troopers[1].air = true;
   assert.equal(checkOrder(game, game.troopers[0], { ...idle(), target: 1, fire: 2 }), null);
 });
+
+test('Terrans mind the Vell\'s next shots less with a small squad, and only then (#152)', () => {
+  const run = (/** @type {string} */ foe, /** @type {number} */ squad, /** @type {any} */ opts) => {
+    const g = createGame({ faction0: 'terrans', faction1: foe, squad0: squad, squad1: 5, seed: 93 });
+    const ais = [createAI(0, 5, opts), createAI(1, 6)];
+    const log = [];
+    for (let k = 0; k < 8 && g.winner < 0; k++) {
+      const x = ais[0].plan(g), y = ais[1].plan(g);
+      log.push(JSON.stringify(x));
+      resolveTurn(g, g.troopers.map((t) => (t.side ? y : x)[t.id]));
+    }
+    return log.join();
+  };
+  assert.equal(STYLES.terrans?.vs?.vell?.small?.upTo, 6);
+  assert.equal(run(V, 6, {}), run(V, 6, { caution: 0.6 }), 'six Terrans against the Vell: caution 0.6');
+  assert.notEqual(run(V, 6, {}), run(V, 6, { caution: 1 }), 'which plays differently');
+  assert.equal(run(V, 10, {}), run(V, 10, { caution: 1 }), 'ten Terrans: as before');
+  assert.equal(run('orrin', 6, {}), run('orrin', 6, { caution: 1 }), 'against the Orrin: as before');
+});

@@ -361,3 +361,133 @@ periphery hexes were ever visited.
   be read off the map. Banked RP can't, so that's what the bar shows.
 - **"Lost!" where the stack was lost.** The label appears over the hex
   you aimed at, not where the stack went.
+
+## The setting: the Precursor artifact
+
+A story for the relic hunt, and a rule change that would come with it.
+The Precursors built one artifact of godlike power over matter, energy,
+time and space, then vanished from the galaxy long before any of
+today's factions existed. The seven relics are its fragments, dormant
+until one faction brings enough of them together to remake it. Today's
+copy calls them "seven powerful artifacts", seven separate things; the
+idea is one thing in pieces, and winning is reassembling it. Nothing
+here is decided; the pieces are written down to be put together later.
+
+### Why it fits the hunt
+
+- **Hidden and dormant.** Relics are hidden until a stack comes near,
+  and settlements don't find them. Dormant fragments that are hard to
+  sense explain both.
+- **Four of seven.** "Enough of the pieces to remake it" is the win
+  condition.
+- **The hold.** Holding four through your rival's turn becomes the
+  artifact waking up, and that turn is the rival's last chance to stop
+  it. Today the rule has no reason in the fiction.
+- **Jump scatter.** The losing text below has the artifact blank the
+  pilots' "telesthetic foresight", so jumps rely on pilots seeing
+  ahead, and inaccurate jumps are that foresight failing. Could seed a
+  line on the How to play card's Jumping page.
+- **Precursor anomalies** (under The map) become the Precursors' other
+  leftovers.
+- **Keep it flavor.** Relics granting powers or techs fed the snowball
+  before (see Relics), so "godlike powers" stays in the text.
+
+### Reassembly: four relics in one place
+
+The owner's version: all four relics must be brought to one system to
+reunite them. That puts the civ about to win in a vulnerable spot, where
+today four relics spread across any settlements win. Three ways it
+could work:
+
+- **A. One settlement, relics still fixed once delivered.** The
+  smallest change, but a relic delivered anywhere else is wasted, so
+  everyone carries every relic to one place from the start, almost
+  always home. DESIGN.md rejected movable relics for exactly that
+  ("pile every relic into its home… pulls the fight back to the
+  homeworlds").
+- **B. Delivered relics can be picked up again.** Collect where it's
+  convenient, then consolidate. Carriers don't chain, so the last haul
+  is a slow convoy anyone can intercept, which is the vulnerability.
+  But the gathering point is still usually home.
+- **C. Reassembly at the core.** The favorite, untested. The winning
+  text already has the core flare. The game gets two phases: hunt at
+  the edges, then a run coreward to the one place nobody can settle and
+  whose glare kills fleets. Neutral, symmetric ground, so the finale
+  isn't at anyone's home, and it makes the name *Coreward Bound* true
+  again (DESIGN.md's open question). What it needs:
+  - Relics set down in the core, lying loose while your fleets hold the
+    hex: today a stack carries one relic and a jump can't put two of
+    your relics in one hex outside a working settlement.
+  - Choosing where: the center hex, or anywhere in the core's 19.
+  - Garrisoning four relics' worth of fleets in one hex runs past three
+    fleets, so supply strains. Probably fine: it's part of the price.
+  - A CPU endgame in `ai.js`.
+  - Headless runs to check the civs still fight at the edges first.
+    DESIGN.md set out to stop them meeting only in the core; here the
+    core would be the finale, not the whole game.
+
+**A swing in A and B:** taking the assembly settlement takes all four
+relics at once, which puts the captor at match point. Retake it within
+a turn or lose. Either the drama we want, or one lucky capture decides
+too many games; headless runs would say which.
+
+Any of these is a full rule change: `sim.js`, tests, `RULES.md`, the How
+to play card, `ai.js`, then headless runs.
+
+### Where the story shows
+
+- **Match point** is where the fiction and the rules meet: the relics
+  waking. Today's toasts are "Four relics! Hold them one more turn." and
+  "{Rival} hold four relics. Take one back, or lose." The renderer already
+  marks the settlements holding them (`render.js`, after a civ reaches
+  four); a visual that builds over the rival's turn would say it better
+  than text. Presentation only.
+- **Start screen.** Today the title, the tagline ("Settle the galaxy in
+  the wake of the Precursors.") and buttons. Room for a line of story.
+- **End screens.** The owner's drafts are below. Elimination keeps
+  "Your faction has fallen." A timeout could borrow the losing text's
+  last line ("…fragments of an ancient artifact lie dormant, awaiting
+  discovery").
+- **How to play, page 1.** One sentence changes, from "Seven powerful
+  artifacts" to one artifact in seven pieces.
+- **Nouns.** Keep "relics" for the pieces and add "the artifact" for the
+  whole. "Fragment" is more literal but longer in the floating text, and
+  "relic" is already in about fifteen strings, the compare panel,
+  `RULES.md` and the README. The losing text's closing "fragments" may
+  be a deliberate exception.
+- **Set aside:** matching the four powers to the four tech tracks (Reach,
+  Focus, Industry, Force). Nothing stands for time and Focus has no
+  match. An artifact silhouette filling in on the top bar instead of
+  `◆ 2/4`: appealing, but real design work, and ◆ is used in a dozen
+  places.
+
+### The owner's end-screen drafts
+
+Not yet proposed as final copy. Both need rendering in the real page
+at phone width: they're much longer than today's one line, and share
+the dialog with the round count and two buttons.
+
+**Winning:**
+
+> Your faction has assembled and activated the Precursor artifact. The
+> very core of the galaxy flares with intense light, and a massive burst
+> of psionic energy pours forth.
+>
+> Understanding is yours, beyond imagining, and without limit. Your
+> people ascend to the godlike pinnacle of your true sentient nature,
+> free to roam the Universe and to bend time and space to your will.
+
+("your wills" in the first draft; "will" suggested.)
+
+**Losing:**
+
+> Late one night, the very core of the galaxy pours forth an awful
+> light. The {rival} have activated the Precursor artifact. Soon a wave
+> of terrible psionic energy roils your worlds, blanking your spacecraft
+> pilots and rendering them incapable of telesthetic foresight.
+> Interstellar travel becomes impossible. Civilization collapses into
+> darkness. Somewhere, among the stars, fragments of an ancient artifact
+> lie dormant, awaiting discovery.
+
+("Civilization collapses" is the owner's choice over "Your faction":
+more dramatic. `{rival}` is the faction's name: "The Orrin have…")

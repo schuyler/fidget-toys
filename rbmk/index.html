@@ -20,8 +20,8 @@
        Pinned above the scrolling instruments on phones. -->
   <section id="watch" aria-label="Order and output">
     <div class="watch-row">
-      <span id="clock" class="digits" title="Shift clock">00:00</span>
-      <span class="order-box"><small>order</small> <span class="digits" id="order">—</span></span>
+      <span class="window" title="Shift clock"><span id="clock" class="seg" role="img"></span></span>
+      <span class="order-box"><small>order</small> <span class="window"><span class="seg" id="order" role="img"></span><span class="tol" id="order-tol"></span></span></span>
     </div>
     <div class="timeline" id="timeline" title="This order: the ramp, then the hold">
       <span class="ramp" id="tl-ramp"></span><span class="hold" id="tl-hold"></span><span class="now" id="tl-now"></span>
@@ -29,18 +29,20 @@
     <div class="timeline-labels"><small id="tl-left">—</small><small id="tl-right">—</small></div>
     <div class="watch-row">
       <span class="label">Rating</span>
-      <span class="rating"><span id="rating-bar" class="bar"></span><span class="rating-num"><span id="rating-trend" class="rating-trend" title="Which way your rating is moving"></span><span id="rating">80</span></span></span>
+      <span class="rating"><span id="rating-bar" class="bar"></span></span>
+      <span class="window small"><span id="rating" class="seg" role="img"></span></span>
+      <span id="rating-trend" class="rating-trend" title="Which way your rating is moving"></span>
     </div>
     <div class="power">
       <div class="power-head">
-        <span><span class="digits big" id="mwe">992</span> <small>MWe</small></span>
+        <span class="window"><span class="seg big" id="mwe" role="img"></span><small>MWe</small></span>
         <span id="trend" class="trend">steady</span>
       </div>
       <div class="meter" id="power-meter" aria-hidden="true">
         <span class="band" id="p-band"></span>
         <span class="arrow" id="p-arrow"></span>
         <span class="ghost" id="p-ghost" title="Where output is heading in 15 s"></span>
-        <span class="needle" id="p-needle"></span>
+        <span class="fill" id="p-fill"></span>
       </div>
       <div class="meter-scale"><small>0</small><small>◆ in 15 s</small><small>1200</small></div>
     </div>
@@ -54,15 +56,15 @@
   <main id="panel">
     <section class="gauges" aria-label="Instruments">
       <div class="gauge">
-        <div class="label">Fuel temp <span class="digits"><span id="g-temp">0</span> °C</span></div>
+        <div class="label">Fuel temp <span class="window small"><span class="seg" id="g-temp" role="img"></span><i>°C</i></span></div>
         <div class="bar-gauge" title="Fuel is damaged above 1200 °C"><span class="zone" style="left: 75%"></span><span class="fill" id="b-temp"></span></div>
       </div>
       <div class="gauge">
-        <div class="label">Steam <span class="digits"><span id="g-steam">0</span> %</span></div>
+        <div class="label">Steam <span class="window small"><span class="seg" id="g-steam" role="img"></span><i>%</i></span></div>
         <div class="bar-gauge" title="Dryout above 58%"><span class="zone" style="left: 82.9%"></span><span class="fill" id="b-steam"></span></div>
       </div>
       <div class="gauge">
-        <div class="label">Coolant flow <span class="digits"><span id="g-flow">100</span> %</span></div>
+        <div class="label">Coolant flow <span class="window small"><span class="seg" id="g-flow" role="img"></span><i>%</i></span></div>
         <div class="bar-gauge" title="Main circulation flow. A pump trip drops it"><span class="fill" id="b-flow"></span></div>
       </div>
     </section>
@@ -90,7 +92,7 @@
   <!-- Phones: pinned below the instruments. -->
   <section id="dock" class="controls" aria-label="Controls">
     <div class="ctl">
-      <span class="label">Control rods <b id="c-rods">30</b> in <small class="keys">(↑ out, ↓ in)</small></span>
+      <span class="label">Control rods <span class="window small"><span class="seg" id="c-rods" role="img"></span></span> in <small class="keys">(↑ out, ↓ in)</small></span>
       <span class="row">
         <button type="button" id="rods-out" class="step" title="Withdraw a quarter rod (hold to repeat)">− out</button>
         <span class="slider">
@@ -101,7 +103,7 @@
       </span>
     </div>
     <div class="ctl">
-      <span class="label">Coolant pressure <b id="c-p">70.0</b> bar <small class="keys">(← →)</small></span>
+      <span class="label">Coolant pressure <span class="window small"><span class="seg" id="c-p" role="img"></span></span> bar <small class="keys">(← →)</small></span>
       <span class="row">
         <button type="button" id="p-down" class="step" title="Lower pressure (hold to repeat)">−</button>
         <span class="slider">

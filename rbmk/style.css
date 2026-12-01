@@ -1,4 +1,5 @@
-/* Prompt Critical: a plain test panel. The control-room look is step 5. */
+/* Prompt Critical: a 1980s control desk at night. Amber LED counters and bar
+   graphs, incandescent lamps behind frosted lenses, a teletype on paper. */
 :root {
   --bg: #1b1f1c;
   --panel: #262c27;
@@ -9,6 +10,12 @@
   --ok: #7ccf6a;
   --warn: #ffb547;
   --bad: #ff5a47;
+  --window: #0a0c0a;         /* the black window behind a counter or bar graph */
+  --window-edge: #2e352f;
+  --seg-glow: rgb(255 150 40 / 0.55);
+  --seg-off: rgb(255 181 71 / 0.08);  /* unlit segments, just visible */
+  --paper: #e6e0cb;
+  --paper-ink: #29261f;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -44,7 +51,24 @@ header {
 header h1 { font-size: 18px; margin: 0; flex: 1; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 header .home { color: var(--dim); text-decoration: none; font-size: 20px; }
 
-.digits { font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--digits); font-variant-numeric: tabular-nums; }
+/* Counters (seg7.js): seven-segment digits in a recessed black window. A
+   counter's height is its font size. */
+.window {
+  display: inline-flex; align-items: baseline; gap: 4px; flex: none;
+  background: var(--window); border: 1px solid var(--window-edge); border-radius: 3px;
+  padding: 3px 6px; box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.6);
+  line-height: 1;
+}
+.window.small { padding: 2px 4px; }
+.window small, .window i, .window .tol {
+  color: var(--digits); opacity: 0.8; font: 600 12px ui-monospace, Menlo, Consolas, monospace;
+  font-style: normal; text-transform: none; letter-spacing: 0;
+}
+.window .tol { font-size: 14px; }
+.seg { display: inline-block; height: 1em; font-size: 14px; color: var(--digits); line-height: 0; }
+.seg7 { height: 1em; overflow: visible; }
+.seg7 .on { fill: currentColor; filter: drop-shadow(0 0 2px var(--seg-glow)); }
+.seg7 .off { fill: var(--seg-off); }
 .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); }
 
 /* Desktop: one grid. <main> is display: contents so its sections and the
@@ -69,52 +93,62 @@ header .home { color: var(--dim); text-decoration: none; font-size: 20px; }
 /* The order, the clock, the rating and output: what you watch every second. */
 #watch { grid-area: watch; display: grid; gap: 6px; }
 .watch-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
-#clock { font-size: 24px; line-height: 1; }
-.order-box { white-space: nowrap; }
+#clock { font-size: 24px; }
+.order-box { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 #order { font-size: 20px; }
 .ticker { display: none; }
 
 .timeline { position: relative; display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: #151815; }
 .timeline .ramp { background: repeating-linear-gradient(135deg, #3a423b 0 4px, #2a302b 4px 8px); }
 .timeline .hold { background: #2f5a2a; }
-.timeline .now { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--digits); }
+.timeline .now { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--digits); box-shadow: 0 0 4px var(--seg-glow); }
 .timeline-labels { display: flex; justify-content: space-between; margin-top: -4px; }
 
-.rating { position: relative; flex: 1; height: 18px; background: #151815; border-radius: 4px; overflow: hidden; }
-.rating .bar { display: block; height: 100%; width: 80%; background: var(--ok); transition: width 0.2s; }
-.rating .bar.low { background: var(--bad); }
-.rating .rating-num { position: absolute; right: 6px; top: 0; font-size: 12px; line-height: 18px; display: flex; gap: 4px; }
-.rating-trend { color: #d8f5d0; font-size: 10px; }
-.rating-trend.down { color: #ffd0c8; }
+/* Bar graphs: one strip of LED segments, lit to the value, in a black window. */
+.rating, .meter, .bar-gauge { position: relative; background: #1d1810; border-radius: 2px; }
+.rating::after, .meter::after, .bar-gauge::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  background: repeating-linear-gradient(90deg, transparent 0 5px, var(--window) 5px 7px);
+}
+.rating { flex: 1; height: 16px; overflow: hidden; }
+.rating .bar { display: block; height: 100%; width: 80%; background: #6fd35a; box-shadow: 0 0 6px rgb(110 210 90 / 0.6); transition: width 0.2s; }
+.rating .bar.low { background: var(--bad); box-shadow: 0 0 6px rgb(255 90 71 / 0.6); }
+#rating { font-size: 14px; }
+.rating-trend { color: #6fd35a; font-size: 11px; width: 1em; text-align: center; flex: none; }
+.rating-trend.down { color: var(--bad); }
 
 .power { display: grid; gap: 4px; }
-.power-head { display: flex; align-items: baseline; justify-content: space-between; }
-.digits.big { font-size: 30px; line-height: 1; }
+.power-head { display: flex; align-items: center; justify-content: space-between; }
+.seg.big { font-size: 30px; }
 .trend { font-size: 14px; color: var(--dim); }
 .trend.warn { color: var(--warn); }
 .trend.bad { color: #fff; background: var(--bad); padding: 0 8px; border-radius: 4px; font-weight: 700; animation: flash 0.5s steps(2) infinite; }
-.meter { position: relative; height: 26px; background: #151815; border-radius: 4px; }
-.meter .band { position: absolute; top: 0; bottom: 0; background: #3a4a2c; border-left: 1px solid #7ccf6a88; border-right: 1px solid #7ccf6a88; }
-.meter .band.in { background: #2f5a2a; }
-.meter .needle { position: absolute; top: -3px; bottom: -3px; width: 4px; margin-left: -2px; background: var(--digits); border-radius: 2px; }
-.meter .arrow { position: absolute; top: 12px; height: 2px; background: #ffb54799; }
-.meter .ghost { position: absolute; top: 6px; width: 14px; height: 14px; margin-left: -7px; transform: rotate(45deg); border: 2px solid var(--digits); background: var(--bg); }
-.meter .ghost.bad { border-color: var(--bad); background: var(--bad); }
+/* Output: lit up to the output now; the segments between there and the
+   diamond (where it's heading) glow faintly; the order's band is outlined. */
+.meter { height: 26px; }
+.meter .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--digits); box-shadow: 0 0 8px var(--seg-glow); }
+.meter .arrow { position: absolute; top: 0; bottom: 0; background: rgb(255 181 71 / 0.28); }
+.meter .band { position: absolute; top: -4px; bottom: -4px; z-index: 2; border: 2px solid #4b7a40; border-radius: 2px; }
+.meter .band.in { border-color: #7ee05a; box-shadow: 0 0 6px rgb(126 224 90 / 0.5); }
+.meter .ghost { position: absolute; top: 5px; width: 16px; height: 16px; margin-left: -8px; transform: rotate(45deg); z-index: 3;
+  border: 2px solid var(--window); background: #fff3c8; box-shadow: 0 0 6px #fff3c8; }
+.meter .ghost.bad { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
 .meter-scale { display: flex; justify-content: space-between; font-size: 11px; }
 
 @keyframes flash { 50% { opacity: 0.45; } }
 
 .gauges { grid-area: gauges; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .gauge { min-width: 0; display: grid; gap: 4px; }
-.gauge .label { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 6px; }
-.gauge .label .digits { font-size: 14px; text-transform: none; letter-spacing: 0; }
-.bar-gauge { position: relative; height: 10px; background: #151815; border-radius: 3px; overflow: hidden; }
-.bar-gauge .zone { position: absolute; top: 0; bottom: 0; right: 0; background: #4a1f1a; }
-.bar-gauge .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--dim); transition: width 0.15s; }
-.bar-gauge .fill.bad { background: var(--bad); }
+.gauge .label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 6px; }
+.bar-gauge { height: 10px; overflow: hidden; }
+.bar-gauge .zone { position: absolute; top: 0; bottom: 0; right: 0; background: #5a1a14; }
+.bar-gauge .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--digits); box-shadow: 0 0 6px var(--seg-glow); transition: width 0.15s; }
+.bar-gauge .fill.bad { background: var(--bad); box-shadow: 0 0 6px rgb(255 90 71 / 0.6); }
 
 /* The annunciator: eight tiles of one size, dark until lit amber (getting
-   close) or red (act now). The band tile is always lit. */
+   close) or red (act now). The band tile is always lit. Each is a lamp behind
+   a frosted lens: unlit, the lettering is just readable; lit, the lens glows
+   hottest in the middle, and it warms up and fades like a filament. */
 .lamps { grid-area: lamps; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .lamp {
   font-size: 11px;
@@ -125,18 +159,25 @@ header .home { color: var(--dim); text-decoration: none; font-size: 20px; }
   overflow: hidden;
   text-overflow: ellipsis;
   padding: 3px 8px;
-  border-radius: 6px;
-  background: #1f241f;
-  color: #555d55;
-  border: 1px solid var(--edge);
+  border-radius: 3px;
+  --hi: #fff0d8; --lit: #ff5a30; --lo: #9a1608;
+  background: radial-gradient(ellipse at 50% 40%, #2c2a26 0%, #1b1a17 75%);
+  color: #6a655c;
+  border: 2px solid #050605;
+  box-shadow: inset 0 0 6px rgb(0 0 0 / 0.6);
+  transition: background 0.12s, color 0.12s, box-shadow 0.12s, border-color 0.12s;
 }
 .lamps .lamp { display: flex; align-items: center; justify-content: center; text-align: center; height: 34px; padding: 0 4px; white-space: normal; line-height: 1.15; }
-.lamp.on { background: var(--bad); color: #fff; border-color: var(--bad); }
+.lamp.on {
+  background: radial-gradient(ellipse at 50% 45%, var(--hi) 0%, var(--lit) 55%, var(--lo) 100%);
+  color: #2a0800;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--lit) 70%, transparent), inset 0 0 4px rgb(255 255 255 / 0.4);
+}
+.lamp.on.amber { --hi: #fff8dc; --lit: #ffb21e; --lo: #a85800; }
+.lamp.on.in { --hi: #f0ffe0; --lit: #7ee05a; --lo: #2e7a1e; }
 #l-period.on:not(.amber) { animation: flash 0.5s steps(2) infinite; }
-.lamp.on.amber { background: var(--warn); color: #222; border-color: var(--warn); }
-.lamp.band.in { background: #2f5a2a; color: #d8f5d0; border-color: #4b8a42; }
 .lamp.band.out { animation: pulse 1s ease-in-out infinite; }
-@keyframes pulse { 50% { background: #7a2a20; border-color: #7a2a20; } }
+@keyframes pulse { 50% { filter: brightness(0.55); } }
 
 .controls { grid-area: controls; display: grid; gap: 12px; }
 .ctl { display: grid; gap: 4px; }
@@ -148,7 +189,7 @@ header .home { color: var(--dim); text-decoration: none; font-size: 20px; }
 .track { position: relative; height: 8px; margin: 0 8px; }
 .track .zone { position: absolute; top: 0; height: 4px; background: var(--bad); opacity: 0.7; border-radius: 2px; }
 .track .mark { position: absolute; top: 0; width: 0; height: 0; margin-left: -5px; border: 5px solid transparent; border-top: 0; border-bottom: 8px solid var(--ink); }
-.ctl b { color: var(--digits); font-family: ui-monospace, Menlo, Consolas, monospace; }
+.ctl > .label { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .switches { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; }
 /* AZ-5 under a plastic cover. Closed, the cover sits over the button and
    takes the tap; opened, it lies flat on the board to the button's left, in
@@ -171,19 +212,27 @@ header .home { color: var(--dim); text-decoration: none; font-size: 20px; }
 button.step { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 
 .teletype { grid-area: teletype; display: flex; flex-direction: column; min-height: 0; }
+/* The teletype prints on paper: black, red for trouble, blue for orders. */
 #teletype {
   list-style: none;
   margin: 6px 0 0;
-  padding: 0;
+  padding: 6px 10px;
+  background: var(--paper) repeating-linear-gradient(transparent 0 36.4px, rgb(0 0 0 / 0.045) 36.4px 72.8px) local;
+  color: var(--paper-ink);
+  border-radius: 2px;
+  box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.3);
   font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace;
   overflow-y: auto;
   flex: 1;
   max-height: 70vh;
 }
 #teletype li { padding: 1px 0; white-space: pre-wrap; }
-#teletype li.bad, #s-last.bad { color: var(--bad); }
-#teletype li.good, #s-last.good { color: var(--ok); }
-#teletype li.order, #s-last.order { color: var(--digits); }
+#teletype li.bad { color: #b3200f; }
+#teletype li.good { color: #2d6a1f; }
+#teletype li.order { color: #1d4f8a; }
+#s-last.bad { color: var(--bad); }
+#s-last.good { color: var(--ok); }
+#s-last.order { color: var(--digits); }
 
 .debug { grid-area: debug; font: 12px ui-monospace, Menlo, Consolas, monospace; color: var(--dim); }
 
@@ -248,10 +297,9 @@ dialog menu button { min-height: 44px; white-space: nowrap; }
   #watch { flex: none; gap: 4px; padding: 6px 12px; border-radius: 0; border-width: 0 0 1px; }
   #clock { font-size: 20px; }
   #order { font-size: 17px; }
-  .digits.big { font-size: 24px; }
+  .seg.big { font-size: 24px; }
   .meter { height: 22px; }
-  .meter .ghost { top: 4px; }
-  .meter .arrow { top: 10px; }
+  .meter .ghost { top: 3px; }
   .ticker { display: flex; font: 12px/1.3 ui-monospace, Menlo, Consolas, monospace; min-height: 16px; }
   #s-last { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #s-last.bad { color: var(--bad); }
@@ -307,7 +355,7 @@ dialog menu button { min-height: 44px; white-space: nowrap; }
 
   .app {
     flex: 1; min-height: 0; width: 100%; max-width: none;
-    gap: 8px; padding: 6px 12px 8px;
+    gap: 6px; padding: 4px 12px 6px;
     /* The controls need the width more than the readouts do. */
     grid-template-columns: minmax(0, 1fr) clamp(360px, 52%, 480px);
     grid-template-rows: auto auto 1fr;
@@ -317,12 +365,14 @@ dialog menu button { min-height: 44px; white-space: nowrap; }
   .app section { padding: 6px 10px; }
   .teletype, .debug { display: none; }
   #watch { gap: 3px; align-self: start; }
-  #clock { font-size: 18px; }
-  #order { font-size: 16px; }
-  .digits.big { font-size: 22px; }
+  .window { padding: 1px 4px; }
+  .window.small { padding: 1px 3px; }
+  #clock { font-size: 17px; }
+  #order { font-size: 15px; }
+  .rating { height: 14px; }
+  .seg.big { font-size: 20px; }
   .meter { height: 20px; }
-  .meter .ghost { top: 3px; }
-  .meter .arrow { top: 9px; }
+  .meter .ghost { top: 2px; }
   .ticker { display: flex; font: 12px/1.3 ui-monospace, Menlo, Consolas, monospace; min-height: 16px; }
   #s-band, #s-lamps { display: none; }
   #s-last { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -9,6 +9,7 @@
 
 import { createGame, tick, isOver, scramVerdict, byTheBook, TICK } from './shift.js';
 import { readouts, margin, DEFAULTS } from './sim.js';
+import { setSeg } from './seg7.js';
 
 const HOUR = 3600;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -198,8 +199,9 @@ function draw() {
   const s = game.reactor, sh = game.shift, r = readouts(s), o = sh.order;
 
   // The order, the clock and where we are in the order.
-  $('clock').textContent = hhmm(r.clock);
-  $('order').textContent = `${o.target} ±${o.tol}`;
+  setSeg($('clock'), hhmm(r.clock));
+  setSeg($('order'), String(o.target).padStart(4));
+  $('order-tol').textContent = `±${o.tol}`;
   const span = o.end - o.start;
   $('tl-ramp').style.width = `${(100 * (o.deadline - o.start)) / span}%`;
   $('tl-hold').style.width = `${(100 * (o.end - o.deadline)) / span}%`;
@@ -214,7 +216,7 @@ function draw() {
     $('tl-left').textContent = 'holding';
   }
   $('tl-right').textContent = sh.endAt && o.end >= sh.endAt ? `handover ${hhmm(sh.endAt)}` : `next order ${hhmm(o.end)}`;
-  $('rating').textContent = String(Math.round(sh.rating));
+  setSeg($('rating'), String(Math.max(0, Math.round(sh.rating))).padStart(3));
   $('rating-bar').style.width = `${Math.max(0, sh.rating)}%`;
   $('rating-bar').classList.toggle('low', sh.rating < 30);
   ratingHist.push([game.ticks, sh.rating]);
@@ -225,7 +227,8 @@ function draw() {
   rt.className = `rating-trend${dr < -0.05 ? ' down' : ''}`;
 
   // Output, the order's band, and where output is heading.
-  $('mwe').textContent = String(Math.round(r.electricMW));
+  // Four digits: a runaway past 9999 MWe pegs the counter rather than widening it.
+  setSeg($('mwe'), String(Math.max(0, Math.min(9999, Math.round(r.electricMW)))).padStart(4));
   const running = r.status === 'running';
   const tr = running ? trend(r.growthRate) : { text: r.status === 'meltdown' ? 'MELTDOWN' : 'SCRAM', cls: 'bad' };
   $('trend').textContent = tr.text;
@@ -238,7 +241,7 @@ function draw() {
   // Presentation may use exp: the projection is only a guide (the period meter's
   // reading held for AHEAD seconds), not the sim.
   const ahead = Number.isFinite(r.growthRate) ? pct(r.electricMW * Math.exp(Math.min(5, r.growthRate * AHEAD))) : 100;
-  $('p-needle').style.left = `${now}%`;
+  $('p-fill').style.width = `${now}%`;
   $('p-ghost').style.left = `${ahead}%`;
   $('p-ghost').classList.toggle('bad', r.periodAlarm || tr.cls === 'bad');
   $('p-ghost').hidden = !running;
@@ -247,13 +250,13 @@ function draw() {
   $('p-arrow').hidden = !running;
 
   // Instruments
-  $('g-temp').textContent = String(Math.round(r.coreTemp));
+  setSeg($('g-temp'), String(Math.round(r.coreTemp)).padStart(4));
   $('b-temp').style.width = `${Math.max(0, Math.min(100, r.coreTemp / 16))}%`;
   $('b-temp').classList.toggle('bad', r.coreTemp > s.params.damageTemp);
-  $('g-steam').textContent = (100 * r.steam).toFixed(1);
+  setSeg($('g-steam'), (100 * r.steam).toFixed(1).padStart(4));
   $('b-steam').style.width = `${Math.max(0, Math.min(100, (100 * r.steam) / 0.7))}%`;
   $('b-steam').classList.toggle('bad', r.dryout);
-  $('g-flow').textContent = String(Math.round(100 * r.flow));
+  setSeg($('g-flow'), String(Math.round(100 * r.flow)).padStart(3));
   $('b-flow').style.width = `${Math.max(0, Math.min(100, 100 * r.flow))}%`;
   $('b-flow').classList.toggle('bad', r.flow < 0.99);
 
@@ -302,8 +305,8 @@ function syncControls() {
 function showControls() {
   /** @type {HTMLInputElement} */ ($('rods')).value = String(want.rodsTarget);
   /** @type {HTMLInputElement} */ ($('pressure')).value = String(want.pTarget);
-  $('c-rods').textContent = rodsText(want.rodsTarget);
-  $('c-p').textContent = want.pTarget.toFixed(1);
+  setSeg($('c-rods'), want.rodsTarget.toFixed(2).padStart(5));
+  setSeg($('c-p'), want.pTarget.toFixed(1).padStart(4));
 }
 
 /**

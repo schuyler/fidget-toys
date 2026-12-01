@@ -150,16 +150,16 @@ the headless tool. Settings the player sees are the five presets in
   their own RNG streams, and reach the reactor only through `shift.js`
   calling `startUpset`.
 - `// @ts-check` files: `sim.js`, `orders.js`, `upsets.js`, `rng.js`,
-  `shift.js`, `script.js` (the night plan: the browser's default Night
+  `shift.js`, `seg7.js` (the panel's seven-segment counters), `script.js` (the night plan: the browser's default Night
   shift, `script: 1` in `createGame`). Tuning numbers are `DEFAULTS` in `sim.js`, `ORDER_DEFAULTS`
   in `orders.js` and `UPSET_DEFAULTS` in `upsets.js`. Tests:
   `rbmk/test/sim.test.js`, `orders.test.js`, `upsets.test.js`,
-  `shift.test.js`, `script.test.js`. Balance: `node rbmk/tools/headless.js 40` (and
+  `shift.test.js`, `script.test.js`, `seg7.test.js`. Balance: `node rbmk/tools/headless.js 40` (and
   `100 seed=101`, `200 script=1` for the night, and `200 levels=1` for
   the three Difficulty levels) must pass its checks.
   `headless.js probe=1` tries responses at every upset, and
   `node rbmk/tools/danger.js` maps what each upset does from each state.
-- The browser panel (`index.html`, `src/main.js`) is presentation. It
+- The browser panel (`index.html`, `src/main.js`, `src/seg7.js`, `style.css`) is presentation. It
   sends input only through `tick()`. Its player settings are `CHOICES` in
   `main.js` (Shift: the night or open-ended; Difficulty: the pace, as
   `xenonScale`). Slow motion is `advance` in

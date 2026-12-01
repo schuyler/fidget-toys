@@ -237,7 +237,6 @@ dialog.menu h1 { margin: 0 0 18px; font-size: 28px; letter-spacing: 0.5px; }
 .pill:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 
-.page h3 { margin: 0 0 6px; font-size: 15px; }
 .page p { margin: 6px 0; font-size: 14px; line-height: 1.4; color: var(--muted); }
 .page b { color: var(--text); }
 .page[hidden] { display: none; }

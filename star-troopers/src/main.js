@@ -524,7 +524,7 @@ function updateUI() {
     const done = units.filter((x) => drafts.has(x.lead)).length;
     sel.innerHTML = `Tap a trooper to give them orders. <b>${done} of ${units.length}</b> ready.`;
   } else {
-    sel.innerHTML = `<b class="who-${game.troopers[u.lead].side}">${unitName(u)}</b>${game.params.command ? ` <span class="cmd ${inCommand(game, game.troopers[u.lead]) ? 'on' : 'off'}" role="img" aria-label="${inCommand(game, game.troopers[u.lead]) ? 'in command' : 'out of command'}">★</span>` : ''} ${pips(u)}`;
+    sel.innerHTML = `<b class="who-${game.troopers[u.lead].side}">${unitName(u)}</b>${game.params.command ? ` <span class="cmd ${game.troopers[u.lead].leader ? 'lead' : inCommand(game, game.troopers[u.lead]) ? 'on' : 'off'}" role="img" aria-label="${game.troopers[u.lead].leader ? 'leader' : inCommand(game, game.troopers[u.lead]) ? 'in command' : 'out of command'}">★</span>` : ''} ${pips(u)}`;
   }
   ($('btn-commit')).toggleAttribute('disabled', phase !== 'plot');
   ($('btn-repeat-all')).toggleAttribute('disabled', phase !== 'plot' || !units.some((x) => !drafts.has(x.lead) && plot.lastFor(last, x)));

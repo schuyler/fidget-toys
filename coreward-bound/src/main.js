@@ -96,7 +96,7 @@ const view = {
 
 // Icons for the HUD, drawn once; colour comes from the text colour, size from CSS.
 const ICONS = {
-  coin: '<svg class="ico coin" viewBox="0 0 16 16" aria-label="RP" role="img"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
+  coin: '<svg class="ico coin" viewBox="0 0 16 16" aria-label="resources" role="img"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
   fleet: '<svg class="ico fleet" viewBox="0 0 16 16" aria-label="fleets" role="img"><path d="M8 0.6 14.6 15.4 8 11.8 1.4 15.4Z" fill="currentColor"/></svg>',
   flask: '<svg class="ico flask" viewBox="0 0 16 16" aria-label="Techs" role="img"><path d="M6 2h4M6.5 2v4.5L2.8 13a1 1 0 0 0 .9 1.5h8.6a1 1 0 0 0 .9-1.5L9.5 6.5V2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><path d="M4.6 10.5h6.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
 };
@@ -731,11 +731,11 @@ function openCompare() {
     return n ? `${n}: ${TECH_EFFECTS[t]}${n > 1 ? `, ×${n}` : ''}` : '0';
   };
   $('compare-body').innerHTML = `<table><thead><tr><th></th><th class="you">${civLabel[YOU]}</th><th class="cpu">${civLabel[RIVAL]}</th></tr></thead><tbody>`
-    + row('Banked RP', `${a.rp}`, `${b.rp}`)
-    + row('Techs researched', `${a.techs.length}: ${techs(a)}`, `${b.techs.length}: ${techs(b)}`)
+    + row('Resources', `${a.rp}`, `${b.rp}`)
+    + row('Techs', `${a.techs.length}: ${techs(a)}`, `${b.techs.length}: ${techs(b)}`)
     + TECH_TYPES.map((k, t) => row(k, lvl(YOU, t), lvl(RIVAL, t))).join('')
     + row('Relics held', `${relicsHeld(game, YOU)}/${need}`, `${relicsHeld(game, RIVAL)}/${need}`)
-    + `</tbody></table><p class="hint">Levels count techs only. Relics count toward the win, not toward any tech.</p>`;
+    + '</tbody></table>';
   $('compare-title').innerHTML = `<span class="you">${civLabel[YOU]}</span> vs. <span class="cpu">${civLabel[RIVAL]}</span>`;
   dlg('compare').showModal();
 }

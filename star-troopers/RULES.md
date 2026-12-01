@@ -662,6 +662,10 @@ None of this is in the first version, but it's the plan.
   - Measured again on the original's terrain with flight
     (`tools/fairness.js`; DESIGN.md, Measurements 8): unmirrored terrain
     leans about 17 points (3.4), and flying doesn't change that.
+    Measured again after the faction and CPU work (Measurements 19): 19
+    points (4.0), and terrain that's mirrored except for clumps moved a
+    cell or two leans 13–16. Unmirrored maps picked by playing them
+    many times lean about 6 on fresh games, in mirror matches.
   - So fairness here comes from symmetry. Variety comes from the
     terrain, which is new every game, and from where the hexes go.
   - With the current layouts, measured on the browser settings (200

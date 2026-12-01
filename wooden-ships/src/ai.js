@@ -16,7 +16,7 @@ import { createRng } from './rng.js';
 import {
   TURN, deg, isin, icos, angleOf, angleDiff, aimGun, forwardSpeed, terrainAt,
   hullDistance2, wrapDelta, rockNear, LAND, SHALLOW, STARBOARD, PORT,
-  chargeTicks, rangeFor, peakFor, ballHeight, flightTicks,
+  chargeTicks, levelTicks, fullHold, rangeFor, peakFor, ballHeight, flightTicks,
 } from './sim.js';
 
 /** Rough share of top speed at each angle off the true wind (measured headless at 14 kts). */
@@ -28,6 +28,13 @@ const OFF_HER_BOW = deg(35);
 /** ...and within this many metres beyond gun range. */
 const CHASE_MARGIN = 60;
 /**
+ * Forward speed (m/s) below which it doesn't count as going astern. Near
+ * zero the rudder barely bites, and flipping it with every change of sign
+ * left a ship pinned against an island putting the helm hard over each way
+ * in turn instead of turning off.
+ */
+const ASTERN = 0.3;
+/**
  * Metres ahead easy looks for rocks (land it sees as far as hard does), so
  * it spots them late and clips some. It samples every 20 m from 30 m, so
  * this only matters in steps: 50 is nearly blind, 90 hardly differs from
@@ -37,10 +44,20 @@ const EASY_ROCK_LOOK = 70;
 /** Ticks between the charges it tries when a tap won't reach. */
 const CHARGE_STEP = 3;
 /**
- * Ticks either way it may be off in how long it holds a fire button (an
- * even spread): at the default 1 s charge a tick is about 3 m of range.
+ * How long it holds a tap, in ticks, picked evenly: 2–5 is 67–167 ms, about
+ * a person's tap (a keypress averages 116 ms, a touchscreen tap 91 ms; see
+ * GUNNERY.md). Always inside the level window, so a tap fires level, as a
+ * person's does.
+ */
+const TAP_HOLD = { min: 2, max: 5 };
+/**
+ * Ticks either way it may be off in how long it holds a fire button to
+ * raise the guns (an even spread): at the default 1.25 s rise over 150 m, a
+ * tick is about 4 m of range. Taps don't get it: any tap fires level.
  */
 const HOLD_ERROR = { hard: 2, easy: 5 };
+/** Whether this game has charged shots (tapRange = gunRange turns them off). @param {import('./sim.js').Game} game */
+const charging = (game) => game.params.tapRange < game.params.gunRange;
 /** Close-hauled: degrees off the wind it beats at. */
 const BEAT = 65;
 const BEAT_U = deg(BEAT);
@@ -84,6 +101,14 @@ export function createAI(shipId, seed, opts = {}) {
   const queue = [];
   /** Ticks until each battery's queued shot is let go: no new plan for it till then. */
   const busyUntil = [-1, -1];
+  /**
+   * A side whose guns it's raising, as a person does: watching where the
+   * shot would land and letting go when it's on her. pressAt: the tick the
+   * press reaches the sim. bias: its hold error, ticks early (−) or late
+   * (+). ox, oy: where easy thinks she is, off where she is.
+   * @type {({ pressAt: number, bias: number, ox: number, oy: number } | null)[]}
+   */
+  const raising = [null, null];
   /** Queue an input, keeping the queue in tick order. @param {number} at @param {import('./sim.js').Input} input */
   const later = (at, input) => {
     let i = queue.length;
@@ -91,6 +116,8 @@ export function createAI(shipId, seed, opts = {}) {
     queue.splice(i, 0, { at, input });
   };
   let rudder = 0;
+  /** In the middle of the chase turn (see steer). */
+  let chasing = false;
   /** Which tack it's on: +1 = heading clockwise of the wind, −1 anticlockwise. */
   let tack = 1;
   let tackSince = 0;
@@ -109,21 +136,30 @@ export function createAI(shipId, seed, opts = {}) {
       return out;
     }
 
+    for (const b of [PORT, STARBOARD]) if (raising[b]) watch(game, me, foe, b);
+
     if (game.tick % period === 0) {
       const r = steer(game, me, foe);
       if (r !== rudder) { rudder = r; later(game.tick + delay, { type: 'rudder', value: r }); }
       for (const b of [PORT, STARBOARD]) {
         const bat = me.batteries[b];
-        if (bat.reloadLeft > 0 || bat.firing > 0 || game.tick <= busyUntil[b]) continue;
-        const hold = chooseCharge(game, me, foe, b);
-        if (hold < 0) continue;
+        if (bat.reloadLeft > 0 || bat.firing > 0 || game.tick <= busyUntil[b] || raising[b]) continue;
+        const plan = chooseCharge(game, me, foe, b);
+        if (!plan) continue;
         const at = game.tick + delay;
-        if (hold === 0) { later(at, { type: 'fire', battery: b }); busyUntil[b] = at; continue; }
-        const err = holdError ? Math.floor(rng.next() * (2 * holdError + 1)) - holdError : 0;
-        const release = at + Math.max(1, hold + err);
+        // Without charged shots a press fires at once, as it does for a person.
+        if (!charging(game)) { later(at, { type: 'fire', battery: b }); busyUntil[b] = at; continue; }
         later(at, { type: 'aim', battery: b });
-        later(release, { type: 'fire', battery: b });
-        busyUntil[b] = release;
+        if (plan.hold <= levelTicks(game.params)) {
+          // A tap: pressed and let go, a few ticks apart.
+          later(at + plan.hold, { type: 'fire', battery: b });
+          busyUntil[b] = at + plan.hold;
+        } else {
+          // Raising the guns: let go when it sees the shot will land (watch).
+          const bias = holdError ? Math.floor(rng.next() * (2 * holdError + 1)) - holdError : 0;
+          raising[b] = { pressAt: at, bias, ox: plan.ox, oy: plan.oy };
+          busyUntil[b] = Infinity;
+        }
       }
     }
     while (queue.length && queue[0].at <= game.tick) out.push(/** @type {any} */ (queue.shift()).input);
@@ -176,22 +212,26 @@ export function createAI(shipId, seed, opts = {}) {
 
     // Chased: she's astern of us and we're off her bow, where her guns can't
     // bear and ours can, if we turn. Cross her bow: lie across her line.
+    // Once turning, it stops asking whether she's astern: the turn itself
+    // takes her off our stern, and asking again ended the turn halfway, so
+    // the helm went hard over one way and back every few ticks. It carries
+    // on while she's in reach and we're off her bow.
     const rx = fx0 - me.x, ry = fy0 - me.y; // her, from us
     const reach = game.params.gunRange + CHASE_MARGIN;
-    if (rx * rx + ry * ry < reach * reach
-      && Math.abs(angleDiff((me.heading + TURN / 2) & (TURN - 1), angleOf(rx, ry))) < CHASED_ASTERN
-      && Math.abs(angleDiff(foe.heading, angleOf(-rx, -ry))) < OFF_HER_BOW) {
-      want = across(foe.heading, me.heading);
-    }
+    chasing = rx * rx + ry * ry < reach * reach
+      && Math.abs(angleDiff(foe.heading, angleOf(-rx, -ry))) < OFF_HER_BOW
+      && (chasing || Math.abs(angleDiff((me.heading + TURN / 2) & (TURN - 1), angleOf(rx, ry))) < CHASED_ASTERN);
+    if (chasing) want = across(foe.heading, me.heading);
 
     const vf = forwardSpeed(me);
+    const astern = vf < -ASTERN; // a ship going astern steers the other way
     const myOff = angleDiff(wf, me.heading);
     // Beating: the goal is inside the no-go zone, so sail close-hauled on a tack.
     const wantOff = angleDiff(wf, want);
     if (wearing > 0) {
       wearing -= period;
       if (Math.abs(angleDiff(wf, me.heading)) < BEAT_U && Math.sign(myOff) === tack) wearing = 0;
-      else return wearDir * 100 * (vf < 0 ? -1 : 1);
+      else return wearDir * 100 * (astern ? -1 : 1);
     }
     if (Math.abs(wantOff) < BEAT_U) {
       const here = Math.sign(myOff) || 1;
@@ -204,7 +244,7 @@ export function createAI(shipId, seed, opts = {}) {
         else if (game.tick - tackSince > 300) {
           // Too slow to tack: wear round instead (turn away through downwind).
           tack = -tack; tackSince = game.tick; wearing = 400; wearDir = -tack;
-          return wearDir * 100 * (vf < 0 ? -1 : 1);
+          return wearDir * 100 * (astern ? -1 : 1);
         }
       }
       want = (wf + tack * BEAT_U) & (TURN - 1);
@@ -212,11 +252,10 @@ export function createAI(shipId, seed, opts = {}) {
 
     want = clearHeading(game, me, want);
     let diff = angleDiff(me.heading, want);
-    // In irons (stopped, bow near the wind): steer for the tack's side, and
-    // remember a ship going backwards steers the other way.
+    // In irons (stopped, bow near the wind): steer for the tack's side.
     if (Math.abs(vf) < 0.3 && Math.abs(myOff) < deg(50)) diff = (Math.sign(myOff) || tack) * deg(90);
     let r = Math.max(-100, Math.min(100, Math.round((diff / deg(25)) * 100)));
-    if (vf < 0) r = -r;
+    if (astern) r = -r;
     if (!hard) r = Math.round(r / 20) * 20; // easy is a little heavy-handed on the helm
     return r;
   }
@@ -256,53 +295,102 @@ export function createAI(shipId, seed, opts = {}) {
   }
 
   /**
-   * How long to hold this side's button for the shot that lands enough
-   * balls: 0 for a tap, the ticks of a charge, or −1 for no shot worth
-   * firing yet. It tries the tap first, then charges every CHARGE_STEP
-   * ticks, and takes the shortest that's good enough, so it fires as soon
-   * as it can.
+   * Whether this side has a shot worth pressing for, and how long it
+   * expects to hold: null for none yet. It tries a tap first (TAP_HOLD,
+   * level), then raises the guns every CHARGE_STEP ticks past the level
+   * window, and takes the shortest that's good enough, so it fires as soon
+   * as it can. Without charged shots the hold is 0. A raised shot's hold is
+   * only the plan: watch decides when to let go.
    * @param {import('./sim.js').Game} game @param {import('./sim.js').Ship} me
    * @param {import('./sim.js').Ship} foe @param {number} b
    */
   function chooseCharge(game, me, foe, b) {
     const need = hard ? 2 : 1;
-    const full = chargeTicks(game.params);
+    const full = chargeTicks(game.params), level = levelTicks(game.params);
     // Easy misjudges where she is, the same way for every charge it weighs.
     const slop = hard ? 0 : 25;
     const ox = slop ? (rng.next() - 0.5) * 2 * slop : 0, oy = slop ? (rng.next() - 0.5) * 2 * slop : 0;
-    if (game.params.tapRange >= game.params.gunRange) return predictHits(game, me, foe, b, 0, ox, oy) >= need ? 0 : -1;
-    for (let c = 0; c <= full; c = c === 0 ? CHARGE_STEP : Math.min(full, c + CHARGE_STEP)) {
-      if (predictHits(game, me, foe, b, c, ox, oy) >= need) return c;
+    const good = (/** @type {number} */ hold) => predictHits(game, me, foe, b, hold, hold, ox, oy) >= need;
+    if (!charging(game)) return good(0) ? { hold: 0, ox, oy } : null;
+    const tap = Math.min(level, TAP_HOLD.min + Math.floor(rng.next() * (TAP_HOLD.max - TAP_HOLD.min + 1)));
+    if (good(tap)) return { hold: tap, ox, oy };
+    // Closing so fast she'll be in tap range before a charge could be let
+    // go: wait for her, as a person would, rather than raise the guns and
+    // have her sail in under the arc.
+    const p = game.params, dt = p.timeScale / p.tickRate, n = fullHold(p);
+    const rx = wrapDelta(foe.x - me.x, game.seaW) + (foe.vx - me.vx) * dt * n;
+    const ry = wrapDelta(foe.y - me.y, game.seaH) + (foe.vy - me.vy) * dt * n;
+    if (rx * rx + ry * ry < p.tapRange * p.tapRange) return null;
+    for (let c = CHARGE_STEP; ; c = Math.min(full, c + CHARGE_STEP)) {
+      if (good(level + c)) return { hold: level + c, ox, oy };
       if (c === full) break;
     }
-    return -1;
+    return null;
+  }
+
+  /**
+   * While it raises a side's guns, each tick: let go once the shot would
+   * land, as a person lets go when the marker is on her, looking ahead by
+   * its reaction delay (a release reaches the sim that much later). Its
+   * hold error shifts the moment: early, it lets go while the shot would
+   * still fall `bias` ticks short; late, `bias` ticks after it's right.
+   * At full with no shot, it holds on unless she's inside the arc.
+   * @param {import('./sim.js').Game} game @param {import('./sim.js').Ship} me
+   * @param {import('./sim.js').Ship} foe @param {number} b
+   */
+  function watch(game, me, foe, b) {
+    const r = /** @type {{ pressAt: number, bias: number, ox: number, oy: number }} */ (raising[b]);
+    const now = game.tick;
+    if (now < r.pressAt) return; // the press hasn't reached the sim yet
+    // Something let the guns down meanwhile (a new round, the fight over): start afresh.
+    if (now > r.pressAt && !me.batteries[b].aiming) { raising[b] = null; busyUntil[b] = -1; return; }
+    const ahead = delay + Math.max(0, -r.bias);
+    const held = now + ahead - r.pressAt;
+    if (held < TAP_HOLD.min) return; // no quicker than a person's tap
+    const need = hard ? 2 : 1;
+    const right = predictHits(game, me, foe, b, ahead, held, r.ox, r.oy) >= need;
+    if (!right) {
+      // At full it holds on, as a person would, for her to come into the
+      // marker, unless she's come in under the arc, closer than a full
+      // charge comes down: then holding is no use, and it lets go to reload.
+      const p = game.params;
+      if (held < fullHold(p)) return;
+      const dx = wrapDelta(foe.x - me.x, game.seaW), dy = wrapDelta(foe.y - me.y, game.seaH);
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d > p.gunRange - p.landWindow - foe.type.length) return;
+    }
+    const release = now + delay + (right ? Math.max(0, r.bias) : 0);
+    later(release, { type: 'fire', battery: b });
+    busyUntil[b] = release;
+    raising[b] = null;
   }
 
   /**
    * How many balls of a ripple from this side would hit if it were let go
-   * after `hold` ticks of charging: both ships hold their course meanwhile,
+   * `ahead` ticks from now, with the button held `held` ticks by then (the
+   * range comes from that): both ships hold their course meanwhile,
    * then the guns aim as the sim aims them, at the range that charge gives,
    * and a ball can hit only while it's low enough.
    * @param {import('./sim.js').Game} game @param {import('./sim.js').Ship} me
-   * @param {import('./sim.js').Ship} foe @param {number} b @param {number} hold
+   * @param {import('./sim.js').Ship} foe @param {number} b @param {number} ahead @param {number} held
    * @param {number} ox @param {number} oy where easy thinks she is, off where she is
    */
-  function predictHits(game, me, foe, b, hold, ox, oy) {
+  function predictHits(game, me, foe, b, ahead, held, ox, oy) {
     const p = game.params;
     const dt = p.timeScale / p.tickRate;
     const perTick = p.muzzleSpeed / p.tickRate;
-    const range = rangeFor(p, hold);
+    const range = rangeFor(p, held);
     const life = flightTicks(p, range);
     const peak = peakFor(p, range);
     const gap = Math.max(1, Math.round(p.ripple * p.tickRate));
     const r = foe.type.beam / 2;
     // Both ships where they'll be when it lets go; the enemy the shortest way round from us (the sea wraps).
-    const mx = me.x + me.vx * dt * hold, my = me.y + me.vy * dt * hold;
-    const fx0 = mx + wrapDelta(foe.x - me.x, game.seaW) + foe.vx * dt * hold;
-    const fy0 = my + wrapDelta(foe.y - me.y, game.seaH) + foe.vy * dt * hold;
+    const mx = me.x + me.vx * dt * ahead, my = me.y + me.vy * dt * ahead;
+    const fx0 = mx + wrapDelta(foe.x - me.x, game.seaW) + foe.vx * dt * ahead;
+    const fy0 = my + wrapDelta(foe.y - me.y, game.seaH) + foe.vy * dt * ahead;
     const meThen = { ...me, x: mx, y: my };
     const foeThen = { ...foe, x: fx0, y: fy0 };
-    const then = hold ? { ...game, ships: game.ships.map((s) => (s === me ? meThen : s === foe ? foeThen : s)) } : game;
+    const then = ahead ? { ...game, ships: game.ships.map((s) => (s === me ? meThen : s === foe ? foeThen : s)) } : game;
     let hits = 0;
     for (let g = 0; g < me.type.gunsPerSide; g++) {
       const aim = aimGun(then, meThen, b, g);

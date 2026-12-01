@@ -4,6 +4,7 @@
 
 import { createGame, resolveTurn, checkOrder, inCommand, living, held, los, blastCells, stateHash, DRAW, FACTIONS, idle } from './sim.js';
 import { createAI } from './ai.js';
+import { trooperName } from './names.js';
 import { createRenderer, COLORS, BASE_SIZE, HIT_MS } from './render.js';
 import * as plot from './plot.js';
 import { buildTimeline, stateAfter, bodiesAfter, beatTimes, DURATION, beatItems, clusterItems, beatPlan, GLIDE_MS } from './playback.js';
@@ -136,11 +137,11 @@ const unitByLead = (/** @type {number} */ lead) => units.find((u) => u.lead === 
 const unitAt = (/** @type {number} */ cell) => units.find((u) => u.cell === cell) ?? null;
 const draftOf = (/** @type {Unit} */ u) => drafts.get(u.lead) ?? idle();
 
-/** "Orrin 3": faction and its number in its squad. */
+/** A trooper's rank and name, or the Vell's serial (names.js). */
 function nameOf(/** @type {number} */ id) {
   const t = game.troopers[id];
   const n = game.troopers.filter((x) => x.side === t.side).indexOf(t) + 1;
-  return `${FACTIONS[t.faction].name} ${n}`;
+  return trooperName(t.faction, t.side, n - 1, t.leader);
 }
 function unitName(/** @type {Unit} */ u) {
   return u.ids.length > 1 ? `${nameOf(u.lead)} ×${u.ids.length}` : nameOf(u.lead);
@@ -508,8 +509,7 @@ function updateUI() {
   const chips = $('chips');
   chips.innerHTML = units.map((u, i) => {
     const t = game.troopers[u.lead];
-    const g = FACTIONS[t.faction].name[0];
-    return `<button class="unit-chip ${drafts.has(u.lead) ? 'done' : ''} ${u.lead === selected ? 'selected' : ''}" data-lead="${u.lead}">${g}${game.troopers.filter((x) => x.side === me).indexOf(t) + 1}${u.ids.length > 1 ? `×${u.ids.length}` : ''}${drafts.has(u.lead) ? ' ✓' : ''}</button>`;
+    return `<button class="unit-chip ${drafts.has(u.lead) ? 'done' : ''} ${u.lead === selected ? 'selected' : ''}" data-lead="${u.lead}">${game.troopers.filter((x) => x.side === me).indexOf(t) + 1}${u.ids.length > 1 ? `×${u.ids.length}` : ''}${drafts.has(u.lead) ? ' ✓' : ''}</button>`;
   }).join('');
 
   const sel = $('sel');
@@ -524,7 +524,7 @@ function updateUI() {
     const done = units.filter((x) => drafts.has(x.lead)).length;
     sel.innerHTML = `Tap a trooper to give them orders. <b>${done} of ${units.length}</b> ready.`;
   } else {
-    sel.innerHTML = `<b>${unitName(u)}</b>${game.troopers[u.lead].leader ? ' ★' : ''}${game.params.command && !inCommand(game, game.troopers[u.lead]) ? ' (out of command)' : ''} ${pips(u)}`;
+    sel.innerHTML = `<b class="who-${game.troopers[u.lead].side}">${unitName(u)}</b>${game.params.command ? ` <span class="cmd ${game.troopers[u.lead].leader ? 'lead' : inCommand(game, game.troopers[u.lead]) ? 'on' : 'off'}" role="img" aria-label="${game.troopers[u.lead].leader ? 'leader' : inCommand(game, game.troopers[u.lead]) ? 'in command' : 'out of command'}">★</span>` : ''} ${pips(u)}`;
   }
   ($('btn-commit')).toggleAttribute('disabled', phase !== 'plot');
   ($('btn-repeat-all')).toggleAttribute('disabled', phase !== 'plot' || !units.some((x) => !drafts.has(x.lead) && plot.lastFor(last, x)));

@@ -8,7 +8,7 @@
 
 import {
   icos, isin, toRad, angleDiff, batteryDir, windAt, terrainAt, wrapDelta, drawIn, LAND, SHALLOW, DEEP,
-  aimGun, chargeTicks, rangeFor, peakFor, ballHeight, flightTicks,
+  aimGun, levelTicks, fullHold, rangeFor, peakFor, ballHeight, flightTicks,
 } from './sim.js';
 
 /** @typedef {import('./sim.js').Game} Game @typedef {import('./sim.js').Events} Events */
@@ -241,6 +241,8 @@ const BALL_SHADOW = 4;
  * rises 9 m at most, a full charge about 20.
  */
 const BALL_RISE = 9, BALL_SKIM = 1.5;
+/** Seconds the aim marker takes to fade in once the guns start to rise. */
+const AIM_FADE = 0.1;
 /** Tiles per side of a pre-drawn chunk of islands, and how many chunks to keep. */
 const CHUNK = 16;
 const MAX_CHUNKS = 40;
@@ -290,6 +292,8 @@ export function createRenderer(canvas, assets) {
   let shake = 0;
   /** frames drawn shaken (for tests) */
   let shook = 0;
+  /** The opacity each of your batteries' aim marker was last drawn at (for tests). @type {number[]} */
+  let aimShown = [];
   /**
    * Reduce Motion, the system's accessibility setting: no screen shake, and
    * the cat's paw fades in place rather than sweeping across the screen.
@@ -1438,23 +1442,34 @@ export function createRenderer(canvas, assets) {
   }
 
   /**
-   * While you hold a fire button: where that broadside would land if you let
-   * go now, against the enemy as she is now. A faint ring per gun, as wide as
-   * the spread, sliding out as the guns rise; and (unless ?arc=0) a dashed
-   * grey arc from the guns, drawn the same way as the balls, to show the
-   * shape they'll fly. Before she's loaded the guns aren't rising yet, and
-   * the marker is fainter.
+   * While you hold a fire button and the guns are rising: where that
+   * broadside would land if you let go now, against the enemy as she is now.
+   * A faint ring per gun, as wide as the spread, sliding out as the guns
+   * rise; and (unless ?arc=0) a dashed grey arc from the guns, drawn the same
+   * way as the balls, to show the shape they'll fly. Nothing during the level
+   * window or while she's loading (her charge stays 0 until she's loaded);
+   * past the window it fades in over AIM_FADE seconds.
    * @param {import('./sim.js').Ship} ship @param {number} alpha @param {boolean} arc
    */
   function drawAim(ship, alpha, arc) {
+    aimShown = [];
     if (!game || !ship || ship.struck) return;
     const g = game, p = g.params;
     const dt = p.timeScale / p.tickRate, per = p.muzzleSpeed / p.tickRate;
+    const full = fullHold(p), level = levelTicks(p);
+    const fade = Math.max(1, AIM_FADE * p.tickRate);
     for (let bi = 0; bi < ship.batteries.length; bi++) {
       const b = ship.batteries[bi];
+      aimShown[bi] = 0;
       if (!b.aiming) continue;
-      const loaded = b.reloadLeft <= 0 && b.firing <= 0;
-      const range = rangeFor(p, Math.min(chargeTicks(p), b.charge + (loaded ? alpha : 0)));
+      // Between the last tick and this one, like a ship's position: a release
+      // fires with this tick's charge, so the marker never runs ahead of it.
+      // The charge stops counting at a full hold, so that holds still.
+      const c = b.charge >= full ? full : Math.max(0, b.charge - 1 + alpha);
+      const shown = Math.min(1, Math.max(0, (c - level) / fade));
+      if (shown <= 0) continue;
+      aimShown[bi] = shown;
+      const range = rangeFor(p, c);
       const life = flightTicks(p, range);
       const peak = peakFor(p, range);
       const spreadR = range * Math.sin((p.spread * Math.PI) / 180);
@@ -1470,7 +1485,7 @@ export function createRenderer(canvas, assets) {
         lx += (a.x + wrapDelta(x - a.x, g.seaW)) / n; ly += (a.y + wrapDelta(y - a.y, g.seaH)) / n;
       }
       ctx.save();
-      ctx.globalAlpha = loaded ? 1 : 0.5;
+      ctx.globalAlpha = shown;
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
       ctx.lineWidth = Math.max(1, 0.8 * scale);
       for (const l of lands) {
@@ -2005,6 +2020,8 @@ export function createRenderer(canvas, assets) {
     setReducedMotion(on) { still = on; },
     /** Whether Reduce Motion is on, and how many frames have been drawn shaken (for tests). */
     motion() { return { reduced: still, shook }; },
+    /** The opacity each battery's aim marker was last drawn at, 0 if it wasn't (for tests). */
+    aim() { return [...aimShown]; },
     /** The sea on screen, in metres, and the enemy arrow if one is showing (for tests). */
     view() {
       return { x: -ox / scale, y: -oy / scale, w: cw / scale, h: ch / scale, flip: view.flip, arrow, clock };

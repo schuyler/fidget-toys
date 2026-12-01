@@ -1,6 +1,6 @@
 // Checks Wooden Ships in a browser: menus, a CPU game in portrait and
 // landscape, steering (drag, keys and the wheel), the screen-relative fire
-// buttons (firing on press, and with ?charge=1 holding them for charged shots), the camera and its off-screen arrow (across the seam of the
+// buttons (firing on press, and with ?charge=1 holding them for charged shots, with the aim marker showing only once the guns rise), the camera and its off-screen arrow (across the seam of the
 // wrapped sea too), the draw clock, the end screen and its Settings button,
 // Back in the ☰ menu, and Reduce Motion (no screen shake when a rock strike
 // would shake it).
@@ -180,8 +180,12 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const left = d0.leftIsStarboard ? 1 : 0;
     await p.mouse.move(b[0].x, b[0].y);
     await p.mouse.down();
-    await p.waitForTimeout(500);
+    await p.waitForTimeout(100);
+    const early = await dbg(p);
+    check(early.ships[0].aim[left].aiming && early.aimShown[left] === 0, `no aim marker inside the level window (charge ${early.ships[0].aim[left].charge}, shown ${early.aimShown[left]})`);
+    await p.waitForTimeout(400);
     const mid = await dbg(p);
+    check(mid.aimShown[left] === 1, `the aim marker shows once the guns rise (shown ${mid.aimShown[left]})`);
     check(mid.ships[0].aim[left].aiming && mid.ships[0].aim[left].charge > 5, `holding the left cannon raises the ${left ? 'starboard' : 'port'} guns (charge ${mid.ships[0].aim[left].charge})`);
     check(mid.ships[0].reload[left] === 0 && mid.fired[0] === d0.fired[0], 'nothing fires while it is held');
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/charging.png` });
@@ -193,7 +197,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.waitForTimeout(250);
     const shot = await dbg(p);
     check(shot.ships[0].reload[left] > 0 && shot.ships[0].reload[1 - left] === 0, 'letting go fires the side that was pressed, after she turned');
-    check(shot.ships[0].aim[left].range > 200 && !shot.ships[0].aim[left].aiming, `a held shot flies past tap range (${Math.round(shot.ships[0].aim[left].range)} m)`);
+    check(shot.ships[0].aim[left].range > 150 && !shot.ships[0].aim[left].aiming, `a held shot flies past tap range (${Math.round(shot.ships[0].aim[left].range)} m)`);
     if (process.env.SHOTS) { await p.waitForTimeout(500); await p.screenshot({ path: `${process.env.SHOTS}/lofted.png` }); }
     // A click is a tap.
     const other = 1 - left;
@@ -203,16 +207,34 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.mouse.click(spots[btn].x, spots[btn].y);
     await p.waitForTimeout(250);
     const tap = await dbg(p);
-    check(tap.ships[0].reload[other] > 0 && tap.ships[0].aim[other].range === 200, `a click is a 200 m tap (${tap.ships[0].aim[other].range} m)`);
+    check(tap.ships[0].reload[other] > 0 && tap.ships[0].aim[other].range === 150, `a click is a level 150 m tap (${tap.ships[0].aim[other].range} m)`);
+    // Held during reload: the guns aren't rising, so no marker. Letting go fires nothing.
+    await p.mouse.move(spots[btn].x, spots[btn].y);
+    await p.mouse.down();
+    await p.waitForTimeout(500);
+    const early2 = await dbg(p);
+    await p.mouse.up();
+    check(early2.ships[0].reload[other] > 0 && early2.ships[0].aim[other].aiming && early2.aimShown[other] === 0, `no aim marker while held during reload (shown ${early2.aimShown[other]})`);
+    // A slow click, held a fifth of a second, is still level: inside the window.
+    await p.waitForFunction(() => woodenShipsDebug().ships[0].reload.every((r) => r === 0), null, { timeout: 8000 });
+    const spots2 = (await dbg(p)).buttons;
+    await p.mouse.move(spots2[0].x, spots2[0].y);
+    await p.mouse.down();
+    await p.waitForTimeout(200);
+    await p.mouse.up();
+    await p.waitForTimeout(250);
+    const slow = await dbg(p);
+    const sb = slow.ships[0].reload.findIndex((r) => r > 0);
+    check(sb >= 0 && slow.ships[0].aim[sb].range === 150, `a slow click (200 ms) still fires level (${sb >= 0 ? slow.ships[0].aim[sb].range : '-'} m)`);
     // Keys: hold for a full charge once loaded.
     await p.waitForFunction(() => woodenShipsDebug().ships[0].reload.every((r) => r === 0), null, { timeout: 8000 });
     await p.keyboard.down('z');
-    await p.waitForTimeout(1400);
+    await p.waitForTimeout(1800);
     await p.keyboard.up('z');
     await p.waitForTimeout(250);
     const key = await dbg(p);
     const kb = key.ships[0].reload.findIndex((r) => r > 0);
-    check(kb >= 0 && key.ships[0].aim[kb].range === 300, `holding Z for over a second fires at full range (${kb >= 0 ? key.ships[0].aim[kb].range : '-'} m)`);
+    check(kb >= 0 && key.ships[0].aim[kb].range === 300, `holding Z for 1.8 s fires at full range (${kb >= 0 ? key.ships[0].aim[kb].range : '-'} m)`);
   }
 
   // 3. The camera follows your ship; an arrow points at the CPU when it's off

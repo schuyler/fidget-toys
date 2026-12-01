@@ -1,6 +1,6 @@
 // Wires the simulation, renderer, input, CPU and sound together.
 
-import { createGame, nextRound, applyInput, step, stateHash, isin, deg, PORT, STARBOARD, BLUE, RED, DRAW, DEFAULTS } from './sim.js';
+import { createGame, nextRound, applyInput, step, stateHash, isin, deg, angleOf, angleDiff, TURN, wrapDelta, terrainAt, windAt, forwardSpeed, KTS, LAND, PORT, STARBOARD, BLUE, RED, DRAW, DEFAULTS } from './sim.js';
 import { createAI } from './ai.js';
 import { createRenderer, loadAssets, COLORS } from './render.js';
 import { createAudio } from './audio.js';
@@ -392,7 +392,7 @@ function frame(/** @type {number} */ now) {
     countdown -= dt;
     const c = Math.ceil(countdown);
     if (c !== lastCount && c > 0) { lastCount = c; audio.count(); }
-    if (countdown <= 0) { phase = 'play'; audio.go(); }
+    if (countdown <= 0) { phase = 'play'; audio.go(); audio.setSail(); }
   } else if (phase === 'play' && !paused) {
     syncRudder();
     acc += dt * 1000;
@@ -411,6 +411,7 @@ function frame(/** @type {number} */ now) {
     }
   }
   updateFacing();
+  audio.bed(bedState(now));
   const me = game.ships[you()];
   const reload = Math.round(game.params.reload * game.params.tickRate);
   const spots = renderer.buttonSpots();
@@ -434,6 +435,51 @@ function frame(/** @type {number} */ now) {
   requestAnimationFrame(frame);
 }
 
+// ---------------------------------------------------------------------------
+// Sound: what the audio needs from the game, read and never changed.
+
+/** Meters to the nearest land, searched out to SHORE_HEARD; refreshed a few times a second. */
+const SHORE_HEARD = 400;
+let shore = Infinity, shoreAt = 0;
+/** Rings of points round your ship, nearest first, until one is on land. */
+function nearestLand(/** @type {{x: number, y: number}} */ me) {
+  const step = game.params.tile;
+  for (let r = step; r <= SHORE_HEARD; r += step) {
+    const n = Math.max(8, Math.round((2 * Math.PI * r) / step));
+    for (let i = 0; i < n; i++) {
+      const a = (2 * Math.PI * i) / n;
+      if (terrainAt(game, me.x + r * Math.cos(a), me.y + r * Math.sin(a)) === LAND) return r;
+    }
+  }
+  return Infinity;
+}
+
+/** The sound bed's state this frame. @param {number} now */
+function bedState(now) {
+  const me = game.ships[you()];
+  if (now - shoreAt > 250) { shore = nearestLand(me); shoreAt = now; }
+  // the sail luffs as the apparent wind comes within ~45° of the bow (where
+  // it stops driving), shakes in a wind shadow, and flogs once she's struck
+  const w = windAt(game, me.x, me.y);
+  const ax = w.x - me.vx, ay = w.y - me.vy;
+  const off = (Math.abs(angleDiff(me.heading, angleOf(-ax, -ay))) * 360) / TURN; // 0 head to wind … 180 dead aft
+  let luff = Math.max(0, Math.min(1, (50 - off) / 20));
+  if (me.shadowed) luff = Math.max(luff, 0.35);
+  if (me.struck) luff = 0.6;
+  const level = paused || phase === 'menu' ? 0 : phase === 'over' ? 0.6 : 1;
+  return { wind: game.wind.speed, speed: Math.max(0, forwardSpeed(me) / KTS), luff, shore, level };
+}
+
+/** A gun firing, heard from your ship: late and far off if it's the other's. @param {{ship: number, x: number, y: number}} f */
+function gunSound(f) {
+  if (f.ship === you()) { audio.gun(0, 0); return; }
+  const me = game.ships[you()];
+  const dx = wrapDelta(f.x - me.x, game.seaW), dy = wrapDelta(f.y - me.y, game.seaH);
+  const d = Math.sqrt(dx * dx + dy * dy);
+  const sx = renderer.view().flip ? -dx : dx; // left or right on your screen
+  audio.gun(d, Math.max(-0.7, Math.min(0.7, sx / (d + 150))));
+}
+
 /** ?debug: changes for browser tests to make at a given tick, the same tick on every device. @type {{tick: number, game?: Record<string, number>, ships?: Record<string, Record<string, any>>}[]} */
 const debugAt = [];
 
@@ -445,8 +491,8 @@ function tick() {
   if (ai) for (const input of ai.think(game)) applyInput(game, ai.ship, input);
   const ev = net && net.ls ? net.ls.advance() : step(game);
   renderer.onTick(ev);
-  const firedBy = new Set(ev.fired.map((f) => f.ship));
-  for (const s of firedBy) audio.boom(s === you());
+  for (const f of ev.fired) gunSound(f);
+  if (ev.shift) audio.shift();
   if (ev.hits.length) {
     audio.hit();
     if (ev.hits.some((h) => h.ship === you())) { try { navigator.vibrate?.(25); } catch { /* not supported */ } }
@@ -875,6 +921,7 @@ if (debug) {
     ships: game.ships.map((s) => ({ x: s.x, y: s.y, heading: s.heading, rudder: s.rudder, crew: s.crew, struck: s.struck, reload: s.batteries.map((b) => b.reloadLeft), aim: s.batteries.map((b) => ({ aiming: b.aiming, charge: b.charge, range: b.range })) })),
     fired: [...game.stats.fired], rockCrew: [...game.stats.rockCrew], rocks: game.rocks, sea: [game.seaW, game.seaH], view: renderer.view(),
     screen: game.ships.map((s) => renderer.toScreen(s.x, s.y)), size: [innerWidth, innerHeight], motion: renderer.motion(),
+    aimShown: renderer.aim(),
   });
   /** For browser tests: set game fields, e.g. { lastHit } to run the draw clock down. */
   /** @type {any} */ (window).woodenShipsDebugGame = (/** @type {Record<string, number>} */ fields) => { Object.assign(game, fields); };

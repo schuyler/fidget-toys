@@ -161,10 +161,15 @@ There's no tech tree and no prerequisites.
          - 1 if your rival already knows the tech
   ```
 
-- The names are pure flavour, six per type, drawn from the setting's
-  idea of jumping by trained clairvoyance: *Choral Navigation*, *Anchor
-  Songs*, *Long Sight*, *Borrowed Memory*, *Lattice Dreaming*, *The
-  Patient Map*, and so on.
+- The names are pure flavor, six per type, taken from the StarForce
+  setting's technology (`star-troopers/STARFORCE-SETTING.md`): *Tac-Shift
+  Cycling*, *Gnostech Telesymbiosis*, *Improved Gravity Sleds*, *Heissen
+  Field Modulation*, and so on. *Silverwolf Projection* is an invented
+  eponym, after the cyborg who opened the first window.
+- The two civs also get names, drawn from the game's seed (`src/names.js`):
+  Terrans, Orrin and Vell, the *StarSoldier* peoples that Star Troopers
+  plays, and the Cepheids, Rigelians and Wezeni from *Outreach*'s
+  scenarios. They change no rule.
 
 ## The core
 

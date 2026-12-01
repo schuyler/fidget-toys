@@ -125,7 +125,7 @@ test('Focus, beacons and aiming at your own settlement all help', () => {
   assert.equal(preview(game, a, b).bonus, 1);
   game.owner[b] = 0; game.epoch++;
   assert.equal(preview(game, a, b).bonus, 2);
-  game.civs[0].techs.push(6); // Choral Navigation, a Focus tech
+  game.civs[0].techs.push(6); // Telesthetic Calibration, a Focus tech
   assert.equal(preview(game, a, b).bonus, 3);
 });
 

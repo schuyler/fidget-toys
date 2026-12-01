@@ -7,6 +7,7 @@ import {
 } from './sim.js';
 import { createAI } from './ai.js';
 import { createRenderer } from './render.js';
+import { civNames } from './names.js';
 import { within } from './hex.js';
 import { PROTOCOL, checkDeal, checkAction } from './net.js';
 import { createOnline, STATUS_TEXT, ended } from '../../multiplayer/session.js';
@@ -27,6 +28,8 @@ for (const type of ['gesturestart', 'gesturechange']) {
 
 /** The civ you play and your rival's: 0 and 1, except for the online guest. */
 let YOU = 0, RIVAL = 1;
+/** Each civ's name, by civ, from the seed. Flavor only. */
+let civLabel = civNames(1);
 
 // Settings the player sees: three presets. Online, the host's galaxy and
 // turn clock apply; the CPU level doesn't.
@@ -110,6 +113,8 @@ function newGame(quiet = false, deal) {
   selfAi = createAI(YOU, seed ^ 0x2545f491, { level: 'hard' });
   cpuRunning = false;
   renderer.setGame(game, YOU);
+  civLabel = civNames(seed);
+  renderer.setNames(civLabel);
   renderer.startAt(game.civs[YOU].home);
   view.visited.clear();
   deselect();
@@ -658,12 +663,13 @@ function openCompare() {
     const n = level(game, c, t);
     return n ? `${n}: ${TECH_EFFECTS[t]}${n > 1 ? `, ×${n}` : ''}` : '0';
   };
-  $('compare-body').innerHTML = `<table><thead><tr><th></th><th class="you">You</th><th class="cpu">${rvShort()}</th></tr></thead><tbody>`
+  $('compare-body').innerHTML = `<table><thead><tr><th></th><th class="you">${civLabel[YOU]}</th><th class="cpu">${civLabel[RIVAL]}</th></tr></thead><tbody>`
     + row('Banked RP', `${a.rp}`, `${b.rp}`)
     + row('Techs researched', `${a.techs.length}: ${techs(a)}`, `${b.techs.length}: ${techs(b)}`)
     + TECH_TYPES.map((k, t) => row(k, lvl(YOU, t), lvl(RIVAL, t))).join('')
     + row('Relics', `${a.relics}/3`, `${b.relics}/3`)
     + `</tbody></table><p class="hint">Levels count techs only. Delivered relics count toward the win, not toward any tech.</p>`;
+  $('compare-title').innerHTML = `<span class="you">${civLabel[YOU]}</span> vs. <span class="cpu">${civLabel[RIVAL]}</span>`;
   dlg('compare').showModal();
 }
 

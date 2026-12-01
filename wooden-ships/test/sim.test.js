@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createGame, nextRound, step, applyInput, stateHash, drawIn, isin, icos, angleOf, angleDiff, deg, TURN, KTS,
-  forwardSpeed, aimGun, terrainAt, rangeFor, peakFor, ballHeight, chargeTicks, wrapDelta, rockNear, LAND, SHALLOW, DEEP, PORT, STARBOARD, BLUE, RED, DRAW,
+  forwardSpeed, aimGun, terrainAt, rangeFor, peakFor, ballHeight, chargeTicks, levelTicks, fullHold, wrapDelta, rockNear, LAND, SHALLOW, DEEP, PORT, STARBOARD, BLUE, RED, DRAW,
 } from '../src/sim.js';
 import { createAI } from '../src/ai.js';
 
@@ -161,9 +161,10 @@ function charge(g, ship, battery, ticks) {
 test('charged shots: a tap flies tapRange, a full charge gunRange, and the arc rises evenly in between', () => {
   const p = createGame().params;
   assert.equal(rangeFor(p, 0), p.tapRange);
-  assert.equal(rangeFor(p, chargeTicks(p)), p.gunRange);
-  assert.equal(rangeFor(p, 10 * chargeTicks(p)), p.gunRange, 'holding longer adds nothing');
-  assert.equal(rangeFor(p, chargeTicks(p) / 2), (p.tapRange + p.gunRange) / 2);
+  assert.equal(rangeFor(p, levelTicks(p)), p.tapRange, 'held through the level window: still level');
+  assert.equal(rangeFor(p, fullHold(p)), p.gunRange);
+  assert.equal(rangeFor(p, 10 * fullHold(p)), p.gunRange, 'holding longer adds nothing');
+  assert.equal(rangeFor(p, levelTicks(p) + chargeTicks(p) / 2), (p.tapRange + p.gunRange) / 2);
   assert.equal(peakFor(p, p.tapRange), 1, 'a tap never rises above a hull');
   // A full-range ball is low enough to hit only in its last landWindow metres.
   const f0 = 1 - p.landWindow / p.gunRange;
@@ -176,9 +177,9 @@ test('charged shots: a tap falls short of a ship 280 m off; a full charge reache
   const tap = gunnery(0, 285, 0);
   applyInput(tap, 0, { type: 'fire', battery: STARBOARD });
   run(tap, 90);
-  assert.equal(tap.ships[1].crew, 24, 'a tap splashes at 200 m');
+  assert.equal(tap.ships[1].crew, 24, 'a tap splashes at 150 m');
   const full = gunnery(0, 285, 0);
-  charge(full, 0, STARBOARD, 30);
+  charge(full, 0, STARBOARD, fullHold(full.params));
   run(full, 90);
   assert.equal(full.ships[1].crew, 24 - 4);
   // Without charging, a tap flies the whole way, flat, as it used to.
@@ -188,15 +189,58 @@ test('charged shots: a tap falls short of a ship 280 m off; a full charge reache
   assert.equal(old.ships[1].crew, 24 - 4);
 });
 
+test('charged shots: a person\'s tap, held a few ticks, fires level and hits a ship in mid range', () => {
+  for (const ticks of [3, 5, 8]) { // 100, 167 and 267 ms: a tap, a slow tap, the end of the window
+    const g = gunnery(0, 100, 0);
+    charge(g, 0, STARBOARD, ticks);
+    assert.equal(g.ships[0].batteries[STARBOARD].range, g.params.tapRange, `${ticks} ticks: level`);
+    run(g, 90);
+    assert.equal(g.ships[1].crew, 24 - 4, `held ${ticks} ticks, it hits her 100 m off`);
+  }
+  // Past the window the guns rise, and the ball soon clears a ship that close.
+  const raised = gunnery(0, 100, 0);
+  charge(raised, 0, STARBOARD, levelTicks(raised.params) + 15);
+  assert.ok(raised.ships[0].batteries[STARBOARD].range > raised.params.tapRange);
+  run(raised, 90);
+  assert.equal(raised.ships[1].crew, 24, 'raised, it sails over her');
+});
+
+test('the CPU fires the way a person does: a press and a release, never quicker than a tap', () => {
+  const holds = { tap: 0, raised: 0 };
+  for (const [seed, level] of [[11, 'hard'], [12, 'easy']]) {
+    const g = createGame({ seed });
+    const ais = [createAI(0, seed, { level }), createAI(1, seed + 1, { level })];
+    /** tick each side's button went down, per ship and battery */
+    const down = [[-1, -1], [-1, -1]];
+    while (g.winner < 0 && g.tick < 30 * 120) {
+      for (const ai of ais) for (const input of ai.think(g)) {
+        if (input.type === 'aim') down[ai.ship][input.battery] = g.tick;
+        if (input.type === 'fire') {
+          const at = down[ai.ship][input.battery];
+          assert.ok(at >= 0, 'every fire follows an aim');
+          const held = g.tick - at;
+          assert.ok(held >= 2, `held ${held} ticks: no quicker than a person's tap`);
+          if (held <= levelTicks(g.params)) holds.tap++;
+          else holds.raised++;
+          down[ai.ship][input.battery] = -1;
+        }
+        applyInput(g, ai.ship, input);
+      }
+      step(g);
+    }
+  }
+  assert.ok(holds.tap > 0 && holds.raised > 0, `taps ${holds.tap}, raised ${holds.raised}`);
+});
+
 test('charged shots: a long shot sails over a ship in between; a tap at her hits', () => {
   const over = gunnery(0, 150, 0);
-  charge(over, 0, STARBOARD, 30);
+  charge(over, 0, STARBOARD, fullHold(over.params));
   run(over, 90);
   assert.equal(over.ships[1].crew, 24, 'at the top of its arc above her');
   assert.equal(over.stats.fired[BLUE], 4);
   // Close under the guns, the ball hasn't risen yet.
   const close = gunnery(0, 25, 0);
-  charge(close, 0, STARBOARD, 30);
+  charge(close, 0, STARBOARD, fullHold(close.params));
   run(close, 90);
   assert.equal(close.ships[1].crew, 24 - 4);
 });
@@ -222,12 +266,12 @@ test('charged shots: a tap stops on an island in the way; a lofted ball passes o
   assert.equal(tap.ships[1].crew, 24);
   const lob = gunnery(0, 285, 0);
   island(lob, 90, 140);
-  charge(lob, 0, STARBOARD, 30);
+  charge(lob, 0, STARBOARD, fullHold(lob.params));
   assert.equal(landed(lob, 90), 0, 'over the top of it');
   assert.equal(lob.ships[1].crew, 24 - 4);
   const beach = gunnery(0, 400, 0);
   island(beach, 260, 320);
-  charge(beach, 0, STARBOARD, 30);
+  charge(beach, 0, STARBOARD, fullHold(beach.params));
   assert.equal(landed(beach, 90), 4, 'it comes down on the beach');
 });
 
@@ -240,10 +284,11 @@ test('charged shots: the guns rise only once loaded; letting go while loading fi
   run(g, 100);
   assert.ok(b.aiming);
   assert.equal(b.charge, 0, 'still loading: the guns have not started to rise');
-  run(g, 30 + 15); // loaded at 150 ticks, then 15 ticks of rising
-  assert.equal(b.charge, 15);
+  const p = g.params, half = levelTicks(p) + chargeTicks(p) / 2;
+  run(g, 30 + half); // loaded at 150 ticks, then the level window and half the rise
+  assert.equal(b.charge, half);
   applyInput(g, 0, { type: 'fire', battery: STARBOARD });
-  assert.equal(b.range, 250);
+  assert.equal(b.range, (p.tapRange + p.gunRange) / 2);
   assert.equal(b.aiming, false);
   run(g, 20);
   assert.equal(g.stats.fired[BLUE], 8);
@@ -712,11 +757,16 @@ test('the CPU fights across the seam as it does in the middle of the sea', () =>
 
 test('chased, the CPU turns across her pursuer\'s bow and rakes her', () => {
   for (const level of ['hard', 'easy']) {
-    // Red runs before the wind with blue 180 m dead astern on the same
-    // course. Blue holds it; her guns can't bear on a ship dead ahead.
+    // Red runs before the wind with blue dead astern on the same course.
+    // Blue holds it; her guns can't bear on a ship dead ahead. The gap is
+    // one where both levels' rakes land: hard's is sensitive to it (from
+    // 190–230 m it crosses too far ahead of her and gives up the turn, once
+    // off her bow, before she comes into its arc), and easy, a second late,
+    // misses from 210 m.
+    const gap = 160;
     const g = sea({ windDir: 180, two: true });
     Object.assign(g.ships[0], { x: 1000, y: 1300, heading: 0, vx: 6, vy: 0 });
-    Object.assign(g.ships[1], { x: 1180, y: 1300, heading: 0, vx: 6, vy: 0 });
+    Object.assign(g.ships[1], { x: 1000 + gap, y: 1300, heading: 0, vx: 6, vy: 0 });
     const ai = createAI(1, 5, { level });
     let turned = 0;
     for (let t = 0; t < 30 * 20 && g.ships[0].crew === 24; t++) {

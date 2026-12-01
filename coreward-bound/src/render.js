@@ -69,6 +69,10 @@ export function createRenderer(canvas) {
   let me = 0;
   /** Your civ is always blue and the rival orange, whichever seat you have. @param {number} c */
   const civColor = (c) => COLORS.civ[c === me ? 0 : 1];
+  /** Each civ's name, by civ, drawn beside its homeworld. @type {string[]} */
+  let names = [];
+  /** @param {string[]} n */
+  function setNames(n) { names = n; dirty = true; }
 
   /** @param {Game} g @param {number} [civ] the civ this device plays (0, or 1 for the online guest) */
   function setGame(g, civ = 0) {
@@ -448,6 +452,43 @@ export function createRenderer(canvas) {
       }
     }
 
+    // civ names: beside each homeworld, pushed well out from the galaxy's
+    // center (the origin) so a label never covers the neighboring hexes
+    ctx.font = `700 ${SIZE * 0.6}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let c = 0; c < names.length; c++) {
+      const home = game.civs[c].home;
+      if (home < 0) continue;
+      const { x, y } = cellCenter(g, home, SIZE);
+      const d = Math.hypot(x, y) || 1, ux = x / d, uy = y / d;
+      let lx = x + ux * SIZE * 2.9, ly = y + uy * SIZE * 2.9;
+      const w = ctx.measureText(names[c]).width + 14, h = SIZE * 0.92;
+      // Under the top bar or the footer, with its home in view? Slide it out to the side.
+      const top = cam.y - ch / (2 * cam.z) + 64 / cam.z, bottom = cam.y + ch / (2 * cam.z) - 96 / cam.z;
+      if (y > top && y < bottom && (ly - h / 2 < top || ly + h / 2 > bottom)) {
+        ly = Math.min(Math.max(ly, top + h / 2), bottom - h / 2);
+        lx = x + (ux >= 0 ? 1 : -1) * (SIZE * 1.5 + w / 2);
+      }
+      ctx.beginPath();
+      ctx.moveTo(x + ux * SIZE * 0.82, y + uy * SIZE * 0.82);
+      ctx.lineTo(lx - ux * Math.min(w / 2, SIZE * 1.1), ly - uy * Math.min(h / 2, SIZE * 1.1));
+      ctx.strokeStyle = civColor(c);
+      ctx.globalAlpha = 0.5;
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.roundRect(lx - w / 2, ly - h / 2, w, h, h / 2);
+      ctx.fillStyle = 'rgba(6, 8, 20, 0.88)';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = civColor(c);
+      ctx.stroke();
+      ctx.fillStyle = civColor(c);
+      ctx.fillText(names[c], lx, ly + 0.5);
+    }
+
     // stacks
     for (const s of game.stacks) {
       const { x, y } = cellCenter(g, s.cell, SIZE);
@@ -706,7 +747,7 @@ export function createRenderer(canvas) {
   }
 
   return {
-    resize, setGame, draw, pan, zoomAt, centerOn, fit, reveal, overview, startAt, cellAtScreen, animate, busy,
+    resize, setGame, setNames, draw, pan, zoomAt, centerOn, fit, reveal, overview, startAt, cellAtScreen, animate, busy,
     markDirty: () => { dirty = true; },
     get zoom() { return cam.z; },
   };

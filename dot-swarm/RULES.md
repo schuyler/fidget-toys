@@ -1,4 +1,4 @@
-# Dot Army — Rules
+# Dot Swarm — Rules
 
 Two players, blue and red, each command a swarm of dots. Dots stream out of
 spawn points and march toward their player's targets. Nobody controls individual
@@ -47,7 +47,7 @@ and destroying their last dot.
   Targets setting: 1, 2 or 3; 1 by default). You always have at least one: the
   last can't be removed.
 - Each dot heads for whichever of its own player's targets is nearest **by
-  path** (not in a straight line). Two targets split your army: dots on
+  path** (not in a straight line). Two targets split your swarm: dots on
   one side go to one, dots on the other side to the other.
 - If a target sits on a spawn point, the whole spawn blob counts as that
   target, and the spawn counts as *targeted*.
@@ -168,13 +168,13 @@ tick it fills by:
 
 ```
 rate = (1 + extraSpawnRate% × (spawns owned − 1)) / spawnInterval
-       × armyHalfRate / (armyHalfRate + dots on the field)
+       × swarmHalfRate / (swarmHalfRate + dots on the field)
 ```
 
 With the defaults, one spawn makes a dot every 2 ticks, each further spawn
 adds 65% of that (so four spawns make about 3× as many dots, not 4×), and
-an army of 100 dots produces at half speed. Capturing spawns still pays, but
-less with each one, and hoarding a huge army slows you down. Spend your
+a swarm of 100 dots produces at half speed. Capturing spawns still pays, but
+less with each one, and hoarding a huge swarm slows you down. Spend your
 dots.
 
 Each time the pool holds a whole dot, one dot comes out of the **next
@@ -272,7 +272,7 @@ every spawn count, not just the default.
 | `tickRate` | 8 | Ticks per second |
 | `spawnInterval` | 2 | Ticks per dot from a single spawn |
 | `extraSpawnRate` | 65 | % of a spawn's output each further spawn adds (100 = linear); set by Spawns |
-| `armyHalfRate` | 100 | Army size at which production halves (0 = off) |
+| `swarmHalfRate` | 100 | Swarm size at which production halves (0 = off) |
 | `neutralSpawns` | 6 | Neutral spawn points (even) |
 | `meterMax` | 40 | Control meter cap; homes start full |
 | `neutralMeter` | 10 | Starting meter of neutral spawns |
@@ -299,7 +299,7 @@ every spawn count, not just the default.
   arc, 9 of 12 games never finished: dots lock into stalemates far too
   easily, and the front line becomes a permanent wall. With dead-ahead
   facing, every game finished, typically in under a minute.
-- **Tuning.** `node dot-army/tools/headless.js 20 key=value ...` plays
+- **Tuning.** `node dot-swarm/tools/headless.js 20 key=value ...` plays
   CPU-vs-CPU games without a browser and prints how long they took, who
   won, kills, captures, how often the lead in spawns changed hands, and
   how many targets each side held on average. `cpuTargets0=N` and
@@ -313,8 +313,8 @@ every spawn count, not just the default.
   (`width=34 height=50`), the shared
   pool with these defaults stretched games from 41 to 57 seconds on
   average, raised lead changes from 2.1 to 3.3 per game, and cut the peak
-  army from about 185 dots to about 87. A steeper 50% gave about as many
-  lead changes but smaller armies; 80% and up let the snowball back in.
+  swarm from about 185 dots to about 87. A steeper 50% gave about as many
+  lead changes but smaller swarms; 80% and up let the snowball back in.
   Those numbers are for 6 neutral spawns, which is why 65% is the sim
   default and the Some preset; Few and Many use 50% and 80%.
 - **Multiple targets and the CPU.** On a medium portrait board

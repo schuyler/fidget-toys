@@ -9,7 +9,7 @@ stay the property of their authors and owners.
 They are here as a convenience for players: the games in this repo borrow
 from these ones, and the source rules are easier to follow when they sit
 next to the code. They are not an official release, and nobody named below
-has endorsed this repo or its games. Dot Army, Wooden Ships, Outleap,
+has endorsed this repo or its games. Dot Swarm, Wooden Ships, Outleap,
 Star Troopers and Prompt Critical are independent games, not SPI
 products.
 

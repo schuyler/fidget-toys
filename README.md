@@ -2,7 +2,7 @@
 
 Experiments in casual browser gaming. JavaScript games, one per directory, no fancy build pipeline.
 
-- [Dot Army](dot-army/) — two swarms of dots fight over spawn points. You vs the CPU, or another person online.
+- [Dot Swarm](dot-swarm/) — two swarms of dots fight over spawn points. You vs the CPU, or another person online.
 - [Wooden Ships](wooden-ships/) — a two-ship sailing duel. You steer, the wind sets your speed. You vs the CPU, or another person online.
 - [Outleap](outleap/) — jump fleets across a spiral galaxy, hunting for seven hidden relics. Turn-based. You vs the CPU, or another person online.
 - [Star Troopers](star-troopers/) — turn-based squad tactics, after SPI's *StarSoldier* (1977). Plot every trooper's orders in secret, then watch them play out. You vs the CPU, or another person online. Still being balanced: it's here to be playtested.

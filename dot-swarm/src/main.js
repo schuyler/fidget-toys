@@ -39,7 +39,7 @@ const SQRT3 = Math.sqrt(3);
 
 // v2: only the six simple choices are stored, so values from the old
 // advanced fields can't linger invisibly.
-const SETTINGS_KEY = 'dot-army-settings-v2';
+const SETTINGS_KEY = 'dot-swarm-settings-v2';
 const defaultSettings = { mode: 'cpu-easy', size: 'medium', speed: 'average', spawns: 'some', targets: '1', obstacles: 'none' };
 /** @param {any} raw */
 function sanitize(raw) {
@@ -380,7 +380,7 @@ function tick() {
 function issueUrl() {
   const p = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (game.params));
   const tick = net?.ls?.desyncAt ?? -1;
-  const title = `Dot Army: out of sync at tick ${tick}`;
+  const title = `Dot Swarm: out of sync at tick ${tick}`;
   const body = [
     `The two devices disagreed at tick ${tick}.`, '',
     ...['seed', 'width', 'height', 'tickRate', 'neutralSpawns', 'extraSpawnRate', 'maxTargets', 'terrain'].map((k) => `- ${k}: ${p[k]}`), '',
@@ -602,8 +602,8 @@ function linkFor(/** @type {string} */ code) {
 function startNet(room, role) {
   const seat = role === 'host' ? 0 : 1;
   const transport = relayParam === 'bc'
-    ? broadcastTransport('dot-army', room, seat)
-    : relayTransport(relayParam || DEFAULT_RELAY, 'dot-army', room, seat, { ping: debug });
+    ? broadcastTransport('dot-swarm', room, seat)
+    : relayTransport(relayParam || DEFAULT_RELAY, 'dot-swarm', room, seat, { ping: debug });
   const session = { role, local: seat, room, transport, ls: null, gameNo: 0, waitingSince: 0, joinedAt: performance.now(), status: 'lobby' };
   net = session;
   transport.onMessage(onNetMessage);
@@ -725,7 +725,7 @@ if (room) {
 // ?debug shows the network panel and exposes a state fingerprint for automated tests.
 if (debug) {
   createNetPanel(() => net?.transport.stats() ?? null);
-  /** @type {any} */ (window).dotArmyDebug = () => ({
+  /** @type {any} */ (window).dotSwarmDebug = () => ({
     issueUrl: net?.status === 'desync' ? issueUrl() : null,
     phase, overlayBox: renderer.overlayBox(),
     tick: game.tick, hash: stateHash(game), status: net?.status, desync: net?.ls?.desyncAt ?? -1,
@@ -734,6 +734,6 @@ if (debug) {
     board: renderer.board,
   });
   /** End the CPU game now, won by `winner` (0 blue, 1 red): the end screen without playing it out. */
-  /** @type {any} */ (window).dotArmyDebugEnd = (/** @type {number} */ winner) => { if (!net) game.winner = winner; };
+  /** @type {any} */ (window).dotSwarmDebugEnd = (/** @type {number} */ winner) => { if (!net) game.winner = winner; };
 }
 requestAnimationFrame(frame);

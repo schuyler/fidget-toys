@@ -538,7 +538,7 @@ and more civs, are in [IDEAS.md](IDEAS.md).
 
 ## Notes
 
-- **Deterministic core.** As in Dot Army, the game logic uses integer
+- **Deterministic core.** As in Dot Swarm, the game logic uses integer
   state and a seeded random generator, and nothing else. The spiral is
   drawn by an integer turtle walk, not trigonometry, so every device
   builds the same galaxy and hides the same relics from the same seed.

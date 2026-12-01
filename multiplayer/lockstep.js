@@ -8,7 +8,7 @@
 // Every `hashEvery` ticks each seat sends a fingerprint of its state, and a
 // mismatch is reported as a desync.
 //
-// The game comes in as an adapter, so the same code runs Dot Army and Wooden
+// The game comes in as an adapter, so the same code runs Dot Swarm and Wooden
 // Ships. Its simulation must be deterministic: same inputs, same state, on
 // every device.
 //

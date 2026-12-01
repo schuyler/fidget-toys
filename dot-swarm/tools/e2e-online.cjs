@@ -1,14 +1,14 @@
-// Plays Dot Army online the way a person would: Play online, share the link,
+// Plays Dot Swarm online the way a person would: Play online, share the link,
 // join by code or by link, leave, and the error screens.
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1),
 // a relay, and Playwright (preinstalled in Claude Code cloud sessions).
 // Usage:
-//   RELAY=ws://127.0.0.1:8788 node dot-army/tools/e2e-online.cjs   # local relay (the default)
-//   RELAY=default node dot-army/tools/e2e-online.cjs               # the game's built-in relay
+//   RELAY=ws://127.0.0.1:8788 node dot-swarm/tools/e2e-online.cjs   # local relay (the default)
+//   RELAY=default node dot-swarm/tools/e2e-online.cjs               # the game's built-in relay
 const { chromium } = require('playwright');
 
-const BASE = process.env.BASE ?? 'http://127.0.0.1:8765/dot-army/';
+const BASE = process.env.BASE ?? 'http://127.0.0.1:8765/dot-swarm/';
 const RELAY = process.env.RELAY ?? 'ws://127.0.0.1:8788';
 const relayParam = RELAY === 'default' ? '' : `&relay=${encodeURIComponent(RELAY)}`;
 const failures = [];
@@ -27,7 +27,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.goto(url);
     return p;
   }
-  const dbg = (p) => p.evaluate(() => dotArmyDebug());
+  const dbg = (p) => p.evaluate(() => dotSwarmDebug());
   async function waitStatus(p, status, ms = 8000) {
     const end = Date.now() + ms;
     let d;

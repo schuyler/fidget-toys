@@ -3,18 +3,18 @@
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1)
 // and Playwright (preinstalled in Claude Code cloud sessions).
-// Usage: node dot-army/tools/e2e-two-tab.cjs
+// Usage: node dot-swarm/tools/e2e-two-tab.cjs
 const { chromium } = require('playwright');
 const os = require('os');
 const path = require('path');
 
-const BASE = process.env.BASE ?? 'http://127.0.0.1:8765/dot-army/';
+const BASE = process.env.BASE ?? 'http://127.0.0.1:8765/dot-swarm/';
 
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 780 } });
   // The host's settings apply to both: Targets = 3, so a tap can ADD (the default, 1, only moves).
-  await ctx.addInitScript(() => localStorage.setItem('dot-army-settings-v2', JSON.stringify({ targets: '3' })));
+  await ctx.addInitScript(() => localStorage.setItem('dot-swarm-settings-v2', JSON.stringify({ targets: '3' })));
   const errors = [];
   const host = await ctx.newPage();
   const guest = await ctx.newPage();
@@ -42,7 +42,7 @@ const BASE = process.env.BASE ?? 'http://127.0.0.1:8765/dot-army/';
   // Each tab ADDs (tap empty board), MOVEs (drag it) and REMOVEs (tap it) a target,
   // and only its own colour's targets may change. Same screen points on both tabs
   // (each view is its own): far from both players' markers, which sit at the top and bottom.
-  const targetsOf = (page) => page.evaluate(() => dotArmyDebug().targets);
+  const targetsOf = (page) => page.evaluate(() => dotSwarmDebug().targets);
   const gesture = (page, from, to) => page.evaluate(async ([f, t]) => {
     const c = document.getElementById('game');
     const fire = (type, x, y) => c.dispatchEvent(new PointerEvent(type, { pointerId: 3, clientX: x, clientY: y, pointerType: 'touch', bubbles: true }));
@@ -88,15 +88,15 @@ const BASE = process.env.BASE ?? 'http://127.0.0.1:8765/dot-army/';
     await host.waitForTimeout(2500);
     let a, b, tries = 0;
     do {
-      [a, b] = await Promise.all([host.evaluate(() => dotArmyDebug()), guest.evaluate(() => dotArmyDebug())]);
+      [a, b] = await Promise.all([host.evaluate(() => dotSwarmDebug()), guest.evaluate(() => dotSwarmDebug())]);
     } while (a.tick !== b.tick && ++tries < 50);
     const verdict = a.tick !== b.tick ? 'ticks differ' : a.hash === b.hash ? 'MATCH' : 'DIFFERENT';
     if (verdict === 'DIFFERENT' || a.desync >= 0 || b.desync >= 0) failures++;
     console.log(`tick ${a.tick}/${b.tick}  ${verdict}  status ${a.status}/${b.status}  desync ${a.desync}/${b.desync}`);
   }
   const out = (f) => path.join(os.tmpdir(), f);
-  await host.screenshot({ path: out('dot-army-net-host.png') });
-  await guest.screenshot({ path: out('dot-army-net-guest.png') });
+  await host.screenshot({ path: out('dot-swarm-net-host.png') });
+  await guest.screenshot({ path: out('dot-swarm-net-guest.png') });
   console.log(`screenshots in ${os.tmpdir()}`);
   console.log(errors.length ? `page errors: ${errors.join('; ')}` : 'no page errors');
   await browser.close();

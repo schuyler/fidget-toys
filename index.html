@@ -14,7 +14,7 @@
     html, body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; }
     body { min-height: 100vh; min-height: 100dvh; display: flex; padding: 16px; -webkit-tap-highlight-color: transparent; }
 
-    /* Two swarms drift behind the menu, as the game does behind Dot Army's. */
+    /* Two swarms drift behind the menu, as the game does behind Dot Swarm's. */
     #swarm { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; opacity: 0.7; }
 
     main {
@@ -45,7 +45,7 @@
     <p class="tagline">Experiments in casual gaming.</p>
     <nav class="toys">
       <div>
-        <a class="pill" href="dot-army/">Dot Army</a>
+        <a class="pill" href="dot-swarm/">Dot Swarm</a>
         <p class="desc">The year is unknown. Steer a swarm of dots and flank the enemy.</p>
       </div>
       <div>
@@ -118,7 +118,7 @@
           for (const d of s.dots) {
             ctx.fillStyle = `rgba(${s.rgb},0.8)`;
             ctx.beginPath(); ctx.arc(d.x, d.y, 3, 0, Math.PI * 2); ctx.fill();
-            // A tick for the way it last moved, like Dot Army's facing.
+            // A tick for the way it last moved, like Dot Swarm's facing.
             const sp = Math.hypot(d.vx, d.vy);
             if (sp > 0.05) {
               ctx.strokeStyle = `rgba(${s.rgb},0.8)`; ctx.lineWidth = 1.5;

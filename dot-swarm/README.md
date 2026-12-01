@@ -1,4 +1,4 @@
-# Dot Army
+# Dot Swarm
 
 Two swarms of little arrowheads fight over spawn points, and all you control is where they're headed.
 
@@ -16,7 +16,7 @@ There's no build step, but browsers won't load ES modules from `file://`, so ser
 python3 -m http.server 8000
 ```
 
-Then open <http://localhost:8000/dot-army/>. To play on a phone, use your computer's LAN address instead of `localhost`.
+Then open <http://localhost:8000/dot-swarm/>. To play on a phone, use your computer's LAN address instead of `localhost`.
 
 ## Online play
 
@@ -27,7 +27,7 @@ Works between two devices through the relay in [`multiplayer/`](../multiplayer/)
 ```
 npm test            # simulation rules and the relay, headless (node:test; run npm install once)
 npm run typecheck   # optional; fetches TypeScript via npx
-node dot-army/tools/headless.js 20   # CPU-vs-CPU games, for tuning
+node dot-swarm/tools/headless.js 20   # CPU-vs-CPU games, for tuning
 ```
 
 ## How it works

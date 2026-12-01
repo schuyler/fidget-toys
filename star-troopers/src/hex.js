@@ -1,7 +1,7 @@
 // @ts-check
 // Hex grid geometry. Pointy-top hexes stored as a rectangle in "odd-r"
 // offset layout (odd rows shifted right half a cell), with axial (q, r)
-// coordinates for the maths. Adapted from dot-army/src/hex.js.
+// coordinates for the maths. Adapted from dot-swarm/src/hex.js.
 //
 // Star Troopers mirrors its maps top-to-bottom rather than rotating them:
 // with an odd number of rows, reflecting row r onto row H-1-r is an exact

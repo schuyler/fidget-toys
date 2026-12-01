@@ -633,7 +633,7 @@ None of this is in the first version, but it's the plan.
 
 ## Notes
 
-- **Deterministic core.** As in Dot Army and Outleap, the game
+- **Deterministic core.** As in Dot Swarm and Outleap, the game
   logic uses integer state and a seeded random generator, and nothing
   else. With simultaneous orders this pays off twice: each side only
   ever needs to send its orders, which makes lockstep network play

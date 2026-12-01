@@ -1031,7 +1031,7 @@ devices, each with half the controls and half the instruments. Nothing is
 built for it yet, but steps 2 and 4 should keep it cheap.
 
 - **Networking is the repo's existing lockstep** (`multiplayer/lockstep.js`,
-  as Dot Army and Wooden Ships use it). Each device runs the whole
+  as Dot Swarm and Wooden Ships use it). Each device runs the whole
   simulation, including the dispatcher, and only inputs are exchanged. Any
   deterministic dispatcher works, seed-only or state-aware.
 - **Splitting the panel is presentation.** The adapter's `applyInput`

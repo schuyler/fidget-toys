@@ -197,7 +197,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   100% { opacity: 0; }
 }
 
-/* --- dialogs (as in Dot Army) ---------------------------------------- */
+/* --- dialogs (as in Dot Swarm) ---------------------------------------- */
 dialog {
   background: var(--panel);
   color: var(--text);

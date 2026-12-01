@@ -65,7 +65,7 @@ test('R3: a second connection for a taken seat is refused', () => {
 });
 
 test('R3: requests are keyed by game, code and seat', () => {
-  assert.deepEqual(parseRequest(new URL('ws://h/room/dot-army/ABCD?seat=1')), { game: 'dot-army', code: 'ABCD', seat: 1 });
+  assert.deepEqual(parseRequest(new URL('ws://h/room/dot-swarm/ABCD?seat=1')), { game: 'dot-swarm', code: 'ABCD', seat: 1 });
   assert.deepEqual(parseRequest(new URL('ws://h/room/outleap/ABCD?seat=0')), { game: 'outleap', code: 'ABCD', seat: 0 });
 });
 

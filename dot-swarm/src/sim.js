@@ -1,5 +1,5 @@
 // @ts-check
-// Dot Army simulation core. Deterministic: integer state plus a seeded RNG,
+// Dot Swarm simulation core. Deterministic: integer state plus a seeded RNG,
 // with no dependence on wall-clock time or Math.random. See RULES.md for the
 // rules this implements; phase numbers below match that document.
 
@@ -22,8 +22,8 @@ export const DEFAULTS = {
   spawnInterval: 2,
   /** % of a spawn's output each spawn beyond the first adds (100 = linear) */
   extraSpawnRate: 65,
-  /** army size at which production halves (0 = no slowdown) */
-  armyHalfRate: 100,
+  /** swarm size at which production halves (0 = no slowdown) */
+  swarmHalfRate: 100,
   neutralSpawns: 6,
   meterMax: 40,
   neutralMeter: 10,
@@ -100,7 +100,7 @@ export const DEFAULTS = {
  * @property {number[]} lost      own dots destroyed in combat
  * @property {number[]} spent     own dots used up attacking or reinforcing spawns
  * @property {number[]} captures  spawns taken
- * @property {number[]} peak      largest army on the field at once
+ * @property {number[]} peak      largest swarm on the field at once
  */
 
 const FREE = 0, WALL = 1, SPAWN = 2;
@@ -686,17 +686,17 @@ export const PROD_UNIT = 1 << 16;
 /**
  * Production credit a player earns per tick: one dot per spawnInterval from
  * the first spawn, each further spawn adding extraSpawnRate% of that, all
- * scaled down by armyHalfRate / (armyHalfRate + army size).
+ * scaled down by swarmHalfRate / (swarmHalfRate + swarm size).
  * @param {Game} game @param {number} player
  */
 export function productionRate(game, player) {
-  const { spawnInterval, extraSpawnRate, armyHalfRate } = game.params;
+  const { spawnInterval, extraSpawnRate, swarmHalfRate } = game.params;
   let owned = 0;
   for (const s of game.spawns) if (s.owner === player) owned++;
   if (!owned) return 0;
-  const k = armyHalfRate > 0 ? armyHalfRate : 1;
-  const army = armyHalfRate > 0 ? game.dotCount[player] : 0;
-  return Math.floor((PROD_UNIT * (100 + extraSpawnRate * (owned - 1)) * k) / (100 * spawnInterval * (k + army)));
+  const k = swarmHalfRate > 0 ? swarmHalfRate : 1;
+  const swarm = swarmHalfRate > 0 ? game.dotCount[player] : 0;
+  return Math.floor((PROD_UNIT * (100 + extraSpawnRate * (owned - 1)) * k) / (100 * spawnInterval * (k + swarm)));
 }
 
 /**

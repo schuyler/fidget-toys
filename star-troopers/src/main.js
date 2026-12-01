@@ -1189,7 +1189,7 @@ $('over-log').addEventListener('click', () => { hideOver(); renderLog(); logDial
 $('over-board').addEventListener('click', () => hideOver());
 
 // ---------------------------------------------------------------------------
-// Menus and settings (as in Dot Army)
+// Menus and settings (as in Dot Swarm)
 
 const startDialog = /** @type {HTMLDialogElement} */ ($('start'));
 const pauseDialog = /** @type {HTMLDialogElement} */ ($('pause'));

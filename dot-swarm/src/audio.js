@@ -7,7 +7,7 @@ export function createAudio() {
   /** @type {GainNode|null} */
   let master = null;
   let muted = false;
-  try { muted = localStorage.getItem('dot-army-muted') === '1'; } catch { /* storage unavailable */ }
+  try { muted = localStorage.getItem('dot-swarm-muted') === '1'; } catch { /* storage unavailable */ }
 
   function unlock() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -45,7 +45,7 @@ export function createAudio() {
     setMuted(/** @type {boolean} */ m) {
       muted = m;
       if (master) master.gain.value = m ? 0 : 0.6;
-      try { localStorage.setItem('dot-army-muted', m ? '1' : '0'); } catch { /* ignore */ }
+      try { localStorage.setItem('dot-swarm-muted', m ? '1' : '0'); } catch { /* ignore */ }
     },
     /** @param {number} n kills this tick */
     kills(n) {

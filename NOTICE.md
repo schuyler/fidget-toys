@@ -22,8 +22,12 @@ an issue and I'll deal with it.
 |---|---|
 | [`star-troopers/STARFORCE-RULES.md`](star-troopers/STARFORCE-RULES.md) | Rules of play for *StarForce*, with Scenario 100 and its follow-up (from *MOVES*) and a list of magazine articles about the game |
 | [`star-troopers/STARFORCE-NOTES.md`](star-troopers/STARFORCE-NOTES.md) | "The StarForce Tapes" and "StarForce as Fiction", printed with the game |
+| [`star-troopers/STARFORCE-SCENARIOS.md`](star-troopers/STARFORCE-SCENARIOS.md) | "Two Additional Scenarios for StarForce": *Interstellar Readiness Maneuvers* and *The Arrival of the Orions: 2836* |
+| [`star-troopers/STARFORCE-STRATEGY.md`](star-troopers/STARFORCE-STRATEGY.md) | "StarForce Scenario 10: A Strategy for Humans" (*MOVES* #33) |
 | [`star-troopers/STARSOLDIER-RULES.md`](star-troopers/STARSOLDIER-RULES.md) | Rules of play for *StarSoldier* |
 | [`star-troopers/STARSOLDIER-CHARTS.md`](star-troopers/STARSOLDIER-CHARTS.md) | The charts and tables from *StarSoldier* |
+| [`star-troopers/STARSOLDIER-TACTICS.md`](star-troopers/STARSOLDIER-TACTICS.md) | "StarSoldier: Doctrine, Tactics, and Capabilities", with its Scenario 31.0 variant (*MOVES* #32) |
+| [`star-troopers/STARSOLDIER-REVIEW.md`](star-troopers/STARSOLDIER-REVIEW.md) | "Starship Trooper/StarSoldier: A Comparison of SF Treatments" (*MOVES* #32) |
 | [`outleap/OUTREACH-RULES.md`](outleap/OUTREACH-RULES.md) | Rules of play for *Outreach* (2023 revision) |
 
 ## Credits
@@ -42,6 +46,18 @@ Publications, Inc., New York.
 **"The StarForce Tapes" and "StarForce as Fiction."** The discussion is
 between Redmond Simonsen, John Boardman and Neil Shapiro; the story is by
 Neil Shapiro. Printed with SPI's *StarForce* material.
+
+**"StarForce Scenario 10: A Strategy for Humans."** By Tony Watson, with an
+introduction by Redmond Simonsen, from *MOVES* #33 (SPI).
+
+**"Two Additional Scenarios for StarForce."** By Richard Outerbridge. The
+page I transcribed doesn't say where it was first printed.
+
+**"StarSoldier: Doctrine, Tactics, and Capabilities."** By Steve List, with
+an introduction by Redmond Simonsen, from *MOVES* #32 (SPI).
+
+**"Starship Trooper/StarSoldier: A Comparison of SF Treatments."** By Phil
+Kosnett, with an introduction by Redmond Simonsen, from *MOVES* #32 (SPI).
 
 **StarSoldier: Tactical Warfare in the 25th Century.** Copyright © 1977
 Simulations Publications, Inc., New York.

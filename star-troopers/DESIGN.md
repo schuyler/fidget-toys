@@ -1120,6 +1120,107 @@ trusted. Adopted as the default.
   84% of decisive games on Standard (mirrors: Terrans 88, Orrin 89,
   Vell 75), 84% on Lighter (87, 86, 77).
 
+### 18. Lighter's Vell against the Terrans: Terrans that mind the next shot less
+
+Issue #152. After Measurements 17, Lighter's Vell beat the Terrans 62–64%
+at both levels, and squads are too coarse to fix it (Measurements 15).
+Browser settings, swarms on; the Vell's share of decisive games, 400 a
+pairing, unless said.
+
+**How the Vell win** (Hard, seed 110000; games won by holding all three
+hexes / by wiping out the other side / at the turn limit):
+
+| | Vell's wins | Terrans' wins |
+|---|---|---|
+| Lighter 5 v 6 | 245: 153 / 71 / 21 | 155: 43 / 98 / 14 |
+| Standard 8 v 10 | 186: 137 / 36 / 13 | 213: 93 / 107 / 13 |
+| Lighter, Vell v 4 Orrin | 217: 152 / 39 / 26 | 183: 26 / 133 / 24 |
+
+The Vell's opening race (all three hexes held early: by turn 3 in 107
+Lighter games, 78 Standard) is about the same on both forces and against
+the Orrin. What differs on Lighter is the rest: the Terrans take the
+hexes back half as often and are wiped out twice as often.
+
+**How the Terrans spend and take damage** (`diag.js`, Hard, seed 110000;
+shock a game):
+
+| | Lighter | Standard |
+|---|---|---|
+| Terrans deal to the Vell: fire / blast | 17.5 / 8.9 (88% of the Vell's 30 points) | 30.4 / 24.2 (114% of 48) |
+| Vell deal to the Terrans | 43.4 (80% of 54) | 66 (73% of 90) |
+| Terran bombs a game; shock to the Vell per bomb | 10.0; 0.9 | 16.9; 1.4 |
+| Bombs hitting two or more Vell | 0.7 | 2.6 |
+| Vell in the air in stage 2; on a hex in stage 1 | 63%; 29% | 76%; 18% |
+
+Each Terran launches as often on both forces; on Lighter the bombs do
+less, since five Vell bunch less, stay in the air less and sit on hexes
+more. Easy reads the same way.
+
+**What was tried** (the Terrans' share against default Vell, `diag.js
+400 vell terrans hard hard forces=lighter seed=50000`; 36 before):
+
+| Terrans facing the Vell | Share |
+|---|---|
+| `reserveWeight` 1 / 2.4 (1.6 now) | 36 / 39 |
+| `focusHexes` 2 (go for two hexes) | 39 |
+| `keep` 1; `margin` 0.5; `swarmBombs` 1 | 37; 38; 36 |
+| bombs valued 0.7 / 1.5 times | 37 / 33 |
+| `deny` 1 / 2 / 4: ending next to a neutral hex an enemy could reach | 39 / 38 / 38 |
+| `caution` 1.6 / 0.8 / 0.6 / 0.45 / 0.3 | 25 / 46 / 53 / 56 / 64 |
+
+- **Denying the race delays it:** with `deny` 4, the Vell's wins by
+  turn 2 fell from 80 to 48, and their wipe-outs rose from 71 to 85.
+  Dropped, with the bomb weights.
+- **`caution`** scales how much the CPU minds where it could be shot or
+  bombed next stage (`threatNextTurn`, a deliberately pessimistic guess:
+  every foe's biggest shot, no dodge). Against the Vell's Aim 4 every
+  cell they can see looks dangerous, and the Terrans kept off the hexes.
+  At 0.6 they stood on a hex in 22% of first stages (16% before),
+  captured 1.80 hexes a game (1.25) and dealt 22 shock by fire (17),
+  taking about as much. It isn't one stage: 0.3 in the first stage only
+  gives 52, in the second only 50, in both 64.
+- **The Vell already play best at caution 1.** The Vell's share,
+  against Terrans at 1 / 0.6 / 0.3: Vell at 1, 64 / 47 / 36; at 0.6,
+  62 / 47 / 33; at 0.3, 48 / 39 / 28.
+- **Against the CPU before it** (`versus.js 400 forces=lighter
+  a.terrans=caution:x`, Hard): 0.6 wins Terrans v Vell 235–165 and the
+  Terran mirror 249–151, and is level against the Orrin (196–203); 0.3
+  wins 254–146, 222–178 and 194–206.
+- **Read with care:** 0.3 plays the Terrans against the Vell better
+  still, and would put the Vell near 36. 0.6 is adopted, as Measurements
+  15 adopted keep-weights: clearly better than the CPU before it, and
+  level. Standard's balance leans on the same thing: at 0.6 on Standard
+  the Terrans' share against the Vell goes from 50 to 65 (Hard, seed
+  50000), so it stays at 1 there. If the CPU's Terrans get better
+  against the Vell on Standard, the Vell will need it too.
+
+**Adopted:** `STYLES` can change a `vs` entry for a small squad
+(`small`, with `upTo` troopers or fewer: a player knows the forces). The
+Terrans facing the Vell with 6 or fewer, so Lighter only, use `caution`
+0.6. Against the CPU before it (`versus.js 400 forces=lighter
+b=caution:1`): Terrans v Vell 235–165 on Hard, 230–170 on Easy; the other
+pairings play the same.
+
+**Balance** (`measure.js 400`, seed blocks 110000; 300000):
+
+| | V v T | V v O | O v T | Mirrors |
+|---|---|---|---|---|
+| Hard, Lighter 4 / 6 / 5 | 46; 44 (64; 62) | 57; 46 | 48; 45 | 47–55 |
+| Easy, Lighter | 52; 50 (62; 63) | 56; 57 | 46; 40 | 48–51 |
+| Hard, Standard 7 / 10 / 8 | 48; 48 | 55; 48 | 54; 55 | 48–54 |
+| Easy, Standard | 47; 46 | 52; 44 | 44; 51 | 44–50 |
+
+- **Every faction pairing is inside 50 ± 7 on both forces at both
+  levels,** but Easy Lighter Orrin over Terrans on 300000, which reads
+  40, as in Measurements 15 and 17 (46 on the other block). No Vell are
+  in it, so this change doesn't touch it.
+- **Standard** plays as before (ten Terrans) and reproduces
+  Measurements 17 exactly.
+- **Hard beats Easy** (`versus.js 400 cpu=easy a=level:hard
+  seed=180000`):
+  83% of decisive games on Lighter (mirrors: Terrans 87, Orrin 86,
+  Vell 77), 84% on Standard (88, 89, 75).
+
 ## Names and ranks
 
 Presentation only; `src/names.js` holds the lists and nothing in the sim

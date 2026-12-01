@@ -60,7 +60,7 @@ the test: each thing on the panel has to say what to do about it.
   for where output is heading in 15 s. The diamond is the period meter in
   a form you can act on: it's output × e^(15 s × growth rate), worked
   out in the interface, so it moves the moment reactivity changes. Keep
-  it in the band. It turns red, and the trend word reads RUNAWAY, at the
+  it in the band. It turns red, and the trend word reads EXCURSION, at the
   short-period warning (`alarmDoubling`, 15 s). The doubling time itself
   isn't shown: as a number it had no visible consequence.
 - **Fuel temperature** and **steam**, as small bars with their red zones
@@ -68,8 +68,13 @@ the test: each thing on the panel has to say what to do about it.
 - **Rods and pressure**: the slider thumb is the target, a mark under it
   where they really are. The rods slider is red below 15 rods (the rule),
   the pressure slider above 78 bar (relief valves).
-- **Lamps**: power surge (the short-period alarm; flashing), pump trip (with the flow while it
-  lasts), dryout, relief valves, fuel damage, slow motion, AZ-5.
+- **Lamps**: power surge (the short-period alarm), pump trip, dryout,
+  relief valves, fuel damage, scram (AZ-5 pressed), output low and output
+  high (out of the order's band: amber before the deadline, red after).
+  Amber stays lit; red flashes, except scram. In band, the order lamps are
+  dark and the band on the output bar lights green. Slow motion has no
+  lamp, since it only ever lit with the power surge and told the player
+  nothing; the clock pulses while it holds time back.
 
 Dropped from the panel: thermal power (always MWe ÷ 0.31), pump flow as a
 permanent gauge (you can't control it), the separate rods and pressure
@@ -525,34 +530,39 @@ is really r in dollars). It marks:
 
 ## Look
 
-A 1980s control room, with the schematic drawn as a cutaway in the style
-of an 80s educational comic (bold ink outlines, flat spot colours,
-halftone shading, labelled callouts). Everything is canvas or SVG drawn
-in code; no image assets to start with.
+A 1980s control desk on the night shift, dark like the rest of the toys:
+amber seven-segment LED counters (unlit segments faintly visible, a
+fixed number of digits so nothing changes width), LED bar graphs,
+annunciator lamps behind frosted lenses that glow like incandescent bulbs
+(and warm up and fade over about 0.1 s), and a teletype printing on paper.
+No props: no round dials, levers or knobs. The playtests settled what's on
+the panel ("What the player sees") because each readout says what to do;
+the look changes how it's drawn, not what it shows. A bar with a band and
+a diamond reads faster than a needle on a dial.
 
-- **Mimic board** (top): the schematic. Real plants had wall diagrams of
-  the coolant loop with lamps, so it belongs in the room. Shows:
-  - the core in cutaway, with graphite stack, the rod bank moving to its
-    actual depth, and channels shaded from blue (water) to white (steam)
-    by steam fraction, glowing hotter with fuel temperature;
-  - drum separators, main circulation pumps (flow pulses along the
-    pipes), turbine-generators spinning at a speed matching output,
-    condenser and feedwater return;
-  - a grid line out to the dispatcher.
-  It's for effect only: it shows sim state and takes no input.
-- **Round core map**: the RBMK's circular board of lamps, one per channel
-  or rod. Here it doubles as the rod-bank readout and flickers with
-  local power.
-- **Gauges** (below): analogue dials for power (MWt and MWe), core
-  temperature, pressure and steam fraction, plus the period meter
-  (doubling time), whose needle swings into the red. Lamps for dryout,
-  relief valves and fuel damage.
-- **Controls**: a rod-bank lever, a pressure knob, and AZ-5 behind a
-  flip-up cover.
-- **Side**: a teletype for dispatcher orders and inspector notes, and a
-  dot-matrix printer for the margin printout. The paper scrolls.
-- **Rating** as a "shift supervisor's mood" dial, or a plain bar.
-- **Phone**: everything stacks; the mimic board shrinks to a strip.
+- **Panel**: built (step 5). Counters are `src/seg7.js` (inline SVG,
+  redrawn only when the text changes); bar graphs, lamps and paper are
+  CSS. The digits stay amber, though amber is also the warning color:
+  red would mean danger everywhere.
+- **Cutaway** (step 6): the reactor and its steam circuit as an 80s
+  educational comic panel (bold ink outlines, flat spot colors,
+  halftone shading), drawn in SVG from a few readouts: the six rods drawn
+  move as the 60 do (some fully in, one moving), channels pale from
+  water to steam, fuel glows with temperature, pipes carry flow at the
+  pumps' speed. Each rod shows its graphite displacer and the water
+  column below it, which is the tip effect in one picture. No lettering
+  on the panel (the owner's call); a labeled copy for How to play is an
+  open question. Dimmed slightly, as a wall chart under night lighting.
+  For effect only: it shows sim state and takes no input. Placement: on
+  desktop above the teletype, on phones at the top of the scrolling
+  middle, sideways under the gauges. To do from the mockup: boiling that
+  shows (bubbles thickening with steam), a stronger fuel glow, a cleaner
+  line out to the grid.
+- **Not planned**: the round core map and the dot-matrix printer (the
+  margin printout is off the panel).
+- **Phone**: portrait pins the order and output above, the controls
+  below, the rest scrolls between; held sideways, everything fits on one
+  screen (#154).
 - **Slow motion**: the panel's hum drops in pitch, lamps flash.
 - **Meltdown**: the cutaway shows the lid going up. Then the end screen.
 
@@ -1054,8 +1064,9 @@ built for it yet, but steps 2 and 4 should keep it cheap.
    beside it when open, instead of a checkbox. The rating got a trend
    arrow, the end screen says where the rating went (`shift.ledger`), and
    AZ-5 ends in a verdict (above, "Losing and ending").
-5. The control-panel look: gauges, core map, teletype, printer.
-6. The cutaway mimic board.
+5. The control-panel look. *Built*: amber LED counters, LED bar graphs,
+   incandescent lamps, the teletype on paper ("Look").
+6. The cutaway ("Look").
 7. End screen: replay chart and point of no return.
 8. `RULES.md`, the How to play card, links from the site index and
    `CLAUDE.md`, an e2e script.

@@ -20,32 +20,32 @@
        Pinned above the scrolling instruments on phones. -->
   <section id="watch" aria-label="Order and output">
     <div class="watch-row">
-      <span id="clock" class="digits" title="Shift clock">00:00</span>
-      <span class="order-box"><small>order</small> <span class="digits" id="order">—</span></span>
+      <span class="window" title="Shift clock"><span id="clock" class="seg" role="img"></span></span>
+      <span class="order-box"><small>order</small> <span class="window"><span class="seg" id="order" role="img"></span><span class="tol" id="order-tol"></span></span></span>
     </div>
     <div class="timeline" id="timeline" title="This order: the ramp, then the hold">
       <span class="ramp" id="tl-ramp"></span><span class="hold" id="tl-hold"></span><span class="now" id="tl-now"></span>
     </div>
-    <div class="timeline-labels"><small id="tl-left">—</small><small id="tl-right">—</small></div>
     <div class="watch-row">
       <span class="label">Rating</span>
-      <span class="rating"><span id="rating-bar" class="bar"></span><span class="rating-num"><span id="rating-trend" class="rating-trend" title="Which way your rating is moving"></span><span id="rating">80</span></span></span>
+      <span class="rating"><span id="rating-bar" class="bar"></span></span>
+      <span class="window small"><span id="rating" class="seg" role="img"></span></span>
+      <span id="rating-trend" class="rating-trend" title="Which way your rating is moving"></span>
     </div>
     <div class="power">
       <div class="power-head">
-        <span><span class="digits big" id="mwe">992</span> <small>MWe</small></span>
+        <span class="window"><span class="seg big" id="mwe" role="img"></span><small>MWe</small></span>
         <span id="trend" class="trend">steady</span>
       </div>
       <div class="meter" id="power-meter" aria-hidden="true">
         <span class="band" id="p-band"></span>
         <span class="arrow" id="p-arrow"></span>
         <span class="ghost" id="p-ghost" title="Where output is heading in 15 s"></span>
-        <span class="needle" id="p-needle"></span>
+        <span class="fill" id="p-fill"></span>
       </div>
       <div class="meter-scale"><small>0</small><small>◆ in 15 s</small><small>1200</small></div>
     </div>
     <div class="watch-row ticker">
-      <span id="s-band" class="lamp band">—</span>
       <span id="s-last">—</span>
       <span id="s-lamps"></span>
     </div>
@@ -54,15 +54,15 @@
   <main id="panel">
     <section class="gauges" aria-label="Instruments">
       <div class="gauge">
-        <div class="label">Fuel temp <span class="digits"><span id="g-temp">0</span> °C</span></div>
+        <div class="label">Fuel temp <span class="window small"><span class="seg" id="g-temp" role="img"></span><i>°C</i></span></div>
         <div class="bar-gauge" title="Fuel is damaged above 1200 °C"><span class="zone" style="left: 75%"></span><span class="fill" id="b-temp"></span></div>
       </div>
       <div class="gauge">
-        <div class="label">Steam <span class="digits"><span id="g-steam">0</span> %</span></div>
+        <div class="label">Steam <span class="window small"><span class="seg" id="g-steam" role="img"></span><i>%</i></span></div>
         <div class="bar-gauge" title="Dryout above 58%"><span class="zone" style="left: 82.9%"></span><span class="fill" id="b-steam"></span></div>
       </div>
       <div class="gauge">
-        <div class="label">Coolant flow <span class="digits"><span id="g-flow">100</span> %</span></div>
+        <div class="label">Coolant flow <span class="window small"><span class="seg" id="g-flow" role="img"></span><i>%</i></span></div>
         <div class="bar-gauge" title="Main circulation flow. A pump trip drops it"><span class="fill" id="b-flow"></span></div>
       </div>
     </section>
@@ -74,9 +74,9 @@
       <span class="lamp" id="l-dry" title="Too much steam in the channels: the fuel is losing its cooling">Dryout</span>
       <span class="lamp" id="l-relief" title="Pressure is above 78 bar and the relief valves are open. It costs rating">Relief valves</span>
       <span class="lamp" id="l-damage" title="The fuel has been above 1200 °C">Fuel damage</span>
-      <span class="lamp" id="l-slow" title="Near the edge, time slows down to give you a few more seconds">Slow motion</span>
       <span class="lamp" id="l-az5" title="AZ-5 was pressed: every rod is going in">Scram</span>
-      <span class="lamp band" id="order-status" title="Output against the order. Green: in band. Below or above order: amber before the deadline, red (costing rating) after it">—</span>
+      <span class="lamp" id="l-low" title="Output is below the order's band: amber before the deadline, red (costing rating) after it. Withdraw rods">Output low</span>
+      <span class="lamp" id="l-high" title="Output is above the order's band: amber before the deadline, red (costing rating) after it. Insert rods">Output high</span>
     </section>
 
     <section class="teletype" aria-label="Teletype">
@@ -90,7 +90,7 @@
   <!-- Phones: pinned below the instruments. -->
   <section id="dock" class="controls" aria-label="Controls">
     <div class="ctl">
-      <span class="label">Control rods <b id="c-rods">30</b> in <small class="keys">(↑ out, ↓ in)</small></span>
+      <span class="label">Control rods <span class="window small"><span class="seg" id="c-rods" role="img"></span></span> in <small class="keys">(↑ out, ↓ in)</small></span>
       <span class="row">
         <button type="button" id="rods-out" class="step" title="Withdraw a quarter rod (hold to repeat)">− out</button>
         <span class="slider">
@@ -101,7 +101,7 @@
       </span>
     </div>
     <div class="ctl">
-      <span class="label">Coolant pressure <b id="c-p">70.0</b> bar <small class="keys">(← →)</small></span>
+      <span class="label">Coolant pressure <span class="window small"><span class="seg" id="c-p" role="img"></span></span> bar <small class="keys">(← →)</small></span>
       <span class="row">
         <button type="button" id="p-down" class="step" title="Lower pressure (hold to repeat)">−</button>
         <span class="slider">
@@ -124,7 +124,7 @@
   <dialog id="start" class="menu">
     <h2>Prompt Critical</h2>
     <p class="tagline">Run a Soviet reactor through the night shift.</p>
-    <p>The grid dispatcher sends power orders. Meet them, keep your job, and don't let the reactor run away. This is a plain test panel: the gauges and the control room come later.</p>
+    <p>The grid dispatcher sends power orders. Meet them, keep your job, and don't let the reactor run away.</p>
     <p class="hint">Shift <span id="start-seed"></span></p>
     <menu>
       <button id="start-rules" type="button">How to play</button>
@@ -196,7 +196,7 @@
         <section class="page" hidden>
           <h2 tabindex="-1">Warning lamps</h2>
           <ul class="rules">
-            <li><b>Warning lamps</b> light when something needs you: <i>power surge</i> (power doubling in under 15 s: insert rods), <i>pump trip</i>, <i>dryout</i> (too much steam), <i>relief valves</i> (pressure too high), <i>fuel damage</i> (fuel above 1200 °C) and <i>slow motion</i> (time slows near the edge). <i>Scram</i> means AZ-5 was pressed. The last tile is the order: green in band, otherwise <i>below</i> or <i>above order</i>, amber before the deadline and red after it. Hover a lamp for more. On a good shift most of them stay dark.</li>
+            <li><b>Warning lamps</b> light when something needs you: <i>power surge</i> (power doubling in under 15 s: insert rods), <i>pump trip</i>, <i>dryout</i> (too much steam), <i>relief valves</i> (pressure too high) and <i>fuel damage</i> (fuel above 1200 °C). <i>Scram</i> means AZ-5 was pressed. <i>Output low</i> and <i>output high</i> mean output is outside the order's band: amber before the deadline, red after it. Hover a lamp for more. On a good shift most of them stay dark.</li>
           </ul>
         </section>
       </div>

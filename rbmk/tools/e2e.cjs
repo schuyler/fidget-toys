@@ -211,7 +211,6 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(lines.some((l) => /^00:48 TURBINE 8 RUNDOWN TEST SCHEDULED FOR \d\d:\d\d\.$/.test(l)), 'the test is announced on the teletype');
     check(lines.some((l) => /HOLD TO HANDOVER\.$/.test(l)), 'an order past handover holds to handover');
     check(lines[lines.length - 1] === '01:00 HANDED OVER TO THE MORNING SHIFT.', `last line: ${lines[lines.length - 1]}`);
-    check((await p.textContent('#tl-right')) === 'handover 01:00', 'the timeline counts down to handover');
     check(s.shift.status === 'done' && (await p.textContent('#end-title')) === 'SHIFT HANDED OVER', `handover: ${await p.textContent('#end-title')}`);
     const stats = await p.$$eval('#end-stats dt, #end-stats dd', (els) => els.map((e) => e.textContent));
     check(stats[stats.indexOf('Score') + 1] === String(Math.round(s.shift.rating)), `the score is the rating at handover (${stats[stats.indexOf('Score') + 1]})`);
@@ -253,7 +252,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   // 3. Phones: what you watch and what you press stay on screen without
   // scrolling. Heights are what a browser tab leaves after its bars: a small
   // phone (iPhone SE, 375 × 548) and a common one (390 × 664).
-  const PINNED = ['#clock', '#order', '#s-band', '#rating', '#mwe', '#power-meter', '#trend', '#s-last', '#rods-out', '#rods', '#rods-in',
+  const PINNED = ['#clock', '#order', '#rating', '#mwe', '#power-meter', '#trend', '#s-last', '#rods-out', '#rods', '#rods-in',
     '#p-down', '#pressure', '#p-up', '#cover', '#az5'];
   for (const [w, h] of [[375, 548], [390, 664]]) {
     const { p, ctx } = await open({ width: w, height: h }, 'seed=3');
@@ -314,7 +313,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   // 4. Phones held sideways: one screen, nothing scrolls, everything you watch
   // and press is on it, and so is each dialog. Heights are a guess at what a
   // browser leaves sideways: a small phone (667 × 320) and a common one (844 × 340).
-  const SIDEWAYS = [...PINNED.filter((q) => q !== '#s-band'), '#l-period', '#l-pump', '#order-status', '#g-temp', '#g-steam', '#g-flow'];
+  const SIDEWAYS = [...PINNED, '#l-period', '#l-pump', '#l-low', '#l-high', '#g-temp', '#g-steam', '#g-flow'];
   const CONTROLS = ['#rods-out', '#rods', '#rods-in', '#p-down', '#pressure', '#p-up'];
   for (const [w, h] of [[667, 320], [844, 340]]) {
     const { p, ctx } = await open({ width: w, height: h }, 'seed=3');

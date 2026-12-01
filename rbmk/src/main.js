@@ -1,4 +1,4 @@
-// Prompt Critical: the plain test panel (DESIGN.md, step 4). Presentation only:
+// Prompt Critical: the control panel (DESIGN.md, Look). Presentation only:
 // the reactor changes only through shift.js's tick(), whose input goes to
 // setControls and scram. Floats and Math.random are fine here.
 //
@@ -9,6 +9,7 @@
 
 import { createGame, tick, isOver, scramVerdict, byTheBook, TICK } from './shift.js';
 import { readouts, margin, DEFAULTS } from './sim.js';
+import { setSeg } from './seg7.js';
 
 const HOUR = 3600;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -81,11 +82,11 @@ const rodsText = (r) => String(Math.round(r * 4) / 4);
 
 /** How fast output is moving, in words, from the growth rate (1/s). @param {number} g */
 function trend(g) {
-  if (!Number.isFinite(g)) return { text: 'RUNAWAY', cls: 'bad' };
+  if (!Number.isFinite(g)) return { text: 'EXCURSION', cls: 'bad' };
   const t = Math.LN2 / Math.abs(g); // doubling (or halving) time, s
   if (t > 600) return { text: 'steady', cls: '' };
   if (g < 0) return { text: t < 60 ? 'falling fast' : 'falling', cls: '' };
-  if (t < DEFAULTS.alarmDoubling) return { text: 'RUNAWAY', cls: 'bad' };
+  if (t < DEFAULTS.alarmDoubling) return { text: 'EXCURSION', cls: 'bad' };
   return t < 60 ? { text: 'rising fast', cls: 'warn' } : { text: 'rising', cls: '' };
 }
 
@@ -171,24 +172,11 @@ function lamp(id, level) {
   el.classList.toggle('amber', level === 1);
 }
 /** Lamps the phone ticker repeats when lit, with short names. */
-const STRIP_LAMPS = [['l-period', 'SURGE'], ['l-pump', 'PUMP'], ['l-dry', 'DRY'], ['l-relief', 'RELIEF'], ['l-damage', 'FUEL'], ['l-slow', 'SLOW'], ['l-az5', 'SCRAM']];
+const STRIP_LAMPS = [['l-period', 'SURGE'], ['l-pump', 'PUMP'], ['l-dry', 'DRY'], ['l-relief', 'RELIEF'], ['l-damage', 'FUEL'], ['l-az5', 'SCRAM'], ['l-low', 'LOW'], ['l-high', 'HIGH']];
 let shownLamps = '';
 
 /** Amber thresholds: a step short of each red one (presentation only). */
 const AMBER = { doubling: 30, steam: 0.06, pressure: 1.5, temp: 200 };
-
-/**
- * The band tile (and its copy in the phone ticker): green in band; outside it,
- * BELOW or ABOVE ORDER, amber before the deadline and red, pulsing, after.
- * @param {string} text @param {string} state '' | 'amber' | 'in' | 'out'
- */
-function bandTile(text, state) {
-  for (const id of ['order-status', 's-band']) {
-    const el = $(id);
-    el.textContent = text;
-    el.className = `lamp band${state ? ` on ${state}` : ''}`;
-  }
-}
 
 /** Recent ratings, to show which way it's moving: [ticks, rating], about a real second's worth. */
 /** @type {[number, number][]} */
@@ -198,23 +186,21 @@ function draw() {
   const s = game.reactor, sh = game.shift, r = readouts(s), o = sh.order;
 
   // The order, the clock and where we are in the order.
-  $('clock').textContent = hhmm(r.clock);
-  $('order').textContent = `${o.target} ±${o.tol}`;
+  setSeg($('clock'), hhmm(r.clock));
+  // Slow motion (sim.js slows time near the edge): the clock pulses slowly.
+  $('clock').classList.toggle('slow', r.slow < 0.99);
+  setSeg($('order'), String(o.target).padStart(4));
+  $('order-tol').textContent = `±${o.tol}`;
   const span = o.end - o.start;
   $('tl-ramp').style.width = `${(100 * (o.deadline - o.start)) / span}%`;
   $('tl-hold').style.width = `${(100 * (o.end - o.deadline)) / span}%`;
   $('tl-now').style.left = `${Math.min(100, (100 * (r.clock - o.start)) / span)}%`;
   const inBand = Math.abs(r.electricMW - o.target) <= o.tol;
-  const side = r.electricMW < o.target ? 'Below order' : 'Above order';
-  if (r.clock < o.deadline) {
-    bandTile(inBand ? 'In band' : side, inBand ? 'in' : 'amber');
-    $('tl-left').textContent = `reach it by ${hhmm(o.deadline)} (${hhmm(o.deadline - r.clock)} left)`;
-  } else {
-    bandTile(inBand ? 'In band' : side, inBand ? 'in' : 'out');
-    $('tl-left').textContent = 'holding';
-  }
-  $('tl-right').textContent = sh.endAt && o.end >= sh.endAt ? `handover ${hhmm(sh.endAt)}` : `next order ${hhmm(o.end)}`;
-  $('rating').textContent = String(Math.round(sh.rating));
+  // Out of the order's band: amber before the deadline, red (costing rating) after.
+  const out = inBand ? 0 : r.clock < o.deadline ? 1 : 2;
+  lamp('l-low', r.electricMW < o.target ? out : 0);
+  lamp('l-high', r.electricMW > o.target ? out : 0);
+  setSeg($('rating'), String(Math.max(0, Math.round(sh.rating))).padStart(3));
   $('rating-bar').style.width = `${Math.max(0, sh.rating)}%`;
   $('rating-bar').classList.toggle('low', sh.rating < 30);
   ratingHist.push([game.ticks, sh.rating]);
@@ -225,7 +211,8 @@ function draw() {
   rt.className = `rating-trend${dr < -0.05 ? ' down' : ''}`;
 
   // Output, the order's band, and where output is heading.
-  $('mwe').textContent = String(Math.round(r.electricMW));
+  // Four digits: a runaway past 9999 MWe pegs the counter rather than widening it.
+  setSeg($('mwe'), String(Math.max(0, Math.min(9999, Math.round(r.electricMW)))).padStart(4));
   const running = r.status === 'running';
   const tr = running ? trend(r.growthRate) : { text: r.status === 'meltdown' ? 'MELTDOWN' : 'SCRAM', cls: 'bad' };
   $('trend').textContent = tr.text;
@@ -238,7 +225,7 @@ function draw() {
   // Presentation may use exp: the projection is only a guide (the period meter's
   // reading held for AHEAD seconds), not the sim.
   const ahead = Number.isFinite(r.growthRate) ? pct(r.electricMW * Math.exp(Math.min(5, r.growthRate * AHEAD))) : 100;
-  $('p-needle').style.left = `${now}%`;
+  $('p-fill').style.width = `${now}%`;
   $('p-ghost').style.left = `${ahead}%`;
   $('p-ghost').classList.toggle('bad', r.periodAlarm || tr.cls === 'bad');
   $('p-ghost').hidden = !running;
@@ -247,13 +234,13 @@ function draw() {
   $('p-arrow').hidden = !running;
 
   // Instruments
-  $('g-temp').textContent = String(Math.round(r.coreTemp));
+  setSeg($('g-temp'), String(Math.round(r.coreTemp)).padStart(4));
   $('b-temp').style.width = `${Math.max(0, Math.min(100, r.coreTemp / 16))}%`;
   $('b-temp').classList.toggle('bad', r.coreTemp > s.params.damageTemp);
-  $('g-steam').textContent = (100 * r.steam).toFixed(1);
+  setSeg($('g-steam'), (100 * r.steam).toFixed(1).padStart(4));
   $('b-steam').style.width = `${Math.max(0, Math.min(100, (100 * r.steam) / 0.7))}%`;
   $('b-steam').classList.toggle('bad', r.dryout);
-  $('g-flow').textContent = String(Math.round(100 * r.flow));
+  setSeg($('g-flow'), String(Math.round(100 * r.flow)).padStart(3));
   $('b-flow').style.width = `${Math.max(0, Math.min(100, 100 * r.flow))}%`;
   $('b-flow').classList.toggle('bad', r.flow < 0.99);
 
@@ -268,7 +255,6 @@ function draw() {
   lamp('l-dry', r.dryout ? 2 : r.steam > p.dryoutAlpha - AMBER.steam ? 1 : 0);
   lamp('l-relief', r.relief ? 2 : r.pressure > p.reliefP - AMBER.pressure ? 1 : 0);
   lamp('l-damage', r.damageLamp ? 2 : r.coreTemp > p.damageTemp - AMBER.temp ? 1 : 0);
-  lamp('l-slow', r.slow < 0.99 ? 1 : 0);
   lamp('l-az5', r.status !== 'running' ? 2 : 0);
 
   // Phone ticker: the latest teletype line, and whichever lamps are lit.
@@ -302,8 +288,8 @@ function syncControls() {
 function showControls() {
   /** @type {HTMLInputElement} */ ($('rods')).value = String(want.rodsTarget);
   /** @type {HTMLInputElement} */ ($('pressure')).value = String(want.pTarget);
-  $('c-rods').textContent = rodsText(want.rodsTarget);
-  $('c-p').textContent = want.pTarget.toFixed(1);
+  setSeg($('c-rods'), want.rodsTarget.toFixed(2).padStart(5));
+  setSeg($('c-p'), want.pTarget.toFixed(1).padStart(4));
 }
 
 /**

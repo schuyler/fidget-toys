@@ -120,15 +120,18 @@ const SCENES = {
   fs.mkdirSync(dir, { recursive: true });
   const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
   const browser = await chromium.launch();
-  const page = await browser.newPage();
-  page.on('pageerror', (e) => console.error('page error:', e.message));
-  // A blank page at the game's URL, so ./src/audio.js still resolves but
-  // main.js doesn't run: its frame loop would draw from the seeded
-  // Math.random between awaits and change every scene's samples.
-  await page.route('**/index.html', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>sampler</title>' }));
-  await page.goto(BASE + 'index.html');
   for (const [name, scene] of Object.entries(SCENES)) {
     if (only.length && !only.includes(name)) continue;
+    // A fresh page per scene: scenes sharing one page rendered `shore`
+    // differently from run to run (about a third of full runs), so state
+    // carried between scenes matters even though each is reseeded.
+    const page = await browser.newPage();
+    page.on('pageerror', (e) => console.error('page error:', e.message));
+    // A blank page at the game's URL, so ./src/audio.js still resolves but
+    // main.js doesn't run: its frame loop would draw from the seeded
+    // Math.random between awaits and change every scene's samples.
+    await page.route('**/index.html', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>sampler</title>' }));
+    await page.goto(BASE + 'index.html');
     const b64 = await page.evaluate(async ({ secs, bedSrc, events, seed }) => {
       if (seed !== null) {
         // mulberry32: a small seeded generator, replacing Math.random for this scene
@@ -197,6 +200,7 @@ const SCENES = {
       for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       return { wav: btoa(s), peak };
     }, { secs: scene.secs, bedSrc: scene.bed.toString(), events: scene.events, seed: SEED });
+    await page.close();
     const wav = path.join(dir, `${name}.wav`);
     const wavBytes = Buffer.from(b64.wav, 'base64');
     fs.writeFileSync(wav, wavBytes);

@@ -76,7 +76,8 @@ the headless tool. Settings the player sees are the five presets in
   never touch game state directly.
 - `// @ts-check` files: `sim.js`, `hex.js`, `rng.js`, `ai.js`, `lockstep.js`,
   `net.js`, and `multiplayer/room.js`, `relay.js`, `dice.js`, `lobby.js`, `netpanel.js`,
-  `lockstep.js`, `broadcast.js`, `session.js`, `turns.js`; in Wooden Ships, `sim.js`, `ai.js`, `rng.js` and `net.js`; in `outleap/`,
+  `lockstep.js`, `broadcast.js`, `session.js`, `turns.js`; `synth/core.js` and `synth/page.js` (the shared Web Audio
+  building blocks and page wrapper each game's `audio.js` is built on); in Wooden Ships, `sim.js`, `ai.js`, `rng.js` and `net.js`; in `outleap/`,
   `sim.js`, `hex.js`, `rng.js`, `ai.js`, `net.js`, `knows.js` and `names.js` (Star Troopers has its own list
   below). Keep them type-clean.
 - Outleap is a relic hunt (seven relics hidden around the galaxy,

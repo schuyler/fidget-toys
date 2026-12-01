@@ -1,52 +1,27 @@
-// Tiny synthesised sound effects (Web Audio, no assets). The audio context
-// can only start after a user gesture, so call unlock() from a pointer handler.
+// Tiny synthesised sound effects (Web Audio, no assets), built on the shared
+// synth in ../../synth. The audio context can only start after a user
+// gesture, so call unlock() from a pointer handler.
 
-export function createAudio() {
-  /** @type {AudioContext|null} */
-  let ctx = null;
-  /** @type {GainNode|null} */
-  let master = null;
-  let muted = false;
-  try { muted = localStorage.getItem('dot-swarm-muted') === '1'; } catch { /* storage unavailable */ }
+import { createCore } from '../../synth/core.js';
+import { createPageAudio } from '../../synth/page.js';
 
-  function unlock() {
-    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
-    const AC = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
-    if (!AC) return;
-    ctx = new AC();
-    master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.6;
-    master.connect(ctx.destination);
-  }
+/**
+ * The master gain that keeps Dot Swarm at the level it had before it used the
+ * shared output chain, measured with tools/sound-sampler.cjs. The chain's
+ * trim (0.6) and make-up (1.25) come to 0.75, and the compressor adds its own
+ * automatic make-up gain, which the Web Audio spec requires: about 1.343 at
+ * these levels. So 0.6 / (0.75 × 1.343).
+ */
+const VOLUME = 0.596;
 
-  /**
-   * @param {OscillatorType} type @param {number} f0 @param {number} f1
-   * @param {number} dur seconds @param {number} vol @param {number} [delay]
-   */
-  function tone(type, f0, f1, dur, vol, delay = 0) {
-    if (!ctx || !master || muted) return;
-    const t = ctx.currentTime + delay;
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(f0, t);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.005);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    osc.connect(g).connect(master);
-    osc.start(t);
-    osc.stop(t + dur + 0.02);
-  }
+/**
+ * @param {BaseAudioContext} ctx
+ * @param {AudioNode} out
+ */
+export function createSynth(ctx, out) {
+  const { tone } = createCore(ctx, out);
 
   return {
-    unlock,
-    get muted() { return muted; },
-    setMuted(/** @type {boolean} */ m) {
-      muted = m;
-      if (master) master.gain.value = m ? 0 : 0.6;
-      try { localStorage.setItem('dot-swarm-muted', m ? '1' : '0'); } catch { /* ignore */ }
-    },
     /** @param {number} n kills this tick */
     kills(n) {
       const plays = Math.min(n, 3);
@@ -72,5 +47,23 @@ export function createAudio() {
     count() {
       tone('sine', 440, 440, 0.08, 0.05);
     },
+  };
+}
+
+export function createAudio() {
+  const page = createPageAudio({ key: 'dot-swarm-muted', volume: VOLUME, make: createSynth });
+  const on = () => page.on();
+
+  return {
+    unlock: page.unlock,
+    get muted() { return page.muted; },
+    setMuted(/** @type {boolean} */ m) { page.setMuted(m); },
+    /** @param {number} n kills this tick */
+    kills(n) { on()?.kills(n); },
+    hit(/** @type {number} */ player) { on()?.hit(player); },
+    capture(/** @type {number} */ player) { on()?.capture(player); },
+    win(/** @type {number} */ player) { on()?.win(player); },
+    go() { on()?.go(); },
+    count() { on()?.count(); },
   };
 }

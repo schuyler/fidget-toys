@@ -200,3 +200,40 @@ The owner reviews all in-game copy. Any change to player-facing text in a
 game (How to play cards, settings, buttons, popovers, toasts, end
 screens), even a small one made alongside other work, is proposed to the
 owner word for word and approved before it's committed.
+
+### Writing game text
+
+Learned rewriting Coreward Bound's How to play card and hex panel with
+the owner:
+
+- **Spark curiosity; don't explain.** The How to play card gives just
+  enough for a player to work the rest out by playing. No arithmetic,
+  rolls or thresholds ("strains your supply lines", not "1 resource per
+  fleet beyond the third"). The numbers live in `RULES.md`, linked from
+  the card's last page.
+- **Cut every needless word, and don't condescend.** If a sentence
+  restates what the screen already shows, drop it.
+- **Lean into the setting.** Precursor relics, StarGates, factions by
+  name ("Cepheid Homeworld", "Vell System"). Flavor that also carries a
+  rule is best: "Settlements provide StarGates" explains chaining.
+- **No explanatory text in the game UI.** Panels and popups show state
+  (titles, icons, counts), not sentences: no hints like "tap a hex to
+  aim", no reasons under disabled buttons, no descriptions of terrain.
+  Players can read the card. Prefer icons to words for costs and counts
+  (Coreward Bound's coin, ringed disc and arrowhead).
+- **One noun per thing, everywhere.** Pick the player's word (fleets,
+  systems, settlements, resources, "your rival") and use it on the card,
+  the panel, buttons and toasts alike. Abbreviations like "RP" are out.
+- **The text must match the mechanics.** Check wording against `sim.js`
+  before proposing it, and flag a mismatch when the owner's wording
+  implies a rule the game doesn't have (orders queued until End turn,
+  a jump from a settlement being "safe").
+- **How to play cards** in the paged games share one layout: the pages
+  stack in one grid cell (`.pages`) so the card never changes size, the
+  pager and Back share a row (`.rules-foot`), and the full rules link is
+  the last line of the last page.
+- **How to propose copy.** One paragraph or item at a time, current text
+  and proposed text side by side, and nothing else in the message.
+  Render mockups in the real page (Playwright, the game's own CSS) for
+  anything visual; don't describe a layout in words. Never write an
+  emoji to stand for an in-game icon: it renders as something else.

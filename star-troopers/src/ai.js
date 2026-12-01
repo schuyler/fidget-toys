@@ -88,7 +88,7 @@ const key = (/** @type {number} */ cell, /** @type {boolean} */ air) => cell * 2
  * @param {number} seed
  * @param {{level?: 'easy'|'hard', bombAware?: boolean, fly?: boolean, landOnHex?: boolean, airDanger?: boolean, heightSight?: boolean,
  *   reserveWeight?: number, bombReserve?: boolean, keep?: number, keepFrom?: number, keepNear?: number, stayUp?: number, focusHexes?: number, margin?: number, swarmBombs?: number, hoverHeld?: number, style?: boolean,
- *   swarmPlan?: number, swarmShots?: number, swarmAssume?: number, swarmPass?: number, swarmJoin?: number, stackRisk?: number, swarmForms?: number, formWeight?: number, anchorKeep?: number, easySpot?: boolean, easyMargin?: number, easyTop?: number, easyStage?: number, easyHold?: number,
+ *   swarmPlan?: number, swarmShots?: number, swarmAssume?: number, swarmPass?: number, swarmJoin?: number, stackRisk?: number, swarmForms?: number, formWeight?: number, anchorKeep?: number, easyStage?: number, easyHold?: number,
  *   onDecide?: (info: {trooper: Trooper, goal: number, chosen: any, cands: any[], threatAt: Map<number, number>}) => void}} [opts]
  *   fly: false keeps it on the ground (a walker, as the CPU was before
  *   flight). landOnHex, airDanger and heightSight are on unless switched
@@ -100,7 +100,9 @@ const key = (/** @type {number} */ cell, /** @type {boolean} */ air) => cell * 2
  *   reserveWeight and focusHexes are for experiments. bombReserve (on;
  *   0 for the CPU before it) also values points kept back by the bombs
  *   they'd make scatter next stage (DESIGN.md, Measurements 14). swarmPlan
- *   and the other swarm options are experiments with swarms (#100). onDecide
+ *   and the other swarm options are experiments with swarms (#100). easyHold
+ *   is how often Easy keeps to a hex its best order holds (0.5; 0 for the
+ *   CPU before it); easyStage plays one stage the Easy way, for measuring. onDecide
  *   is a debugging hook: it sees every candidate and the pick.
  */
 export function createAI(side, seed, opts = {}) {
@@ -133,12 +135,11 @@ export function createAI(side, seed, opts = {}) {
   // (the original's Killer Swarm "with one detailed to provide defensive
   // cover", 44.2); 0 = no anchor.
   const anchorKeep = Number(opts.anchorKeep ?? 4);
-  // (Experimental) how Easy picks: among end spots rather than orders
-  // (easySpot), only within easyMargin of the best, from the top easyTop.
-  // (Experimental) plays that stage of each turn the Easy way, whatever the level.
+  // (For measuring) plays that stage of each turn the Easy way, whatever the level.
   const easyStage = Number(opts.easyStage ?? 0);
-  const easyHold = Number(opts.easyHold ?? 0);
-  const easyPick = { spot: !!opts.easySpot, margin: Number(opts.easyMargin ?? Infinity), top: Number(opts.easyTop ?? 6) };
+  // How often Easy keeps to a hex its best order holds (DESIGN.md,
+  // Measurements 16; 0 for the CPU before it).
+  const easyHold = Number(opts.easyHold ?? 0.5);
   /**
    * How it plays a faction against another: its STYLES entry and the
    * entry's changes against that foe (unless style: false), with anything
@@ -588,13 +589,15 @@ export function createAI(side, seed, opts = {}) {
 
       cands.sort((a, b) => b.score - a.score);
       const lvl = easyStage && game.stage === easyStage ? 'easy' : level;
-      // (Experimental) Easy doesn't walk off a hex it should hold: when the
-      // best order ends on its goal on the ground, it picks among those
-      // (with chance easyHold).
+      // Easy picks at random among its best few orders, and a trooper with
+      // few points left has few ways to split them on one spot, so its best
+      // few are mostly elsewhere: it walked off hexes it should hold, the
+      // Vell most (their second stage). So when the best order ends on its
+      // goal hex on the ground, Easy picks among those, easyHold of the time.
       const holds = easyHold > 0 && lvl === 'easy' && cands.length && cands[0].end === goal && !cands[0].air && game.victory.some((v) => v.cell === goal)
         && (easyHold >= 1 || rng.int(100) < easyHold * 100);
       const pool = holds ? cands.filter((c) => c.end === goal && !c.air) : cands;
-      const pick = inShot ? cands[0] : choose(pool, lvl, rng, margin, easyPick);
+      const pick = inShot ? cands[0] : choose(pool, lvl, rng, margin);
       opts.onDecide?.({ trooper: t, goal, chosen: pick, cands, threatAt });
       /** @type {{fi: number, amount: number}[]} */
       const alloc = [];
@@ -1254,22 +1257,11 @@ function scoreOrder(game, t, order, end, goal, gd, gdHere, foes, see, shareOf, u
  * @param {'easy'|'hard'} level
  * @param {import('./rng.js').Rng} rng
  * @param {number} [margin]
- * @param {{spot: boolean, margin: number, top: number}} [easy]
  * @returns {T|undefined}
  */
-function choose(cands, level, rng, margin = Infinity, easy = { spot: false, margin: Infinity, top: 6 }) {
+function choose(cands, level, rng, margin = Infinity) {
   if (!cands.length) return undefined;
-  if (level === 'easy') {
-    // (Experimental) spot: pick among end spots, each with its best split;
-    // margin: only those within that much of the best.
-    let pool = cands;
-    if (easy.spot) {
-      const seen = new Set();
-      pool = cands.filter((c) => { const k = /** @type {any} */ (c).end * 2 + (/** @type {any} */ (c).air ? 1 : 0); if (seen.has(k)) return false; seen.add(k); return true; });
-    }
-    pool = pool.slice(0, easy.top).filter((c) => c.score >= cands[0].score - easy.margin);
-    return pool[rng.int(pool.length)];
-  }
+  if (level === 'easy') return cands[rng.int(Math.min(6, cands.length))];
   const top = cands.slice(0, 3).filter((c) => c.score >= cands[0].score - margin);
   const weights = [3, 2, 1].slice(0, top.length);
   let roll = rng.int(weights.reduce((a, b) => a + b, 0));

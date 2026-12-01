@@ -4,8 +4,10 @@ import { trooperName } from '../src/names.js';
 import { FORCES } from '../src/settings.js';
 
 test('ranks: leaders and the rest, per faction; the Vell have none', () => {
-  assert.equal(trooperName('terrans', 0, 0, true), 'Sergeant Okafor');
-  assert.equal(trooperName('terrans', 0, 1, false), 'Private Reyes');
+  assert.equal(trooperName('terrans', 0, 0, true), 'Sgt. Okafor');
+  assert.equal(trooperName('terrans', 0, 1, true), 'Lt. Reyes');
+  assert.equal(trooperName('terrans', 0, 0, false), 'Pvt. Okafor');
+  assert.equal(trooperName('terrans', 0, 1, false), 'Spc. Reyes');
   assert.equal(trooperName('orrin', 0, 0, true), 'Provost Tev-Ar');
   assert.equal(trooperName('orrin', 0, 1, false), 'Guardian Mol-Dae');
   assert.equal(trooperName('vell', 0, 0, false), 'Vell 3A7');

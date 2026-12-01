@@ -189,6 +189,11 @@ READMEs and user-facing docs follow the `schuyler-docs` style: lead with what
 the thing does, no marketing language, honest about rough edges. The repo is
 MIT licensed (`LICENSE`).
 
+Use American spelling everywhere (code, comments, docs, commit messages and
+in-game text: color, center, flavor, neighbor), except in anything Wooden
+Ships related, which keeps its own spelling. New and changed text follows
+this; existing text elsewhere is corrected as it's touched.
+
 The owner reviews all in-game copy. Any change to player-facing text in a
 game (How to play cards, settings, buttons, popovers, toasts, end
 screens), even a small one made alongside other work, is proposed to the

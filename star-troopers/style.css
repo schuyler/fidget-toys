@@ -98,6 +98,11 @@ button:disabled { opacity: 0.4; cursor: default; }
 }
 #sel { grid-area: sel; font-size: 13px; color: var(--muted); min-height: 22px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 #sel b { color: var(--text); }
+#sel b.who-0 { color: var(--blue); }
+#sel b.who-1 { color: var(--red); }
+/* under command: a silver star; out of command: a dark gray one, outlined */
+#sel .cmd.on { color: #cdd5e2; }
+#sel .cmd.off { color: #3c4352; -webkit-text-stroke: 1px #8d97aa; paint-order: stroke fill; }
 #chips { grid-area: chips; display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
 #bar-actions { grid-area: actions; display: flex; flex-direction: column; gap: 6px; }
 #bar.watching #bar-actions, #bar.watching #chips { opacity: 0.4; pointer-events: none; }

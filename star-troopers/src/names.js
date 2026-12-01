@@ -20,15 +20,18 @@ const VELL_SERIALS = [
   '3B2', '9L7', '4F1', '7N6', '2S4', '6W8', '1G3', '8P5', '5X9',
 ];
 
-/** Rank for a leader and for everyone else; the Vell have none. */
+/**
+ * Ranks for a leader and for everyone else; the Vell have none. A faction
+ * with two ranks in a slot uses both, by the trooper's place in its squad.
+ */
 export const RANKS = /** @type {const} */ ({
-  terrans: { leader: 'Sergeant', other: 'Private' },
-  orrin: { leader: 'Provost', other: 'Guardian' },
+  terrans: { leader: ['Sgt.', 'Lt.'], other: ['Pvt.', 'Spc.'] },
+  orrin: { leader: ['Provost'], other: ['Guardian'] },
   vell: null,
 });
 
 /**
- * The name to show for a trooper: "Sergeant Okafor", "Guardian Mol-Dae",
+ * The name to show for a trooper: "Sgt. Okafor", "Guardian Mol-Dae",
  * "Vell 3A7". `index` is the trooper's place in its squad, from 0. In a
  * mirror match the second side starts halfway down the list, so the two
  * squads share as few names as the list allows; the Vell never share one.
@@ -43,5 +46,6 @@ export function trooperName(faction, side, index, leader) {
   const list = faction === 'terrans' ? TERRAN_SURNAMES : ORRIN_NAMES;
   const name = list[(index + side * (list.length >> 1)) % list.length];
   const ranks = RANKS[faction];
-  return `${leader ? ranks.leader : ranks.other} ${name}`;
+  const slot = leader ? ranks.leader : ranks.other;
+  return `${slot[(index + side) % slot.length]} ${name}`;
 }

@@ -161,7 +161,7 @@ There's no tech tree and no prerequisites.
          - 1 if your rival already knows the tech
   ```
 
-- The names are pure flavour, six per type, taken from the StarForce
+- The names are pure flavor, six per type, taken from the StarForce
   setting's technology (`star-troopers/STARFORCE-SETTING.md`): *Tac-Shift
   Cycling*, *Gnostech Telesymbiosis*, *Improved Gravity Sleds*, *Heissen
   Field Modulation*, and so on. *Silverwolf Projection* is an invented

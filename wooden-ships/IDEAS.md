@@ -31,20 +31,21 @@ belongs on a ship.
 From the first playtest, on a laptop with a mouse. The game felt
 balanced on easy, but the controls got in the way: the ship ended up in
 irons and the fight went static, and the fire buttons were too far apart.
-A second laptop game with the same controls was enjoyable, so drag
-steering stays the default and the wheel went in beside it as a setting
-(see RULES.md, Controls), along with rotational keys and fire buttons
-pulled in from the corners on wide screens.
+A second laptop game with the same controls was enjoyable. The wheel has
+since become the steering (see RULES.md, Controls), along with
+rotational keys and fire buttons pulled in from the corners on wide
+screens. Drag steering is to be removed; until then it stays behind
+`?steer=drag`.
 
 - **The wheel springs back.** The first sketch had it stay where you
   left it, as a real one does. It centres when let go instead: a rudder
   left over while you watch the enemy turns you in circles into irons.
-- **Wheel vs drag (open).** Which one to keep as the default, or whether
-  to keep both, waits on playtests with each.
-- **Reloading without a ring (open).** The cannons run in and out as
-  they reload, and the ring is still there. If the cannon reads well
-  enough on its own, the ring can go; a glowing slow match was the
-  other idea.
+- **Wheel vs drag (decided).** The wheel is the steering, on every
+  device. Drag is to be removed; it stays behind `?steer=drag` until
+  then (it is still what the e2e scripts use).
+- **Reloading with a ring (decided).** The cannons run in and out as
+  they reload, and the ring stays: the two together read well. Dropping
+  the ring, or a glowing slow match, were the other ideas.
 - **Phone layout (done).** Played on a phone, the wheel with both cannons
   together at bottom-centre works well, so it stays. (Drag steering keeps
   its buttons in the corners.)
@@ -413,7 +414,7 @@ The patches and scripts are in `tools/experiments/` (see its README).
 ### Sail control: a playtest plan
 
 Not decided. A plan for trying it without touching the interface most
-people see, written down so it's ready if wanted.
+people see, written down so it's ready if wanted. Tracked in #182.
 
 **Is it worth it?** With one ship type, both ships have the same speed,
 so the overshoot problem it fixes barely comes up. Its main effect in

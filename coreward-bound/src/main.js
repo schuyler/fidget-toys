@@ -77,8 +77,8 @@ const renderer = createRenderer(canvas);
 let net = null;
 /** "Your rival", against the CPU or a person. @param {boolean} cap */
 const rv = (cap) => (cap ? 'Your rival' : 'your rival');
-/** "Rival", for labels. */
-const rvShort = () => 'Rival';
+/** The rival faction's name, plural ("the Orrin"): "Orrin move first." */
+const R = () => civLabel[RIVAL];
 let cpuRunning = false;
 let gameId = 0;
 
@@ -125,7 +125,7 @@ function newGame(quiet = false, deal) {
   view.visited.clear();
   deselect();
   refresh();
-  if (!quiet) toast(net ? `Your home is the blue ring. ${YOU === 0 ? 'You go first.' : 'Your rival goes first; you start with 1 extra RP.'}` : 'Your home is the blue ring. Seven relics are hidden around the galaxy: hold four to win.', 'you');
+  if (!quiet) toast(net ? (YOU === 0 ? 'You move first.' : `${R()} move first.`) : 'Seven Precursor relics lie hidden. Find four, and hold them.', 'you');
   if (net && YOU !== game.current) net.theirTurnAt = performance.now();
   if (debug) {
     /** @type {any} */ (window).corewardDebug = {
@@ -422,7 +422,7 @@ function netFrame(now) {
   const quiet = theirsRuns && !pumping && now > net.theirTurnAt + net.clock.ms + STALL_GRACE_MS;
   if ($('btn-leave').hidden === quiet) {
     $('btn-leave').hidden = !quiet;
-    if (quiet) toast('Your rival has gone quiet: their device may be asleep.', 'bad');
+    if (quiet) toast(`${R()} have gone quiet.`, 'bad');
   }
 }
 
@@ -707,7 +707,7 @@ function refresh() {
   };
   $('hud-you').innerHTML = side(YOU);
   $('hud-cpu').innerHTML = side(RIVAL);
-  $('hud-turn').textContent = game.winner >= 0 ? 'Game over' : cpuRunning || game.current === RIVAL ? `${rvShort()} moving…` : `Round ${(game.turn >> 1) + 1}`;
+  $('hud-turn').textContent = game.winner >= 0 ? 'Game over' : cpuRunning || game.current === RIVAL ? `${R()} moving…` : `Round ${(game.turn >> 1) + 1}`;
   const endBtn = /** @type {HTMLButtonElement} */ ($('btn-end'));
   endBtn.disabled = cpuRunning || game.current !== YOU || game.winner >= 0;
   renderPanel();

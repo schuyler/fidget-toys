@@ -5,13 +5,13 @@
 // faction.
 //
 // Usage: node star-troopers/tools/diag.js games f0 f1 lvl0 lvl1 [key=value ...]
-//   forces=lighter|standard, swarms=off|on, terrain=open|some|dense: browser settings
+//   forces=lighter|standard, terrain=open|some|dense: browser settings; swarms=off: the feature flag
 //   seed=N        first seed (default 120000)
 //   p=k:v,...     sim parameters over the browser settings (e.g. p=swarmPool:0)
 //   squads=vell:8,...  squad sizes by faction, over the forces setting's (as measure.js)
 //   aiA=k:v,...   CPU options for f0's side; aiB=... for f1's
 //   log=1         print every order and shot of every game instead (one thread)
-// e.g. node star-troopers/tools/diag.js 200 vell terrans hard hard swarms=on aiA=swarmPlan:1
+// e.g. node star-troopers/tools/diag.js 200 vell terrans hard hard aiA=swarmPlan:0
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { availableParallelism } from 'node:os';
@@ -38,7 +38,7 @@ const blank = () => ({ games: 0, wins: 0, turns: 0, captures: 0,
 function play(/** @type {any} */ job) {
   const { seed, f0, f1, l0, l1, settings, over, ai0, ai1, log, squads } = job;
   const sizes = { ...(squads[f0] ? { squad0: squads[f0] } : {}), ...(squads[f1] ? { squad1: squads[f1] } : {}) };
-  const game = createGame({ ...paramsFor({ ...DEFAULT_SETTINGS, ...settings, you: f0, enemy: f1 }, seed), ...sizes, ...over });
+  const game = createGame({ ...paramsFor({ ...DEFAULT_SETTINGS, ...settings, you: f0, enemy: f1 }, seed, { swarms: settings.swarms !== 'off' }), ...sizes, ...over });
   const ais = [0, 1].map((side) => createAI(side, (seed * 31 + side * 7 + 1) >>> 0, { level: side ? l1 : l0, ...(side ? ai1 : ai0) }));
   const st = [blank(), blank()];
   const hexes = new Set(game.victory.map((v) => v.cell));

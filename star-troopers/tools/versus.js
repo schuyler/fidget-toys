@@ -9,7 +9,7 @@
 //   a=, b=   CPU options (createAI's opts): e.g. b=fly:0 for a CPU that walks,
 //            a=airDanger:0 for one that ignores halved dodge in its danger estimates
 //   a.vell=, b.orrin=, ...   CPU options for that side only when it plays that faction, over a= or b=
-//   cpu=easy|hard, forces=lighter|standard, swarms=off|on, terrain=open|some|dense: browser settings
+//   cpu=easy|hard, forces=lighter|standard, terrain=open|some|dense: browser settings; swarms=off: the feature flag
 //   seed=N   first seed (default 50000)
 //   p=key:v,...   sim parameters over the browser settings (tuning, e.g. p=airHold:2)
 //   squads=vell:8,...   squad sizes by faction, over the forces setting's (as measure.js)
@@ -43,7 +43,7 @@ function play(/** @type {any} */ job) {
   const { settings, seed, aSide, fa, fb, a, b, over, byA, byB, squads } = job;
   const s = { ...settings, you: aSide === 0 ? fa : fb, enemy: aSide === 0 ? fb : fa };
   const sizes = { ...(squads[s.you] ? { squad0: squads[s.you] } : {}), ...(squads[s.enemy] ? { squad1: squads[s.enemy] } : {}) };
-  const game = createGame({ ...paramsFor(s, seed), ...sizes, ...over });
+  const game = createGame({ ...paramsFor(s, seed, { swarms: s.swarms !== 'off' }), ...sizes, ...over });
   const ais = [0, 1].map((side) => createAI(side, (seed * 31 + side * 7 + 1) >>> 0, { level: settings.cpu, ...(side === aSide ? { ...a, ...(byA[fa] ?? {}) } : { ...b, ...(byB[fb] ?? {}) }) }));
   while (game.winner < 0) {
     const x = ais[0].plan(game), y = ais[1].plan(game);

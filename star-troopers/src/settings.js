@@ -1,8 +1,10 @@
 // @ts-check
-// The settings a player sees, and the game parameters they map onto. Seven
+// The settings a player sees, and the game parameters they map onto. Six
 // simple choices; everything else stays at the sim's defaults or is fixed
 // for playtesting. The turn clock only applies online, where the host's
-// settings (all but CPU) are the ones both players play.
+// settings (all but CPU) are the ones both players play. Feature flags are
+// switches in the URL, for measuring and debugging, not settings: Vell
+// swarms are part of the game, and `?swarms=off` turns them off.
 
 /**
  * Squad sizes for Meeting, by faction, measured with the Vell starting in
@@ -27,14 +29,31 @@ export const CHOICES = {
   cpu: ['easy', 'hard'],
   forces: Object.keys(FORCES),
   terrain: ['open', 'some', 'dense'],
-  swarms: ['off', 'on'],
   clock: ['30', '60', '120', 'off'],
 };
 
-/** @typedef {{ you: string, enemy: string, cpu: string, forces: string, terrain: string, swarms: string, clock: string }} Settings */
+/** @typedef {{ you: string, enemy: string, cpu: string, forces: string, terrain: string, clock: string }} Settings */
 
 /** @type {Settings} */
-export const DEFAULT_SETTINGS = { you: 'terrans', enemy: 'orrin', cpu: 'easy', forces: 'lighter', terrain: 'some', swarms: 'off', clock: '30' };
+export const DEFAULT_SETTINGS = { you: 'terrans', enemy: 'orrin', cpu: 'easy', forces: 'lighter', terrain: 'some', clock: '30' };
+
+/**
+ * Feature flags: `swarms`, Vell swarms (RULES.md, Swarms), on unless the
+ * URL says `swarms=off`. Online, the host's flags go with the deal.
+ * @typedef {{ swarms: boolean }} Flags
+ */
+
+/** @type {Flags} */
+export const FLAGS = { swarms: true };
+
+/**
+ * Flags from a URL's query (or anything with `get`).
+ * @param {{ get(k: string): string | null }} query
+ * @returns {Flags}
+ */
+export function flagsFrom(query) {
+  return { swarms: query.get('swarms') !== 'off' };
+}
 
 /**
  * Settings from storage (or a form), with anything unknown replaced by the
@@ -52,10 +71,10 @@ export function sanitize(raw) {
 }
 
 /**
- * Game parameters for these settings. The player is side 0.
- * @param {Settings} s @param {number} seed
+ * Game parameters for these settings and flags. The player is side 0.
+ * @param {Settings} s @param {number} seed @param {Flags} [flags]
  */
-export function paramsFor(s, seed) {
+export function paramsFor(s, seed, flags = FLAGS) {
   const forces = FORCES[/** @type {keyof typeof FORCES} */ (s.forces)];
   return {
     ...FIXED,
@@ -64,7 +83,7 @@ export function paramsFor(s, seed) {
     squad0: forces[/** @type {keyof typeof forces} */ (s.you)],
     squad1: forces[/** @type {keyof typeof forces} */ (s.enemy)],
     terrain: s.terrain,
-    swarm: s.swarms === 'on' ? 1 : 0,
+    swarm: flags.swarms ? 1 : 0,
     seed,
   };
 }

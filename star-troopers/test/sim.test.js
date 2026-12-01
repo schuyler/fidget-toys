@@ -725,7 +725,7 @@ test('R14: a launch records its scatter die: 1-6 when it needed a roll, 0 when i
 
 test('R14: recording rolls changes nothing: a seeded CPU game ends in the same state as before', () => {
   const g = createGame({ combat: 'dice', command: 1, faction0: 'terrans', squad0: 6, faction1: 'vell', squad1: 6, swarm: 1, seed: 4242, startAir: 0 });   // startAir: 0 replays the recorded game
-  const ais = [createAI(0, 1, { style: false }), createAI(1, 2, { style: false })];   // the CPU before faction styles: this checks the dice, not the CPU
+  const ais = [createAI(0, 1, { style: false, swarmPlan: 0 }), createAI(1, 2, { style: false, swarmPlan: 0 })];   // the CPU before faction styles and the swarm planner: this checks the dice, not the CPU
   for (let n = 0; n < 9 && g.winner < 0; n++) {
     const o = [];
     for (const ai of ais) ai.plan(g).forEach((x, i) => { if (x) o[i] = x; });
@@ -1126,6 +1126,25 @@ test('the swarm planner (swarmPlan, #100) gives legal orders, the same for the s
     return log.join();
   };
   for (const forces of [{ squad0: 5, squad1: 6 }, { squad0: 9, squad1: 10 }]) assert.equal(run(forces), run(forces));
+});
+
+test('the CPU plans swarms whenever the game has them, at both levels (#151)', () => {
+  const run = (level, opts, swarm = 1) => {
+    const g = createGame({ faction0: V, faction1: V, squad0: 8, squad1: 8, swarm, seed: 91 });
+    const ais = [createAI(0, 5, { level, ...opts }), createAI(1, 6, { level })];
+    const log = [];
+    for (let k = 0; k < 8 && g.winner < 0; k++) {
+      const x = ais[0].plan(g), y = ais[1].plan(g);
+      log.push(JSON.stringify(x));
+      resolveTurn(g, g.troopers.map((t) => (t.side ? y : x)[t.id]));
+    }
+    return log.join();
+  };
+  for (const level of /** @type {const} */ (['easy', 'hard'])) {
+    assert.equal(run(level, {}), run(level, { swarmPlan: 1 }), `${level}: the default is the swarm planner`);
+    assert.notEqual(run(level, {}), run(level, { swarmPlan: 0 }), `${level}: which plays differently from the CPU before it`);
+    assert.equal(run(level, {}, 0), run(level, { swarmPlan: 0 }, 0), `${level}: without swarms, nothing changes`);
+  }
 });
 
 test('forest hides a trooper on the ground from flyers, so it can\'t be shot', () => {

@@ -70,10 +70,10 @@ const renderer = createRenderer(canvas);
  * }}
  */
 let net = null;
-/** "The CPU" or "Your rival". @param {boolean} cap */
-const rv = (cap) => (net ? (cap ? 'Your rival' : 'your rival') : (cap ? 'The CPU' : 'the CPU'));
-/** "CPU" or "Rival", for labels. */
-const rvShort = () => (net ? 'Rival' : 'CPU');
+/** "Your rival", against the CPU or a person. @param {boolean} cap */
+const rv = (cap) => (cap ? 'Your rival' : 'your rival');
+/** "Rival", for labels. */
+const rvShort = () => 'Rival';
 let cpuRunning = false;
 let gameId = 0;
 
@@ -201,7 +201,7 @@ function show(ev, before) {
     for (const m of moments) {
       if (m.kind === 'reached') {
         renderer.fourth(m.civ);
-        toast(m.civ === YOU ? `Four relics! Hold them through ${rv(false)}'s turn to win.` : `${rv(true)} holds four relics. Take one back this turn or ${net ? 'they win' : 'it wins'}.`, m.civ === YOU ? 'gold' : 'bad');
+        toast(m.civ === YOU ? `Four relics! Hold them through ${rv(false)}'s turn to win.` : `${rv(true)} holds four relics. Take one back this turn or they win.`, m.civ === YOU ? 'gold' : 'bad');
         wait = Math.max(wait, 1600);
       } else {
         const n = `${m.held} relic${m.held === 1 ? '' : 's'}`;
@@ -741,7 +741,7 @@ function narrate(e, before, moments) {
   const mine = 'civ' in e && e.civ === YOU;
   switch (e.type) {
     case 'jump':
-      if (e.lost) toast(mine ? `Lost in space: ${e.n} fleet${e.n > 1 ? 's' : ''}${e.relic >= 0 ? ' and the relic, which goes back to where it was hidden' : ''}.` : `A ${rvShort()} stack was lost in space.`, mine ? 'bad' : 'cpu');
+      if (e.lost) toast(mine ? `Lost in space: ${e.n} fleet${e.n > 1 ? 's' : ''}${e.relic >= 0 ? ' and the relic, which goes back to where it was hidden' : ''}.` : `A rival stack was lost in space.`, mine ? 'bad' : 'cpu');
       else if (e.scatter && mine) toast(`Missed: scattered ${e.scatter} hex${e.scatter > 1 ? 'es' : ''}${e.losses ? `, lost ${e.losses}` : ''}.`, 'bad');
       break;
     case 'combat': {
@@ -783,7 +783,7 @@ function narrate(e, before, moments) {
     case 'research':
       toast(mine ? `Learned ${TECH_NAMES[e.tech]}: ${TECH_EFFECTS[techType(e.tech)]}.` : `${rv(true)} learned ${TECH_NAMES[e.tech]} (${TECH_TYPES[techType(e.tech)]}).`, mine ? 'you' : 'cpu');
       break;
-    case 'hazard': toast(`The core's glare destroyed ${e.lost} ${mine ? '' : `${rvShort()} `}fleet${e.lost > 1 ? 's' : ''}.`, mine ? 'bad' : 'cpu'); break;
+    case 'hazard': toast(`The core's glare destroyed ${e.lost} ${mine ? '' : 'rival '}fleet${e.lost > 1 ? 's' : ''}.`, mine ? 'bad' : 'cpu'); break;
     case 'income':
       if (e.civ === YOU && (e.upkeep || e.starved)) toast(`Income ${e.rp} RP, upkeep ${e.upkeep}${e.starved ? `: ${e.starved} unpaid fleet${e.starved > 1 ? 's' : ''} lost` : ''}.`, e.starved ? 'bad' : '');
       break;

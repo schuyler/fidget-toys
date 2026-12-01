@@ -12,10 +12,10 @@
   <canvas id="game"></canvas>
 
   <header id="hud">
-    <button type="button" class="civ you" id="civ-you" aria-label="Compare you and the CPU"><span class="dot"></span><span id="hud-you">You</span></button>
+    <button type="button" class="civ you" id="civ-you" aria-label="Compare you and your rival"><span class="dot"></span><span id="hud-you">You</span></button>
     <div id="hud-turn">Turn 1</div>
     <span id="hud-clock" hidden></span>
-    <button type="button" class="civ cpu" id="civ-cpu" aria-label="Compare you and the CPU"><span id="hud-cpu">CPU</span><span class="dot"></span></button>
+    <button type="button" class="civ cpu" id="civ-cpu" aria-label="Compare you and your rival"><span id="hud-cpu">Rival</span><span class="dot"></span></button>
     <button id="btn-menu" title="Menu" aria-label="Menu">☰</button>
   </header>
 
@@ -111,7 +111,7 @@
 
   <dialog id="compare">
     <form method="dialog">
-      <h2>You and the CPU</h2>
+      <h2>You and your rival</h2>
       <div id="compare-body"></div>
       <menu>
         <button value="close" class="primary">Close</button>
@@ -123,7 +123,7 @@
     <form id="settings-form" method="dialog">
       <h2>Coreward Bound</h2>
       <div class="row">
-        <div class="row-name" id="lbl-level">CPU</div>
+        <div class="row-name" id="lbl-level">Rival</div>
         <div class="opts" role="radiogroup" aria-labelledby="lbl-level">
           <label><input type="radio" name="level" value="easy"><span>Easy</span></label>
           <label><input type="radio" name="level" value="hard"><span>Hard</span></label>

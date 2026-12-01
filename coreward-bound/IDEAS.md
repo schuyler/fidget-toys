@@ -190,17 +190,31 @@ periphery hexes were ever visited.
     stack sizes are.
 
 - **Dissolution, as one settlement breaking away.** Each turn, one of
-  your settlements may break away and become an Indifferent neutral (as
-  above), keeping its value, with the chance rising with distance from
-  your home. Anyone can win it back by courting. An anti-snowball tax
-  that bites hardest on long reaches, including the road to the core,
-  and turns where to settle into a risk you can see on the map. Problems:
-  a single roll that costs you a settlement you could do nothing about is
-  the luck complaint again, so show each settlement's chance on the map
-  and let a fleet stationed there, or RP, lower it. "Distance" needs
-  defining: hexes from home is simplest; jumps through your network would
-  reward the connected chain from the homeward-carrier entry. Too strong
-  and nobody expands.
+  your settlements may break away and become a neutral system (RULES.md,
+  Neutral systems), keeping its value, with the chance rising with
+  distance from your home. Its fleets there become its garrison, it gets
+  a territory like any neutral (nobody can found inside it; it raids
+  stacks there), and it takes one of the unused faction names. Anyone
+  can take it back the usual way: beat the garrison, then the take roll.
+  An anti-snowball tax that bites hardest on long reaches toward relics
+  far from home, and turns where to settle into a risk you can see on
+  the map. It would also put fights in your own arm, where today almost
+  nothing happens. Problems:
+  - **Luck.** A single roll that costs you a settlement you could do
+    nothing about is the luck complaint again, so show each settlement's
+    chance on the map and let a fleet stationed there, or resources,
+    lower it.
+  - **Relics.** Neutrals never hold relics, and a roll that takes away a
+    held relic would decide games by luck. Simplest: a settlement holding
+    relics never breaks away, and neither does your home.
+  - **Its territory lands on yours.** A breakaway near your other
+    settlements puts them inside a neutral's territory, and its raids
+    then hit your stacks there. Maybe that's the price; maybe a
+    breakaway raids only after a grace period.
+  - **"Distance"** needs defining: hexes from home is simplest; jumps
+    through your network would reward a connected chain (see "Homeward
+    carrier chain" under Relics).
+  - Too strong and nobody expands.
 
 - **What Outreach does.** Both entries above come from Outreach, as did
   the stance table under "More players". Sources: a reproduction of rules

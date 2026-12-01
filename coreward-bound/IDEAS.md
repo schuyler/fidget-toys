@@ -310,45 +310,114 @@ periphery hexes were ever visited.
   carried over from RULES.md's open questions. Worth revisiting once
   games stop being a straight race, since then the middle of the arms
   matters.
-- **Precursor anomalies.** Hexes left by whoever left the relics:
-  a jump aimed at one always scatters. Once found, an anomaly is marked
-  on your map for the rest of the game, and nobody can settle it. Meant
-  to put terrain in the arms, which today are empty, and to make
-  scouting worth something. The design so far, all numbers untested:
+- **Why hide more Precursor sites.** In the hunt's headless runs, play
+  reaches about 30% of the galaxy's hexes, fights cluster in the middle
+  third, and neutrals are mostly obstacles (DESIGN.md, the step 4
+  measurements). The two entries below give scouting something to find
+  besides relics, and give the arms something to contest. Both reuse the
+  hunt's machinery: things hidden at the start, found per civ from the
+  reveal distance (1 hex on small galaxies, 2 on medium and large), and
+  shown to each player through `src/knows.js`. Neither is measured. If
+  both go in, players scout for four kinds of hidden thing (relics,
+  neutrals, anomalies, ruins); ruins are the simpler of the two and could
+  go in first.
+
+- **Precursor anomalies.** Hexes the Precursors left behind where a jump
+  aimed at one always scatters. Nobody can found a settlement on one.
+  Meant to put terrain in the arms and make scouting worth something.
+  The design so far, all numbers untested:
   - **Placement.** Mirrored pairs (2 pairs to start, a `DEFAULTS` knob),
-    fixed when the map is made. Arm and periphery hexes only, so each one
-    costs a good settlement site; in the void, "can't be settled" would
-    change nothing. Never in the core, on a beacon, or within a couple of
-    hexes of a home.
+    like the neutrals, so both civs face the same ones. Arm and periphery
+    hexes only, so each one costs a good settlement site; in the void,
+    "can't be settled" would change nothing. Never in the core, on a
+    beacon, on a relic's hex, inside a neutral's territory, or within 4
+    hexes of a home. Mirroring means finding one tells you where its twin
+    is; acceptable for terrain, unlike relics.
   - **Effect.** A jump aimed at an anomaly scatters `max(1, need − roll)`
-    hexes, one-hex hops included (otherwise you'd just hop in). That's
+    hexes, one-hex jumps included (otherwise you'd just hop in). That's
     the normal scatter rule with the hit taken away, so losses and lost
     in space work as they do today. A lucky roll still scatters 1 hex,
-    which costs nothing. "Can't be settled" comes free: nobody ever
-    lands on target.
+    which costs nothing.
   - **Scattering onto one** from a jump aimed elsewhere just lands
-    there, and the stack can stand in it. Only aiming at an anomaly
-    triggers it, so there are no chains of scatter the preview can't
-    show.
-  - **Discovery, per civ.** Like potential values: you find an
-    anomaly by aiming a jump at it, or by landing one of your stacks next
-    to it. Your rival has to find it themselves. Once found, the preview
-    shows 0% on target there.
+    there, and the stack can stand in it, but can't found a settlement
+    there. Only aiming at an anomaly triggers it, so there are no chains
+    of scatter the preview can't show.
+  - **Finding, per civ.** Like a relic: one of your stacks lands within
+    the reveal distance. Aiming a jump at one finds it too, since the
+    scatter gives it away. Once found, it's marked on your map for the
+    rest of the game, and the preview shows 0% on target there. Your
+    rival has to find it themselves.
   - **It breaks a stated rule.** RULES.md says scatter is "a risk you
     choose, never a surprise", and an anomaly you haven't found makes
     the preview wrong, and can lose a stack in space without warning.
-    Accepted as the one documented exception; discovery by landing next
-    door is the softening.
-  - **The CPU must not cheat.** `ai.js` plans with `preview`, so the
-    preview has to use what the jumping civ knows, and only the real
-    jump uses the truth. Needs a test that the CPU doesn't avoid
-    anomalies it hasn't found.
-  - **Seeds.** Place anomalies last in `makeGalaxy`, after every other
-    RNG draw, so existing seeds keep their galaxies.
-  - **Work:** `sim.js` (generation, a per-civ known-anomaly map, preview
-    vs. jump, `stateHash`), tests, RULES.md, the How to play card, a
-    marker in `render.js`, and `ai.js` so it stops picking found
-    anomalies as settle targets. Then headless runs for game length.
+    Accepted as the one documented exception; finding them from the
+    reveal distance is the softening.
+  - **Preview and jump part ways.** Today `preview` decides the real
+    jump too ("the preview is never wrong"). With anomalies, the preview
+    uses what the jumping civ has found and the jump uses the truth. The
+    CPU plans with `preview`, so that's also what keeps it from cheating.
+    Needs a test that the CPU doesn't avoid anomalies it hasn't found.
+  - **Seeds.** Placed after the relics, so existing seeds keep their
+    galaxies, neutrals and relics.
+  - **Work:** `sim.js` (placement, a `seen` mask per anomaly, preview vs.
+    jump, `found`, `stateHash`), `knows.js`, tests, RULES.md, the How to
+    play card, a marker in `render.js`, and `ai.js` so it stops picking
+    found anomalies as settle targets. Then headless runs for game length.
+
+- **Precursor ruins.** Hidden sites where the first civ to arrive gains
+  a free tech. After that the ruin is looted. Nobody can ever found a
+  settlement on one, looted or not. Meant to pay off early scouting
+  before any relic turns up, and to put something worth racing for
+  between the civs. The design so far, all numbers untested:
+  - **Placement.** Evenly across the galaxy, by the same balance rule as
+    relics: the ruins' total distance to each home is equal, so is their
+    median distance, and a tail check stops one civ getting most of them
+    deep in its own side. No ruin is put on any particular hex, so they
+    can't be predicted. Candidates are arm and periphery hexes outside
+    every territory, at least 4 from either home, never in the core
+    (unsettleable already, and the glare makes looting a gamble), a few
+    hexes from any relic and from each other. Drawn after the relics (and
+    after anomalies, if those go in first), so existing seeds keep their
+    galaxies.
+  - **How many.** 4 to start (a `DEFAULTS` knob). The count should be
+    even: with 2, equal mean distance comes close to forcing a mirrored
+    pair, which is the predictable layout the relic rule avoids. The
+    tail check needs restating for 4 (say, neither civ has 3 or more
+    that are each 3 or more hexes nearer); `tools/hunt-sim.js` can
+    measure draws needed and how many fall between the civs.
+  - **Finding, per civ.** Like a relic: one of your stacks lands within
+    the reveal distance. A ruin you've found shows whether it's been
+    looted. Your rival's tech count is public, so a tech out of turn
+    tells you they've looted one, but not where.
+  - **Looting.** The first stack to end a jump on the hex, aimed or
+    scattered, and still be standing there once any fight is over, loots
+    it at once. Landing nearby only finds it; otherwise the reveal
+    distance would loot from 2 hexes away and there'd be nothing to race
+    for. A stack lost in space or destroyed on landing loots nothing.
+    The tech can't be captured afterwards.
+  - **Which tech: open.** Two options:
+    - One of your two techs on offer, chosen, at no cost; a new one is
+      drawn as after research. Keeps "tech comes from choices"
+      (RULES.md, Notes), but needs a choice in the
+      middle of a move, and a pick rule for the CPU (it already picks
+      research).
+    - A random tech you don't know. No interface, but it's a roll, like
+      the conquest roll.
+  - **Snowball risk.** Techs compound: when delivered relics counted as
+    +1 to every type, whoever delivered first won 91–96% of CPU games.
+    A ruin's tech is much smaller (one tech, worth `2 + floor(known / 3)`
+    fleets at research prices), but it comes early, and early Reach or
+    Focus speeds up the rest of the hunt. Balanced placement doesn't
+    stop the faster scout taking most of them. Headless runs should
+    split wins by ruins looted; if the civ with more ruins wins far more
+    than half the time, a fallback is to give the tech's research cost
+    in fleets instead of the tech.
+  - **Work:** `sim.js` (placement, `seen` and `looted` per ruin, looting
+    in `arrive`, `found` refusing ruins, `stateHash`), `knows.js`,
+    tests, RULES.md, the How to play card, a marker for found and looted
+    ruins in `render.js`, `ai.js` (a search goal for found ruins, no
+    settling on them, and a test that it ignores ruins it hasn't found),
+    and `headless.js` counters. Then headless runs.
 
 ## Interface
 

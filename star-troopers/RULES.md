@@ -225,7 +225,11 @@ fresh Terran (pool 9) down. If the target had put 2 points into dodging
   both ways: if you can see them, they can see you. A flyer can't shoot
   someone standing in the trees, and they can't shoot it.
 - Broken ground and lakes never block.
-- Troopers never block line of sight. **(open)**
+- Troopers never block line of sight or line of fire, friend or foe. The
+  original forbids fire through a hex holding a friendly soldier (rule
+  9.14), but a swarm is three adjacent Vell, so a friend would often stand
+  on a swarm member's line and the rule would break the swarm shot
+  (#82, decided).
 
 ### Command (parameter, off by default; on in the browser game)
 

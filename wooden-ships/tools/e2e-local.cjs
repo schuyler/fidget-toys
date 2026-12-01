@@ -1,6 +1,6 @@
 // Checks Wooden Ships in a browser: menus, a CPU game in portrait and
 // landscape, steering (drag, keys and the wheel), the screen-relative fire
-// buttons (firing on press, and with ?charge=1 holding them for charged shots, with the aim marker showing only once the guns rise), the camera and its off-screen arrow (across the seam of the
+// buttons (firing on press, and with ?charge=1 holding them for charged shots, with the aim marker showing only once the guns rise), the camera (an enemy at gun range stays in view in portrait) and its off-screen arrow (across the seam of the
 // wrapped sea too), the draw clock, the end screen and its Settings button,
 // Back in the ☰ menu, and Reduce Motion (no screen shake when a rock strike
 // would shake it).
@@ -235,6 +235,32 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const key = await dbg(p);
     const kb = key.ships[0].reload.findIndex((r) => r > 0);
     check(kb >= 0 && key.ships[0].aim[kb].range === 300, `holding Z for 1.8 s fires at full range (${kb >= 0 ? key.ships[0].aim[kb].range : '-'} m)`);
+  }
+
+  // 2d. Gun range fits the view: in portrait, an enemy 300 m off either beam
+  // (square, or at the 20° traverse) is on screen above the controls once the
+  // camera settles. (In landscape she can be off the top or behind the wheel:
+  // see RULES.md, Charged shots.)
+  {
+    const p = await page({ width: 390, height: 780 }, '&seed=42', { mode: 'cpu-easy', islands: 'none', wind: 'steady', shadow: 'off', crew: '3' });
+    await p.click('#start-new');
+    await p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 6000 });
+    for (const hd of [270, 90]) for (const side of [-1, 1]) for (const off of [-20, 0, 20]) {
+      const r = await p.evaluate(async ({ hd, side, off }) => {
+        const me = woodenShipsDebug().ships[0];
+        const H = (hd * Math.PI) / 180, B = H + (side * Math.PI) / 2 + (off * Math.PI) / 180;
+        const heading = Math.round((hd / 360) * 65536) & 65535, vx = 5 * Math.cos(H), vy = 5 * Math.sin(H);
+        for (let i = 0; i < 25; i++) { // hold them there while the camera settles
+          woodenShipsDebugSet(0, { x: me.x, y: me.y, heading, vx, vy });
+          woodenShipsDebugSet(1, { x: me.x + 300 * Math.cos(B), y: me.y + 300 * Math.sin(B), heading, vx, vy });
+          await new Promise((res) => setTimeout(res, 100));
+        }
+        const d = woodenShipsDebug(), e = d.screen[1];
+        const top = Math.min(d.buttons[0].y - d.buttons[0].r - 14, d.wheel ? d.wheel.y - d.wheel.r * 1.2 : Infinity);
+        return { x: e.x, y: e.y, ok: e.x >= 0 && e.x <= d.size[0] && e.y >= 0 && e.y <= top };
+      }, { hd, side, off });
+      check(r.ok, `portrait: enemy 300 m off the ${side < 0 ? 'port' : 'starboard'} beam (${off >= 0 ? '+' : ''}${off}°), heading ${hd === 270 ? 'up' : 'down'} the screen, is on screen (${Math.round(r.x)},${Math.round(r.y)})`);
+    }
   }
 
   // 3. The camera follows your ship; an arrow points at the CPU when it's off

@@ -412,6 +412,42 @@ so, since their numbers may not carry over.
     settling on them, and a test that it ignores ruins it hasn't found),
     and `headless.js` counters. Then headless runs.
 
+- **Precursor inscriptions.** Hidden sites placed about twice as often
+  as ruins (8 to the ruins' 4). Finding one reveals the location of the
+  nearest ruin. Unlike a ruin, an inscription world can be settled, which
+  removes the inscription. Meant to turn ruins from a lucky find into
+  something a scout can follow, and to give the arms worlds worth
+  settling. Needs ruins first. Found per civ like a relic, so a civ
+  that settles on one has already found it and keeps the pointer; the
+  rival loses their route to that ruin. All numbers untested, and open
+  questions:
+  - **Nearest to what.** The nearest ruin to the inscription is
+    deterministic and a fixed fact of the map, with a tie-break. A ruin
+    already looted should be skipped for the nearest unlooted one: a
+    looted ruin is no use to the finder, and showing it would tell them
+    their rival got there.
+  - **Uneven coverage.** With 8 inscriptions and 4 ruins, each pointing
+    at its nearest ruin, some ruins would have several pointing at them
+    and some none. `tools/hunt-sim.js` can measure the spread. The
+    placement balance rule (equal total and median distance to each home,
+    and a tail check) would need to cover inscriptions, and maybe the
+    pairing of each with its ruin.
+  - **The snowball risk grows.** The ruins entry's risk is that the
+    faster scout takes most of them and an early tech compounds. A
+    pointer sharpens it: the scout who finds an inscription first also
+    gets a head start in the ruin race. Split headless wins by
+    inscriptions found as well as ruins looted.
+  - **What settling does.** Founding on an inscription removes it. That
+    is a new choice (denying the rival a route), so the CPU needs a rule;
+    the simplest is that it settles by its normal evaluation and ignores
+    the denial.
+  - **Crowding.** Seven relics, four neutrals, four ruins and eight
+    inscriptions on a galaxy where play reaches about 30% of the hexes,
+    with spacing rules between them. The small galaxy may run out of
+    candidate hexes; `hunt-sim.js` measures draws needed.
+  - **Seeds.** Draw them after relics, ruins and anomalies, so existing
+    seeds keep their galaxies.
+
 - **Rescue encounters.** A stack that lands on the right hex finds
   someone in trouble, and they join your fleet: "You rescue an alien
   trader from a Heissen stasis field. They gratefully join your fleet."

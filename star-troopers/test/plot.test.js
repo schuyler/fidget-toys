@@ -41,53 +41,12 @@ const exposure = (game, path, foes) => path.filter((c) => foes.some((f) => los(g
 
 // ---- Units (R12) ----
 
-test('R12: each trooper is its own unit; a Vell swarm sharing a cell is one unit led by its lowest id', () => {
+test('R12: each trooper is its own unit, Vell with swarms on included (nobody stacks, #100)', () => {
   const g = make([
-    { side: 0, cell: C(3, 15), faction: 'vell' }, { side: 0, cell: C(3, 15), faction: 'vell' }, { side: 0, cell: C(3, 15), faction: 'vell' },
-    { side: 0, cell: C(8, 15), faction: 'vell' }, { side: 1, cell: C(6, 3) },
+    { side: 0, cell: C(3, 15), faction: 'vell' }, { side: 0, cell: C(4, 15), faction: 'vell' }, { side: 1, cell: C(6, 3) },
   ], {}, { swarm: 1, faction0: 'vell' });
-  const units = unitsFor(g, 0);
-  assert.equal(units.length, 2);
-  assert.deepEqual(units[0], { lead: 0, ids: [0, 1, 2], cell: C(3, 15), air: false });
-  assert.deepEqual(units[1], { lead: 3, ids: [3], cell: C(8, 15), air: false });
-  assert.deepEqual(unitsFor(g, 1), [{ lead: 4, ids: [4], cell: C(6, 3), air: false }]);
-});
-
-test('R12: a unit\'s budget is its most-hurt member\'s spendable points', () => {
-  const g = make([
-    { side: 0, cell: C(3, 15), faction: 'vell' }, { side: 0, cell: C(3, 15), faction: 'vell', shock: 4 }, { side: 1, cell: C(6, 3) },
-  ], {}, { swarm: 1, faction0: 'vell' });
-  const u = unitOf(g, 0);
-  assert.equal(budget(g, u), spendable(g, g.troopers[1]));
-  assert.equal(budget(g, u), 2);
-});
-
-test('R12: ordersFor copies a unit\'s plot to every member, and leaves undrafted troopers idle', () => {
-  const g = make([
-    { side: 0, cell: C(3, 15), faction: 'vell' }, { side: 0, cell: C(3, 15), faction: 'vell' },
-    { side: 0, cell: C(8, 15), faction: 'vell' }, { side: 1, cell: C(6, 3) },
-  ], {}, { swarm: 1, faction0: 'vell' });
-  const d = draft({ dodge: 2 });
-  const orders = ordersFor(g, 0, new Map([[0, d]]));
-  assert.equal(orders.length, g.troopers.length);
-  assert.deepEqual(orders[0], d);
-  assert.deepEqual(orders[1], d);
-  assert.notEqual(orders[1], orders[0]); // a copy, not shared
-  assert.equal(orders[2], null);
-  assert.equal(orders[3], null);
-});
-
-test('lastFor finds a swarm\'s last orders by any member, so they survive the lead going down', () => {
-  const g = make([
-    { side: 0, cell: C(3, 15), faction: 'vell' }, { side: 0, cell: C(3, 15), faction: 'vell' }, { side: 0, cell: C(3, 15), faction: 'vell' }, { side: 1, cell: C(6, 3) },
-  ], {}, { swarm: 1, faction0: 'vell' });
-  const d = draft({ dodge: 3 });
-  // main stores a unit's orders under every member
-  const last = new Map([[0, d], [1, d], [2, d]]);
-  g.troopers[0].down = true;
-  const u = unitOf(g, 1);
-  assert.equal(u.lead, 1);
-  assert.deepEqual(lastFor(last, u), d);
+  assert.deepEqual(unitsFor(g, 0), [{ lead: 0, ids: [0], cell: C(3, 15), air: false }, { lead: 1, ids: [1], cell: C(4, 15), air: false }]);
+  assert.deepEqual(unitsFor(g, 1), [{ lead: 2, ids: [2], cell: C(6, 3), air: false }]);
 });
 
 // ---- Selection: move range and sight (R5) ----
@@ -123,17 +82,6 @@ test('R5: flying reach: 3 to take off, then half a point a cell over anything; f
   assert.equal(land[C(6, 2)], 6);    // twelve cells, then down
   assert.equal(stay[C(6, 2)], 6);
   assert.equal(land[C(6, 14)], 0);   // land in place
-});
-
-test('R5: with swarms on, a lone Vell may join two others, but a pair may not (four can\'t share)', () => {
-  const g = make([
-    { side: 0, cell: C(6, 14), faction: 'vell' },
-    { side: 0, cell: C(8, 14), faction: 'vell' }, { side: 0, cell: C(8, 14), faction: 'vell' },
-    { side: 0, cell: C(7, 15), faction: 'vell' }, { side: 0, cell: C(7, 15), faction: 'vell' },
-    { side: 1, cell: C(6, 3) },
-  ], {}, { swarm: 1, faction0: 'vell' });
-  assert.equal(reachable(g, unitOf(g, 0), 6)[C(8, 14)], 2);
-  assert.equal(reachable(g, unitOf(g, 1), 6)[C(7, 15)], -1);
 });
 
 test('R5: visibleEnemies are the foes in line of sight from where the unit stands', () => {
@@ -267,36 +215,6 @@ test('R8: a single trooper\'s shot preview is the sim\'s preview', () => {
   assert.deepEqual(p.victims, [1]);
 });
 
-test('R8: a swarm of three pools one shot at three times the attack; a pair fires two shots', () => {
-  const sw = { swarm: 1, faction0: 'vell', faction1: 'terrans' };
-  const three = make([
-    { side: 0, cell: C(6, 14), faction: 'vell' }, { side: 0, cell: C(6, 14), faction: 'vell' }, { side: 0, cell: C(6, 14), faction: 'vell' },
-    { side: 1, cell: C(6, 8) },
-  ], {}, sw);
-  const single = make([{ side: 0, cell: C(6, 14), faction: 'vell' }, { side: 1, cell: C(6, 8) }], {}, sw);
-  const p3 = shotPreview(three, unitOf(three, 0), 3, 1);
-  assert.equal(p3.attack, 3 * 1 * 4);
-  assert.equal(p3.shock, preview(single, single.troopers[0], single.troopers[1], 3).shock); // 12 attack either way
-  const two = make([
-    { side: 0, cell: C(6, 14), faction: 'vell' }, { side: 0, cell: C(6, 14), faction: 'vell' }, { side: 1, cell: C(6, 8) },
-  ], {}, sw);
-  const p2 = shotPreview(two, unitOf(two, 0), 2, 2);
-  assert.ok(p2.shock > 0);
-  assert.equal(p2.shock, 2 * preview(single, single.troopers[0], single.troopers[1], 2).shock);
-});
-
-test('R8: fire hits everyone in the target\'s cell, so the preview sums over every occupant', () => {
-  const sw = { swarm: 1, faction0: 'terrans', faction1: 'vell' };
-  const g = make([
-    { side: 0, cell: C(6, 14) },
-    { side: 1, cell: C(6, 8), faction: 'vell' }, { side: 1, cell: C(6, 8), faction: 'vell' }, { side: 1, cell: C(6, 8), faction: 'vell' },
-  ], {}, sw);
-  const p = shotPreview(g, unitOf(g, 0), 2, 6);
-  const one = preview(g, g.troopers[0], g.troopers[2], 6).shock;
-  assert.ok(one > 0);
-  assert.deepEqual(p.victims, [1, 2, 3]);
-  assert.equal(p.shock, 3 * one);
-});
 
 test('R9: the bomb preview shows the blast footprint, the landing chance counting friendly dodge, and who it hits', () => {
   const g = make([

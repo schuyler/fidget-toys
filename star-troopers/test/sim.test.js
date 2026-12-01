@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createGame, resolveTurn, checkOrder, squadSizes, los, preview, stateHash, idle, spendable, blastCells,
-  fireLoss, meanFireShock, blastLoss, landChance, defenceOf, FIRE_CRT, LW_CRT, inCommand, canShare,
+  fireLoss, meanFireShock, blastLoss, landChance, defenceOf, FIRE_CRT, LW_CRT, inCommand, canShare, swarmsOf, blastCM,
   cellAt, startRow, VICTORY_BAND, VICTORY_SPACING, CLEAR, BROKEN, FOREST, MOUNTAIN, URBAN, LAKE, DRAW, DEFAULTS,
   pathCost, moveCost, flyCost, halfDodge, dodgeValue, coverValue, TERRAIN_MIX, TERRAIN_NAMES, orderMoveCost,
 } from '../src/sim.js';
@@ -513,62 +513,6 @@ test('a trooper hit by fire still gets its launch off in the same part of the st
 
 const V = 'vell';
 
-test('swarms: up to three Vell share a cell; nobody else does', () => {
-  const g = createGame({ swarm: 1, faction0: V, squad0: 7 });
-  const vell = g.troopers.filter((t) => t.side === 0);
-  const cells = new Map();
-  for (const t of vell) cells.set(t.cell, (cells.get(t.cell) ?? 0) + 1);
-  assert.deepEqual([...cells.values()], [3, 3, 1]);
-  const [a, b, c, d] = vell;
-  assert.ok(canShare(g, [a, b, c]) && !canShare(g, [a, b, c, d]));
-  const terrans = g.troopers.filter((t) => t.side === 1);
-  assert.ok(!canShare(g, [terrans[0], terrans[1]]) && !canShare(g, [a, terrans[0]]));
-  assert.ok(!canShare(createGame({ faction0: V }), createGame({ faction0: V }).troopers.slice(0, 2)));
-});
-
-test('swarms move together, and a fourth Vell or a Terran trooper can\'t join', () => {
-  const at = C(4, 9), to = C(5, 9);
-  const game = board([
-    { side: 0, cell: at, faction: V }, { side: 0, cell: at, faction: V }, { side: 0, cell: at, faction: V },
-    { side: 0, cell: C(5, 10), faction: V }, { side: 0, cell: C(6, 10) },
-    { side: 1, cell: C(6, 1) },
-  ], {}, { swarm: 1 });
-  resolveTurn(game, orders(game, { 0: { path: [to] }, 1: { path: [to] }, 2: { path: [to] }, 3: { path: [to] }, 4: { path: [to] } }));
-  // all five wanted one cell: nobody gets in, since together they can't share
-  assert.deepEqual(game.troopers.slice(0, 5).map((t) => t.cell), [at, at, at, C(5, 10), C(6, 10)]);
-  resolveTurn(game, orders(game, { 0: { path: [to] }, 1: { path: [to] }, 2: { path: [to] } }));
-  assert.deepEqual(game.troopers.slice(0, 3).map((t) => t.cell), [to, to, to]);
-});
-
-test('a swarm pools its dodge, and pools a shot when all three plot the same one', () => {
-  const at = C(2, 9);
-  const mk = () => board([
-    { side: 0, cell: at, faction: V }, { side: 0, cell: at, faction: V }, { side: 0, cell: at, faction: V },
-    { side: 1, cell: C(8, 9) },
-  ], {}, { swarm: 1, combat: 'mean' });
-  const game = mk();
-  // three shots of 2 points (attack 8 each) pool into one of attack 24
-  let ev = resolveTurn(game, orders(game, { 0: { target: 3, fire: 2 }, 1: { target: 3, fire: 2 }, 2: { target: 3, fire: 2 } }));
-  assert.deepEqual(ev.shots.map((x) => x.attack), [24]);
-  const split = mk();
-  ev = resolveTurn(split, orders(split, { 0: { target: 3, fire: 2 }, 1: { target: 3, fire: 2 }, 2: { target: 3, fire: 1 } }));
-  assert.deepEqual(ev.shots.map((x) => x.attack), [8, 8, 4]);
-  // the Terrans shoots back at one of them: two of the swarm dodging 1 each (x4, halved on the ground) protects all three
-  const dodge = mk();
-  ev = resolveTurn(dodge, orders(dodge, { 0: { dodge: 1 }, 1: { dodge: 1 }, 3: { target: 2, fire: 6 } }));
-  assert.ok(ev.shots.every((x) => x.defence === 2 + 4));   // open 1 + range 1 + pooled dodge 2 + 2
-});
-
-test('fire at a swarm hits every member, each separately', () => {
-  const at = C(6, 9);
-  const game = board([
-    { side: 0, cell: at, faction: V }, { side: 0, cell: at, faction: V }, { side: 0, cell: at, faction: V },
-    { side: 1, cell: C(2, 9) },
-  ], {}, { swarm: 1 });
-  const ev = resolveTurn(game, orders(game, { 3: { target: 1, fire: 6 } }));
-  assert.deepEqual(ev.shots.map((x) => x.to).sort(), [0, 1, 2]);
-});
-
 test('Assault squads: the attacker fields at least 1.2x the defender\'s value', () => {
   const a = { ...DEFAULTS, scenario: 'assault', attacker: 0 };
   assert.deepEqual(squadSizes({ ...a }), [5, 4]);                                         // 70 vs 56
@@ -787,7 +731,7 @@ test('R14: recording rolls changes nothing: a seeded CPU game ends in the same s
     for (const ai of ais) ai.plan(g).forEach((x, i) => { if (x) o[i] = x; });
     resolveTurn(g, o);
   }
-  assert.equal(stateHash(g), 2120457220); // recorded before the change (re-recorded when maps got random victory hexes, when the CPU began judging by the rules, and for terrain and flight)
+  assert.equal(stateHash(g), 344497721); // recorded before the change (re-recorded when maps got random victory hexes, when the CPU began judging by the rules, for terrain and flight, and when swarms stopped stacking, #100)
 });
 
 test('the preview\'s cancelling dodge: under the tables a shot needs +1 to hurt', () => {
@@ -1033,22 +977,155 @@ test('CPU stayUp and margin: a Vell with no points left stays in the air', () =>
   assert.ok(landings({ style: false, stayUp: 6 }) > 0);
   assert.equal(landings({ style: false, stayUp: 6, margin: 1 }), 0);
   assert.equal(landings({ stayUp: 6 }), 0);   // margin 1 is Hard's default
-  // Starting in the air replaced the Vell's style (DESIGN.md, Measurements 12).
-  assert.deepEqual(STYLES.vell, {});
+  // Starting in the air replaced the Vell's keep and stayUp (DESIGN.md, Measurements 12).
+  assert.equal(STYLES.vell?.keep, undefined);
+  assert.equal(STYLES.vell?.stayUp, undefined);
 });
 
-test('swarms share a cell only at one height', () => {
+// #100: Vell swarms. Nobody stacks; three Vell whose cells all touch each
+// other are a swarm: each member defends against fire with the swarm's
+// dodge, a bomb counts it once, and two or three can pool a shot.
+const G = createGrid(DEFAULTS.width, DEFAULTS.height);
+const nbrs = (c) => [0, 1, 2, 3, 4, 5].map((d) => G.nbr[c * 6 + d]).filter((n) => n >= 0);
+const SW = { swarm: 1 };
+/** Cells a, b, c in a triangle round C(6, 9), d next to b and c (a diamond), and `line`, in a row with a and b. */
+const TRI = (() => {
+  const a = C(6, 9), b = nbrs(a)[0], c = nbrs(a).find((n) => hexDist(G, n, b) === 1);
+  const d = nbrs(b).find((n) => n !== a && hexDist(G, n, c) === 1);
+  const line = nbrs(b).find((n) => hexDist(G, n, a) === 2);
+  return { a, b, c, d, line };
+})();
+
+test('swarms: nobody stacks; Vell deploy one to a cell and can\'t move into a friend\'s cell', () => {
+  const g = createGame({ ...SW, faction0: V, squad0: 7 });
+  const cells = g.troopers.filter((t) => t.side === 0).map((t) => t.cell);
+  assert.equal(new Set(cells).size, 7);
+  assert.equal(canShare(g, g.troopers.slice(0, 2)), false);
   const at = C(4, 9);
-  const game = board([
-    { side: 0, cell: at, faction: 'vell' }, { side: 0, cell: C(5, 9), faction: 'vell', air: true },
+  const game = board([{ side: 0, cell: at, faction: V, air: true }, { side: 0, cell: E(at), faction: V, air: true }, { side: 1, cell: C(14, 1) }], {}, SW);
+  resolveTurn(game, orders(game, { 1: { path: [at] } }));
+  assert.equal(game.troopers[1].cell, E(at));
+});
+
+test('swarms: three Vell that all touch each other, at any heights; not a line, a pair, or other factions', () => {
+  const { a, b, c, d, line } = TRI;
+  const mk = (cells, extra = {}) => board([
+    ...cells.map((cell, i) => ({ side: 0, cell, faction: V, air: i !== 1 })),
     { side: 1, cell: C(14, 1) },
-  ], {}, { swarm: 1 });
-  const [a, b] = game.troopers;
-  assert.equal(canShare(game, [a, b]), false);
-  resolveTurn(game, orders(game, { 1: { path: [at] } }));   // flying, it can't drop into the walker's cell
-  assert.equal(b.cell, C(5, 9));
-  resolveTurn(game, orders(game, { 1: { path: [at], air: false } }));  // nor land in it
-  assert.equal(b.cell, C(5, 9));
+  ], {}, { ...SW, ...extra });
+  let g = mk([a, b, c]);
+  assert.deepEqual(swarmsOf(g, g.troopers[0]).map((sw) => sw.map((m) => m.id)), [[0, 1, 2]]);
+  g = mk([a, b, line]);
+  assert.equal(swarmsOf(g, g.troopers[1]).length, 0);
+  g = mk([a, b]);
+  assert.equal(swarmsOf(g, g.troopers[0]).length, 0);
+  g = mk([a, b, c, d]);   // a diamond: two swarms, sharing b and c
+  assert.deepEqual(swarmsOf(g, g.troopers[1]).map((sw) => sw.map((m) => m.id)), [[0, 1, 2], [1, 2, 3]]);
+  assert.equal(swarmsOf(g, g.troopers[0]).length, 1);
+  g = mk([a, b, c], { swarm: 0 });
+  assert.equal(swarmsOf(g, g.troopers[0]).length, 0);
+  const terrans = board([{ side: 0, cell: a }, { side: 0, cell: b }, { side: 0, cell: c }, { side: 1, cell: C(14, 1) }], {}, SW);
+  assert.equal(swarmsOf(terrans, terrans.troopers[0]).length, 0);
+});
+
+test('swarms: each member defends against fire with the whole swarm\'s dodge, each member\'s at its own height', () => {
+  const { a, b, c, d, line } = TRI;
+  const mk = (cells) => board([
+    { side: 0, cell: cells[0], faction: V, air: true }, { side: 0, cell: cells[1], faction: V }, { side: 0, cell: cells[2], faction: V, air: true },
+    ...(cells[3] ? [{ side: 0, cell: cells[3], faction: V, air: true }] : []),
+    { side: 1, cell: C(6, 3) },
+  ], {}, SW);
+  const defence = (cells, byId, target = 0) => {
+    const g = mk(cells);
+    const foe = g.troopers.length - 1;
+    return resolveTurn(g, orders(g, { ...byId, [foe]: { target, fire: 6 } })).shots[0].defence;
+  };
+  const base = defence([a, b, c], {});
+  assert.equal(defence([a, b, c], { 0: { dodge: 1 } }), base + 4);
+  assert.equal(defence([a, b, c], { 2: { dodge: 1 } }), base + 4);                 // a mate's dodge, in full in the air
+  assert.equal(defence([a, b, c], { 1: { dodge: 2 } }), base + 4);                 // on the ground: halved
+  assert.equal(defence([a, b, c], { 0: { dodge: 1 }, 1: { dodge: 2 }, 2: { dodge: 1 } }), base + 12);
+  assert.equal(defence([a, b, line], { 1: { dodge: 2 } }), base);                  // not a swarm
+  // The diamond: the member in two swarms defends with the better one.
+  assert.equal(defence([a, b, c, d], { 0: { dodge: 1 }, 3: { dodge: 3 } }, 1), defence([a, b, c, d], {}, 1) + 12);
+});
+
+test('swarms: a bomb counts the swarm\'s dodge once, members outside the blast included', () => {
+  const { a, b, c } = TRI;
+  const g = board([
+    { side: 0, cell: a, faction: V, air: true }, { side: 0, cell: b, faction: V, air: true }, { side: 0, cell: c, faction: V, air: true },
+    { side: 1, cell: C(14, 1) },
+  ], { terrain: [[b, FOREST], [c, FOREST]] }, SW);
+  const [x, y, z] = g.troopers;
+  const dv = (m) => [4, 8, 12][m.id] ?? 0;
+  assert.equal(blastCM(g, [x], dv), 24);       // forest keeps the blast out of b and c, but the swarm counts
+  assert.equal(blastCM(g, [x, y, z], dv), 24); // once, not three times
+  const off = board([{ side: 0, cell: a, faction: V, air: true }, { side: 0, cell: b, faction: V, air: true }, { side: 0, cell: c, faction: V, air: true }, { side: 1, cell: C(14, 1) }]);
+  assert.equal(blastCM(off, [off.troopers[0]], dv), 4);
+  // And in a turn: a Terran bomb at a, with b and c dodging.
+  const game = board([
+    { side: 0, cell: a, faction: V, air: true }, { side: 0, cell: b, faction: V, air: true }, { side: 0, cell: c, faction: V, air: true },
+    { side: 1, cell: C(6, 3) },
+  ], { terrain: [[b, FOREST], [c, FOREST]] }, SW);
+  const ev = resolveTurn(game, orders(game, { 1: { dodge: 1 }, 2: { dodge: 2 }, 3: { launch: 6, launchAt: a } }));
+  assert.equal(ev.launches[0].sd, 6 * 2 - (Math.ceil(hexDist(G, C(6, 3), a) / 5) + 12));
+});
+
+test('swarm shots: two or three of a swarm with one lead pool their points, from the lead\'s cell', () => {
+  const { a, b, c, line } = TRI;
+  const target = C(6, 19);   // ten or more cells from a, more from b (range attenuation 1 or 2)
+  const mk = (third = c, params = {}) => board([
+    { side: 0, cell: a, faction: V, air: true }, { side: 0, cell: b, faction: V, air: true }, { side: 0, cell: third, faction: V, air: true },
+    { side: 1, cell: target },
+  ], {}, { ...SW, ...params });
+  const shots = (byId, third, params) => { const g = mk(third, params); return resolveTurn(g, orders(g, byId)).shots.map((x) => [x.from, x.attack, x.defence]); };
+  const lone = shots({ 0: { target: 3, fire: 2 } })[0][2];
+  const shot = (lead) => ({ target: 3, fire: 2, swarmLead: lead });
+  assert.deepEqual(shots({ 0: shot(0), 1: shot(0), 2: shot(0) }), [[0, 24, lone]]);
+  assert.deepEqual(shots({ 0: shot(0), 2: shot(0) }), [[0, 16, lone]]);            // a pair of a swarm
+  const fromB = shots({ 1: { target: 3, fire: 2 } })[0][2];
+  assert.deepEqual(shots({ 0: shot(1), 1: shot(1) }), [[1, 16, fromB]]);           // range from the lead
+  // Points that don't match, or a lead that isn't shooting: separate shots.
+  assert.deepEqual(shots({ 0: shot(0), 1: { ...shot(0), fire: 3 } }).map((x) => x[1]), [8, 12]);
+  assert.deepEqual(shots({ 1: shot(0), 2: shot(0) }).map((x) => x[1]), [8, 8]);
+  // Not a swarm: the order is illegal.
+  const g = mk(line);
+  assert.equal(checkOrder(g, g.troopers[2], { ...idle(), ...shot(1) }), 'not in a swarm with its lead');
+});
+
+test('swarm shots: the orders a swarm shot must follow', () => {
+  const { a, b, c } = TRI;
+  const mk = (params = SW) => board([
+    { side: 0, cell: a, faction: V, air: true }, { side: 0, cell: b, faction: V, air: true }, { side: 0, cell: c, faction: V, air: true },
+    { side: 1, cell: C(6, 15) },
+  ], {}, params);
+  const g = mk();
+  const t = g.troopers[1];
+  const o = (x) => checkOrder(g, t, { ...idle(), target: 3, fire: 2, swarmLead: 0, ...x });
+  assert.equal(o({}), null);
+  assert.equal(o({ dodge: 1 }), 'dodging in a swarm shot');
+  assert.equal(o({ fire: 0 }), 'swarm shot without fire');
+  assert.equal(o({ swarmLead: 3 }), 'bad swarm lead');
+  assert.equal(o({ swarmLead: 1.5 }), 'bad swarm lead');
+  const off = mk({ swarm: 1, swarmPool: 0 });
+  assert.equal(checkOrder(off, off.troopers[1], { ...idle(), target: 3, fire: 2, swarmLead: 0 }), 'no swarm shots');
+  const none = mk({ swarm: 0 });
+  assert.equal(checkOrder(none, none.troopers[1], { ...idle(), target: 3, fire: 2, swarmLead: 0 }), 'no swarm shots');
+});
+
+test('the swarm planner (swarmPlan, #100) gives legal orders, the same for the same seed', () => {
+  const run = (forces) => {
+    const g = createGame({ faction0: V, faction1: 'terrans', ...forces, swarm: 1, seed: 77 });
+    const ais = [createAI(0, 5, { swarmPlan: 1 }), createAI(1, 6)];
+    const log = [];
+    for (let k = 0; k < 10 && g.winner < 0; k++) {
+      const x = ais[0].plan(g), y = ais[1].plan(g);
+      log.push(JSON.stringify(x));
+      resolveTurn(g, g.troopers.map((t) => (t.side ? y : x)[t.id]));   // throws on an illegal order
+    }
+    return log.join();
+  };
+  for (const forces of [{ squad0: 5, squad1: 6 }, { squad0: 9, squad1: 10 }]) assert.equal(run(forces), run(forces));
 });
 
 test('forest hides a trooper on the ground from flyers, so it can\'t be shot', () => {

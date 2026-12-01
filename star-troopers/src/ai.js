@@ -14,7 +14,7 @@ import { createRng } from './rng.js';
 import { hexDist, reflect } from './hex.js';
 import {
   living, usable, spendable, enterCost, blastCells, meanBlastShock, landChance, dodgeValue, BLAST, los, defenceOf, meanFireShock, held, isCover, coverValue,
-  inZone, idle, occupants, canShare, flyCost, halfDodge, holdsFromAir, FACTIONS,
+  inZone, idle, occupants, canShare, flyCost, halfDodge, holdsFromAir, FACTIONS, swarmsOf, swarmDodge, blastCM, orderMoveCost,
 } from './sim.js';
 
 // The CPU judges cover, defence and damage with the same functions the
@@ -44,11 +44,20 @@ const MOVER_DEFENCE = 8;
  * a stage on the ground as costing that much, unless it's landing to take
  * its hex. The Vell used `keep: 2, stayUp: 6` until they started the game
  * in the air; with both, they were far too strong (Measurements 11, 12),
- * so every faction now plays the default way.
- * @type {Partial<Record<import('./sim.js').FactionKey, {keep?: number, keepFrom?: number, keepNear?: number, stayUp?: number, margin?: number, swarmBombs?: number, hoverHeld?: number}>>}
+ * so neither is used now.
+ * An entry's `vs` holds changes for playing against one faction: a player
+ * knows whom they face. `reserveWeight` is what points kept for the
+ * second stage are worth against dodge spent now.
+ * @typedef {{keep?: number, keepFrom?: number, keepNear?: number, stayUp?: number, margin?: number, swarmBombs?: number, hoverHeld?: number, reserveWeight?: number}} Style
+ * @type {Partial<Record<import('./sim.js').FactionKey, Style & {vs?: Partial<Record<import('./sim.js').FactionKey, Style>>}>>}
  */
 export const STYLES = {
-  vell: {},
+  // Points kept for the second stage are worth more to the Vell, whose
+  // dodge is their whole defence there; and their foes keep more against
+  // them (#100; each measured against the CPU before it).
+  vell: { reserveWeight: 1.2 },
+  terrans: { vs: { vell: { reserveWeight: 1.6 } } },
+  orrin: { vs: { vell: { reserveWeight: 0.8 } } },
 };
 
 /**
@@ -58,9 +67,9 @@ export const STYLES = {
  * (DESIGN.md, Measurements 10). `swarmBombs` counts a bomb's damage for
  * every member of a swarm, not one (0 = off).
  */
-const DEFAULT_STYLE = { keep: 0, keepFrom: 1, keepNear: 0, stayUp: 0, margin: 1, swarmBombs: 0, hoverHeld: 0 };
+const DEFAULT_STYLE = { keep: 0, keepFrom: 1, keepNear: 0, stayUp: 0, margin: 1, swarmBombs: 0, hoverHeld: 0, reserveWeight: 0.4 };
 /** The CPU before styles (style: false). */
-const PLAIN_STYLE = { keep: 0, keepFrom: 1, keepNear: 0, stayUp: 0, margin: Infinity, swarmBombs: 0, hoverHeld: 0 };
+const PLAIN_STYLE = { keep: 0, keepFrom: 1, keepNear: 0, stayUp: 0, margin: Infinity, swarmBombs: 0, hoverHeld: 0, reserveWeight: 0.4 };
 
 /** How far from its hex a supporting trooper wants to be, at most. */
 const SUPPORT_RANGE = 4;
@@ -79,6 +88,7 @@ const key = (/** @type {number} */ cell, /** @type {boolean} */ air) => cell * 2
  * @param {number} seed
  * @param {{level?: 'easy'|'hard', bombAware?: boolean, fly?: boolean, landOnHex?: boolean, airDanger?: boolean, heightSight?: boolean,
  *   reserveWeight?: number, bombReserve?: boolean, keep?: number, keepFrom?: number, keepNear?: number, stayUp?: number, focusHexes?: number, margin?: number, swarmBombs?: number, hoverHeld?: number, style?: boolean,
+ *   swarmPlan?: number, swarmShots?: number, swarmAssume?: number, swarmPass?: number, swarmJoin?: number, stackRisk?: number, swarmForms?: number, formWeight?: number, anchorKeep?: number, easyStage?: number, easyHold?: number,
  *   onDecide?: (info: {trooper: Trooper, goal: number, chosen: any, cands: any[], threatAt: Map<number, number>}) => void}} [opts]
  *   fly: false keeps it on the ground (a walker, as the CPU was before
  *   flight). landOnHex, airDanger and heightSight are on unless switched
@@ -89,26 +99,58 @@ const key = (/** @type {number} */ cell, /** @type {boolean} */ air) => cell * 2
  *   plays every faction the default way (the CPU before STYLES).
  *   reserveWeight and focusHexes are for experiments. bombReserve (on;
  *   0 for the CPU before it) also values points kept back by the bombs
- *   they'd make scatter next stage (DESIGN.md, Measurements 14). onDecide is a
- *   debugging hook: it sees every candidate and the pick.
+ *   they'd make scatter next stage (DESIGN.md, Measurements 14). swarmPlan
+ *   and the other swarm options are experiments with swarms (#100). easyHold
+ *   is how often Easy keeps to a hex its best order holds (0.5; 0 for the
+ *   CPU before it); easyStage plays one stage the Easy way, for measuring. onDecide
+ *   is a debugging hook: it sees every candidate and the pick.
  */
 export function createAI(side, seed, opts = {}) {
   const rng = createRng(seed);
   const level = opts.level ?? 'hard';
   const fly = opts.fly ?? true;
-  // What points held back for the second stage are worth, against dodge
-  // spent now; and (experimental) how many Meeting hexes to go for (0 = all).
-  const reserveWeight = Number(opts.reserveWeight ?? 0.4);
+  // (Experimental) how many Meeting hexes to go for (0 = all).
   const bombReserve = opts.bombReserve ?? true;
   const focusHexes = Number(opts.focusHexes ?? 0);
+  // Swarms (#100, experimental): swarmPlan has the Vell value the dodge
+  // they share in swarms; swarmShots is how many swarm shots to try as
+  // whole-side plans (0 = none); swarmPass re-plans the Vell once everyone's
+  // plan is known; swarmJoin adds spots that make a swarm with friends;
+  // stackRisk is the share of a blast at a friend that a Vell ending in its
+  // reach expects to draw; swarmAssume is the points a mate is expected to
+  // dodge with next turn.
+  const swarmPlan = Number(opts.swarmPlan ?? 0);
+  const swarmShots = Number(opts.swarmShots ?? 3);
+  const swarmAssume = Number(opts.swarmAssume ?? 2);
+  const swarmPass = Number(opts.swarmPass ?? 1);
+  const swarmJoin = Number(opts.swarmJoin ?? 1);
+  const stackRisk = Number(opts.stackRisk ?? 1);
+  // swarmForms: how many swarm formations (three Vell ending in a triangle)
+  // to try as whole-side plans; formWeight: what the dodge of the two others
+  // in a swarm it ends in is worth next stage, against dodge spent now.
+  const swarmForms = Number(opts.swarmForms ?? 3);
+  const formWeight = Number(opts.formWeight ?? 0.4);
+  // In the first of two stages a formation's anchor keeps at least
+  // anchorKeep points (in the air) to dodge for the swarm in the second
+  // (the original's Killer Swarm "with one detailed to provide defensive
+  // cover", 44.2); 0 = no anchor.
+  const anchorKeep = Number(opts.anchorKeep ?? 4);
+  // (For measuring) plays that stage of each turn the Easy way, whatever the level.
+  const easyStage = Number(opts.easyStage ?? 0);
+  // How often Easy keeps to a hex its best order holds (DESIGN.md,
+  // Measurements 16; 0 for the CPU before it).
+  const easyHold = Number(opts.easyHold ?? 0.5);
   /**
-   * How it plays a faction: its STYLES entry (unless style: false), with
-   * any keep, stayUp or margin given in opts on top.
-   * @param {import('./sim.js').FactionKey} faction
+   * How it plays a faction against another: its STYLES entry and the
+   * entry's changes against that foe (unless style: false), with anything
+   * given in opts on top.
+   * @param {import('./sim.js').FactionKey} faction @param {import('./sim.js').FactionKey} [foe]
    */
-  const styleOf = (faction) => {
-    const base = opts.style === false ? PLAIN_STYLE : { ...DEFAULT_STYLE, ...STYLES[faction] };
+  const styleOf = (faction, foe) => {
+    const entry = STYLES[faction];
+    const base = opts.style === false ? PLAIN_STYLE : { ...DEFAULT_STYLE, ...entry, ...((foe && entry?.vs?.[foe]) ?? {}) };
     return {
+      reserveWeight: Number(opts.reserveWeight ?? base.reserveWeight),
       keep: Number(opts.keep ?? base.keep),
       keepFrom: Number(opts.keepFrom ?? base.keepFrom),
       keepNear: Number(opts.keepNear ?? base.keepNear),
@@ -162,25 +204,109 @@ export function createAI(side, seed, opts = {}) {
     const walkDist = new Map();
     for (const cell of new Set(goals.values())) walkDist.set(cell, costField(game, cell));
 
-    const reserved = new Set();               // end cells already claimed by friends
-    /** @type {{start: number, path: number[]}[]} */
-    const friendPlans = [];                   // moves already planned this turn
+    /** @type {Map<number, number[]>} end cell -> friends planned to end there */
+    const enders = new Map();
+    /** @type {{id: number, start: number, path: number[], air: boolean}[]} */
+    const friendPlans = [];                   // moves already planned this turn (air: the height it moves at)
     const allocated = foes.map(() => 0);      // shock we expect friends to deal each foe
     const urgency = 1 + (2 * game.turn) / p.turnLimit;
+    /**
+     * Each planned trooper's order, where it ends, and the shock it expects
+     * to deal each foe (to take back out of `allocated` if it's re-planned).
+     * @type {Map<number, {order: Order, end: number, endAir: boolean, alloc: {fi: number, amount: number}[]}>}
+     */
+    const plans = new Map();
+    // swarmPlan: the Vell value the dodge they share in swarms (three that
+    // all touch each other; sim.js swarmsOf), now and next stage, and try
+    // swarm shots (swarmShots) as whole-side alternatives.
+    const swarming = !!p.swarm && swarmPlan > 0;
+    const isVell = (/** @type {Trooper} */ t) => !!FACTIONS[t.faction].alwaysInCommand;
+    const plannedDodge = (/** @type {Trooper} */ m) => {
+      const pl = plans.get(m.id);
+      return pl ? dodgeValue(game, m, pl.order.dodge, halfDodge(m, pl.order)) : 0;
+    };
+    /** Points a friend should have to dodge with next stage (next turn, after the second). */
+    const nextRoom = (/** @type {Trooper} */ f) => {
+      if (p.stages !== 2) return usable(f);
+      if (game.stage !== 1) return Math.min(p.stageCap, usable(f));
+      const pl = plans.get(f.id);
+      const o = pl ? pl.order : null;
+      const used = o ? orderMoveCost(game, f, o) + o.fire + o.dodge + o.overwatch + (o.launch ?? 0) : 0;
+      return Math.max(0, Math.min(p.stageCap, usable(f) - used));
+    };
+    /** The swarms each Vell is in where everyone starts the stage (fire comes in there). */
+    const startSwarms = new Map(mine.map((m) => [m.id, swarming ? swarmsOf(game, m) : []]));
+    /**
+     * Pairs of planned friends that would make a swarm with a Vell ending at
+     * `cell`: both planned to end next to it and to each other.
+     * @param {Trooper} t @param {number} cell
+     */
+    const endPairs = (t, cell) => {
+      if (!swarming || !isVell(t)) return [];
+      const near = [...plans.entries()].filter(([id, pl]) => isVell(game.troopers[id]) && id !== t.id && hexDist(g, pl.end, cell) === 1);
+      /** @type {[Trooper, Trooper][]} */
+      const out = [];
+      for (let i = 0; i < near.length; i++) {
+        for (let j = i + 1; j < near.length; j++) {
+          if (hexDist(g, near[i][1].end, near[j][1].end) === 1) out.push([game.troopers[near[i][0]], game.troopers[near[j][0]]]);
+        }
+      }
+      return out;
+    };
+    /** Would t's move and a friend's planned one block each other? */
+    const blocks = (/** @type {Trooper} */ t, /** @type {number[]} */ path, /** @type {typeof friendPlans[number]} */ f) => (
+      f.id !== t.id && clash(t.cell, path, f.start, f.path));
 
-    // A swarm (Vell sharing a cell) is planned as one piece: one order,
-    // within its most-hurt member's points, copied to every member.
-    const planned = new Set();
-    for (const t of mine) {
-      if (planned.has(t.id)) continue;
-      const group = p.swarm ? mine.filter((m) => m.id === t.id || (m.cell === t.cell && canShare(game, [t, m]))) : [t];
-      const size = group.length;
-      const { keep, keepFrom, keepNear, stayUp, margin, swarmBombs, hoverHeld } = styleOf(t.faction);
-      let budget = Math.min(...group.map((m) => spendable(game, m)));
+    /** Records a trooper's plan. */
+    const commit = (/** @type {Trooper} */ m, /** @type {any} */ pick, /** @type {{fi: number, amount: number}[]} */ alloc) => {
+      const order = pick ? { ...pick.order, path: pick.order.path.slice() } : idle();
+      const endCell = pick ? pick.end : m.cell;
+      const endAt = pick ? pick.air : m.air;
+      orders[m.id] = order;
+      plans.set(m.id, { order, end: endCell, endAir: endAt, alloc });
+      // With no candidate it stands idle, and claims nothing.
+      if (pick) {
+        friendPlans.push({ id: m.id, start: m.cell, path: order.path, air: m.air || endAt });
+        enders.set(endCell, [...(enders.get(endCell) ?? []), m.id]);
+      }
+      for (const { fi, amount } of alloc) allocated[fi] += amount;
+    };
+    /** Takes a trooper's plan back out, to plan it again. */
+    const uncommit = (/** @type {Trooper} */ t) => {
+      const pl = plans.get(t.id);
+      if (!pl) return;
+      for (const { fi, amount } of pl.alloc) allocated[fi] -= amount;
+      plans.delete(t.id);
+      const k = friendPlans.findIndex((f) => f.id === t.id);
+      if (k >= 0) friendPlans.splice(k, 1);
+      const left = (enders.get(pl.end) ?? []).filter((id) => id !== t.id);
+      if (left.length) enders.set(pl.end, left); else enders.delete(pl.end);
+    };
+
+    /**
+     * A swarm shot being tried: who's in it, its lead, the target and the
+     * points each puts in.
+     * @typedef {{ids: number[], lead: number, target: number, points: number}} SwarmShot
+     */
+    /** @type {SwarmShot|null} */
+    let forced = null;
+    /** @type {Map<number, number>} trooper id -> the cell it must end the stage in (a swarm formation being tried) */
+    let forcedEnds = new Map();
+    /** The formation's anchor, keeping its points for the second stage (-1 = none). */
+    let anchorId = -1;
+
+    /**
+     * Plans one trooper.
+     * @param {Trooper} t
+     */
+    const planOne = (t) => {
+      const { keep, keepFrom, keepNear, stayUp, margin, hoverHeld, reserveWeight } = styleOf(t.faction, foes[0].faction);
+      const inShot = forced && forced.ids.includes(t.id) ? forced : null;
+      let budget = spendable(game, t);
       // Keep points back for the second stage, from turn keepFrom on, and
       // (with keepNear) only with an enemy within that many cells.
       const danger = !keepNear || foes.some((f) => hexDist(g, t.cell, f.cell) <= keepNear);
-      if (keep && p.stages === 2 && game.stage === 1 && game.turn >= keepFrom && danger) budget = Math.max(0, budget - keep);
+      if (!inShot && keep && p.stages === 2 && game.stage === 1 && game.turn >= keepFrom && danger) budget = Math.max(0, budget - keep);
       const goal = /** @type {number} */ (goals.get(t.id));
       // Guarding a hex it already holds from the air, rather than standing on it.
       const hover = !!hoverHeld && FACTIONS[t.faction].airDodge && game.victory.some((v) => v.cell === goal && v.owner === side);
@@ -199,8 +325,10 @@ export function createAI(side, seed, opts = {}) {
       // Where it could end the stage, walking or flying, within its points,
       // in an order that's the same for both sides once the map is
       // mirrored, so ties never favour one side.
-      const all = spots(game, t, budget, group, fly);
-      const reachable = all.filter((s) => s.cell === t.cell || !reserved.has(s.cell));
+      const reachable = spots(game, t, budget, [t], fly).filter((s) => s.cell === t.cell || !enders.has(s.cell))
+        .filter((s) => !inShot || budget - s.cost >= inShot.points)
+        .filter((s) => !forcedEnds.has(t.id) || s.cell === forcedEnds.get(t.id))
+        .filter((s) => t.id !== anchorId || (budget - s.cost >= Math.min(anchorKeep, budget) && (s.air || !FACTIONS[t.faction].airDodge)));
       const byKey = new Map(reachable.map((s) => [key(s.cell, s.air), s]));
 
       // Candidate end spots: where it stands, the goal and the cells round
@@ -222,6 +350,24 @@ export function createAI(side, seed, opts = {}) {
       const threatAt = new Map();
       const friendEnds = new Set(friendPlans.map((f) => (f.path.length ? f.path[f.path.length - 1] : f.start)));
       for (const s of reachable) threatAt.set(key(s.cell, s.air), threatNextTurn(game, t, s.cell, s.air, foes, see, shareOf, friendEnds));
+      // stackRisk (swarming): the enemy aims its bombs where they'll hit
+      // most, so ending where a bomb at a friend would reach draws a share
+      // of that blast: stackRisk of it, for each such friend.
+      if (swarming && stackRisk > 0 && p.launched && isVell(t)) {
+        /** @type {Map<number, number>} cell -> risk from friends' blasts reaching it, per point of blast strength */
+        const risk = new Map();
+        for (const pl of plans.values()) {
+          for (const { cell, dist } of blastCells(game, pl.end)) risk.set(cell * 4 + dist, (risk.get(cell * 4 + dist) ?? 0) + 1);
+        }
+        for (const s of reachable) {
+          let add = 0;
+          for (let d = 0; d <= 2; d++) {
+            const k = risk.get(s.cell * 4 + d) ?? 0;
+            if (k) add += k * stackRisk * meanBlastShock(game, BLAST[d], s.cell, s.air);
+          }
+          if (add) threatAt.set(key(s.cell, s.air), /** @type {number} */ (threatAt.get(key(s.cell, s.air))) + add);
+        }
+      }
       const threatOf = (/** @type {Spot} */ s) => /** @type {number} */ (threatAt.get(key(s.cell, s.air)));
       reachable.slice()
         .sort((a, b) => threatOf(a) - threatOf(b) || progress(a) - progress(b))
@@ -235,44 +381,166 @@ export function createAI(side, seed, opts = {}) {
           .sort((a, b) => threatOf(a) - threatOf(b) || progress(a) - progress(b))
           .slice(0, 4).forEach((s) => ends.add(s));
       }
+      // Joining friends: spots that would make a swarm with two planned friends.
+      if (swarming && swarmJoin && isVell(t)) {
+        reachable.filter((s) => endPairs(t, s.cell).length > 0)
+          .sort((a, b) => threatOf(a) - threatOf(b) || progress(a) - progress(b)).slice(0, 4).forEach((s) => ends.add(s));
+      }
+
+      // This stage's fire comes in at where everyone starts: in a swarm
+      // there, its mates' planned dodge adds to its defence (the best swarm,
+      // if it's in two).
+      const mySwarms = /** @type {Trooper[][]} */ (startSwarms.get(t.id) ?? []);
+      const mateDodge = (/** @type {Trooper[]} */ sw, /** @type {Trooper} */ except) => sw.reduce((a, m) => a + (m === except ? 0 : plannedDodge(m)), 0);
+      const extraDef = mySwarms.reduce((best, sw) => Math.max(best, mateDodge(sw, t)), 0);
+      // What its own dodge (worth `dv`) saves its mates in those swarms this stage.
+      /** @type {Map<number, number>} */
+      const mateSaving = new Map();
+      const savesMates = (/** @type {number} */ dv) => {
+        if (!mySwarms.length || dv <= 0) return 0;
+        let v = mateSaving.get(dv);
+        if (v === undefined) {
+          v = 0;
+          const seen = new Set();
+          for (const sw of mySwarms) for (const m of sw) {
+            if (m === t || seen.has(m.id)) continue;
+            seen.add(m.id);
+            // The rest of the best swarm m shares with t, without t's dodge.
+            const others = (/** @type {Trooper[][]} */ (startSwarms.get(m.id) ?? [])).filter((s) => s.includes(t))
+              .reduce((best, s) => Math.max(best, s.reduce((a, x) => a + (x === m || x === t ? 0 : plannedDodge(x)), 0)), 0);
+            const pl = plans.get(m.id);
+            const o = pl ? pl.order : null;
+            v += 1.1 * (1 + (2 * m.shock) / m.pool) * (incomingOn(game, m, o, others, foes, see, shareOf) - incomingOn(game, m, o, others + dv, foes, see, shareOf));
+          }
+          mateSaving.set(dv, v);
+        }
+        return v;
+      };
+      // Bombs aimed at it this stage go off after movement: friends ending
+      // in the blast radius add their dodge (rule 10.14), and so do the
+      // members of any swarm it ends in (#100).
+      const reachHere = new Set(blastCells(game, t.cell).map((b) => b.cell));
+      const blastFriends = swarming && isVell(t) ? [...plans.entries()].filter(([, pl]) => reachHere.has(pl.end)).map(([id]) => game.troopers[id]) : [];
+      const cmFrom = (/** @type {Spot} */ s) => {
+        if (!swarming || !isVell(t)) return 0;
+        const set = new Set(blastFriends);
+        let bestPair = null, bestDv = 0;
+        for (const pair of endPairs(t, s.cell)) {
+          const dv = pair.reduce((a, m) => a + (set.has(m) ? 0 : plannedDodge(m)), 0);
+          if (dv > bestDv) { bestDv = dv; bestPair = pair; }
+        }
+        if (bestPair) for (const m of bestPair) set.add(m);
+        let cm = 0;
+        for (const m of set) cm += plannedDodge(m);
+        return cm;
+      };
+      // What its dodge (worth `dv`) saves friends from bombs aimed at them
+      // this stage, ending at `cell`: it counts against a bomb whose blast
+      // reaches it (rule 10.14), or reaches a friend it ends in a swarm with.
+      const friends = swarming && isVell(t) && p.launched ? mine.filter((m) => m !== t) : [];
+      const launchers = foes.filter((f) => spendable(game, f) >= p.minLaunch);
+      const bestLauncher = launchers.length ? launchers.reduce((a, f) => (f.aim > a.aim ? f : a)) : null;
+      /** @type {Map<number, number>} */
+      const shieldCache = new Map();
+      const shields = (/** @type {number} */ cell, /** @type {number} */ dv) => {
+        if (!friends.length || !bestLauncher || dv <= 0) return 0;
+        const k = cell * 1024 + dv;
+        let v = shieldCache.get(k);
+        if (v !== undefined) return v;
+        v = 0;
+        const pts = Math.min(spendable(game, bestLauncher), p.stages === 2 ? p.stageCap : Infinity);
+        const swarmWith = new Set(endPairs(t, cell).flat().map((m) => m.id));
+        for (const m of friends) {
+          const reach = blastCells(game, m.cell);
+          // Where m will be when it goes off, if it's planned; else where it is.
+          const pl = plans.get(m.id);
+          const at = pl ? pl.end : m.cell, atAir = pl ? pl.endAir : m.air;
+          const hit = reach.find((b) => b.cell === at);
+          if (!hit || !(reach.some((b) => b.cell === cell) || swarmWith.has(m.id))) continue;
+          const own = pl ? dodgeValue(game, m, pl.order.dodge, halfDodge(m, pl.order)) : 0;
+          const sd = bestLauncher.aim * pts - (Math.ceil(hexDist(g, bestLauncher.cell, m.cell) / 5) + own);
+          const blast = meanBlastShock(game, BLAST[hit.dist], at, atAir) * Math.min(1, 0.25 * launchers.length);
+          v += 1.1 * (1 + (2 * m.shock) / m.pool) * blast * (landChance(sd) - landChance(sd - dv));
+        }
+        shieldCache.set(k, v);
+        return v;
+      };
 
       // Who can it shoot from where it stands? (Fire happens before moving.)
       const targets = foes.filter((f) => see(t.cell, f.cell, t.air, f.air));
 
       // The best bomb it could launch from here, if any is worth it.
-      const bomb = p.launched ? planLaunch(game, t, budget, foes, friendPlans, allocated) : null;
+      const bomb = p.launched && !inShot ? planLaunch(game, t, budget, foes, friendPlans, allocated) : null;
 
-      /** @type {{order: Order, score: number, target: number, dealt: number, end: number, bomb: boolean}[]} */
+      /** @type {{order: Order, score: number, given: number, target: number, dealt: number, end: number, air: boolean, bomb: boolean, mates: number, formation: number, threat: number}[]} */
       const cands = [];
       for (const end of ends) {
         const path = end.path;
         // Two friends stepping into one cell, or swapping, both get blocked.
-        if (friendPlans.some((f) => clash(t.cell, path, f.start, f.path))) continue;
+        if (friendPlans.some((f) => blocks(t, path, f))) continue;
         const left = budget - end.cost;
-        const splits = splitsFor(left, targets.length > 0, p.maxShot);
-        // A bomb, if there's one worth launching and it won't land on us.
-        if (bomb && left >= bomb.points && !bomb.reach.has(end.cell)) {
-          splits.push({ fire: 0, dodge: left - bomb.points, overwatch: 0, launch: bomb.points });
-        }
-        // In the first of two stages, points not spent now are there to
-        // dodge with in the second: offer versions that hold some back.
-        if (p.stages === 2 && game.stage === 1) {
-          for (const sp of splits.slice()) {
-            if (sp.dodge > 0) splits.push({ ...sp, dodge: Math.floor(sp.dodge / 2), reserve: sp.dodge - Math.floor(sp.dodge / 2) });
-            if (sp.dodge > 1) splits.push({ ...sp, dodge: 0, reserve: sp.dodge });
+        /** @type {{fire: number, dodge: number, overwatch: number, reserve?: number, launch?: number}[]} */
+        let splits;
+        if (t.id === anchorId) {
+          // The anchor keeps everything its move leaves.
+          splits = [{ fire: 0, dodge: 0, overwatch: 0, reserve: left }];
+        } else if (inShot) {
+          // In a swarm shot: its share of the shot and no dodge; the rest kept or on overwatch.
+          const rest = left - inShot.points;
+          splits = [{ fire: inShot.points, dodge: 0, overwatch: 0 }];
+          if (rest > 0) splits.push({ fire: inShot.points, dodge: 0, overwatch: rest });
+          if (rest > 0 && p.stages === 2 && game.stage === 1) splits.push({ fire: inShot.points, dodge: 0, overwatch: 0, reserve: rest });
+        } else {
+          splits = splitsFor(left, targets.length > 0, p.maxShot);
+          // A bomb, if there's one worth launching and it won't land on us.
+          if (bomb && left >= bomb.points && !bomb.reach.has(end.cell)) {
+            splits.push({ fire: 0, dodge: left - bomb.points, overwatch: 0, launch: bomb.points });
+          }
+          // In the first of two stages, points not spent now are there to
+          // dodge with in the second: offer versions that hold some back.
+          if (p.stages === 2 && game.stage === 1) {
+            for (const sp of splits.slice()) {
+              if (sp.dodge > 0) splits.push({ ...sp, dodge: Math.floor(sp.dodge / 2), reserve: sp.dodge - Math.floor(sp.dodge / 2) });
+              if (sp.dodge > 1) splits.push({ ...sp, dodge: 0, reserve: sp.dodge });
+            }
           }
         }
         const threat = threatOf(end);
+        // Friends it would make a swarm with next stage, and the dodge they
+        // should have for it then: in the first of two stages, what they keep
+        // back is theirs to dodge with in the second; otherwise swarmAssume
+        // points each next turn.
+        const pairs = endPairs(t, end.cell);
+        let friendsDodge = 0, nextMates = /** @type {Trooper[]} */ ([]);
+        for (const pair of pairs) {
+          let dv = 0;
+          for (const f of pair) {
+            const pl = /** @type {NonNullable<ReturnType<typeof plans.get>>} */ (plans.get(f.id));
+            const pts = p.stages === 2 && game.stage === 1 ? nextRoom(f) : Math.min(swarmAssume, nextRoom(f));
+            dv += dodgeValue(game, f, pts, halfAt(game, f, pl.endAir, know));
+          }
+          if (dv > friendsDodge) { friendsDodge = dv; nextMates = pair; }
+        }
+        const formation = friendsDodge > 0
+          ? Math.min(threat, fireSavingAt(game, t, end.cell, end.air, foes, see, friendsDodge) + bombSavingAt(game, end.cell, end.air, foes, friendsDodge))
+            * formWeight * (1 + (2 * t.shock) / t.pool)
+          : 0;
+        const extraCM = cmFrom(end);
         for (const sp of splits) {
           let bestTarget = -1, dealt = 0, killBonus = 0;
-          if (sp.fire > 0) {
+          if (inShot) {
+            bestTarget = inShot.target;
+            if (inShot.lead === t.id) {
+              const f = game.troopers[inShot.target];
+              const d = expectedShock(game, t, f, sp.fire * inShot.ids.length);
+              const fi = foes.indexOf(f);
+              const remaining = usable(f) - allocated[fi];
+              dealt = Math.min(d, Math.max(0, remaining));
+              killBonus = d >= remaining && remaining > 0 ? 4 + f.pool / 3 : 0;
+            }
+          } else if (sp.fire > 0) {
             for (const f of targets) {
-              // Three in a swarm pool one shot at triple the attack; two
-              // fire twice. Fire hits everyone in the target's cell.
-              const pooled = size === 3 ? 3 : 1;
-              let d = 0;
-              for (const v of occupants(game, f.cell)) d += expectedShock(game, t, v, sp.fire * pooled);
-              if (size === 2) d *= 2;
+              const d = expectedShock(game, t, f, sp.fire);
               const fi = foes.indexOf(f);
               const remaining = usable(f) - allocated[fi];
               const useful = Math.min(d, Math.max(0, remaining));
@@ -285,13 +553,10 @@ export function createAI(side, seed, opts = {}) {
           /** @type {Order} */
           const order = { path, target: bestTarget, fire: bestTarget >= 0 ? sp.fire : 0, dodge: sp.dodge, overwatch: sp.overwatch,
             launch: launching ? sp.launch : 0, launchAt: launching && bomb ? bomb.cell : -1 };
+          if (inShot) order.swarmLead = inShot.lead;
           if (end.air !== t.air) order.air = end.air;
-          // In a swarm every member's dodge counts for all, and anything
-          // that hits the cell hits each of them.
-          const scored = size > 1 ? { ...order, dodge: order.dodge * size } : order;
-          let score = scoreOrder(game, t, scored, end, goal, gd, gdHere, foes, see, shareOf, urgency, threat, taker, know, opts.bombAware ?? true, swarmBombs ? size : 1, hover)
-            + dealt + killBonus + (launching && bomb ? bomb.value * size : 0);
-          if (size > 1) score -= (size - 1) * 0.4 * (1 + (2 * t.shock) / t.pool) * threat;
+          let score = scoreOrder(game, t, order, end, goal, gd, gdHere, foes, see, shareOf, urgency, threat, taker, know, opts.bombAware ?? true, 1, hover, extraDef, extraCM)
+            + dealt + killBonus + (launching && bomb ? bomb.value : 0);
           // Points held back for the second stage are worth the fire they
           // could dodge there: each one adds to the defence against every
           // shot at it, up to the danger it will actually be in.
@@ -300,25 +565,198 @@ export function createAI(side, seed, opts = {}) {
             const saved = Math.min(threat, dodgeSaving(game, t, end, foes, see, sp.reserve, know, bombReserve));
             score += saved * reserveWeight * (1 + (2 * t.shock) / t.pool);
           }
-          cands.push({ order, score, target: bestTarget, dealt, end: end.cell, bomb: launching });
+          // What it gives its mates, as against what it gets from them (for
+          // comparing whole plans, the gifts are counted once, by the getter).
+          let given = 0;
+          if (swarming && isVell(t)) {
+            const dv = dodgeValue(game, t, order.dodge, halfDodge(t, order));
+            given += savesMates(dv) + shields(end.cell, dv);
+            score += formation;
+            // Points it keeps back, shared with the friends it ends in a swarm with.
+            if (sp.reserve && nextMates.length) {
+              const rdv = dodgeValue(game, t, sp.reserve, halfAt(game, t, end.air, know));
+              for (const f of nextMates) {
+                const pl = /** @type {NonNullable<ReturnType<typeof plans.get>>} */ (plans.get(f.id));
+                const saved = fireSavingAt(game, f, pl.end, pl.endAir, foes, see, rdv) + bombSavingAt(game, pl.end, pl.endAir, foes, rdv);
+                given += saved * reserveWeight * (1 + (2 * f.shock) / f.pool);
+              }
+            }
+            score += given;
+          }
+          cands.push({ order, score, given, target: bestTarget, dealt, end: end.cell, air: end.air, bomb: launching, mates: nextMates.length, formation, threat });
         }
       }
 
       cands.sort((a, b) => b.score - a.score);
-      const pick = choose(cands, level, rng, margin);
+      const lvl = easyStage && game.stage === easyStage ? 'easy' : level;
+      // Easy picks at random among its best few orders, and a trooper with
+      // few points left has few ways to split them on one spot, so its best
+      // few are mostly elsewhere: it walked off hexes it should hold, the
+      // Vell most (their second stage). So when the best order ends on its
+      // goal hex on the ground, Easy picks among those, easyHold of the time.
+      const holds = easyHold > 0 && lvl === 'easy' && cands.length && cands[0].end === goal && !cands[0].air && game.victory.some((v) => v.cell === goal)
+        && (easyHold >= 1 || rng.int(100) < easyHold * 100);
+      const pool = holds ? cands.filter((c) => c.end === goal && !c.air) : cands;
+      const pick = inShot ? cands[0] : choose(pool, lvl, rng, margin);
       opts.onDecide?.({ trooper: t, goal, chosen: pick, cands, threatAt });
-      if (!pick) { for (const m of group) { orders[m.id] = idle(); planned.add(m.id); } continue; }
-      for (const m of group) {
-        orders[m.id] = { ...pick.order, path: pick.order.path.slice() };
-        friendPlans.push({ start: m.cell, path: pick.order.path });
-        planned.add(m.id);
+      /** @type {{fi: number, amount: number}[]} */
+      const alloc = [];
+      if (pick && pick.target >= 0 && pick.dealt > 0) alloc.push({ fi: foes.findIndex((f) => f.id === pick.target), amount: pick.dealt });
+      if (pick && pick.bomb && bomb) alloc.push(...bomb.alloc);
+      commit(t, pick, alloc);
+      scores.set(t.id, pick ? pick.score - pick.given : 0);
+    };
+    /** @type {Map<number, number>} each trooper's chosen score, less what it gives its mates */
+    const scores = new Map();
+
+    /**
+     * Plans the whole side, with a swarm shot (or none) fixed, and returns
+     * the side's total score, or -Infinity if the swarm shot didn't fit.
+     * @param {SwarmShot|null} shot
+     * @param {Map<number, number>} [form]  a swarm formation: where each of three Vell must end
+     * @param {number} [anchor]  a member of it that keeps its points for the second stage
+     */
+    const attempt = (shot, form = new Map(), anchor = -1) => {
+      enders.clear(); friendPlans.length = 0; allocated.fill(0); plans.clear(); scores.clear(); orders.fill(null);
+      forced = shot;
+      forcedEnds = form;
+      anchorId = anchor;
+      // A swarm shot's lead plans first, then the rest of it; then a formation's members.
+      if (shot) for (const id of [shot.lead, ...shot.ids.filter((x) => x !== shot.lead)]) planOne(game.troopers[id]);
+      for (const id of form.keys()) if (!plans.has(id)) planOne(game.troopers[id]);
+      for (const t of mine) if (!plans.has(t.id)) planOne(t);
+      // A second look for the Vell, now that every friend's plan is known: a
+      // mate that planned first couldn't count on the others' dodge.
+      if (swarming && swarmPass > 0) {
+        for (const t of mine) {
+          if (!isVell(t) || (shot && shot.ids.includes(t.id))) continue;
+          uncommit(t);
+          planOne(t);
+        }
       }
-      reserved.add(pick.end);
-      if (pick.target >= 0) {
-        const fi = foes.findIndex((f) => f.id === pick.target);
-        allocated[fi] += pick.dealt;
+      forced = null;
+      forcedEnds = new Map();
+      anchorId = -1;
+      if (shot && !shot.ids.every((id) => orders[id]?.swarmLead === shot.lead)) return -Infinity;
+      for (const [id, cell] of form) if (plans.get(id)?.end !== cell) return -Infinity;
+      return mine.reduce((a, t) => a + (scores.get(t.id) ?? 0), 0);
+    };
+
+    let bestTotal = attempt(null);
+    const plain = bestTotal;
+    /** The side's total for the plan now in `orders` (the best so far). */
+    const attemptScore = (/** @type {(Order|null)[]} */ _o) => bestTotal;
+    // Swarm shots: for each swarm, the best few shots two or three of its
+    // members could pool at a foe all of them can see, tried as whole-side
+    // plans against the plain one.
+    if (swarming && swarmShots > 0 && p.swarmPool) {
+      /** @type {{shot: SwarmShot, gain: number}[]} */
+      const tries = [];
+      const seenSw = new Set();
+      for (const t of mine) {
+        for (const sw of /** @type {Trooper[][]} */ (startSwarms.get(t.id) ?? [])) {
+          const k = sw.map((m) => m.id).join(',');
+          if (seenSw.has(k)) continue;
+          seenSw.add(k);
+          const groups = [sw, [sw[0], sw[1]], [sw[0], sw[2]], [sw[1], sw[2]]];
+          for (const grp of groups) {
+            const most = Math.min(...grp.map((m) => spendable(game, m)), p.stages === 2 ? p.stageCap : Infinity);
+            for (const f of foes) {
+              if (!grp.every((m) => see(m.cell, f.cell, m.air, f.air))) continue;
+              // The lead is the member nearest the target (range counts from it).
+              const lead = grp.reduce((a, m) => (hexDist(g, m.cell, f.cell) < hexDist(g, a.cell, f.cell) ? m : a));
+              const remaining = usable(f);
+              for (const pts of new Set([2, 3, 4, most])) {
+                if (pts < 1 || pts > most) continue;
+                const pooled = Math.min(remaining, expectedShock(game, lead, f, pts * grp.length));
+                const apart = Math.min(remaining, grp.reduce((a, m) => a + expectedShock(game, m, f, pts), 0));
+                const kill = pooled >= remaining ? 4 + f.pool / 3 : 0;
+                const gain = pooled + kill - apart;
+                if (gain > 0.5) tries.push({ shot: { ids: grp.map((m) => m.id), lead: lead.id, target: f.id, points: pts }, gain });
+              }
+            }
+          }
+        }
       }
-      if (pick.bomb && bomb) for (const { fi, amount } of bomb.alloc) allocated[fi] += amount;
+      tries.sort((a, b) => b.gain - a.gain);
+      let best = { total: plain, orders: orders.slice() };
+      for (const { shot } of tries.slice(0, swarmShots)) {
+        const tot = attempt(shot);
+        if (tot > best.total) best = { total: tot, orders: orders.slice() };
+      }
+      bestTotal = best.total;
+      if (tries.length) {
+        // Leave orders as the best plan.
+        for (let i = 0; i < orders.length; i++) orders[i] = best.orders[i];
+      }
+    }
+    // Swarm formations: three Vell that can all reach a triangle of cells
+    // this stage, near their goals (or that are one already, staying put),
+    // tried as whole-side plans against the best plan so far.
+    if (swarming && swarmForms > 0) {
+      const base = attemptScore(orders);
+      const vell = mine.filter((m) => isVell(m) && !(orders[m.id]?.swarmLead !== undefined && (orders[m.id]?.swarmLead ?? -1) >= 0));
+      /** @type {Map<number, Map<number, number>>} Vell id -> cell -> cheapest cost to end there */
+      const reach = new Map();
+      /** @type {Map<number, Map<number, number>>} the same, ending in the air (where an anchor keeps its points) */
+      const reachAir = new Map();
+      for (const m of vell) {
+        const r = new Map(), ra = new Map();
+        for (const s of spots(game, m, spendable(game, m), [m], fly)) {
+          r.set(s.cell, Math.min(r.get(s.cell) ?? Infinity, s.cost));
+          if (s.air || !FACTIONS[m.faction].airDodge) ra.set(s.cell, Math.min(ra.get(s.cell) ?? Infinity, s.cost));
+        }
+        reach.set(m.id, r);
+        reachAir.set(m.id, ra);
+      }
+      const anchored = anchorKeep > 0 && p.stages === 2 && game.stage === 1;
+      /** @type {{form: Map<number, number>, anchor: number, rank: number}[]} */
+      const forms = [];
+      const PERMS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+      for (let i = 0; i < vell.length; i++) for (let j = i + 1; j < vell.length; j++) for (let k = j + 1; k < vell.length; k++) {
+        const trio = [vell[i], vell[j], vell[k]];
+        if (hexDist(g, trio[0].cell, trio[1].cell) > 6 || hexDist(g, trio[0].cell, trio[2].cell) > 6 || hexDist(g, trio[1].cell, trio[2].cell) > 6) continue;
+        // Each member in turn as the anchor (in the first of two stages), or none.
+        const anchors = anchored ? trio.filter((m) => spendable(game, m) >= anchorKeep).map((m) => m.id) : [-1];
+        for (const anchor of anchors) {
+          /** Can member q end at `cell`, and at what cost? (An anchor must keep anchorKeep points, in the air.) */
+          const costAt = (/** @type {number} */ q, /** @type {number} */ cell) => {
+            const m = trio[q];
+            if (m.id !== anchor) return reach.get(m.id)?.get(cell);
+            const c = reachAir.get(m.id)?.get(cell);
+            return c !== undefined && spendable(game, m) - c >= anchorKeep ? c : undefined;
+          };
+          let best = null;
+          const seenTri = new Set();
+          const startCells = [...(/** @type {Map<number, number>} */ (anchor >= 0 ? reachAir.get(anchor) : reach.get(trio[0].id))).keys()];
+          for (const c of startCells) {
+            for (let d = 0; d < 6; d++) {
+              const n1 = g.nbr[c * 6 + d], n2 = g.nbr[c * 6 + ((d + 1) % 6)];
+              if (n1 < 0 || n2 < 0) continue;
+              const tri = [c, n1, n2];
+              const tk = tri.slice().sort((x, y) => x - y).join(',');
+              if (seenTri.has(tk)) continue;
+              seenTri.add(tk);
+              for (const pm of PERMS) {
+                const cells = pm.map((x) => tri[x]);
+                const costs = cells.map((cell, q) => costAt(q, cell));
+                if (costs.some((x) => x === undefined)) continue;
+                // Near each member's goal, and cheap to get to.
+                const rank = cells.reduce((acc, cell, q) => acc + hexDist(g, cell, /** @type {number} */ (goals.get(trio[q].id))) + 0.3 * /** @type {number} */ (costs[q]), 0);
+                if (!best || rank < best.rank) best = { form: new Map(trio.map((m, q) => [m.id, cells[q]])), anchor, rank };
+              }
+            }
+          }
+          if (best) forms.push(best);
+        }
+      }
+      forms.sort((x, y) => x.rank - y.rank);
+      let bestF = { total: base, orders: orders.slice() };
+      for (const { form, anchor } of forms.slice(0, swarmForms)) {
+        const tot = attempt(null, form, anchor);
+        if (tot > bestF.total) bestF = { total: tot, orders: orders.slice() };
+      }
+      for (let i = 0; i < orders.length; i++) orders[i] = bestF.orders[i];
     }
     return orders;
   }
@@ -412,6 +850,57 @@ function clash(aStart, aPath, bStart, bPath) {
 }
 
 /**
+ * Would these two friends' moves swap cells at some step? (Swarm mates may
+ * share a cell on the way; a swap still blocks both.)
+ * @param {number} aStart @param {number[]} aPath @param {number} bStart @param {number[]} bPath
+ */
+function swaps(aStart, aPath, bStart, bPath) {
+  const steps = Math.max(aPath.length, bPath.length);
+  for (let k = 0; k < steps; k++) {
+    const a = posAt(aStart, aPath, k), b = posAt(bStart, bPath, k);
+    const a0 = posAt(aStart, aPath, k - 1), b0 = posAt(bStart, bPath, k - 1);
+    if (a === b0 && b === a0 && a !== a0) return true;
+  }
+  return false;
+}
+
+/**
+ * Fire a trooper should take this stage where it stands: each foe that sees
+ * it, a likely shot (guessShot) against its defence with these orders plus
+ * `extra` (its swarm mates' dodge), split among those the foe can see.
+ * @param {Game} game @param {Trooper} m @param {Order|null} order @param {number} extra
+ * @param {Trooper[]} foes @param {See} see @param {(f: Trooper, t: Trooper) => number} shareOf
+ */
+function incomingOn(game, m, order, extra, foes, see, shareOf) {
+  let s = 0;
+  for (const f of foes) {
+    if (!see(f.cell, m.cell, f.air, m.air)) continue;
+    const x = meanFireShock(game.params, guessShot(game, f) * f.aim, defenceOf(game, m, f.cell, order) + extra);
+    if (x > 0) s += x / shareOf(f, m);
+  }
+  return s;
+}
+
+/**
+ * The fire `bonus` defence would save a trooper standing at a cell next
+ * stage: a likely shot from each foe that sees it there (half its biggest,
+ * as dodgeSaving reckons), with and without.
+ * @param {Game} game @param {Trooper} t @param {number} cell @param {boolean} air
+ * @param {Trooper[]} foes @param {See} see @param {number} bonus
+ */
+function fireSavingAt(game, t, cell, air, foes, see, bonus) {
+  if (bonus <= 0) return 0;
+  let saved = 0;
+  for (const f of foes) {
+    if (!see(f.cell, cell, f.air, air)) continue;
+    const attack = Math.ceil(nextShot(game, f) / 2) * f.aim;
+    const d = standingDefence(game, t, cell, air, f.cell);
+    saved += meanFireShock(game.params, attack, d) - meanFireShock(game.params, attack, d + bonus);
+  }
+  return saved;
+}
+
+/**
  * The most promising guided bomb a trooper could launch this stage: aimed
  * at an enemy's cell, with enough points to land if it can afford them.
  * It's worth the shock it should do to enemies, weighted by how likely
@@ -432,7 +921,9 @@ function planLaunch(game, t, budget, foes, friendPlans, allocated) {
   let best = null;
   for (const target of foes) {
     const reach = blastCells(game, target.cell);
-    let value = 0, cm = 0;
+    let value = 0;
+    /** @type {Trooper[]} */
+    const hitFoes = [];
     /** @type {{fi: number, amount: number}[]} */
     const alloc = [];
     for (const { cell, dist } of reach) {
@@ -440,7 +931,7 @@ function planLaunch(game, t, budget, foes, friendPlans, allocated) {
       const shock = meanBlastShock(game, BLAST[dist], cell, f ? f.air : false);
       if (friendEnds.has(cell)) value -= 1.5 * meanBlastShock(game, BLAST[dist], cell);
       if (!f) continue;
-      cm += dodgeValue(game, f, Math.floor(spendable(game, f) / 3), halfDodge(f, null));
+      hitFoes.push(f);
       const fi = foes.indexOf(f);
       const remaining = Math.max(0, usable(f) - allocated[fi]);
       const stay = hexes.has(cell) ? 0.85 : 0.5;
@@ -449,6 +940,8 @@ function planLaunch(game, t, budget, foes, friendPlans, allocated) {
       alloc.push({ fi, amount: stay * useful });
     }
     if (value <= 0) continue;
+    // Their countermeasures (rule 10.14), swarms counted whole (#100).
+    const cm = blastCM(game, hitFoes, (m) => ownGuess(game, m));
     // Fewest points that should land it; otherwise everything it has.
     const rangeRating = Math.ceil(hexDist(game.grid, t.cell, target.cell) / 5);
     let points = budget;
@@ -492,8 +985,23 @@ function splitsFor(left, canFire, maxShot) {
  */
 function expectedShock(game, t, f, points) {
   const guess = { path: [], target: -1, fire: 0, dodge: Math.floor(spendable(game, f) / 3), overwatch: 0 };
-  const s = meanFireShock(game.params, points * t.aim, defenceOf(game, f, t.cell, guess));
+  // In a swarm, it defends with its mates' (guessed) dodge too (#100).
+  const mates = guessedDodge(game, f) - guessedDodge(game, f, false);
+  const s = meanFireShock(game.params, points * t.aim, defenceOf(game, f, t.cell, guess) + mates);
   return Math.max(0, s);
+}
+
+/** A trooper's own dodge value, guessing it dodges with a third of its points. */
+const ownGuess = (/** @type {Game} */ game, /** @type {Trooper} */ m) => dodgeValue(game, m, Math.floor(spendable(game, m) / 3), halfDodge(m, null));
+
+/**
+ * The dodge a foe should defend with against fire, guessing everyone
+ * dodges with a third of their points: its swarm's, if it's in one (and
+ * `swarm`), else its own.
+ * @param {Game} game @param {Trooper} f
+ */
+function guessedDodge(game, f, swarm = true) {
+  return swarm ? swarmDodge(game, f, (m) => ownGuess(game, m)) : ownGuess(game, f);
 }
 
 /**
@@ -575,21 +1083,32 @@ function dodgeSaving(game, t, end, foes, see, points, know, bombs = false) {
   // stage gets what it has left after a full first stage; the likeliest
   // launcher is the one aiming best, weighted by how many could launch, as
   // threatNextTurn weighs bombs.
-  if (bombs && p.launched) {
-    let best = null, launchers = 0;
-    for (const f of foes) {
-      const pts = p.stages === 2 ? Math.min(p.stageCap, usable(f) - p.stageCap) : usable(f);
-      if (pts < p.minLaunch) continue;
-      launchers++;
-      if (!best || f.aim * pts > best.aim * best.pts) best = { f, aim: f.aim, pts };
-    }
-    if (best) {
-      const sd = best.aim * best.pts - Math.ceil(hexDist(game.grid, best.f.cell, end.cell) / 5);
-      const blast = meanBlastShock(game, BLAST[0], end.cell, end.air) * Math.min(1, 0.25 * launchers);
-      saved += blast * (landChance(sd) - landChance(sd - dodge));
-    }
-  }
+  if (bombs) saved += bombSavingAt(game, end.cell, end.air, foes, dodge);
   return saved;
+}
+
+/**
+ * The blast `cm` more countermeasures would save at a cell next stage, by
+ * making a foe's bomb aimed there likelier to scatter (rule 10.14). A foe's
+ * bomb next stage gets what it has left after a full first stage; the
+ * likeliest launcher is the one aiming best, weighted by how many could
+ * launch, as threatNextTurn weighs bombs.
+ * @param {Game} game @param {number} cell @param {boolean} air @param {Trooper[]} foes @param {number} cm
+ */
+function bombSavingAt(game, cell, air, foes, cm) {
+  const p = game.params;
+  if (!p.launched || cm <= 0) return 0;
+  let best = null, launchers = 0;
+  for (const f of foes) {
+    const pts = p.stages === 2 ? Math.min(p.stageCap, usable(f) - p.stageCap) : usable(f);
+    if (pts < p.minLaunch) continue;
+    launchers++;
+    if (!best || f.aim * pts > best.aim * best.pts) best = { f, aim: f.aim, pts };
+  }
+  if (!best) return 0;
+  const sd = best.aim * best.pts - Math.ceil(hexDist(game.grid, best.f.cell, cell) / 5);
+  const blast = meanBlastShock(game, BLAST[0], cell, air) * Math.min(1, 0.25 * launchers);
+  return blast * (landChance(sd) - landChance(sd - cm));
 }
 
 /**
@@ -641,8 +1160,10 @@ function threatNextTurn(game, t, cell, air, foes, see, shareOf, friendEnds) {
  * @param {boolean} [bombAware]  weigh bombs launched at it this stage
  * @param {number} [hits]  how many troopers a bomb landing on it would hit (a swarm's size, with swarmBombs)
  * @param {boolean} [hover]  its goal is a hex it already holds, to guard from the air
+ * @param {number} [extraDef]  defence its swarm mates' dodge adds against fire this stage
+ * @param {number} [extraCM]  dodge of friends ending in the blast radius of a bomb aimed at it
  */
-function scoreOrder(game, t, order, end, goal, gd, gdHere, foes, see, shareOf, urgency, threat, taker, know, bombAware = true, hits = 1, hover = false) {
+function scoreOrder(game, t, order, end, goal, gd, gdHere, foes, see, shareOf, urgency, threat, taker, know, bombAware = true, hits = 1, hover = false, extraDef = 0, extraCM = 0) {
   const p = game.params;
   const g = game.grid;
   let score = 0;
@@ -658,7 +1179,7 @@ function scoreOrder(game, t, order, end, goal, gd, gdHere, foes, see, shareOf, u
   let incoming = 0;
   for (const f of foes) {
     if (!see(f.cell, t.cell, f.air, t.air)) continue;
-    const s = meanFireShock(p, guessShot(game, f) * f.aim, defenceOf(game, t, f.cell, judged));
+    const s = meanFireShock(p, guessShot(game, f) * f.aim, defenceOf(game, t, f.cell, judged) + extraDef);
     if (s > 0) incoming += s / shareOf(f, t);
   }
   score -= incoming * 1.1 * care;
@@ -676,7 +1197,7 @@ function scoreOrder(game, t, order, end, goal, gd, gdHere, foes, see, shareOf, u
         const best = launchers.reduce((a, f) => (f.aim > a.aim ? f : a));
         const points = Math.min(spendable(game, best), p.stages === 2 ? p.stageCap : Infinity);
         const half = know.airDanger && halfDodge(t, order);
-        const sd = best.aim * points - (Math.ceil(hexDist(g, best.cell, t.cell) / 5) + dodgeValue(game, t, order.dodge, half));
+        const sd = best.aim * points - (Math.ceil(hexDist(g, best.cell, t.cell) / 5) + dodgeValue(game, t, order.dodge, half) + extraCM);
         const bombs = meanBlastShock(game, BLAST[reach.dist], end.cell, end.air) * landChance(sd) * Math.min(1, 0.25 * launchers.length);
         score -= bombs * 1.1 * care * hits;
       }

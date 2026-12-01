@@ -253,28 +253,37 @@ cancel one.
 
 ### Swarms (setting, off by default)
 
-After the Rame's Killer Swarm (rule 23.1). With it on:
+After the Rame's Killer Swarm (rule 23.1), our way (#100). Nobody
+stacks: one trooper to a cell, Vell included. With swarms on:
 
-- Up to **three Vell may share a cell**, at one height. Nobody else
-  shares. Vell deploy in stacks of three, after the original's Rame swarm.
-- **Pooled dodge:** every Vell in a cell counts the dodge of all of them
-  against direct fire.
-- **Pooled fire:** when exactly three share a cell and all put the same
-  points into a shot at the same target, it's one attack at three times
-  the strength (List's "maximum effort" was 72).
-- **Fire hits the whole cell:** a direct-fire shot is resolved, separately,
-  against every trooper in the target's cell (rule 9.35), and a blast hits
-  everyone in each cell it reaches. That's the price of swarming.
-  Overwatch still picks one target.
-- In the interface a swarm is one counter with one plot; the CPU also
-  plays each swarm as one piece. Nobody can split a swarm on purpose yet.
-  **(open: a split action)**
+- **A swarm is three Vell whose cells all touch each other** (a
+  triangle), at any heights. Nobody else swarms. It isn't a unit: it's
+  whoever stands that way at that moment (where they started the stage
+  for fire, where they are for overwatch, where they ended for bombs). A
+  Vell can be in two at once (four in a diamond).
+- **Shared dodge against fire:** each member defends with the swarm's
+  dodge: every member's own dodge value (halved for one on the ground),
+  added up. In two swarms, the better one.
+- **Shared dodge against bombs:** if any member is in a blast's reach,
+  the swarm's dodge counts once toward the scatter (rule 10.14), members
+  outside the reach included, however many members are in it.
+- **Swarm shots:** two or three members of one swarm, each putting the
+  same points into a shot at the same target and none of them dodging,
+  make one shot of points x Aim x shooters (List: a swarm is "in effect a
+  single soldier with a TPA of 18", up to 72 in one stage). Every one of
+  them needs a line of sight to the target; range counts from the one
+  leading it. If the group doesn't hold together when the stage is
+  played, each fires its own shot as plotted.
+- The Vell deploy one to a cell, like everyone else.
+- **(open: the interface for swarm shots.** Each Vell is its own counter;
+  shared dodge needs nothing from the player, but nobody can plot a
+  swarm shot in the browser yet, and the CPU only swarms with
+  `swarmPlan`, an experiment.)
 
-Measured before flight, swarms made the Vell worse, not better: bombs hit
-all three members, and the CPU doesn't yet play swarms well (it rarely
-dodges enough to make bombs scatter, and never splits). In the original
-the Rame swarms also flew, with cheap movement and full countermeasures
-in the air; now the Vell do too.
+Measured with the CPU's swarm planner (DESIGN.md, Measurements 15):
+swarms help the Vell a little against the Orrin, whose damage is fire,
+and cost them against the Terrans, whose damage is bombs, unless one
+member keeps its points to dodge for the others in the second stage.
 
 ### Launched weapons
 
@@ -461,8 +470,9 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
   fewest points that land the bomb if nobody dodges near it and the rest
   into dodge, and shows the blast, the chance it lands, and a warning if
   one of yours will be in it), and Cancel move.
-- **Swarms** (with the setting on) are one counter with one plot, which
-  every member carries out.
+- **Swarms** (with the setting on): each Vell is its own counter, and
+  shares its dodge with any swarm it's in. **(open: plotting a swarm
+  shot)**
 - **Committing:** the bar shows the selected trooper's points for this
   stage as pips, coloured by task, and in the first stage how many it will
   have in the second if it isn't hit. **Repeat all** gives every trooper
@@ -493,7 +503,7 @@ The browser game has seven, remembered between visits:
 | You | Terrans, Orrin, Vell |
 | Enemy | Terrans, Orrin, Vell |
 | CPU | Easy, Hard |
-| Forces | Lighter (4 Orrin, 6 Terrans or 5 Vell a side), Standard (7, 10 or 9) |
+| Forces | Lighter (4 Orrin, 6 Terrans or 5 Vell a side), Standard (7, 10 or 8) |
 | Terrain | Open, Some, Dense |
 | Vell swarms | Off, On |
 | Turn clock | 30 s, 60 s, 2 min, Off (online only) |
@@ -549,6 +559,7 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `holdToWin` | 2 | Victory hexes the attacker needs in Assault |
 | `turnLimit` | 12 | Turns before a scenario is decided |
 | `swarm` | 0 | Vell swarms on (1) or off (0) |
+| `swarmPool` | 1 | Tuning: with swarms on, 1 = swarm shots allowed; 0 = shared dodge only |
 | `command` | 0 | Command Communication on (1) or off (0) |
 | `combat` | dice | Damage on the 1977 tables: `dice`, or `mean` (each column's average, rounded, with no stuns; for tests) |
 | `coverScale` | 1 | Tuning: multiplies every cover value |
@@ -750,7 +761,12 @@ None of this is in the first version, but it's the plan.
       the fire they'd dodge. Hard and Easy are within 2–5 points of each
       other in every Vell pairing, but the Vell over Terrans on Standard
       is 68 / 72% and the Vell over Orrin on Lighter 36 / 40%.
-      **(open: the forces table, after swarms the original's way, #100)**
+    - **Standard with 8 Vell** (DESIGN.md, Measurements 15 and 16). With
+      the CPU's styles per matchup (#100), and Easy keeping to hexes, 9
+      Vell were 8–13 points too strong. With 8, every pairing on
+      Standard is 44–55% at both levels, swarms on or off. Lighter
+      stays 4 / 6 / 5, though the Vell beat the Terrans there by 10–18
+      points (**open: #152**).
     - The original's unit chart (STARSOLDIER-CHARTS.md) prices squads of
       10 Humans, 7 L'Chal Dah and 6 Rame the same. Lighter's 6 Terrans
       to 5 Vell is more Vell than that; Standard's 7 Orrin to 10

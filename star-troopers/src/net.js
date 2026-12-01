@@ -46,6 +46,7 @@ export function packOrders(game, side, orders) {
     // The height is always sent, so the order means the same on both devices.
     out[t.id] = { path: o.path.slice(), target: o.target, fire: o.fire, dodge: o.dodge, overwatch: o.overwatch, launch: o.launch ?? 0, launchAt: o.launchAt ?? -1,
       air: o.air ?? t.air };
+    if ((o.swarmLead ?? -1) >= 0) out[t.id].swarmLead = o.swarmLead;
   }
   return out;
 }
@@ -72,6 +73,10 @@ export function unpackOrders(game, side, raw) {
     if (![o.target, o.fire, o.dodge, o.overwatch, o.launch, o.launchAt].every(isInt) || typeof o.air !== 'boolean') return null;
     /** @type {Order} */
     const order = { ...idle(), path: o.path.slice(), target: o.target, fire: o.fire, dodge: o.dodge, overwatch: o.overwatch, launch: o.launch, launchAt: o.launchAt, air: o.air };
+    if (o.swarmLead !== undefined) {
+      if (!isInt(o.swarmLead)) return null;
+      order.swarmLead = o.swarmLead;
+    }
     if (checkOrder(game, t, order)) return null;
     out[id] = order;
   }

@@ -890,6 +890,193 @@ Orrin v Terrans and the mirrors stay within 43–55 throughout.
   it). The forces table isn't re-measured yet: swarms the original's way
   (#100) change how the Vell play, so the forces wait for that.
 
+### 15. Swarms our way, the Vell matchups, and the forces
+
+Issue #100, after #129's experiments. Browser settings, `measure.js 400`;
+shares of decisive games, the first-named faction's (Vell's share against
+Terrans / Orrin unless said). Seed blocks 110000 and 300000 differ by up
+to 8 points in one cell, more than the coin-flip error (about 2.5): maps
+add variance, so single cells within about 5 points are ties.
+
+**The rule.** Stacks are gone. With swarms on, three Vell whose cells all
+touch each other share their dodge against fire (each member defends with
+the total) and against bombs (counted once, members outside the blast
+included), and two or three can pool a shot (RULES.md, Swarms). The
+opponents' CPU counts swarm dodge in its shots and bombs
+(`expectedShock`, `planLaunch`), so it doesn't fire into a swarm as if
+its members stood alone. Swarms off is unchanged (the baseline reproduces
+exactly).
+
+**The swarm planner** (`swarmPlan`, off by default). Planning one Vell at
+a time never forms a triangle on purpose: a pair shares nothing, so the
+second Vell sees no reason to stand by the first. So the planner tries
+whole formations (three Vell that can reach a triangle near their goals)
+and swarm shots as whole-side plans against its plain plan, as #129 tried
+anchors. In the first stage a formation details an anchor that keeps at
+least `anchorKeep` (4) points in the air, to dodge for the swarm in the
+second: the original's "one detailed to provide defensive cover".
+
+- **Without an anchor it loses:** a triangle with no points left in stage
+  2 is a bomb target. Against the Terrans (Lighter, 200 games) blasts on
+  the Vell went from 12.5 to 21.6 a game, bombs hitting 2+ Vell from 0.5
+  to 1.7, with 1.5 points a Vell left for stage 2.
+- **With anchors** (Hard, keep-weight 0.8, seed 110000): Lighter 5 Vell
+  69 / 46 at `formWeight` 0.4 (no planner 75 / 47); 6 Vell 87 / 66 (88 /
+  62) and 72 / 67 at `formWeight` 1; Standard 82 / 64 (84 / 64) and
+  61 / 63 at 1.
+- **Read with care:** at `formWeight` 1 the two Vell pairings come level,
+  but by playing the Terrans worse (clustering into their bombs), not the
+  Orrin better. A human wouldn't. Balance should be judged with each
+  faction played as well as the CPU can, and so judged, swarms move the
+  Vell 0 to 5 points against the Orrin and nothing against the Terrans.
+
+**Keep-weights by matchup** (`STYLES`, now the CPU's default). What points
+kept for the second stage are worth against dodge spent now
+(`reserveWeight`, 0.4 for everyone before). A style can now change
+against one foe (`vs`): a player knows whom they face. Hard, Lighter /
+Standard, swarms off, seed 110000:
+
+| Vell, Terrans v Vell, Orrin v Vell | Lighter | Standard |
+|---|---|---|
+| 0.4, 0.4, 0.4 (the CPU before) | 56 / 36 | 68 / 53 |
+| 0.8, 0.4, 0.4 | 75 / 47 | 84 / 64 |
+| 0.8, 1.2, 0.8 | 61 / 45 | 72 / 58 |
+| 1.2, 0.4, 0.4 | 75 / 54 | 85 / 70 |
+| 1.2, 1.6, 0.8 (adopted) | 63 / 53 | 63 / 63 |
+| 1.6, 1.2, 0.8 | 47 / 55 | 57 / 63 |
+
+Each step was the better player in its pairing with the other side held
+fixed (the Terrans facing the Vell: 0.8 to 1.6 all beat 0.4 by 10 to 16
+points; the Orrin: 0.8 beats 0.4 and 1.2). Orrin at 0.8 everywhere costs
+them 6 points against the Terrans, so it's only against the Vell. The
+Vell's cycle (strong against the Terrans, weak against the Orrin, which
+no squad size can fix) shrinks from 15 to 20 points (the CPU before) to 0 to 10.
+
+**The forces,** with the adopted styles, swarms off:
+
+| | V v T | V v O | O v T | Mirrors |
+|---|---|---|---|---|
+| Hard, Lighter 4 / 6 / 5 (110000; 300000) | 63; 60 | 53; 45 | 48; 45 | 46–52 |
+| Easy, Lighter 4 / 6 / 5 | 60; 52 | 44; 39 | 45; 43 | 46–53 |
+| Hard, Standard 7 / 10 / 9 | 63 | 63 | 54 | 48–54 |
+| Easy, Standard 7 / 10 / 9 | 55 | 59 | 53 | 48–55 |
+| Hard, Standard 7 / 10 / 8 | 46; 50 | 48; 46 | 54; 55 | 48–54 |
+| Easy, Standard 7 / 10 / 8 | 41; 40 | 45; 39 | 53; 49 | 47–55 |
+| Hard, Lighter 4 / 7 / 5 | 40 | 53 | 27 | |
+| Hard, Lighter 5 / 7 / 6 | 67 | 51 | 58 | |
+| Easy, Lighter 4 / 7 / 5 | 26 | 44 | 24 | |
+| Easy, Lighter 5 / 7 / 6 | 53 | 44 | 55 | |
+
+- **Standard 7 / 10 / 8 is fair on Hard** (every pairing 46–55 on both
+  seed blocks) and leaves the Vell about 9 points short on Easy; 9 Vell
+  is 8 to 13 points too strong on both. Adopted, after Measurements 16
+  fixed the Easy shortfall.
+- **Lighter is too small to tune by squads:** one Terran more swings two
+  pairings by 20 or more. 4 / 6 / 5 stays the best of those tried; what's
+  left is the Vell's cycle (about 10 points each way on Hard, a little
+  weaker overall on Easy).
+- **The Vell now do worse on Easy than on Hard** (the other way round
+  from Measurements 13): the adopted keep-weights help Hard more. Why,
+  and the fix: Measurements 16.
+
+**Swarms on,** with the adopted styles (seed 110000; Standard with 8
+Vell). The plain CPU never forms a triangle on purpose, so it plays as
+with swarms off; the swarm planner (`formWeight` 0.4) adds 2 to 7 points
+against the Orrin everywhere and costs nothing against the Terrans except
+on Easy, Lighter:
+
+| | Plain CPU | Swarm planner |
+|---|---|---|
+| Hard, Lighter | 63 / 53 | 64 / 57 |
+| Easy, Lighter | 60 / 44 | 53 / 46 |
+| Hard, Standard 7 / 10 / 8 | 47 / 48 | 48 / 55 |
+| Easy, Standard 7 / 10 / 8 | 41 / 45 | 41 / 48 |
+
+### 16. Why Easy played the Vell worse, and Easy holding hexes
+
+Issue #100. Standard with 8 Vell (`squads=vell:8`), swarms off, the
+adopted styles; the Vell's share of decisive games, 400 a cell.
+
+**Each side's level set separately** (`diag.js`, seed 110000; it and
+`versus.js` now take `squads=`):
+
+| Vell's level, opponent's | Hard, Hard | Hard, Easy | Easy, Hard | Easy, Easy |
+|---|---|---|---|---|
+| v Terrans | 45 | 82 | 10 | 40 |
+| v Orrin | 46 | 77 | 17 | 42 |
+
+Averaged over the other side's level, Hard gains the Vell 38 and 32
+points and their opponents 34 and 28: the other way round from
+Measurements 13.
+
+**The keep-weights, one at a time** (`measure.js`, seed 110000):
+
+| | Hard v T | Hard v O | Easy v T | Easy v O |
+|---|---|---|---|---|
+| Adopted styles | 46 | 48 | 41 | 45 |
+| Vell at 0.4 | 37 | 28 | 43 | 35 |
+| Terrans and Orrin at 0.4 against the Vell | 74 | 58 | 55 | 43 |
+| `style: false` (all 0.4) | 50 | 31 | 49 | 35 |
+
+With the plain CPU, Easy and Hard play the Vell alike. Every keep-weight
+is worth about half as much on Easy, whoever has it; Easy keeps as many
+points back as Hard (1.38 a Vell in stage 1, Hard 1.43) but gets less
+out of them.
+
+**Which stage** (`easyStage`, a measuring option: one stage played the
+Easy way, the other Hard, against Hard). Vell's share, from 45 / 46:
+
+| | Vell Easy in stage 1 | Vell Easy in stage 2 | Opponent Easy in stage 1 | Opponent Easy in stage 2 |
+|---|---|---|---|---|
+| v Terrans | 36 | 18 | 58 | 67 |
+| v Orrin | 35 | 30 | 54 | 71 |
+
+Most of what Easy costs is in stage 2, and against the Terrans the
+Vell's stage 2 costs them most (27 points; the Terrans' own, 22).
+
+**What goes wrong there.** Easy picks evenly among its top six
+candidates, and each end spot is several candidates, one per way to
+split the points left. A Vell in stage 2 has about 1.4 points, so a spot
+on its hex is two or three candidates and the rest of the top six are
+moves elsewhere; a Terran with 4 points or an Orrin with 5 has six or
+more splits of the same spot. So Easy's mistakes about where to go grow
+as a trooper's points shrink. Over 100 Easy games a pairing, in stage 2
+an Easy Vell left a hex its best order held in 15% of decisions against
+the Terrans and 12% against the Orrin; Terrans 6%, Orrin 8%. Easy Vell
+captured 1.4 hexes a game against Hard Terrans, Hard Vell 2.25.
+
+**Tried and dropped:** picking among end spots, each with its best split
+(far worse play: 608–1,783 against the CPU before it); picking only
+within 2, 3 or 4 points of the best (no change for the Vell: 39–43 /
+42–46).
+
+**`easyHold`:** when Easy's best order ends on its goal hex on the
+ground, it picks among the orders that end there, with that chance.
+
+| Easy (110000; 300000) | Vell v T | Vell v O | Orrin v T |
+|---|---|---|---|
+| Standard, CPU before | 41; 40 | 45; 39 | 53; 49 |
+| Standard, `easyHold` 1 | 59; 57 | 57; 55 | 46; 46 |
+| Standard, `easyHold` 0.5 | 47; 44 | 44; 44 | 44; 51 |
+| Standard, Hard | 46; 50 | 48; 46 | 54; 55 |
+| Lighter, CPU before | 60; 52 | 44; 39 | 45; 43 |
+| Lighter, `easyHold` 0.5 | 68; 61 | 53; 51 | 46; 40 |
+| Lighter, Hard | 63; 60 | 53; 45 | 48; 45 |
+
+Mirrors stay 45–55 throughout.
+
+- **Against the CPU before it** (`versus.js 400 seed=180000`, Easy):
+  `easyHold` 1 wins 1,575–824, 0.5 wins 1,389–1,008 (about 8 standard
+  errors). Both gain most in the Terran mirror and least in the Vell
+  mirror (0.5: 258–140 and 203–196).
+- **Easy stays easy.** Hard against Easy: 86% of decisive games before
+  (mirrors: Terrans 92, Orrin 93, Vell 79), 82% with 0.5 (88, 89, 72).
+- **Adopted:** `easyHold` 0.5 is Easy's default (0 for the CPU before
+  it). Easy now plays the Vell about as Hard does, within 5 points in
+  every cell but Lighter v Orrin on 300000 (51 against 45). Orrin over
+  Terrans on Standard reads 44 and 51 on the two blocks, inside their
+  spread. Not yet measured with swarms on or the swarm planner.
+
 ## Names and ranks
 
 Presentation only; `src/names.js` holds the lists and nothing in the sim

@@ -94,6 +94,9 @@ header .home { color: var(--dim); text-decoration: none; font-size: 20px; }
 #watch { grid-area: watch; display: grid; gap: 6px; }
 .watch-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
 #clock { font-size: 24px; }
+/* While slow motion holds time back, the clock pulses, slowly. */
+#clock.slow { animation: clock-slow 2.4s ease-in-out infinite; }
+@keyframes clock-slow { 50% { opacity: 0.3; } }
 .order-box { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 #order { font-size: 20px; }
 .ticker { display: none; }
@@ -173,10 +176,9 @@ header .home { color: var(--dim); text-decoration: none; font-size: 20px; }
   box-shadow: 0 0 12px color-mix(in srgb, var(--lit) 70%, transparent), inset 0 0 4px rgb(255 255 255 / 0.4);
 }
 .lamp.on.amber { --hi: #fff8dc; --lit: #ffb21e; --lo: #a85800; }
-.lamp.on.in { --hi: #f0ffe0; --lit: #7ee05a; --lo: #2e7a1e; }
-#l-period.on:not(.amber) { animation: flash 0.5s steps(2) infinite; }
-.lamp.band.out { animation: pulse 1s ease-in-out infinite; }
-@keyframes pulse { 50% { filter: brightness(0.55); } }
+/* Amber (getting close) stays lit; red (act now) flashes, twice a second.
+   Scram is a state, not a call to act, so it stays steady. */
+.lamp.on:not(.amber):not(#l-az5) { animation: flash 0.5s steps(2) infinite; }
 
 .controls { grid-area: controls; display: grid; gap: 12px; }
 .ctl { display: grid; gap: 4px; }
@@ -305,8 +307,7 @@ dialog menu button { min-height: 44px; white-space: nowrap; }
   #s-last.good { color: var(--ok); }
   #s-last.order { color: var(--digits); }
   #s-lamps { display: flex; gap: 4px; flex: none; }
-  #s-lamps .lamp, #s-band { font-size: 10px; padding: 1px 5px; flex: none; }
-  #s-band { min-width: 7.5em; text-align: center; }
+  #s-lamps .lamp { font-size: 10px; padding: 1px 5px; flex: none; }
 
   #panel {
     display: grid;
@@ -373,7 +374,7 @@ dialog menu button { min-height: 44px; white-space: nowrap; }
   .meter { height: 20px; }
   .meter .ghost { top: 2px; }
   .ticker { display: flex; font: 12px/1.3 ui-monospace, Menlo, Consolas, monospace; min-height: 16px; }
-  #s-band, #s-lamps { display: none; }
+  #s-lamps { display: none; }
   #s-last { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .gauges { align-self: start; gap: 8px; }
   .gauge .label { flex-direction: column; }

@@ -1,4 +1,4 @@
-// Prompt Critical: the plain test panel (DESIGN.md, step 4). Presentation only:
+// Prompt Critical: the control panel (DESIGN.md, Look). Presentation only:
 // the reactor changes only through shift.js's tick(), whose input goes to
 // setControls and scram. Floats and Math.random are fine here.
 //
@@ -172,24 +172,11 @@ function lamp(id, level) {
   el.classList.toggle('amber', level === 1);
 }
 /** Lamps the phone ticker repeats when lit, with short names. */
-const STRIP_LAMPS = [['l-period', 'SURGE'], ['l-pump', 'PUMP'], ['l-dry', 'DRY'], ['l-relief', 'RELIEF'], ['l-damage', 'FUEL'], ['l-slow', 'SLOW'], ['l-az5', 'SCRAM']];
+const STRIP_LAMPS = [['l-period', 'SURGE'], ['l-pump', 'PUMP'], ['l-dry', 'DRY'], ['l-relief', 'RELIEF'], ['l-damage', 'FUEL'], ['l-az5', 'SCRAM'], ['l-low', 'LOW'], ['l-high', 'HIGH']];
 let shownLamps = '';
 
 /** Amber thresholds: a step short of each red one (presentation only). */
 const AMBER = { doubling: 30, steam: 0.06, pressure: 1.5, temp: 200 };
-
-/**
- * The band tile (and its copy in the phone ticker): green in band; outside it,
- * BELOW or ABOVE ORDER, amber before the deadline and red, pulsing, after.
- * @param {string} text @param {string} state '' | 'amber' | 'in' | 'out'
- */
-function bandTile(text, state) {
-  for (const id of ['order-status', 's-band']) {
-    const el = $(id);
-    el.textContent = text;
-    el.className = `lamp band${state ? ` on ${state}` : ''}`;
-  }
-}
 
 /** Recent ratings, to show which way it's moving: [ticks, rating], about a real second's worth. */
 /** @type {[number, number][]} */
@@ -200,6 +187,8 @@ function draw() {
 
   // The order, the clock and where we are in the order.
   setSeg($('clock'), hhmm(r.clock));
+  // Slow motion (sim.js slows time near the edge): the clock pulses slowly.
+  $('clock').classList.toggle('slow', r.slow < 0.99);
   setSeg($('order'), String(o.target).padStart(4));
   $('order-tol').textContent = `±${o.tol}`;
   const span = o.end - o.start;
@@ -207,12 +196,10 @@ function draw() {
   $('tl-hold').style.width = `${(100 * (o.end - o.deadline)) / span}%`;
   $('tl-now').style.left = `${Math.min(100, (100 * (r.clock - o.start)) / span)}%`;
   const inBand = Math.abs(r.electricMW - o.target) <= o.tol;
-  const side = r.electricMW < o.target ? 'Below order' : 'Above order';
-  if (r.clock < o.deadline) {
-    bandTile(inBand ? 'In band' : side, inBand ? 'in' : 'amber');
-  } else {
-    bandTile(inBand ? 'In band' : side, inBand ? 'in' : 'out');
-  }
+  // Out of the order's band: amber before the deadline, red (costing rating) after.
+  const out = inBand ? 0 : r.clock < o.deadline ? 1 : 2;
+  lamp('l-low', r.electricMW < o.target ? out : 0);
+  lamp('l-high', r.electricMW > o.target ? out : 0);
   setSeg($('rating'), String(Math.max(0, Math.round(sh.rating))).padStart(3));
   $('rating-bar').style.width = `${Math.max(0, sh.rating)}%`;
   $('rating-bar').classList.toggle('low', sh.rating < 30);
@@ -268,7 +255,6 @@ function draw() {
   lamp('l-dry', r.dryout ? 2 : r.steam > p.dryoutAlpha - AMBER.steam ? 1 : 0);
   lamp('l-relief', r.relief ? 2 : r.pressure > p.reliefP - AMBER.pressure ? 1 : 0);
   lamp('l-damage', r.damageLamp ? 2 : r.coreTemp > p.damageTemp - AMBER.temp ? 1 : 0);
-  lamp('l-slow', r.slow < 0.99 ? 1 : 0);
   lamp('l-az5', r.status !== 'running' ? 2 : 0);
 
   // Phone ticker: the latest teletype line, and whichever lamps are lit.

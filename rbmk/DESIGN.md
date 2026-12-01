@@ -68,8 +68,13 @@ the test: each thing on the panel has to say what to do about it.
 - **Rods and pressure**: the slider thumb is the target, a mark under it
   where they really are. The rods slider is red below 15 rods (the rule),
   the pressure slider above 78 bar (relief valves).
-- **Lamps**: power surge (the short-period alarm; flashing), pump trip (with the flow while it
-  lasts), dryout, relief valves, fuel damage, slow motion, AZ-5.
+- **Lamps**: power surge (the short-period alarm), pump trip, dryout,
+  relief valves, fuel damage, scram (AZ-5 pressed), output low and output
+  high (out of the order's band: amber before the deadline, red after).
+  Amber stays lit; red flashes, except scram. In band, the order lamps are
+  dark and the band on the output bar lights green. Slow motion has no
+  lamp, since it only ever lit with the power surge and told the player
+  nothing; the clock pulses while it holds time back.
 
 Dropped from the panel: thermal power (always MWe ÷ 0.31), pump flow as a
 permanent gauge (you can't control it), the separate rods and pressure

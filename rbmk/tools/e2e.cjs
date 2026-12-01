@@ -252,7 +252,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   // 3. Phones: what you watch and what you press stay on screen without
   // scrolling. Heights are what a browser tab leaves after its bars: a small
   // phone (iPhone SE, 375 × 548) and a common one (390 × 664).
-  const PINNED = ['#clock', '#order', '#s-band', '#rating', '#mwe', '#power-meter', '#trend', '#s-last', '#rods-out', '#rods', '#rods-in',
+  const PINNED = ['#clock', '#order', '#rating', '#mwe', '#power-meter', '#trend', '#s-last', '#rods-out', '#rods', '#rods-in',
     '#p-down', '#pressure', '#p-up', '#cover', '#az5'];
   for (const [w, h] of [[375, 548], [390, 664]]) {
     const { p, ctx } = await open({ width: w, height: h }, 'seed=3');
@@ -313,7 +313,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   // 4. Phones held sideways: one screen, nothing scrolls, everything you watch
   // and press is on it, and so is each dialog. Heights are a guess at what a
   // browser leaves sideways: a small phone (667 × 320) and a common one (844 × 340).
-  const SIDEWAYS = [...PINNED.filter((q) => q !== '#s-band'), '#l-period', '#l-pump', '#order-status', '#g-temp', '#g-steam', '#g-flow'];
+  const SIDEWAYS = [...PINNED, '#l-period', '#l-pump', '#l-low', '#l-high', '#g-temp', '#g-steam', '#g-flow'];
   const CONTROLS = ['#rods-out', '#rods', '#rods-in', '#p-down', '#pressure', '#p-up'];
   for (const [w, h] of [[667, 320], [844, 340]]) {
     const { p, ctx } = await open({ width: w, height: h }, 'seed=3');

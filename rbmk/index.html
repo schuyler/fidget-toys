@@ -46,7 +46,6 @@
       <div class="meter-scale"><small>0</small><small>◆ in 15 s</small><small>1200</small></div>
     </div>
     <div class="watch-row ticker">
-      <span id="s-band" class="lamp band">—</span>
       <span id="s-last">—</span>
       <span id="s-lamps"></span>
     </div>
@@ -75,9 +74,9 @@
       <span class="lamp" id="l-dry" title="Too much steam in the channels: the fuel is losing its cooling">Dryout</span>
       <span class="lamp" id="l-relief" title="Pressure is above 78 bar and the relief valves are open. It costs rating">Relief valves</span>
       <span class="lamp" id="l-damage" title="The fuel has been above 1200 °C">Fuel damage</span>
-      <span class="lamp" id="l-slow" title="Near the edge, time slows down to give you a few more seconds">Slow motion</span>
       <span class="lamp" id="l-az5" title="AZ-5 was pressed: every rod is going in">Scram</span>
-      <span class="lamp band" id="order-status" title="Output against the order. Green: in band. Below or above order: amber before the deadline, red (costing rating) after it">—</span>
+      <span class="lamp" id="l-low" title="Output is below the order's band: amber before the deadline, red (costing rating) after it. Withdraw rods">Output low</span>
+      <span class="lamp" id="l-high" title="Output is above the order's band: amber before the deadline, red (costing rating) after it. Insert rods">Output high</span>
     </section>
 
     <section class="teletype" aria-label="Teletype">
@@ -125,7 +124,7 @@
   <dialog id="start" class="menu">
     <h2>Prompt Critical</h2>
     <p class="tagline">Run a Soviet reactor through the night shift.</p>
-    <p>The grid dispatcher sends power orders. Meet them, keep your job, and don't let the reactor run away. This is a plain test panel: the gauges and the control room come later.</p>
+    <p>The grid dispatcher sends power orders. Meet them, keep your job, and don't let the reactor run away.</p>
     <p class="hint">Shift <span id="start-seed"></span></p>
     <menu>
       <button id="start-rules" type="button">How to play</button>
@@ -197,7 +196,7 @@
         <section class="page" hidden>
           <h2 tabindex="-1">Warning lamps</h2>
           <ul class="rules">
-            <li><b>Warning lamps</b> light when something needs you: <i>power surge</i> (power doubling in under 15 s: insert rods), <i>pump trip</i>, <i>dryout</i> (too much steam), <i>relief valves</i> (pressure too high), <i>fuel damage</i> (fuel above 1200 °C) and <i>slow motion</i> (time slows near the edge). <i>Scram</i> means AZ-5 was pressed. The last tile is the order: green in band, otherwise <i>below</i> or <i>above order</i>, amber before the deadline and red after it. Hover a lamp for more. On a good shift most of them stay dark.</li>
+            <li><b>Warning lamps</b> light when something needs you: <i>power surge</i> (power doubling in under 15 s: insert rods), <i>pump trip</i>, <i>dryout</i> (too much steam), <i>relief valves</i> (pressure too high) and <i>fuel damage</i> (fuel above 1200 °C). <i>Scram</i> means AZ-5 was pressed. <i>Output low</i> and <i>output high</i> mean output is outside the order's band: amber before the deadline, red after it. Hover a lamp for more. On a good shift most of them stay dark.</li>
           </ul>
         </section>
       </div>

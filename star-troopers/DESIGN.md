@@ -1485,7 +1485,7 @@ on all three mirror matches at both levels: the same winners and turns).
 - A guess, not measured: Easy's 5 points on these maps is the same
   thing, diluted by its picking among its top six.
 
-**On unmirrored maps it hardly matters, except to the Vell mirror.**
+**On unmirrored maps it matters only where the Vell play.**
 The same 120 maps with Hard at `ties:1`
 (`fairness.js 120 20 p=mirror:0 ai=ties:1 faction=` / `pairing=`):
 
@@ -1495,16 +1495,17 @@ The same 120 maps with Hard at `ties:1`
 | Orrin mirror | 17 | 17 | 97% |
 | Vell mirror | 17 | 8 | 65% |
 | Terrans v Orrin | 17 | 16 | 96% |
-| Terrans v Vell | 12 | (running) | |
-| Orrin v Vell | 14 | (running) | |
+| Terrans v Vell | 12 | 9 | 83% |
+| Orrin v Vell | 14 | 11 | 92% |
 
 - For the walkers, the lean of an unmirrored map is the terrain, not
   Hard's handedness. Handedness worth 12–13 points on a symmetric map
   adds nothing measurable here. A guess: a lean is a sum of small edges,
   and on terrain that differs everywhere, which way a tie falls is one
   more small edge pointing whichever way the terrain already does.
-- For the Vell mirror, half of Hard's lean is its own, as the low
-  Hard/Easy agreement below already suggested. The Vell make the most
+- Where the Vell play, some of it is Hard's: 3 points in each pairing
+  with them, and half the Vell mirror's lean, as the low Hard/Easy
+  agreement below already suggested. The Vell make the most
   tie-bound choices (paths through the air at one point a step, swarm
   formations ranked by whole cells).
 
@@ -1556,14 +1557,35 @@ with `caution:1`. Hard:
   balance, not maps (the both-ways method takes it out of each map's
   lean); noted, not followed up.
 
-**Strength and balance with `ties:1`:** (running: `versus.js 400
-a=ties:1`, with `cpu=easy`; `measure.js 400` with and without
-`ai=ties:1`).
+**Strength and balance with `ties:1`** (`versus.js 400 a=ties:1`, and
+with `cpu=easy`; `measure.js 400` with and without `ai=ties:1`):
+
+| `ties:1` against the CPU as it is | Hard | Easy |
+|---|---|---|
+| Terran mirror | 174–224 | 178–220 |
+| Orrin mirror | 174–225 | 180–219 |
+| Vell mirror | 197–202 | 187–211 |
+| Terrans v Orrin | 196–204 | 220–180 |
+| Terrans v Vell | 220–179 | 185–214 |
+| Orrin v Vell | 191–207 | 218–182 |
+| All | 1152–1241 (−89, one standard error 49) | 1168–1226 (−58) |
+
+- **It plays a little worse**, in the walkers' mirror matches most
+  (about 2.5 standard errors each on Hard). Not followed up: which of the
+  four kinds of tie costs it (`tieParts`), or why. A guess: some of the
+  orderings do a job besides breaking ties, such as troopers planned in
+  column order not getting in each other's way, or one direction order
+  keeping a trooper's path the same from turn to turn.
+- **Faction balance doesn't move** beyond chance (`measure.js`, ±5):
+  first faction's share with and without, Orrin v Terrans 43% / 45%,
+  Terrans v Vell 55% / 51%, Orrin v Vell 51% / 47%; mirrors 52, 47, 51
+  against 53, 47, 53.
 
 **Left for the owner:** whether Hard should break ties at random (it
-removes all of its lean on symmetric maps and half of the Vell mirror's
-on unmirrored ones; whatever is chosen should be in before maps are
-chosen with it), and whether #160 lands before the pool is built (by
+removes all of its lean on symmetric maps, half of the Vell mirror's
+and 3 points of the Vell pairings' on unmirrored ones, and plays a
+little worse as it stands; whatever is chosen should be in before maps
+are chosen with it), and whether #160 lands before the pool is built (by
 these numbers it matters to the Terran mirror's pool only).
 
 ## Names and ranks

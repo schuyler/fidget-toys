@@ -46,17 +46,22 @@ const MOVER_DEFENCE = 8;
  * in the air; with both, they were far too strong (Measurements 11, 12),
  * so neither is used now.
  * An entry's `vs` holds changes for playing against one faction: a player
- * knows whom they face. `reserveWeight` is what points kept for the
- * second stage are worth against dodge spent now.
- * @typedef {{keep?: number, keepFrom?: number, keepNear?: number, stayUp?: number, margin?: number, swarmBombs?: number, hoverHeld?: number, reserveWeight?: number}} Style
- * @type {Partial<Record<import('./sim.js').FactionKey, Style & {vs?: Partial<Record<import('./sim.js').FactionKey, Style>>}>>}
+ * knows whom they face, and the forces, so a `vs` entry's `small` holds
+ * changes for when its side fields `upTo` troopers or fewer.
+ * `reserveWeight` is what points kept for the second stage are worth
+ * against dodge spent now; `caution` scales how much it minds where it
+ * could be shot or bombed next stage (threatNextTurn).
+ * @typedef {{keep?: number, keepFrom?: number, keepNear?: number, stayUp?: number, margin?: number, swarmBombs?: number, hoverHeld?: number, reserveWeight?: number, caution?: number}} Style
+ * @type {Partial<Record<import('./sim.js').FactionKey, Style & {vs?: Partial<Record<import('./sim.js').FactionKey, Style & {small?: Style & {upTo: number}}>>}>>}
  */
 export const STYLES = {
   // Points kept for the second stage are worth more to the Vell, whose
   // dodge is their whole defence there; and their foes keep more against
   // them (#100; each measured against the CPU before it).
   vell: { reserveWeight: 1.2 },
-  terrans: { vs: { vell: { reserveWeight: 1.6 } } },
+  // With Lighter's six Terrans, minding the Vell's next shots less: they
+  // were kept off the hexes (DESIGN.md, Measurements 18).
+  terrans: { vs: { vell: { reserveWeight: 1.6, small: { upTo: 6, caution: 0.6 } } } },
   orrin: { vs: { vell: { reserveWeight: 0.8 } } },
 };
 
@@ -67,9 +72,9 @@ export const STYLES = {
  * (DESIGN.md, Measurements 10). `swarmBombs` counts a bomb's damage for
  * every member of a swarm, not one (0 = off).
  */
-const DEFAULT_STYLE = { keep: 0, keepFrom: 1, keepNear: 0, stayUp: 0, margin: 1, swarmBombs: 0, hoverHeld: 0, reserveWeight: 0.4 };
+const DEFAULT_STYLE = { keep: 0, keepFrom: 1, keepNear: 0, stayUp: 0, margin: 1, swarmBombs: 0, hoverHeld: 0, reserveWeight: 0.4, caution: 1 };
 /** The CPU before styles (style: false). */
-const PLAIN_STYLE = { keep: 0, keepFrom: 1, keepNear: 0, stayUp: 0, margin: Infinity, swarmBombs: 0, hoverHeld: 0, reserveWeight: 0.4 };
+const PLAIN_STYLE = { keep: 0, keepFrom: 1, keepNear: 0, stayUp: 0, margin: Infinity, swarmBombs: 0, hoverHeld: 0, reserveWeight: 0.4, caution: 1 };
 
 /** How far from its hex a supporting trooper wants to be, at most. */
 const SUPPORT_RANGE = 4;
@@ -87,7 +92,7 @@ const key = (/** @type {number} */ cell, /** @type {boolean} */ air) => cell * 2
  * @param {number} side
  * @param {number} seed
  * @param {{level?: 'easy'|'hard', bombAware?: boolean, fly?: boolean, landOnHex?: boolean, airDanger?: boolean, heightSight?: boolean,
- *   reserveWeight?: number, bombReserve?: boolean, keep?: number, keepFrom?: number, keepNear?: number, stayUp?: number, focusHexes?: number, margin?: number, swarmBombs?: number, hoverHeld?: number, style?: boolean,
+ *   reserveWeight?: number, bombReserve?: boolean, keep?: number, keepFrom?: number, keepNear?: number, stayUp?: number, focusHexes?: number, margin?: number, swarmBombs?: number, hoverHeld?: number, caution?: number, style?: boolean,
  *   swarmPlan?: number, swarmShots?: number, swarmAssume?: number, swarmPass?: number, swarmJoin?: number, stackRisk?: number, swarmForms?: number, formWeight?: number, anchorKeep?: number, easyStage?: number, easyHold?: number,
  *   onDecide?: (info: {trooper: Trooper, goal: number, chosen: any, cands: any[], threatAt: Map<number, number>}) => void}} [opts]
  *   fly: false keeps it on the ground (a walker, as the CPU was before
@@ -144,13 +149,15 @@ export function createAI(side, seed, opts = {}) {
   const easyHold = Number(opts.easyHold ?? 0.5);
   /**
    * How it plays a faction against another: its STYLES entry and the
-   * entry's changes against that foe (unless style: false), with anything
-   * given in opts on top.
-   * @param {import('./sim.js').FactionKey} faction @param {import('./sim.js').FactionKey} [foe]
+   * entry's changes against that foe, and for a small squad (unless
+   * style: false), with anything given in opts on top.
+   * @param {import('./sim.js').FactionKey} faction @param {import('./sim.js').FactionKey} [foe] @param {number} [size]  its squad at the start
    */
-  const styleOf = (faction, foe) => {
+  const styleOf = (faction, foe, size = Infinity) => {
     const entry = STYLES[faction];
-    const base = opts.style === false ? PLAIN_STYLE : { ...DEFAULT_STYLE, ...entry, ...((foe && entry?.vs?.[foe]) ?? {}) };
+    const against = (foe && entry?.vs?.[foe]) ?? {};
+    const small = against.small && size <= against.small.upTo ? against.small : {};
+    const base = opts.style === false ? PLAIN_STYLE : { ...DEFAULT_STYLE, ...entry, ...against, ...small };
     return {
       reserveWeight: Number(opts.reserveWeight ?? base.reserveWeight),
       keep: Number(opts.keep ?? base.keep),
@@ -160,6 +167,7 @@ export function createAI(side, seed, opts = {}) {
       margin: Number(opts.margin ?? base.margin),
       swarmBombs: Number(opts.swarmBombs ?? base.swarmBombs),
       hoverHeld: Number(opts.hoverHeld ?? base.hoverHeld),
+      caution: Number(opts.caution ?? base.caution),
     };
   };
   /** @type {Know} */
@@ -180,6 +188,8 @@ export function createAI(side, seed, opts = {}) {
     /** @type {(Order|null)[]} */
     const orders = game.troopers.map(() => null);
     if (!mine.length || !foes.length) return orders;
+    // Its squad as it started (the forces), fallen included.
+    const squad = game.troopers.filter((t) => t.side === side).length;
 
     // Line-of-sight cache for this turn, by the two cells and whether both
     // ends are in the air (the only thing about height that matters to it).
@@ -302,7 +312,7 @@ export function createAI(side, seed, opts = {}) {
      * @param {Trooper} t
      */
     const planOne = (t) => {
-      const { keep, keepFrom, keepNear, stayUp, margin, hoverHeld, reserveWeight } = styleOf(t.faction, foes[0].faction);
+      const { keep, keepFrom, keepNear, stayUp, margin, hoverHeld, reserveWeight, caution } = styleOf(t.faction, foes[0].faction, squad);
       const inShot = forced && forced.ids.includes(t.id) ? forced : null;
       let budget = spendable(game, t);
       // Keep points back for the second stage, from turn keepFrom on, and
@@ -557,7 +567,7 @@ export function createAI(side, seed, opts = {}) {
             launch: launching ? sp.launch : 0, launchAt: launching && bomb ? bomb.cell : -1 };
           if (inShot) order.swarmLead = inShot.lead;
           if (end.air !== t.air) order.air = end.air;
-          let score = scoreOrder(game, t, order, end, goal, gd, gdHere, foes, see, shareOf, urgency, threat, taker, know, opts.bombAware ?? true, 1, hover, extraDef, extraCM)
+          let score = scoreOrder(game, t, order, end, goal, gd, gdHere, foes, see, shareOf, urgency, threat * caution, taker, know, opts.bombAware ?? true, 1, hover, extraDef, extraCM)
             + dealt + killBonus + (launching && bomb ? bomb.value : 0);
           // Points held back for the second stage are worth the fire they
           // could dodge there: each one adds to the defence against every

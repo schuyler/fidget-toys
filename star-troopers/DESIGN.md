@@ -1351,6 +1351,104 @@ Terrans 3.41, Orrin 1.40, Vell 1.99; few maps, so rough.)
   measured: whether a map fair for the Orrin mirror is fair for Orrin
   against the Vell.
 
+### 20. Unmirrored terrain: what 19 measured, and what it left out
+
+The owner wants unsymmetric maps with a typical lean of 7 points or less
+and no badly skewed ones (#185). Before choosing a route, this checks
+what 19's numbers are numbers *of*: 19 played one CPU (Hard) in mirror
+matches only. Lighter, swarms on, seeds from 90000, 20 games a map (20
+each way round for a pairing).
+
+**Hard and Easy on the same maps** (`fairness.js 240 20 p=mirror:0 out=`,
+with `cpu=easy`; `jitter.js 240 20 j=8 out=`; `rotate.js 240 20 out=`;
+then `map-pairs.js` on the two files for the lean in common):
+
+| Maps | Hard | Easy | In common |
+|---|---|---|---|
+| Unmirrored | 19 | 13 | 13 (73% of it) |
+| Jittered, j=8 | 14 | 9 | 10 (74%) |
+| Jittered, j=1 (from 19) | 13 | 5 | about 5 (40%) |
+| Point-symmetric (`rotate.js`) | 14.5 | 5 | 6 (50%) |
+
+- **Unmirrored terrain really is unfair.** Both CPUs lean on it and
+  mostly on the same maps, so that part of 19 stands.
+- **"A cliff, not a dial" was Hard alone.** On maps that are nearly
+  symmetric, Easy leans about 5 points. For Easy it's a dial: 3, 5, 9,
+  13 from mirrored to unmirrored.
+- **Hard leans on maps that are fair by construction.** `rotate.js`
+  turns the top half through 180 degrees instead of mirroring it, so the
+  two sides have the same map but for the last cell of each odd row (the
+  offset layout isn't exactly symmetric under rotation; those 12 cells
+  are left clear). Side 0 wins 50% overall, and Hard still leans 14.5
+  points map by map (Terrans 12, Orrin 13, Vell 17) to Easy's 5 (8, 0,
+  5). A guess, not tested: Hard's tie-breaks were made mirror-symmetric
+  (`reflect`), not rotation-symmetric, and it plays the same plan every
+  game, so a left-right difference repeats. So some 12 points of what
+  Hard reports on a near-fair map is Hard's own. Rotated maps aren't a
+  candidate for the game (the owner doesn't want symmetric maps); this
+  is a check on the instrument.
+
+**The Terran CPU's caution** (#160; `fairness.js 120 20 p=mirror:0
+faction=terrans ai=caution:x`):
+
+| Caution | 1 (the mirror match's) | 0.6 | 0.3 |
+|---|---|---|---|
+| Terran mirror, lean | 21 | 16 | 15 |
+
+- **About a quarter of the Terrans' lean is their caution.**
+  `threatNextTurn` is all or nothing on line of sight, so one forest
+  cell turns a hex from deadly to safe for a squad that minds it. At 0.6
+  the Terrans lean as the others do (Orrin 17, Vell 17 on the same
+  maps). That's why 19's curated pool kept so few Terran maps; it isn't
+  why unmirrored maps lean.
+- The same maps lean 75% the same way at 1 and 0.6, 51% at 1 and 0.3.
+
+**A map's lean depends on who's playing it.** The same 120 unmirrored
+maps, Hard: each faction's mirror match (`faction=`), and two pairings
+played both ways round (`pairing=terrans,orrin`), where a map's skew is
+side 0's share over both ways, so the factions' own balance cancels:
+
+| | Lean |
+|---|---|
+| Terrans v Orrin | 17 (Easy 13.5; 88% in common) |
+| Terrans v Vell | 12 |
+| Terrans v Orrin, mirrored maps (the check) | 0 |
+
+| The same maps in | Lean in common |
+|---|---|
+| Terrans v Orrin, and the Terran mirror | 90% |
+| Terrans v Orrin, and the Orrin mirror | 68% |
+| Terran mirror, and the Orrin mirror | 41% |
+| Terrans v Vell, and the Terran mirror | 42% |
+| Terrans v Vell, and the Vell mirror | none (−2%) |
+| Terran mirror, and the Vell mirror | none (−5%) |
+| Terrans v Orrin, and Terrans v Vell | 39% |
+
+- **Cross-faction games lean about as much as mirror matches,** in the
+  default pairing on both CPUs.
+- **The walkers read a map alike; the Vell read it their own way.** A
+  map that favors the bottom for the Terrans says nothing about which
+  side it favors for the Vell.
+- **So a pool has to be measured pairing by pairing.** 19's trial pool
+  was fair in mirror matches; that doesn't carry to the other pairings.
+
+**What this changes:**
+
+- The route is still a pool of measured maps, now pregenerated layouts
+  rather than seeds (a seed stops being the measured map when the
+  generator changes), measured for each of the six pairings on both
+  CPUs, with a second gate that drops any map outside 35–65% on fresh
+  games.
+- Two things should be settled before choosing maps with these CPUs:
+  where Hard's lean on symmetric maps comes from, and whether the
+  Terrans' caution (#160) changes first.
+- Not tried yet: repairing a leaning map (moving a victory hex towards
+  the side it disfavors) instead of throwing it away. 19 found that a
+  flipped map's lean reverses, and RULES.md records 8 points from a
+  flipped pair of hexes, so the lever exists; whether it's predictable
+  is the question.
+- The staged plan is #185.
+
 ## Names and ranks
 
 Presentation only; `src/names.js` holds the lists and nothing in the sim
@@ -1374,12 +1472,12 @@ what follows is our own reading of the setting:
 
 ## After this
 
-**A terrain layout that's fair without mirroring** (8 and 19 show that
-growing it at random over the whole field isn't: a 19-point lean, flight
-doesn't help, simple features of a map don't predict it, and moving
-mirrored terrain by a single cell gives most of it back). The open route
-is a curated pool of measured maps (19), which needs measuring across
-faction pairings before it could join the game. Then the Vell CPU (12: what's left of the balance is how it plays them),
+**Unsymmetric maps from a measured pool** (#185). Terrain grown at
+random over the whole field leans 13–19 points (8, 19, 20), no simple
+feature of a map predicts it, and a map's lean depends on the factions
+playing it. The route is pregenerated maps, each played many times for
+each pairing on both CPUs and kept if fair, after settling what the Hard
+CPU and the Terrans' caution add to the measurement (20). Then the Vell CPU (12: what's left of the balance is how it plays them),
 and swarms the original's way (#100), then shared cells (rebased, with the
 standoff it found on shared victory hexes fixed), then High Altitude and
 craters. The review against the 1977 Rules of Play turned up more:

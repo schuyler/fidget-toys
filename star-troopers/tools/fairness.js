@@ -11,6 +11,9 @@
 // Usage: node star-troopers/tools/fairness.js [maps] [gamesPerMap] [key=value ...]
 //   cpu=easy|hard, forces=lighter|standard, terrain=open|some|dense: browser settings; swarms=off: the feature flag
 //   faction=terrans|orrin|vell   one faction for every map (default: the three in turn)
+//   pairing=terrans,orrin        two factions instead of a mirror match: every map is played both
+//                                ways round (gamesPerMap each way), so the factions' own balance
+//                                cancels and what's left is how much the map favors side 0
 //   ai=opt:v,...   CPU options for both sides, e.g. ai=fly:0
 //   p=key:v,...    sim parameters, e.g. p=mirror:0 or p=mirror:0,mirrorHexes:0
 //   seed=N         first map's seed (default 90000)
@@ -28,20 +31,28 @@ import { paramsFor, DEFAULT_SETTINGS } from '../src/settings.js';
 
 const FACTIONS = ['terrans', 'orrin', 'vell'];
 
-/** Every game on one map; returns side 0's wins, side 1's wins and draws. */
+/**
+ * Every game on one map; returns side 0's wins, side 1's wins and draws.
+ * With a pairing, the map is played both ways round and `aWins` counts the
+ * first faction's wins (a draw is half).
+ */
 function playMap(/** @type {any} */ job) {
-  const { settings, seed, faction, games, ai, over, round = 0 } = job;
-  const out = { seed, faction, w0: 0, w1: 0, draws: 0, turns: 0 };
-  for (let k = round * games; k < (round + 1) * games; k++) {
-    const game = createGame({ ...paramsFor({ ...settings, you: faction, enemy: faction }, seed, { swarms: settings.swarms !== 'off' }), ...over });
-    game.rng = createRng((seed * 7919 + k * 104729 + 1) >>> 0);
-    const ais = [0, 1].map((side) => createAI(side, (seed * 31 + k * 977 + side * 7 + 1) >>> 0, { level: settings.cpu, ...ai }));
-    while (game.winner < 0) {
-      const x = ais[0].plan(game), y = ais[1].plan(game);
-      resolveTurn(game, game.troopers.map((t) => (t.side ? y : x)[t.id]));
+  const { settings, seed, faction, games, ai, over, round = 0, pairing } = job;
+  const out = { seed, faction, w0: 0, w1: 0, draws: 0, turns: 0, aWins: 0 };
+  const ways = pairing ? [pairing, [pairing[1], pairing[0]]] : [[faction, faction]];
+  for (let o = 0; o < ways.length; o++) {
+    for (let k = round * games; k < (round + 1) * games; k++) {
+      const kk = k + o * 1000; // the second way round gets its own dice and CPUs
+      const game = createGame({ ...paramsFor({ ...settings, you: ways[o][0], enemy: ways[o][1] }, seed, { swarms: settings.swarms !== 'off' }), ...over });
+      game.rng = createRng((seed * 7919 + kk * 104729 + 1) >>> 0);
+      const ais = [0, 1].map((side) => createAI(side, (seed * 31 + kk * 977 + side * 7 + 1) >>> 0, { level: settings.cpu, ...ai }));
+      while (game.winner < 0) {
+        const x = ais[0].plan(game), y = ais[1].plan(game);
+        resolveTurn(game, game.troopers.map((t) => (t.side ? y : x)[t.id]));
+      }
+      if (game.winner === DRAW) { out.draws++; out.aWins += 0.5; } else if (game.winner === 0) { out.w0++; if (o === 0) out.aWins++; } else { out.w1++; if (o === 1) out.aWins++; }
+      out.turns += game.last?.turn ?? 0;
     }
-    if (game.winner === DRAW) out.draws++; else if (game.winner === 0) out.w0++; else out.w1++;
-    out.turns += game.last?.turn ?? 0;
   }
   return out;
 }
@@ -79,11 +90,14 @@ if (!isMainThread) {
   let first = 90000, faction = '', out = '', round = 0, mapsFile = '';
   /** @type {Record<string, any>} */
   let ai = {}, over = {};
+  /** @type {string[] | null} */
+  let pairing = null;
   const settings = { ...DEFAULT_SETTINGS, cpu: 'hard' };
   for (const kv of args.slice(2)) {
     const [k, v] = kv.split('=');
     if (k === 'seed') first = Number(v);
     else if (k === 'faction') faction = v;
+    else if (k === 'pairing') { pairing = v.split(','); faction = pairing.join('-'); }
     else if (k === 'out') out = v;
     else if (k === 'round') round = Number(v);
     else if (k === 'maps') mapsFile = v;
@@ -93,8 +107,9 @@ if (!isMainThread) {
   }
   const picked = mapsFile ? JSON.parse((await import('node:fs')).readFileSync(mapsFile, 'utf8')).maps : null;
   const jobs = picked
-    ? picked.map((/** @type {any} */ m) => ({ settings, seed: m.seed, faction: m.faction, games, ai, over, round }))
-    : Array.from({ length: nMaps }, (_, m) => ({ settings, seed: first + m, faction: faction || FACTIONS[m % 3], games, ai, over, round }));
+    ? picked.map((/** @type {any} */ m) => ({ settings, seed: m.seed, faction: pairing ? faction : m.faction, games, ai, over, round, pairing }))
+    : Array.from({ length: nMaps }, (_, m) => ({ settings, seed: first + m, faction: faction || FACTIONS[m % 3], games, ai, over, round, pairing }));
+  const perMap = games * (pairing ? 2 : 1); // games on each map, both ways round with a pairing
   const threads = Math.min(availableParallelism(), 8);
   const chunks = Array.from({ length: threads }, (_, i) => jobs.filter((_, j) => j % threads === i));
   const results = (await Promise.all(chunks.map((c) => new Promise((resolve, reject) => {
@@ -103,7 +118,7 @@ if (!isMainThread) {
     w.on('error', reject);
   })))).flat();
 
-  if (out) (await import('node:fs')).writeFileSync(out, JSON.stringify({ settings, ai, over, games, maps: results }));
+  if (out) (await import('node:fs')).writeFileSync(out, JSON.stringify({ settings, ai, over, games: perMap, pairing, maps: results }));
   console.log(`settings: ${JSON.stringify({ cpu: settings.cpu, forces: settings.forces, swarms: settings.swarms ?? 'on', terrain: settings.terrain })}`
     + `${Object.keys(ai).length ? ` ai: ${JSON.stringify(ai)}` : ''}${Object.keys(over).length ? ` p: ${JSON.stringify(over)}` : ''}`);
   /** @type {Record<string, any>} */
@@ -112,12 +127,13 @@ if (!isMainThread) {
   for (const f of [...groups, 'all']) {
     const r = results.filter((m) => f === 'all' || m.faction === f);
     if (!r.length || (f === 'all' && groups.length === 1)) continue;
-    const s = spread(r, games);
+    const s = spread(r, perMap);
     const draws = r.reduce((a, m) => a + m.draws, 0), turns = r.reduce((a, m) => a + m.turns, 0);
     rows[f] = { maps: r.length, 'side 0': `${Math.round(100 * s.mean)}%`, 'spread vs chance': +s.index.toFixed(2),
       'lean (points)': Math.round(s.lean), 'maps 80/20 or worse': `${Math.round(100 * s.lopsided)}%`,
-      draws: `${Math.round((100 * draws) / (r.length * games))}%`, turns: +(turns / (r.length * games)).toFixed(1) };
+      draws: `${Math.round((100 * draws) / (r.length * perMap))}%`, turns: +(turns / (r.length * perMap)).toFixed(1) };
+    if (pairing) rows[f][`${pairing[0]} won`] = `${Math.round((100 * r.reduce((a, m) => a + m.aWins, 0)) / (r.length * perMap))}%`;
   }
   console.table(rows);
-  console.log(`${jobs.length} maps, ${games} games each. By chance alone the spread is 1.0, give or take about ${(Math.sqrt(2 / (jobs.length - 1))).toFixed(2)} (${(Math.sqrt(2 / (jobs.length / 3 - 1))).toFixed(2)} for a third of the maps).`);
+  console.log(`${jobs.length} maps, ${perMap} games each${pairing ? ` (${games} each way round)` : ''}. By chance alone the spread is 1.0, give or take about ${(Math.sqrt(2 / (jobs.length - 1))).toFixed(2)} (${(Math.sqrt(2 / (jobs.length / 3 - 1))).toFixed(2)} for a third of the maps).`);
 }

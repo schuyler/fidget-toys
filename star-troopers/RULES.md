@@ -670,6 +670,10 @@ None of this is in the first version, but it's the plan.
     points (4.0), and terrain that's mirrored except for clumps moved a
     cell or two leans 13–16. Unmirrored maps picked by playing them
     many times lean about 6 on fresh games, in mirror matches.
+    Measured again with the Easy CPU and across factions
+    (Measurements 20): Easy leans less than Hard, a map's lean depends
+    on the factions playing it, and the plan for unsymmetric maps is
+    #185.
   - So fairness here comes from symmetry. Variety comes from the
     terrain, which is new every game, and from where the hexes go.
   - With the current layouts, measured on the browser settings (200

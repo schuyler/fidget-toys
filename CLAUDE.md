@@ -103,7 +103,9 @@ the headless tool. Settings the player sees are the five presets in
   `star-troopers/DESIGN.md` keeps the reasoning and the measurements.
   `tools/versus.js` plays one CPU against another (e.g. `b=fly:0`, a
   walker), `tools/measure.js` reports balance, flying, range and sight,
-  and `tools/fairness.js` measures how much single maps lean to one side;
+  and `tools/fairness.js` measures how much single maps lean to one side
+  (`pairing=a,b` for two factions, each map both ways round; the plan for
+  unsymmetric maps is #185);
   all run on the browser settings, over worker threads, and take `p=` for
   tuning parameters (e.g. `p=mirror:0`, `p=airHold:2`).
 - The same determinism rule: `src/sim.js` (and `hex.js`, `rng.js`) use

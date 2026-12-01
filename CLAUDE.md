@@ -77,7 +77,7 @@ the headless tool. Settings the player sees are the five presets in
 - `// @ts-check` files: `sim.js`, `hex.js`, `rng.js`, `ai.js`, `lockstep.js`,
   `net.js`, and `multiplayer/room.js`, `relay.js`, `dice.js`, `lobby.js`, `netpanel.js`,
   `lockstep.js`, `broadcast.js`, `session.js`, `turns.js`; in Wooden Ships, `sim.js`, `ai.js`, `rng.js` and `net.js`; in `coreward-bound/`,
-  `sim.js`, `hex.js`, `rng.js`, `ai.js` and `net.js` (Star Troopers has its own list
+  `sim.js`, `hex.js`, `rng.js`, `ai.js`, `net.js` and `names.js` (Star Troopers has its own list
   below). Keep them type-clean.
 - Coreward Bound is being redesigned as a relic hunt (relics hidden
   around the galaxy, #49's neutrals, no respawns): the plan and its steps
@@ -123,7 +123,7 @@ the headless tool. Settings the player sees are the five presets in
   world comes from the seed (`worldFor`), so both players see the same one.
 - `// @ts-check` files: `sim.js`, `hex.js`, `rng.js`, `ai.js`, `plot.js`,
   `playback.js`, `settings.js`, `net.js`, `pixgeom.js`, `sprites.js`,
-  `backdrop.js`.
+  `backdrop.js`, `names.js`.
 - Online, each side's orders go through `src/net.js` (packed, then
   checked with `checkOrder` on arrival) and both devices run
   `resolveTurn` on the same orders (`test/net.test.js`).
@@ -188,6 +188,11 @@ the headless tool. Settings the player sees are the five presets in
 READMEs and user-facing docs follow the `schuyler-docs` style: lead with what
 the thing does, no marketing language, honest about rough edges. The repo is
 MIT licensed (`LICENSE`).
+
+Use American spelling everywhere (code, comments, docs, commit messages and
+in-game text: color, center, flavor, neighbor), except in anything Wooden
+Ships related, which keeps its own spelling. New and changed text follows
+this; existing text elsewhere is corrected as it's touched.
 
 The owner reviews all in-game copy. Any change to player-facing text in a
 game (How to play cards, settings, buttons, popovers, toasts, end

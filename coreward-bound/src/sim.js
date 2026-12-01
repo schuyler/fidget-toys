@@ -25,10 +25,14 @@ export const TECH_TYPES = ['Reach', 'Focus', 'Industry', 'Force'];
 export const TECH_EFFECTS = ['+1 safe range and sight', '+1 to scatter rolls', '+1 fleet built per settlement per turn', '+1 strength in combat and when taking settlements'];
 /** Tech names, six per type; a tech's id is its index here, its type is id / 6. */
 export const TECH_NAMES = [
-  'Long Sight', 'The Patient Map', 'Far Listening', 'Wide Chorus', 'Distant Kin', 'Star Atlas',
-  'Choral Navigation', 'Anchor Songs', 'Lattice Dreaming', 'Still Mind', 'The Narrow Way', 'True Naming',
-  'Borrowed Memory', 'Hive Yards', 'Seed Ships', 'The Long Harvest', 'Many Hands', 'Foundry Hymns',
-  'War Chants', 'Iron Will', 'Shared Fury', 'The Shield Song', 'Bright Lances', 'Stone Hearts',
+  // Reach
+  'Discontinuity Mapping', 'Gnostech Link Refinement', 'Range-Squared Compensation', 'Silverwolf Projection', 'Beacon-Referenced Navigation', 'Tac-Shift Cycling',
+  // Focus
+  'Telesthetic Calibration', 'Gnostech Telesymbiosis', 'Empathic Coupling', 'Telekinetic Damping', 'Symbol-Set Refinement', 'Phase-Differential Measurement',
+  // Industry
+  'Standardized Hull Tooling', 'Modular Teleship Assembly', 'Improved Gravity Sleds', 'Bionic Feedstock Cultivation', 'Pseudo-Organic Fabrication', 'Telesthetic Genealogy',
+  // Force
+  'Heissen Field Modulation', 'Orbital Ground Support', 'Low Energy Assault', 'Active Battle Dress', 'Android Auxiliary', 'Psionic Fist',
 ];
 export const techType = (/** @type {number} */ id) => (id / 6) | 0;
 

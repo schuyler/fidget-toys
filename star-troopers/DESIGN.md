@@ -890,6 +890,27 @@ Orrin v Terrans and the mirrors stay within 43–55 throughout.
   it). The forces table isn't re-measured yet: swarms the original's way
   (#100) change how the Vell play, so the forces wait for that.
 
+## Names and ranks
+
+Presentation only; `src/names.js` holds the lists and nothing in the sim
+reads them. A trooper's name comes from its faction, side and place in the
+squad, so both devices show the same one and nothing extra goes over the
+wire. The sources give no ground-force ranks and no L'Chal-Dah names, so
+what follows is our own reading of the setting:
+
+- **Terrans:** a surname, with Sgt. or Lt. for a leader and Pvt. or Spc.
+  for the rest (both ranks in a slot are used, by place in the squad).
+- **Orrin:** a short hyphenated name, with Provost for a leader and
+  Guardian for the rest. Invented, as are the names.
+- **Vell:** a serial (digit, letter, digit, e.g. `Vell 3A7`) and no rank.
+  The Rame have no leaders and no individual identity (StarSoldier 16.22).
+- In a mirror match the second side starts halfway down the list, so the
+  squads share as few names as the list allows. Names are unique inside a
+  squad, and the Vell never share a serial.
+- The roster chips show only the trooper's number. The selection bar shows
+  the rank and name in the side's color, with a star: gold for a leader,
+  silver under command, dark gray with an outline out of command.
+
 ## After this
 
 **A terrain layout that's fair without mirroring** (8 shows that growing

@@ -13,8 +13,11 @@
 // the audio engine (about 1 LSB of 16-bit). COMPARE=<dir> compares each
 // render with an earlier one, allowing it to arrive a few ms late (the shared
 // chain's compressor looks ahead 6 ms): it reports that delay, the largest
-// sample difference at it and the change in level, and the run fails above
-// 2 LSB.
+// sample difference at it and the change in level, and the run fails if either
+// is out of tolerance (see TOLERANCE_* below).
+//
+// The stub reports the context as running, so this can't see a sound dropped
+// because a real context isn't (Safari while suspended or interrupted).
 const { chromium } = require('playwright');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -23,7 +26,11 @@ const BASE = process.env.BASE ?? 'http://127.0.0.1:8765/dot-swarm/';
 const [dir = 'sound-samples', ...only] = process.argv.slice(2);
 const SEED = process.env.SEED === 'random' ? null : Number(process.env.SEED ?? 1);
 const COMPARE = process.env.COMPARE;
-const TOLERANCE = 2; // LSB of 16-bit samples
+if (COMPARE && SEED === null) { console.error('COMPARE needs a seed: leave SEED unset or give a number'); process.exit(2); }
+// A render may differ from the reference by 2 LSB of 16-bit samples, or 0.05%
+// of its peak if that is more (a gain such as VOLUME is rounded), and by
+// 0.1 dB in level.
+const TOLERANCE_LSB = 2, TOLERANCE_REL = 0.0005, TOLERANCE_DB = 0.1;
 let failed = false;
 
 // Each scene: seconds long and events [t, name, ...args], as main.js calls them.
@@ -48,6 +55,9 @@ const SCENES = {
     events: [[0.3, 'count'], [1.3, 'count'], [2.3, 'count'], [3.1, 'go']],
   },
 };
+
+/** A peak as a 16-bit sample value. @param {number} peak 0–1 */
+const ref32767 = (peak) => peak * 32767;
 
 /**
  * Compares two of this tool's WAVs, allowing the second to be a little later
@@ -152,9 +162,10 @@ function compareWavs(a, b) {
     if (COMPARE) {
       const ref = path.join(COMPARE, `${name}.wav`);
       const d = fs.existsSync(ref) ? compareWavs(wavBytes, fs.readFileSync(ref)) : null;
+      const off = d !== null && (d.max > Math.max(TOLERANCE_LSB, TOLERANCE_REL * ref32767(b64.peak)) || Math.abs(d.db) > TOLERANCE_DB);
       note += d === null ? ', COMPARE: no matching render'
-        : `, delay ${d.lag} samples, max diff ${d.max} LSB, level ${d.db >= 0 ? '+' : ''}${d.db.toFixed(2)} dB${d.max > TOLERANCE ? ' (DIFFERS)' : ''}`;
-      if (d === null || d.max > TOLERANCE) failed = true;
+        : `, delay ${d.lag} samples, max diff ${d.max} LSB, level ${d.db >= 0 ? '+' : ''}${d.db.toFixed(2)} dB${off ? ' (DIFFERS)' : ''}`;
+      if (d === null || off) failed = true;
     }
     console.log(`${name}: ${wav} (${scene.secs} s, ${note})`);
   }

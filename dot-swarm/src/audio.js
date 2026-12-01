@@ -9,8 +9,8 @@ import { createPageAudio } from '../../synth/page.js';
  * The master gain that keeps Dot Swarm at the level it had before it used the
  * shared output chain, measured with tools/sound-sampler.cjs. The chain's
  * trim (0.6) and make-up (1.25) come to 0.75, and the compressor adds its own
- * automatic make-up gain, which the Web Audio spec requires: about 1.343 at
- * these levels. So 0.6 / (0.75 × 1.343).
+ * automatic make-up gain, which the Web Audio spec requires: about 1.343, set
+ * by its threshold, knee and ratio, not by the signal. So 0.6 / (0.75 × 1.343).
  */
 const VOLUME = 0.596;
 

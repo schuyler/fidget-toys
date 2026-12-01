@@ -6,10 +6,15 @@
 // duck. A game's audio.js builds its own sounds on top. Presentation only:
 // nothing here touches a game's state.
 //
-// Works on any BaseAudioContext, so a sampler can render offline. The order
-// of the Math.random calls at construction (white, brown, the echo) is part
-// of the contract: wooden-ships/tools/sound-sampler.cjs seeds Math.random and
-// compares renders, so reordering them changes every sample.
+// Works on any BaseAudioContext, so a sampler can render offline. The noise
+// buffers (white, brown) and the echo are built on first use, since a game
+// that only plays tones shouldn't pay for them (about 1.8 MB and a few tens
+// of ms on a phone's first tap). Each draws from Math.random as it is built,
+// and the samplers (wooden-ships/tools/sound-sampler.cjs and
+// dot-swarm/tools/sound-sampler.cjs) seed Math.random and compare renders, so
+// the order they are built in is part of a game's sound: Wooden Ships reads
+// `white`, `brown` and `echoIn` in that order when it is created, as it
+// always built them. Changing that order changes every sample.
 
 /**
  * @param {BaseAudioContext} ctx
@@ -32,10 +37,14 @@ export function createCore(ctx, out) {
     if (peak > 0) for (let i = 0; i < d.length; i++) d[i] /= peak;
     return b;
   }
-  const white = noiseBuffer(3, (_i, w) => w);
+  /** @type {AudioBuffer|null} */
+  let whiteBuf = null;
+  /** @type {AudioBuffer|null} */
+  let brownBuf = null;
+  const getWhite = () => (whiteBuf ??= noiseBuffer(3, (_i, w) => w));
   // brown: integrated white, leaky so it doesn't wander off; all rumble
   let last = 0;
-  const brown = noiseBuffer(3, (_i, w) => (last = (last + 0.02 * w) * 0.997));
+  const getBrown = () => (brownBuf ??= noiseBuffer(3, (_i, w) => (last = (last + 0.02 * w) * 0.997)));
 
   /** A looping noise source, started at a random point so layers don't line up. @param {AudioBuffer} buf */
   function loop(buf) {
@@ -68,21 +77,24 @@ export function createCore(ctx, out) {
   }
 
   // --- Buses -------------------------------------------------------------
-  // Everything goes through a compressor so a broadside on top of surf
-  // doesn't clip. The bed has its own gain so menus can fade it out, and an
-  // echo (a generated room: a few seconds of decaying, darkening noise) gives
-  // the guns their roll across open water.
+  // Everything goes through a compressor so loud sounds on top of a bed
+  // don't clip. The bed has its own gain so menus can fade it out, and an
+  // echo (a generated room: a couple of seconds of decaying, darkening
+  // noise) can give a sound a roll across open space.
   const comp = ctx.createDynamicsCompressor();
   // a safety limiter, not a leveler: compressing harder turned a whole
-  // broadside's mix down ~8 dB (mostly on the guns' sub-bass), canceling
-  // the ducking and burying the part of the boom a small speaker plays
+  // Wooden Ships broadside's mix down ~8 dB (mostly on the guns' sub-bass),
+  // canceling the ducking and burying the part of the boom a small speaker
+  // plays. Note the compressor also applies its own automatic make-up gain
+  // (the Web Audio spec requires one), about 1.343 for these settings, and
+  // delays what passes through it by its 6 ms lookahead.
   comp.threshold.value = -6;
   comp.knee.value = 4;
   comp.ratio.value = 12;
   comp.attack.value = 0.001;
   comp.release.value = 0.2;
-  // headroom: everything comes in ~4.4 dB down, so the guns pass under the
-  // limiter rather than being flattened by it, and goes back up after
+  // headroom: everything comes in ~4.4 dB down, so loud sounds pass under
+  // the limiter rather than being flattened by it, and goes back up after
   const trim = gain(0.6);
   trim.connect(comp);
   const makeup = gain(1.25);
@@ -90,10 +102,11 @@ export function createCore(ctx, out) {
   const sfx = gain(1);
   sfx.connect(trim);
   const bedBus = gain(0);
-  // the bed's rumble below ~60 Hz is felt more than heard, and muddies the guns
+  // the bed's rumble below ~60 Hz is felt more than heard, and muddies the
+  // one-off sounds
   const bedHp = filter('highpass', 60);
-  // ducking: a gun drops the bed for a moment, so the blast sits on top of
-  // the wind, sea and surf even on a small speaker that can't play its bass
+  // ducking: a loud one-off (a gun) drops the bed for a moment, so it sits on
+  // top of the bed even on a small speaker that can't play its bass
   const duck = gain(1);
   bedBus.connect(duck).connect(bedHp).connect(trim);
   /** Duck the bed at `at` seconds from now, to `floor` (0–1) of its level. @param {number} at @param {number} floor */
@@ -103,26 +116,33 @@ export function createCore(ctx, out) {
     duck.gain.setTargetAtTime(floor, t, 0.008);
     duck.gain.setTargetAtTime(1, t + 0.15, 0.25); // back over ~three quarters of a second
   }
-  const echo = ctx.createConvolver();
-  {
-    const len = Math.round(sr * 1.8);
-    const ir = ctx.createBuffer(2, len, sr);
-    for (let ch = 0; ch < 2; ch++) {
-      const d = ir.getChannelData(ch);
-      let lp = 0;
-      for (let i = 0; i < len; i++) {
-        const t = i / sr;
-        // a gap, then a wash of reflections that fades and loses its top
-        const env = t < 0.04 ? 0 : Math.exp(-t * 3.2);
-        const k = 0.7 * Math.exp(-t * 1.5) + 0.1; // brighter early, as real tails keep some 150 Hz–1 kHz
-        lp += k * (Math.random() * 2 - 1 - lp);
-        d[i] = lp * env;
+  /** @type {GainNode|null} */
+  let echoSend = null;
+  /** The echo's input: send a sound here, at some level, for its roll. Built on first use. */
+  const getEchoIn = () => {
+    if (echoSend) return echoSend;
+    const echo = ctx.createConvolver();
+    {
+      const len = Math.round(sr * 1.8);
+      const ir = ctx.createBuffer(2, len, sr);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = ir.getChannelData(ch);
+        let lp = 0;
+        for (let i = 0; i < len; i++) {
+          const t = i / sr;
+          // a gap, then a wash of reflections that fades and loses its top
+          const env = t < 0.04 ? 0 : Math.exp(-t * 3.2);
+          const k = 0.7 * Math.exp(-t * 1.5) + 0.1; // brighter early, as real tails keep some 150 Hz–1 kHz
+          lp += k * (Math.random() * 2 - 1 - lp);
+          d[i] = lp * env;
+        }
       }
+      echo.buffer = ir;
     }
-    echo.buffer = ir;
-  }
-  const echoIn = gain(0.5);
-  echoIn.connect(echo).connect(sfx);
+    echoSend = gain(0.5);
+    echoSend.connect(echo).connect(sfx);
+    return echoSend;
+  };
 
   // --- One-off building blocks -----------------------------------------------
   /**
@@ -136,7 +156,7 @@ export function createCore(ctx, out) {
   function noise(o) {
     const t = ctx.currentTime + (o.at ?? 0);
     const src = ctx.createBufferSource();
-    src.buffer = o.buf ?? white;
+    src.buffer = o.buf ?? getWhite();
     src.playbackRate.value = o.rate ?? 1;
     const f = filter(o.type ?? 'lowpass', o.f0, o.q);
     if (o.f1 && o.f1 !== o.f0) f.frequency.exponentialRampToValueAtTime(o.f1, t + (o.sweep ?? o.dur));
@@ -171,7 +191,10 @@ export function createCore(ctx, out) {
   }
 
   return {
-    ctx, sr, rand, clamp01, noiseBuffer, white, brown, loop, filter, gain, panner,
-    noise, tone, sfx, echoIn, bedBus, duckBed,
+    ctx, sr, rand, clamp01, noiseBuffer, loop, filter, gain, panner,
+    noise, tone, sfx, bedBus, duckBed,
+    get white() { return getWhite(); },
+    get brown() { return getBrown(); },
+    get echoIn() { return getEchoIn(); },
   };
 }

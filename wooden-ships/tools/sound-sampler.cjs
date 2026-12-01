@@ -25,6 +25,7 @@ const BASE = process.env.BASE ?? 'http://127.0.0.1:8765/wooden-ships/';
 const [dir = 'sound-samples', ...only] = process.argv.slice(2);
 const SEED = process.env.SEED === 'random' ? null : Number(process.env.SEED ?? 1);
 const COMPARE = process.env.COMPARE;
+if (COMPARE && SEED === null) { console.error('COMPARE needs a seed: leave SEED unset or give a number'); process.exit(2); }
 const TOLERANCE = 2; // LSB of 16-bit samples
 let failed = false;
 
@@ -123,8 +124,9 @@ const SCENES = {
   for (const [name, scene] of Object.entries(SCENES)) {
     if (only.length && !only.includes(name)) continue;
     // A fresh page per scene: scenes sharing one page rendered `shore`
-    // differently from run to run (about a third of full runs), so state
-    // carried between scenes matters even though each is reseeded.
+    // differently from run to run (about a third of full runs, old code too)
+    // even with each scene reseeded. The cause isn't known; fresh pages made
+    // it stop (every full run since matched).
     const page = await browser.newPage();
     page.on('pageerror', (e) => console.error('page error:', e.message));
     // A blank page at the game's URL, so ./src/audio.js still resolves but

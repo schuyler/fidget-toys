@@ -32,6 +32,8 @@ const MAX_DELAY = 1.5;
  * @param {AudioNode} out
  */
 export function createSynth(ctx, out) {
+  // white, brown and echoIn are built when first read, in this order: keep it,
+  // or the sampler's seeded renders (see synth/core.js) stop matching
   const { rand, clamp01, white, brown, loop, filter, gain, panner, noise, tone, sfx, echoIn, bedBus, duckBed } = createCore(ctx, out);
 
   // Soft clipping for the guns' body: adds harmonics, so a 50 Hz thud is

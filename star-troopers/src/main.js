@@ -392,6 +392,8 @@ function tap(/** @type {number} */ cell) {
     if (setDrafts(plot.fireAt(game, drafts, u.id, foe.id, Math.max(1, points)))) openPopover({ kind: 'fire', target: foe.id });
     return;
   }
+  // A popover is open: a tap on the board outside it only dismisses it, never orders a move.
+  if (pop) { closePopover(); return; }
   const path = u ? draftOf(u).path : [];
   if (u && path.length && cell === path[path.length - 1]) { closePopover(); cancelMove(u); return; } // its destination again: cancel the move
   if (u && heightFor(u, cell) !== null) { closePopover(); dropUnit(u.id, cell); return; }

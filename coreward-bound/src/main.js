@@ -669,9 +669,8 @@ function renderPanel() {
     if (lines.length) parts.push(`<hr>${lines.map((l) => `<div class="row">${l}</div>`).join('')}`);
     if (o === YOU) {
       const cards = g.civs[YOU].offer.map((tech, i) => {
-        const cost = researchCost(g, YOU, tech);
         const why = opts.research[i];
-        return `<button class="tech" data-act="research" data-pick="${i}" ${why ? 'disabled' : ''} title="${why ?? ''}"><b>${TECH_NAMES[tech]}</b><i>${TECH_TYPES[techType(tech)]}: ${TECH_EFFECTS[techType(tech)]}</i><i>Costs ${cost} fleet${cost > 1 ? 's' : ''} here</i></button>`;
+        return `<button class="tech" data-act="research" data-pick="${i}" ${why ? 'disabled' : ''} title="${why ?? ''}"><b>${TECH_NAMES[tech]}</b><i>${TECH_TYPES[techType(tech)]}: ${TECH_EFFECTS[techType(tech)]}</i></button>`;
       }).join('');
       const costs = [...new Set(g.civs[YOU].offer.map((tech) => researchCost(g, YOU, tech)))].sort((a, b) => a - b);
       parts.push(`<details ${researchOpen ? 'open' : ''}><summary class="why">Research (${costs.join('–')} ${ICONS.fleet})</summary><div class="techs">${cards}</div></details>`);

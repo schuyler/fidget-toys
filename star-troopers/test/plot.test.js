@@ -1,25 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createGame, cellAt, idle, checkOrder, pathCost, preview, blastCells, landChance, meanBlastShock, los, spendable,
+  createGame, cellAt, idle, checkOrder, pathCost, preview, resolveTurn, blastCells, landChance, meanBlastShock, los, spendable,
   coverValue, BLAST, FOREST, URBAN, BROKEN, MOUNTAIN, LAKE, DEFAULTS,
 } from '../src/sim.js';
 import { createGrid, hexDist } from '../src/hex.js';
 import {
   unitsFor, budget, used, free, reachable, route, visibleEnemies, setDestination, setFire, adjust,
-  shotPreview, bombPreview, repeatLast, bombAt, ordersFor, lastFor, setHeight, moveOf, endHeight,
+  shotPreview, bombPreview, repeatLast, bombAt, ordersFor, setHeight, moveOf, endHeight,
+  swarmMates, shotOf, swarmShot, toggleMate, adjustShot, cancelShot, fireAt, inShot,
 } from '../src/plot.js';
 
 // The playtest rules (R2), two stages a turn.
 const RULES = { command: 1 };
 const C = (col, row) => cellAt(createGrid(DEFAULTS.width, DEFAULTS.height), col, row);
 const make = (troopers, extra = {}, params = {}) => createGame({ ...RULES, ...params }, { troopers, ...extra });
-const unitOf = (game, id) => /** @type {any} */ (unitsFor(game, game.troopers[id].side).find((u) => u.ids.includes(id)));
+const unitOf = (game, id) => /** @type {any} */ (unitsFor(game, game.troopers[id].side).find((u) => u.id === id));
 const draft = (o = {}) => ({ ...idle(), ...o });
 
-/** Every member's order is legal. */
+/** The order is legal. */
 function legal(game, unit, d) {
-  for (const id of unit.ids) assert.equal(checkOrder(game, game.troopers[id], d), null, `trooper ${id}: ${JSON.stringify(d)}`);
+  assert.equal(checkOrder(game, game.troopers[unit.id], d), null, `trooper ${unit.id}: ${JSON.stringify(d)}`);
 }
 
 /** Every simple path from `start` of up to `n` steps (brute force, for checking route()). */
@@ -45,8 +46,8 @@ test('R12: each trooper is its own unit, Vell with swarms on included (nobody st
   const g = make([
     { side: 0, cell: C(3, 15), faction: 'vell' }, { side: 0, cell: C(4, 15), faction: 'vell' }, { side: 1, cell: C(6, 3) },
   ], {}, { swarm: 1, faction0: 'vell' });
-  assert.deepEqual(unitsFor(g, 0), [{ lead: 0, ids: [0], cell: C(3, 15), air: false }, { lead: 1, ids: [1], cell: C(4, 15), air: false }]);
-  assert.deepEqual(unitsFor(g, 1), [{ lead: 2, ids: [2], cell: C(6, 3), air: false }]);
+  assert.deepEqual(unitsFor(g, 0), [{ id: 0, cell: C(3, 15), air: false }, { id: 1, cell: C(4, 15), air: false }]);
+  assert.deepEqual(unitsFor(g, 1), [{ id: 2, cell: C(6, 3), air: false }]);
 });
 
 // ---- Selection: move range and sight (R5) ----
@@ -209,10 +210,9 @@ test('cover is the original\'s terrain value: clear 1, forest 3, urban 6, broken
 
 test('R8: a single trooper\'s shot preview is the sim\'s preview', () => {
   const g = make([{ side: 0, cell: C(6, 14) }, { side: 1, cell: C(6, 8) }], { terrain: [[C(6, 8), FOREST]] });
-  const p = shotPreview(g, unitOf(g, 0), 1, 5);
+  const p = shotPreview(g, [0], 1, 5);
   const s = preview(g, g.troopers[0], g.troopers[1], 5);
-  assert.deepEqual({ attack: p.attack, defence: p.defence, shock: p.shock, cancel: p.cancel }, s);
-  assert.deepEqual(p.victims, [1]);
+  assert.deepEqual(p, s);
 });
 
 
@@ -283,7 +283,7 @@ test('R9: every helper and adjustment produces legal orders, in a busy random po
     const g = createGame({ ...RULES, seed, faction0: 'vell', faction1: 'orrin', squad0: 6, squad1: 4, swarm: seed % 2 });
     for (const u of unitsFor(g, 0)) {
       const foes = visibleEnemies(g, u);
-      const ds = [draft({ dodge: 2, overwatch: 2 }), bombAt(g, u, draft(), g.troopers[unitsFor(g, 1)[0].lead].cell)];
+      const ds = [draft({ dodge: 2, overwatch: 2 }), bombAt(g, u, draft(), g.troopers[unitsFor(g, 1)[0].id].cell)];
       if (foes.length) ds.push(setFire(g, u, draft(), foes[0], 99));
       for (const d of ds.filter(Boolean)) {
         legal(g, u, d);
@@ -339,4 +339,134 @@ test('a flyer sees and shoots over forest at another flyer, not at someone under
   const g = make([{ side: 0, cell: C(6, 14), air: true }, { side: 1, cell: C(6, 10) }, { side: 1, cell: C(8, 10), air: true }],
     { terrain: [[C(6, 12), FOREST], [C(7, 12), FOREST], [C(7, 13), FOREST], [C(6, 13), FOREST]] });
   assert.deepEqual(visibleEnemies(g, unitOf(g, 0)), [2]);
+});
+
+// ---- Swarm shots (RULES.md, Swarms) ----
+
+const G = createGrid(DEFAULTS.width, DEFAULTS.height);
+const nbrs = (c) => [0, 1, 2, 3, 4, 5].map((k) => G.nbr[c * 6 + k]).filter((n) => n >= 0);
+/** A triangle a, b, c round (6, 12), and d touching b and c (a diamond). */
+const TRI = (() => {
+  const a = C(6, 12), b = nbrs(a)[0], c = nbrs(a).find((n) => hexDist(G, n, b) === 1);
+  const d = nbrs(b).find((n) => n !== a && hexDist(G, n, c) === 1);
+  return { a, b, c, d };
+})();
+/** Four flying Vell in a diamond (0 a, 1 b, 2 c, 3 d) and an Orrin (4) in sight of all of them. */
+const swarmGame = (extra = {}, params = {}) => make([
+  { side: 0, cell: TRI.a, faction: 'vell', air: true }, { side: 0, cell: TRI.b, faction: 'vell', air: true },
+  { side: 0, cell: TRI.c, faction: 'vell', air: true }, { side: 0, cell: TRI.d, faction: 'vell', air: true },
+  { side: 1, cell: C(6, 5), faction: 'orrin' },
+], extra, { swarm: 1, faction0: 'vell', faction1: 'orrin', ...params });
+/** Apply changed drafts (null: the draft goes). */
+const apply = (drafts, changes) => {
+  assert.equal(typeof changes, 'object', `refused: ${changes}`);
+  const out = new Map(drafts);
+  for (const [id, d] of changes) if (d) out.set(id, d); else out.delete(id);
+  return out;
+};
+/** Every draft is a legal order, and the swarm shots resolve as plotted. */
+const allLegal = (g, drafts) => { for (const [id, d] of drafts) legal(g, unitOf(g, id), d); };
+
+test('swarm shots: swarmMates are the Vell in a swarm with a trooper, where they stand', () => {
+  const g = swarmGame();
+  assert.deepEqual(swarmMates(g, 0), [1, 2]);
+  assert.deepEqual(swarmMates(g, 1), [0, 2, 3]);   // in both swarms of the diamond
+  assert.deepEqual(swarmMates(g, 4), []);
+  assert.deepEqual(swarmMates(swarmGame({}, { swarm: 0 }), 1), []);
+});
+
+test('swarm shots: tapping mates adds them; the shot\'s points split evenly between the shooters, rounding up', () => {
+  const g = swarmGame();
+  let drafts = new Map([[0, draft({ target: 4, fire: 5, dodge: 1 })]]);
+  drafts = apply(drafts, toggleMate(g, drafts, 0, 1));
+  // 5 points, two shooters: 3 each, and nobody dodges
+  assert.deepEqual(shotOf(drafts, 1), { lead: 0, ids: [0, 1], target: 4, points: 3 });
+  assert.deepEqual([drafts.get(0).dodge, drafts.get(0).fire, drafts.get(1).fire, drafts.get(1).swarmLead], [0, 3, 3, 0]);
+  allLegal(g, drafts);
+  drafts = apply(drafts, toggleMate(g, drafts, 0, 2));
+  assert.deepEqual(shotOf(drafts, 0), { lead: 0, ids: [0, 1, 2], target: 4, points: 2 });   // 6 between 3
+  allLegal(g, drafts);
+  // The sim pools them: one shot of 2 x Aim 4 x 3.
+  const played = swarmGame();
+  const out = resolveTurn(played, ordersFor(played, 0, drafts)).shots.filter((x) => x.kind === 'fire' && x.to === 4);
+  assert.deepEqual(out.map((x) => [x.from, x.attack]), [[0, 24]]);
+  // Tapping one again takes it out: 6 between 2.
+  drafts = apply(drafts, toggleMate(g, drafts, 0, 1));
+  assert.deepEqual(shotOf(drafts, 0), { lead: 0, ids: [0, 2], target: 4, points: 3 });
+  assert.equal(drafts.has(1), false, 'a mate with nothing else plotted has no draft left');
+  // The last mate out: the lead fires those points alone.
+  drafts = apply(drafts, toggleMate(g, drafts, 0, 2));
+  assert.equal(shotOf(drafts, 0), null);
+  assert.deepEqual([drafts.get(0).fire, inShot(drafts.get(0))], [6, false]);
+  allLegal(g, drafts);
+});
+
+test('swarm shots: refused for a mate not in one swarm with the others, out of sight, or without points; none without a shot', () => {
+  const g = swarmGame({ terrain: [] });
+  let drafts = new Map([[1, draft({ target: 4, fire: 4 })]]);
+  assert.equal(toggleMate(g, new Map(), 1, 0), 'target');
+  drafts = apply(drafts, toggleMate(g, drafts, 1, 0));
+  assert.equal(toggleMate(g, drafts, 1, 3), 'swarm');   // a and d don't touch
+  assert.equal(swarmShot(g, drafts, [1, 4], 4, 2), 'swarm');
+  // A mate already spending its points elsewhere can't join.
+  const busy = new Map([...drafts, [2, draft({ overwatch: 6 })]]);
+  assert.equal(toggleMate(g, busy, 1, 2), 'points');
+  // Out of sight: the mate on the ground behind a forest.
+  const hid = swarmGame({ terrain: [[TRI.c, FOREST]] });
+  hid.troopers[2].air = false;
+  let d2 = new Map([[0, draft({ target: 4, fire: 4 })]]);
+  assert.equal(toggleMate(hid, d2, 0, 2), 'sight');
+});
+
+test('swarm shots: more or less for each shooter, within what the poorest can spare; the lead cancelling takes everyone\'s shot', () => {
+  const g = swarmGame();
+  let drafts = new Map([[0, draft({ target: 4, fire: 2 })], [1, draft({ overwatch: 3 })]]);
+  drafts = apply(drafts, toggleMate(g, drafts, 0, 1));
+  drafts = apply(drafts, toggleMate(g, drafts, 0, 2));
+  assert.equal(shotOf(drafts, 0).points, 1);
+  drafts = apply(drafts, adjustShot(g, drafts, 0, 5));
+  assert.equal(shotOf(drafts, 0).points, 3);     // trooper 1 has 3 in overwatch
+  drafts = apply(drafts, adjustShot(g, drafts, 0, -9));
+  assert.equal(shotOf(drafts, 0).points, 1);     // at least 1
+  allLegal(g, drafts);
+  // dodge and fire can't be changed one trooper at a time
+  assert.equal(adjust(g, unitOf(g, 1), drafts.get(1), 'dodge', 1), drafts.get(1));
+  assert.equal(adjust(g, unitOf(g, 1), drafts.get(1), 'fire', 1), drafts.get(1));
+  // a mate cancelling leaves the others' shot
+  const left = apply(drafts, cancelShot(g, drafts, 2));
+  assert.deepEqual(shotOf(left, 0).ids, [0, 1]);
+  // the lead cancelling takes everyone's
+  const gone = apply(drafts, cancelShot(g, drafts, 0));
+  assert.equal(gone.has(0), false);
+  assert.equal(gone.has(2), false);
+  assert.deepEqual([gone.get(1).fire, gone.get(1).overwatch, inShot(gone.get(1))], [0, 3, false]);
+});
+
+test('swarm shots: aiming a shooter elsewhere takes it out of the swarm shot; at the same target it stays', () => {
+  const g = swarmGame();
+  let drafts = new Map([[0, draft({ target: 4, fire: 6 })]]);
+  drafts = apply(drafts, toggleMate(g, drafts, 0, 1));
+  drafts = apply(drafts, toggleMate(g, drafts, 0, 2));
+  assert.deepEqual(fireAt(g, drafts, 1, 4, 6).size, 0);
+  // the target is the only enemy; put a second one in sight
+  const g2 = make([...g.troopers.map((t) => ({ side: t.side, cell: t.cell, faction: t.faction, air: t.air })), { side: 1, cell: C(8, 5), faction: 'orrin' }],
+    {}, { swarm: 1, faction0: 'vell', faction1: 'orrin' });
+  const moved = apply(drafts, fireAt(g2, drafts, 1, 5, 6));
+  assert.deepEqual(shotOf(moved, 0).ids, [0, 2]);
+  assert.deepEqual([moved.get(1).target, moved.get(1).fire, inShot(moved.get(1))], [5, 6, false]);
+  allLegal(g2, moved);
+});
+
+test('swarm shots: helpers keep shooters\' orders legal (no dodge from Bomb at, a move, or a height change)', () => {
+  const g = swarmGame();
+  let drafts = new Map([[0, draft({ target: 4, fire: 2 })]]);
+  drafts = apply(drafts, toggleMate(g, drafts, 0, 1));
+  const u = unitOf(g, 0);
+  const d = drafts.get(0);
+  for (const nd of [bombAt(g, u, d, C(6, 5)), setHeight(g, u, d, false), setDestination(g, u, d, C(3, 12)), adjust(g, u, d, 'overwatch', 2)]) {
+    assert.ok(nd);
+    assert.equal(nd.dodge, 0);
+    assert.equal(nd.swarmLead, 0);
+    legal(g, u, nd);
+  }
 });

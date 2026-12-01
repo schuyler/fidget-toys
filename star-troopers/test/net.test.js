@@ -9,8 +9,11 @@ import { createSimultaneous } from '../../multiplayer/turns.js';
 const wire = (m) => JSON.parse(JSON.stringify(m));
 
 test('checkDeal takes a well-formed deal and refuses anything else', () => {
-  const deal = { seed: 123, settings: { ...DEFAULT_SETTINGS, you: 'vell', clock: 'off' } };
+  const deal = { seed: 123, settings: { ...DEFAULT_SETTINGS, you: 'vell', clock: 'off' }, swarms: true };
   assert.deepEqual(checkDeal(wire(deal)), deal);
+  assert.deepEqual(checkDeal(wire({ ...deal, swarms: false })), { ...deal, swarms: false });
+  assert.equal(checkDeal({ seed: 1, settings: DEFAULT_SETTINGS }), null, 'the swarms flag always goes with the deal');
+  assert.equal(checkDeal({ seed: 1, settings: DEFAULT_SETTINGS, swarms: 'off' }), null);
   assert.equal(checkDeal(null), null);
   assert.equal(checkDeal({ seed: -1, settings: DEFAULT_SETTINGS }), null);
   assert.equal(checkDeal({ seed: 1.5, settings: DEFAULT_SETTINGS }), null);
@@ -51,9 +54,9 @@ test('swarm shots travel: two devices play Vell mirrors with swarms on, swarm sh
   let shots = 0;
   // Games until one has swarm shots in it (they're rare), every one checked.
   for (let seed = 1; seed <= 40 && !shots; seed++) {
-    const deal = { seed, settings: { ...DEFAULT_SETTINGS, you: 'vell', enemy: 'vell', forces: 'standard', swarms: 'on' } };
+    const deal = { seed, settings: { ...DEFAULT_SETTINGS, you: 'vell', enemy: 'vell', forces: 'standard' } };
     const games = [0, 1].map(() => createGame(paramsFor(deal.settings, deal.seed)));
-    const ais = [0, 1].map((side) => createAI(side, 7 + side, { swarmPlan: 1 }));
+    const ais = [0, 1].map((side) => createAI(side, 7 + side));
     for (let k = 1; games[0].winner < 0 && k < 200; k++) {
       const packed = [0, 1].map((s) => wire(packOrders(games[s], s, ais[s].plan(games[s]))));
       shots += packed.flatMap((x) => Object.values(x)).filter((o) => o.swarmLead !== undefined).length;

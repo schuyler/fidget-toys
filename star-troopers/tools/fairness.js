@@ -9,7 +9,7 @@
 // (game.rng, after the map is made) and the two CPUs.
 //
 // Usage: node star-troopers/tools/fairness.js [maps] [gamesPerMap] [key=value ...]
-//   cpu=easy|hard, forces=lighter|standard, swarms=off|on, terrain=open|some|dense: browser settings
+//   cpu=easy|hard, forces=lighter|standard, terrain=open|some|dense: browser settings; swarms=off: the feature flag
 //   faction=terrans|orrin|vell   one faction for every map (default: the three in turn)
 //   ai=opt:v,...   CPU options for both sides, e.g. ai=fly:0
 //   p=key:v,...    sim parameters, e.g. p=mirror:0 or p=mirror:0,mirrorHexes:0
@@ -30,7 +30,7 @@ function playMap(/** @type {any} */ job) {
   const { settings, seed, faction, games, ai, over } = job;
   const out = { seed, faction, w0: 0, w1: 0, draws: 0, turns: 0 };
   for (let k = 0; k < games; k++) {
-    const game = createGame({ ...paramsFor({ ...settings, you: faction, enemy: faction }, seed), ...over });
+    const game = createGame({ ...paramsFor({ ...settings, you: faction, enemy: faction }, seed, { swarms: settings.swarms !== 'off' }), ...over });
     game.rng = createRng((seed * 7919 + k * 104729 + 1) >>> 0);
     const ais = [0, 1].map((side) => createAI(side, (seed * 31 + k * 977 + side * 7 + 1) >>> 0, { level: settings.cpu, ...ai }));
     while (game.winner < 0) {
@@ -94,7 +94,7 @@ if (!isMainThread) {
     w.on('error', reject);
   })))).flat();
 
-  console.log(`settings: ${JSON.stringify({ cpu: settings.cpu, forces: settings.forces, swarms: settings.swarms, terrain: settings.terrain })}`
+  console.log(`settings: ${JSON.stringify({ cpu: settings.cpu, forces: settings.forces, swarms: settings.swarms ?? 'on', terrain: settings.terrain })}`
     + `${Object.keys(ai).length ? ` ai: ${JSON.stringify(ai)}` : ''}${Object.keys(over).length ? ` p: ${JSON.stringify(over)}` : ''}`);
   /** @type {Record<string, any>} */
   const rows = {};

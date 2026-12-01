@@ -1,12 +1,13 @@
 // @ts-check
 // Drafting orders in the interface. Everything here is a pure function of
 // the game and a draft: nothing mutates the game, and every draft returned
-// is a legal order for each trooper in its unit (or null, for "can't").
-// See RULES.md, Controls.
+// is a legal order for its trooper (or null, for "can't"). A swarm shot
+// spans several troopers' drafts, so its helpers take all the drafts and
+// return the ones that change. See RULES.md, Controls.
 
 import {
-  living, spendable, moveCost, enterCost, flyCost, los, occupants, canShare, idle, defenceOf, meanFireShock, cancelDodge,
-  dodgeValue, halfDodge, blastCells, meanBlastShock, landChance, BLAST,
+  living, spendable, moveCost, enterCost, flyCost, los, occupants, idle, defenceOf, meanFireShock, cancelDodge,
+  dodgeValue, halfDodge, blastCells, meanBlastShock, landChance, swarmsOf, BLAST,
 } from './sim.js';
 import { hexDist } from './hex.js';
 
@@ -14,33 +15,23 @@ import { hexDist } from './hex.js';
 /** @typedef {import('./sim.js').Trooper} Trooper */
 /** @typedef {import('./sim.js').Order} Order */
 /**
- * One counter on the board: a trooper, or a Vell swarm sharing a cell, which
- * is plotted once for all its members. `air`: it's flying (a swarm's
- * members are always at one height).
- * @typedef {{ lead: number, ids: number[], cell: number, air: boolean }} Unit
+ * One counter on the board: a trooper (nobody stacks, so one to a cell),
+ * where it stands at the start of the stage. `air`: it's flying.
+ * @typedef {{ id: number, cell: number, air: boolean }} Unit
  */
 
-/** A side's units, in trooper order. A swarm is led by its lowest id. */
+/** A side's units, in trooper order. */
 export function unitsFor(/** @type {Game} */ game, /** @type {number} */ side) {
-  const mine = living(game, side);
-  /** @type {Unit[]} */
-  const out = [];
-  const done = new Set();
-  for (const t of mine) {
-    if (done.has(t.id)) continue;
-    const group = game.params.swarm ? mine.filter((m) => m === t || (m.cell === t.cell && canShare(game, [t, m]))) : [t];
-    for (const m of group) done.add(m.id);
-    out.push({ lead: t.id, ids: group.map((m) => m.id), cell: t.cell, air: t.air });
-  }
-  return out;
+  return living(game, side).map((t) => ({ id: t.id, cell: t.cell, air: t.air }));
 }
 
-const members = (/** @type {Game} */ game, /** @type {Unit} */ u) => u.ids.map((id) => game.troopers[id]);
-
-/** Points the unit can spend this stage: its most-hurt member's. */
+/** Points the unit can spend this stage. */
 export function budget(/** @type {Game} */ game, /** @type {Unit} */ u) {
-  return Math.min(...members(game, u).map((t) => spendable(game, t)));
+  return spendable(game, game.troopers[u.id]);
 }
+
+/** Is this draft part of a swarm shot? */
+export const inShot = (/** @type {Order} */ d) => (d.swarmLead ?? -1) >= 0;
 
 /** The height a draft ends the stage at. */
 export function endHeight(/** @type {Unit} */ u, /** @type {Order} */ d) {
@@ -63,13 +54,11 @@ export function free(/** @type {Game} */ game, /** @type {Unit} */ u, /** @type 
 }
 
 /**
- * Can the unit move into this cell, at the height it moves at? Not where
- * others stand, unless they could all share at that height (a swarm).
- * @param {Game} game @param {Unit} u @param {number} cell @param {boolean} air
+ * Can the unit move into this cell? Not where anyone else stands.
+ * @param {Game} game @param {Unit} u @param {number} cell
  */
-function passable(game, u, cell, air) {
-  const others = occupants(game, cell).filter((o) => !u.ids.includes(o.id));
-  return !others.length || canShare(game, [...members(game, u).map((m) => ({ ...m, air })), ...others]);
+function passable(game, u, cell) {
+  return occupants(game, cell).every((o) => o.id === u.id);
 }
 
 /**
@@ -90,16 +79,16 @@ function search(game, u, limit, tie, toAir) {
     if (flyCost(game.params, 0, !u.air) > limit) most = -1;
     else { most = 0; while (most < game.grid.N && flyCost(game.params, most + 1, !u.air) <= limit) most++; }
   }
-  const r = searchBy(game, u, most, tie, step, flying);
+  const r = searchBy(game, u, most, tie, step);
   if (flying) for (let c = 0; c < r.cost.length; c++) if (r.cost[c] >= 0) r.cost[c] = flyCost(game.params, r.cost[c], !u.air);
   return r;
 }
 
 /**
  * @param {Game} game @param {Unit} u @param {number} limit @param {(cell: number) => number} tie
- * @param {(from: number, to: number) => number} step @param {boolean} air  the height it moves at
+ * @param {(from: number, to: number) => number} step
  */
-function searchBy(game, u, limit, tie, step, air) {
+function searchBy(game, u, limit, tie, step) {
   const N = game.grid.N;
   const key = new Float64Array(N).fill(Infinity);
   const cost = new Int32Array(N).fill(-1);
@@ -116,7 +105,7 @@ function searchBy(game, u, limit, tie, step, air) {
     doneCell[c] = 1;
     for (let d = 0; d < 6; d++) {
       const n = game.grid.nbr[c * 6 + d];
-      if (n < 0 || doneCell[n] || !passable(game, u, n, air)) continue;
+      if (n < 0 || doneCell[n] || !passable(game, u, n)) continue;
       const nc = cost[c] + step(c, n);
       if (nc > limit) continue;
       // points dominate; the tie-break never adds up to a whole point
@@ -138,7 +127,7 @@ export function reachable(game, u, maxCost, toAir = u.air) {
 
 /** Is a cell in sight of any living enemy of this unit, if it's there at this height? */
 function exposed(/** @type {Game} */ game, /** @type {Unit} */ u, /** @type {number} */ cell, /** @type {boolean} */ air) {
-  const side = game.troopers[u.lead].side;
+  const side = game.troopers[u.id].side;
   return living(game, 1 - side).some((f) => los(game, f.cell, cell, f.air, air));
 }
 
@@ -165,7 +154,7 @@ export function route(game, u, dest, toAir = u.air) {
 
 /** Enemies the unit can see from where it stands (and so can shoot this stage). */
 export function visibleEnemies(/** @type {Game} */ game, /** @type {Unit} */ u) {
-  const side = game.troopers[u.lead].side;
+  const side = game.troopers[u.id].side;
   return living(game, 1 - side).filter((f) => los(game, u.cell, f.cell, u.air, f.air)).map((f) => f.id);
 }
 
@@ -226,21 +215,30 @@ export function setHeight(game, u, d, air) {
 }
 
 /**
- * Aim at an enemy with up to `points`, within the free points. null if the
- * unit can't see it.
+ * Aim at an enemy with up to `points`, within the free points: a shot of
+ * its own (out of any swarm shot; see leaveShot). null if the unit can't
+ * see it.
  * @param {Game} game @param {Unit} u @param {Order} d @param {number} target @param {number} points
  * @returns {Order | null}
  */
 export function setFire(game, u, d, target, points) {
   if (!visibleEnemies(game, u).includes(target)) return null;
-  const base = { ...d, target, fire: 0 };
+  const base = plain({ ...d, target, fire: 0 });
   return { ...base, fire: Math.max(0, Math.min(points, free(game, u, base))) };
+}
+
+/** A draft without a swarm shot's lead. */
+function plain(/** @type {Order} */ d) {
+  const out = { ...d };
+  delete out.swarmLead;
+  return out;
 }
 
 /**
  * Change one task's points by `delta`, within 0 and the free points. Fire
  * needs a target first; a launch needs a cell, and steps between nothing
- * and the minimum launch.
+ * and the minimum launch. In a swarm shot, fire changes only through
+ * adjustShot, and dodge not at all (swarm shooters don't dodge).
  * @param {Game} game @param {Unit} u @param {Order} d
  * @param {'fire'|'dodge'|'overwatch'|'launch'} key @param {number} delta
  * @returns {Order}
@@ -248,6 +246,7 @@ export function setFire(game, u, d, target, points) {
 export function adjust(game, u, d, key, delta) {
   const room = free(game, u, d);
   if (key === 'fire' && d.target < 0) return d;
+  if ((key === 'fire' || key === 'dodge') && inShot(d)) return d;
   if (key === 'launch') {
     const cur = d.launch ?? 0;
     const min = game.params.minLaunch;
@@ -263,36 +262,182 @@ export function adjust(game, u, d, key, delta) {
 }
 
 /**
- * What a shot would do if the target stood still and didn't dodge. A swarm
- * of three fires one pooled shot at three times the attack; a pair fires
- * two shots. Fire hits everyone in the target's cell, so the expected loss
- * is summed over them. `cancel` is the dodge that would make the target
- * itself unhittable.
- * @param {Game} game @param {Unit} u @param {number} targetId @param {number} points
+ * What a shot would do if the target stood still and didn't dodge: one
+ * trooper's, or a swarm shot's (`shooters`, lead first, each putting in
+ * `points`: one shot of points x Aim x shooters, from the lead's cell).
+ * `cancel` is the dodge that would make the target unhittable.
+ * @param {Game} game @param {number[]} shooters @param {number} targetId @param {number} points
  */
-export function shotPreview(game, u, targetId, points) {
-  const shooter = game.troopers[u.lead];
+export function shotPreview(game, shooters, targetId, points) {
+  const lead = game.troopers[shooters[0]];
   const target = game.troopers[targetId];
-  const n = u.ids.length;
-  const shots = n === 3 ? 1 : n;
-  const attack = points * shooter.aim * (n === 3 ? 3 : 1);
-  const victims = occupants(game, target.cell);
-  let shock = 0;
-  for (const v of victims) shock += shots * meanFireShock(game.params, attack, defenceOf(game, v, shooter.cell, null));
-  const defence = defenceOf(game, target, shooter.cell, null);
-  return { attack, defence, shock, cancel: cancelDodge(attack, defence, target.aim), victims: victims.map((v) => v.id) };
+  const attack = points * lead.aim * shooters.length;
+  const defence = defenceOf(game, target, lead.cell, null);
+  return { attack, defence, shock: meanFireShock(game.params, attack, defence), cancel: cancelDodge(attack, defence, target.aim) };
+}
+
+// ---- Swarm shots (RULES.md, Swarms) ----
+// The lead's draft and each mate's carry the same target, the same points
+// and `swarmLead` (the lead's id); none of them dodges. Who is in a swarm
+// is fixed for the whole of plotting (where everyone stands), and so is
+// who can see whom.
+
+/** The Vell in a swarm with this trooper, where they stand (not itself), in id order. */
+export function swarmMates(/** @type {Game} */ game, /** @type {number} */ id) {
+  const t = game.troopers[id];
+  return [...new Set(swarmsOf(game, t).flat())].filter((m) => m !== t).map((m) => m.id).sort((a, b) => a - b);
+}
+
+/**
+ * The swarm shot a trooper's draft is in: its lead, everyone in it (lead
+ * first, then by id), the target and the points each puts in. null if none.
+ * @param {Map<number, Order>} drafts @param {number} id
+ */
+export function shotOf(drafts, id) {
+  const d = drafts.get(id);
+  if (!d || !inShot(d)) return null;
+  const lead = /** @type {number} */ (d.swarmLead);
+  const l = drafts.get(lead);
+  if (!l || l.swarmLead !== lead) return null;
+  const rest = [...drafts].filter(([k, o]) => k !== lead && o.swarmLead === lead).map(([k]) => k).sort((a, b) => a - b);
+  return { lead, ids: [lead, ...rest], target: l.target, points: l.fire };
+}
+
+/** A draft that does nothing at all (it can go). */
+function empty(/** @type {Unit} */ u, /** @type {Order} */ d) {
+  return !d.path.length && !d.fire && !d.dodge && !d.overwatch && !(d.launch ?? 0) && (d.air ?? u.air) === u.air;
+}
+
+/**
+ * Most points each of these could put into one shot: the free points of the
+ * poorest, counting none in fire or dodge (and the shot cap, if any).
+ * @param {Game} game @param {number[]} ids @param {Map<number, Order>} drafts @param {number} target
+ */
+function spare(game, ids, drafts, target) {
+  let most = Infinity;
+  for (const id of ids) {
+    const u = unitOf(game, id);
+    most = Math.min(most, free(game, u, { ...(drafts.get(id) ?? idle()), target, fire: 0, dodge: 0 }));
+  }
+  return game.params.maxShot > 0 ? Math.min(most, game.params.maxShot) : most;
+}
+
+const unitOf = (/** @type {Game} */ game, /** @type {number} */ id) => {
+  const t = game.troopers[id];
+  return { id, cell: t.cell, air: t.air };
+};
+
+/**
+ * Plot a swarm shot: `ids` (the lead first, two or three of one swarm, every
+ * one in sight of the target) each put `points` into one shot at `target`,
+ * cut to what the poorest can spare, and stop dodging. Anyone who was in
+ * this lead's shot and isn't now loses their shot. Returns the drafts that
+ * change (null: that draft goes, having nothing left in it), or a reason it
+ * can't: 'swarm' (not all in one swarm), 'sight', 'points'.
+ * @param {Game} game @param {Map<number, Order>} drafts @param {number[]} ids @param {number} target @param {number} points
+ * @returns {Map<number, Order|null> | 'swarm' | 'sight' | 'points'}
+ */
+export function swarmShot(game, drafts, ids, target, points) {
+  const lead = ids[0];
+  const group = ids.map((id) => game.troopers[id]);
+  if (ids.length < 2 || ids.length > 3 || new Set(ids).size !== ids.length) return 'swarm';
+  if (!swarmsOf(game, group[0]).some((sw) => group.every((m) => sw.includes(m)))) return 'swarm';
+  const foe = game.troopers[target];
+  if (!foe || foe.down || !group.every((m) => los(game, m.cell, foe.cell, m.air, foe.air))) return 'sight';
+  const each = Math.min(points, spare(game, ids, drafts, target));
+  if (each < 1) return 'points';
+  /** @type {Map<number, Order|null>} */
+  const out = new Map();
+  for (const id of shotOf(drafts, lead)?.ids ?? []) if (!ids.includes(id)) out.set(id, dropShot(game, id, drafts));
+  for (const id of ids) out.set(id, { ...(drafts.get(id) ?? idle()), target, fire: each, dodge: 0, swarmLead: lead });
+  return out;
+}
+
+/** A trooper's draft with its shot taken out (null if nothing's left in it). */
+function dropShot(/** @type {Game} */ game, /** @type {number} */ id, /** @type {Map<number, Order>} */ drafts) {
+  const d = plain({ ...(drafts.get(id) ?? idle()), target: -1, fire: 0 });
+  return empty(unitOf(game, id), d) ? null : d;
+}
+
+/**
+ * Add a mate to the lead's shot, or take one out. The shot's points (each
+ * one's share, added up) stay the same, split evenly among the shooters
+ * now, rounding up. Taking out the last mate leaves the lead firing those
+ * points alone. Returns the drafts that change, or why it can't (as
+ * swarmShot, or 'target' if the lead has no shot).
+ * @param {Game} game @param {Map<number, Order>} drafts @param {number} lead @param {number} mate
+ * @returns {Map<number, Order|null> | 'swarm' | 'sight' | 'points' | 'target'}
+ */
+export function toggleMate(game, drafts, lead, mate) {
+  const d = drafts.get(lead);
+  if (!d || d.target < 0 || d.fire <= 0) return 'target';
+  const shot = shotOf(drafts, lead);
+  const ids = shot ? shot.ids : [lead];
+  const total = d.fire * ids.length;
+  const next = ids.includes(mate) ? ids.filter((id) => id !== mate) : [...ids, mate];
+  if (next.length === 1) {
+    /** @type {Map<number, Order|null>} */
+    const out = new Map([[mate, dropShot(game, mate, drafts)]]);
+    const base = plain({ ...d, fire: 0 });
+    out.set(lead, { ...base, fire: Math.min(total, free(game, unitOf(game, lead), base)) });
+    return out;
+  }
+  return swarmShot(game, drafts, next, d.target, Math.ceil(total / next.length));
+}
+
+/**
+ * Each shooter's points in the lead's swarm shot, changed by `delta`: at
+ * least 1, at most what the poorest can spare.
+ * @param {Game} game @param {Map<number, Order>} drafts @param {number} lead @param {number} delta
+ * @returns {Map<number, Order|null>}
+ */
+export function adjustShot(game, drafts, lead, delta) {
+  const shot = shotOf(drafts, lead);
+  if (!shot) return new Map();
+  const r = swarmShot(game, drafts, shot.ids, shot.target, Math.max(1, shot.points + delta));
+  return typeof r === 'string' ? new Map() : r;
+}
+
+/**
+ * Take a trooper's shot away. The lead of a swarm shot takes everyone's
+ * with it; a mate leaves the shot to the others (toggleMate).
+ * @param {Game} game @param {Map<number, Order>} drafts @param {number} id
+ * @returns {Map<number, Order|null>}
+ */
+export function cancelShot(game, drafts, id) {
+  const shot = shotOf(drafts, id);
+  if (shot && shot.lead !== id) {
+    const r = toggleMate(game, drafts, shot.lead, id);
+    if (typeof r !== 'string') return r;
+  }
+  return new Map((shot ? shot.ids : [id]).map((m) => [m, dropShot(game, m, drafts)]));
+}
+
+/**
+ * Aim a trooper at an enemy (tapping it): its own shot of up to `points`,
+ * out of any swarm shot it was in (cancelShot). A trooper already in a
+ * swarm shot at that enemy stays in it. Returns the drafts that change,
+ * or null if it can't see the enemy.
+ * @param {Game} game @param {Map<number, Order>} drafts @param {number} id @param {number} target @param {number} points
+ * @returns {Map<number, Order|null> | null}
+ */
+export function fireAt(game, drafts, id, target, points) {
+  const shot = shotOf(drafts, id);
+  if (shot && shot.target === target) return new Map();
+  const u = unitOf(game, id);
+  if (!visibleEnemies(game, u).includes(target)) return null;
+  const out = shot ? cancelShot(game, drafts, id) : new Map();
+  const d = out.has(id) ? out.get(id) ?? idle() : drafts.get(id) ?? idle();
+  out.set(id, setFire(game, u, d, target, points));
+  return out;
 }
 
 /** Where each of a side's troopers will end the stage, by its draft (or where it stands). */
 function plannedEnds(/** @type {Game} */ game, /** @type {number} */ side, /** @type {Map<number, Order>} */ drafts) {
-  /** @type {{t: Trooper, end: number, dodge: number, half: boolean}[]} */
-  const out = [];
-  for (const u of unitsFor(game, side)) {
-    const d = drafts.get(u.lead);
-    const end = d && d.path.length ? d.path[d.path.length - 1] : u.cell;
-    for (const t of members(game, u)) out.push({ t, end, dodge: d ? d.dodge : 0, half: halfDodge(t, d) });
-  }
-  return out;
+  return living(game, side).map((t) => {
+    const d = drafts.get(t.id);
+    return { t, end: d && d.path.length ? d.path[d.path.length - 1] : t.cell, dodge: d ? d.dodge : 0, half: halfDodge(t, d) };
+  });
 }
 
 /**
@@ -303,7 +448,7 @@ function plannedEnds(/** @type {Game} */ game, /** @type {number} */ side, /** @
  * @param {Game} game @param {Unit} u @param {number} cell @param {number} points @param {Map<number, Order>} drafts
  */
 export function bombPreview(game, u, cell, points, drafts) {
-  const shooter = game.troopers[u.lead];
+  const shooter = game.troopers[u.id];
   const cells = blastCells(game, cell);
   const dist = new Map(cells.map((c) => [c.cell, c.dist]));
   let cm = 0, friendly = false;
@@ -322,7 +467,8 @@ export function bombPreview(game, u, cell, points, drafts) {
 /**
  * Bomb at a cell, keeping the move, shot and overwatch already plotted: the
  * fewest points that land it if nobody dodges near it (or all it has), and
- * whatever's left into dodge. null if there aren't enough points for a launch.
+ * whatever's left into dodge (left free in a swarm shot, where nobody
+ * dodges). null if there aren't enough points for a launch.
  * @param {Game} game @param {Unit} u @param {Order} d @param {number} cell
  * @returns {Order | null}
  */
@@ -331,18 +477,18 @@ export function bombAt(game, u, d, cell) {
   const avail = free(game, u, base);
   const min = game.params.minLaunch;
   if (avail < min) return null;
-  const aim = game.troopers[u.lead].aim;
+  const aim = game.troopers[u.id].aim;
   const rating = Math.ceil(hexDist(game.grid, u.cell, cell) / 5);
   let k = avail;
   for (let p = min; p <= avail; p++) if (aim * p - rating >= 0) { k = p; break; }
-  return { ...base, launch: k, dodge: avail - k };
+  return { ...base, launch: k, dodge: inShot(d) ? 0 : avail - k };
 }
 
 /**
  * Repeat last orders: the same target (if it's still there and in sight),
  * fire, dodge and overwatch, without the move; launch points (and fire at a
- * lost target) go into dodge. Shrunk to fit: dodge first, then overwatch,
- * then fire.
+ * lost target) go into dodge. A swarm shot comes back as the trooper's own
+ * shot. Shrunk to fit: dodge first, then overwatch, then fire.
  * @param {Game} game @param {Unit} u @param {Order} last
  * @returns {Order}
  */
@@ -365,30 +511,17 @@ export function repeatLast(game, u, last) {
 }
 
 /**
- * Orders for a whole side, indexed by trooper id: each unit's draft copied
- * to every member; null (idle) where there's no draft.
+ * Orders for a whole side, indexed by trooper id; null (idle) where there's
+ * no draft.
  * @param {Game} game @param {number} side @param {Map<number, Order>} drafts
  * @returns {(Order|null)[]}
  */
 export function ordersFor(game, side, drafts) {
   /** @type {(Order|null)[]} */
   const out = game.troopers.map(() => null);
-  for (const u of unitsFor(game, side)) {
-    const d = drafts.get(u.lead);
-    if (d) for (const id of u.ids) out[id] = { ...d, path: d.path.slice() };
+  for (const t of living(game, side)) {
+    const d = drafts.get(t.id);
+    if (d) out[t.id] = { ...d, path: d.path.slice() };
   }
   return out;
-}
-
-/**
- * A unit's last committed orders, found by any member (main stores them
- * under every member), so they survive a swarm's lead going down.
- * @param {Map<number, Order>} last @param {Unit} u
- */
-export function lastFor(last, u) {
-  for (const id of u.ids) {
-    const d = last.get(id);
-    if (d) return d;
-  }
-  return undefined;
 }

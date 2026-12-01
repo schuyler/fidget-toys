@@ -47,6 +47,26 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await ctx.close();
   }
 
+  // 1b. Settings show only what matters: no turn clock for a CPU game, no CPU
+  // level online, where the dialog's button makes the room.
+  {
+    const { p, ctx } = await open({ width: 390, height: 780 });
+    const shown = (name) => p.$eval(`#lbl-${name}`, (e) => !e.closest('.row').hidden);
+    const button = () => p.$eval('#settings button[value="apply"]', (e) => e.textContent);
+    await p.click('#start-settings');
+    check(await shown('cpu') && !(await shown('clock')) && (await button()) === 'New game', 'CPU game settings: CPU shown, no turn clock, New game');
+    await p.click('#settings button[value="cancel"]');
+    await p.waitForTimeout(100);
+    check(await p.$('#start[open]') !== null, 'Cancel goes back to the start menu');
+    await p.click('#start-online');
+    check(!(await shown('cpu')) && await shown('clock') && (await button()) === 'Play online', 'online settings: turn clock shown, no CPU, Play online');
+    await p.click('label:has(input[name="clock"][value="60"])');
+    await p.click('#settings button[value="apply"]');
+    await p.waitForTimeout(300);
+    check(await p.$('#lobby[open]') !== null, 'Play online in settings opens the lobby');
+    await ctx.close();
+  }
+
   // 2. The map scrolls by dragging empty ground, and zooms out to the whole board (R4).
   {
     const vp = { width: 390, height: 780 };
@@ -86,7 +106,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const s0 = await dbg(p);
     const u = s0.units[0];
     const openPopover = async () => {
-      await p.click(`.unit-chip[data-lead="${u.lead}"]`);
+      await p.click(`.unit-chip[data-id="${u.id}"]`);
       const pos = await at(p, u.cell);
       await p.mouse.click(pos[0], pos[1]);
       await p.waitForTimeout(30);
@@ -116,7 +136,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     }
     // Empty ground out of reach does nothing: the trooper stays selected.
     {
-      await p.click(`.unit-chip[data-lead="${u.lead}"]`);
+      await p.click(`.unit-chip[data-id="${u.id}"]`);
       const s = await dbg(p);
       const taken = new Set([...s.units.map((x) => x.cell), ...s.enemies.map((x) => x.cell)]);
       const reach = new Set(s.reach);
@@ -131,7 +151,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
         await p.mouse.click(pos[0], pos[1]);
         await p.mouse.click(pos[0], pos[1]);
         await p.waitForTimeout(30);
-        check((await dbg(p)).selected === u.lead, 'tapping empty ground out of reach keeps the trooper selected');
+        check((await dbg(p)).selected === u.id, 'tapping empty ground out of reach keeps the trooper selected');
       }
     }
     await ctx.close();
@@ -158,7 +178,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
         await p.mouse.click(pos[0], pos[1]);
         await p.waitForTimeout(30);
         const s1 = await dbg(p);
-        check(s1.selected === u.lead && s1.reach.length > 0 && s1.pop === null, `tapping a trooper selects it and shows its move range (${s1.reach.length} cells)`);
+        check(s1.selected === u.id && s1.reach.length > 0 && s1.pop === null, `tapping a trooper selects it and shows its move range (${s1.reach.length} cells)`);
         // and a popover never outlives a change of selection
         await p.mouse.click(pos[0], pos[1]);
         await p.waitForTimeout(30);
@@ -179,8 +199,8 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
         await p.waitForTimeout(30);
         check(await popHidden(), 'tapping the selected trooper again still closes its popover');
         await reopen();
-        const other = s0.units.find((x) => x.lead !== u.lead);
-        await p.click(`.unit-chip[data-lead="${other.lead}"]`);
+        const other = s0.units.find((x) => x.id !== u.id);
+        await p.click(`.unit-chip[data-id="${other.id}"]`);
         await p.waitForTimeout(30);
         check(await p.$eval('#popover', (e) => e.hidden), 'changing the selection closes the popover');
         tapped = true;
@@ -195,13 +215,13 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
       if (s.phase !== 'plot') { await p.waitForTimeout(150); continue; }
       for (const u of s.units) {
         // select by its chip (which also scrolls it into view), then by tapping it
-        await p.click(`.unit-chip[data-lead="${u.lead}"]`);
+        await p.click(`.unit-chip[data-id="${u.id}"]`);
         await p.waitForTimeout(30);
         s = await dbg(p);
-        if (s.selected === u.lead && s.reach.length > 0) selectedOk++;
+        if (s.selected === u.id && s.reach.length > 0) selectedOk++;
         const here = await at(p, u.cell);
         // even units: tap the reachable cell nearest the centre row; odd units: dodge from the popover
-        if (u.lead % 2 === 0) {
+        if (u.id % 2 === 0) {
           let best = null, bestScore = Infinity;
           for (const c of s.reach) {
             if (c === u.cell) continue;
@@ -213,13 +233,13 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
           if (best) {
             await p.mouse.click(best[0], best[1]);
             await p.waitForTimeout(30);
-            if ((await dbg(p)).units.find((x) => x.lead === u.lead).done) {
+            if ((await dbg(p)).units.find((x) => x.id === u.id).done) {
               moved++;
               if (moved === 1) {
                 // tapping the destination again cancels the move; tapping it once more plots it again
                 await p.mouse.click(best[0], best[1]);
                 await p.waitForTimeout(30);
-                cancelled = !(await dbg(p)).units.find((x) => x.lead === u.lead).done;
+                cancelled = !(await dbg(p)).units.find((x) => x.id === u.id).done;
                 await p.mouse.click(best[0], best[1]);
                 await p.waitForTimeout(30);
                 // and so does Cancel move in its popover
@@ -229,7 +249,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
                 if (btn && !(await btn.isDisabled())) {
                   await btn.click();
                   await p.waitForTimeout(30);
-                  cancelledPop = !(await dbg(p)).units.find((x) => x.lead === u.lead).done
+                  cancelledPop = !(await dbg(p)).units.find((x) => x.id === u.id).done
                     && !!(await p.$('#popover button[data-act="nomove"][disabled]'));
                 }
                 await p.mouse.click(here[0], here[1]); // close the popover
@@ -248,7 +268,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
             if (await p.$(more)) {
               await p.click(more); await p.click(more); // the popover redraws after each
               await p.waitForTimeout(30);
-              if ((await dbg(p)).units.find((x) => x.lead === u.lead).done) dodged++;
+              if ((await dbg(p)).units.find((x) => x.id === u.id).done) dodged++;
             }
             await p.mouse.click(here[0], here[1]); // a third tap closes it
             await p.waitForTimeout(30);
@@ -256,7 +276,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
         }
         // shoot at the first enemy it can see
         s = await dbg(p);
-        if (s.selected !== u.lead) { await p.click(`.unit-chip[data-lead="${u.lead}"]`); s = await dbg(p); }
+        if (s.selected !== u.id) { await p.click(`.unit-chip[data-id="${u.id}"]`); s = await dbg(p); }
         const foe = s.enemies.find((e) => e.visible);
         if (foe) {
           const pos = await at(p, foe.cell);
@@ -358,19 +378,19 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const pa = await at(p, a.cell), pb = await at(p, b.cell);
     await tapAt(pa, 12);
     s = await dbg(p);
-    check(s.selected === a.lead && !s.units.find((u) => u.lead === a.lead).done, 'a tap that wanders 12 px selects the trooper and gives it no orders');
+    check(s.selected === a.id && !s.units.find((u) => u.id === a.id).done, 'a tap that wanders 12 px selects the trooper and gives it no orders');
     await tapAt(pa, 12);
     check((await dbg(p)).pop === 'unit', 'a second wobbly tap opens its popover');
     await p.click('#popover button[data-act="bomb"]');
     check((await dbg(p)).aiming && !!(await p.$('#aim-cancel')), 'Bomb… starts aiming, with a Cancel button');
     await tapAt(pb);
     s = await dbg(p);
-    check(s.selected === b.lead && !s.aiming && !s.units.find((u) => u.lead === a.lead).done, 'tapping another of yours while aiming selects it instead of bombing it');
+    check(s.selected === b.id && !s.aiming && !s.units.find((u) => u.id === a.id).done, 'tapping another of yours while aiming selects it instead of bombing it');
     await tapAt(pb);
     await p.click('#popover button[data-act="bomb"]');
     await p.click('#aim-cancel');
     s = await dbg(p);
-    check(!s.aiming && s.pop === 'unit' && !s.units.find((u) => u.lead === b.lead).done, 'Cancel stops aiming and goes back to the popover');
+    check(!s.aiming && s.pop === 'unit' && !s.units.find((u) => u.id === b.id).done, 'Cancel stops aiming and goes back to the popover');
     // a drag that starts on a trooper scrolls the map; it doesn't move the trooper
     const pa0 = await at(p, a.cell);
     await touch('touchStart', [pa0]);
@@ -379,7 +399,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.waitForTimeout(80);
     const pa1 = await at(p, a.cell);
     s = await dbg(p);
-    check(pa1[1] - pa0[1] > 50 && !s.units.find((u) => u.lead === a.lead).done, `a drag starting on a trooper scrolls the map and gives it no orders (moved ${(pa1[1] - pa0[1]).toFixed(0)} px)`);
+    check(pa1[1] - pa0[1] > 50 && !s.units.find((u) => u.id === a.id).done, `a drag starting on a trooper scrolls the map and gives it no orders (moved ${(pa1[1] - pa0[1]).toFixed(0)} px)`);
     await ctx.close();
   }
 
@@ -401,7 +421,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     if (shots) await p.screenshot({ path: `${shots}/se-${tag}-open.png` });
     // select by chip (it scrolls into view), then tap it for the popover
     const u = s.units[Math.floor(s.units.length / 2)];
-    await p.tap(`.unit-chip[data-lead="${u.lead}"]`);
+    await p.tap(`.unit-chip[data-id="${u.id}"]`);
     await p.waitForTimeout(60);
     const walkReach = (await dbg(p)).reach.length;
     await tapAt(await at(p, u.cell));
@@ -413,10 +433,10 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.tap('#popover button[data-height="1"]');
     await p.waitForTimeout(60);
     s = await dbg(p);
-    const me = s.units.find((x) => x.lead === u.lead);
+    const me = s.units.find((x) => x.id === u.id);
     check(me.draftAir === true && s.reach.length > 0, `${tag}: Take off makes it end in the air (flying reach ${s.reach.length} cells, walking ${walkReach})`);
     await tapAt([vp.width / 2, 70]);   // off the board: close the popover, keep the selection? (off-board lets go)
-    await p.tap(`.unit-chip[data-lead="${u.lead}"]`);
+    await p.tap(`.unit-chip[data-id="${u.id}"]`);
     await p.waitForTimeout(60);
     s = await dbg(p);
     // tap the reachable cell farthest up the screen that's on screen
@@ -429,7 +449,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(!!best, `${tag}: a flying destination on screen`);
     if (best) await tapAt(best);
     s = await dbg(p);
-    check(s.units.find((x) => x.lead === u.lead).done, `${tag}: tapping a cell plots the flyer's flight`);
+    check(s.units.find((x) => x.id === u.id).done, `${tag}: tapping a cell plots the flyer's flight`);
     if (shots) await p.screenshot({ path: `${shots}/se-${tag}-flight.png` });
     await p.tap('#btn-commit');
     await p.waitForTimeout(80);
@@ -439,24 +459,24 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.waitForFunction(() => starTroopersDebug().phase !== 'plot', null, { timeout: 3000 }).catch(() => {});
     for (let i = 0; i < 100 && (await dbg(p)).phase !== 'plot'; i++) await p.waitForTimeout(100);
     s = await dbg(p);
-    const after = s.units.find((x) => x.ids.includes(u.lead));
+    const after = s.units.find((x) => x.id === u.id);
     check(!!after && after.air, `${tag}: after the stage it's in the air`);
     if (after) {
-      await p.tap(`.unit-chip[data-lead="${after.lead}"]`);
+      await p.tap(`.unit-chip[data-id="${after.id}"]`);
       await p.waitForTimeout(60);
       await tapAt(await at(p, after.cell));
       const landBtn = await p.$('#popover button[data-height="0"]');
       check(!!landBtn && /Land/.test(await landBtn.textContent()), `${tag}: a flyer's popover offers Land`);
       if (landBtn) await landBtn.tap();
       await p.waitForTimeout(60);
-      check((await dbg(p)).units.find((x) => x.lead === after.lead).draftAir === false, `${tag}: Land plots a landing`);
+      check((await dbg(p)).units.find((x) => x.id === after.id).draftAir === false, `${tag}: Land plots a landing`);
       if (shots) await p.screenshot({ path: `${shots}/se-${tag}-land.png` });
       await p.tap('#btn-commit');
       await p.waitForTimeout(80);
       if (await p.$('#confirm[open]')) await p.tap('#confirm button[value="idle"]');
       await p.waitForFunction(() => starTroopersDebug().phase !== 'plot', null, { timeout: 3000 }).catch(() => {});
       for (let i = 0; i < 100 && (await dbg(p)).phase !== 'plot' && (await dbg(p)).phase !== 'over'; i++) await p.waitForTimeout(100);
-      const landed = (await dbg(p)).units.find((x) => x.ids.includes(after.lead));
+      const landed = (await dbg(p)).units.find((x) => x.id === after.id);
       check(!landed || !landed.air, `${tag}: and then it's on the ground`);
     }
     await ctx.close();
@@ -471,6 +491,105 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const s = await dbg(p);
     check(s.phase === 'plot' && s.units.length > 0, 'a game starts in landscape');
     if (shots) await p.screenshot({ path: `${shots}/landscape.png` });
+    await ctx.close();
+  }
+
+  // 6. A swarm shot (RULES.md, Swarms): two Vell fly in beside a third to make a
+  // triangle, and next stage the first aims at an enemy all three can see,
+  // chooses Swarm shot and taps the other two in.
+  {
+    const vp = { width: 390, height: 780 };
+    const { p, ctx } = await open(vp, '&seed=3');
+    await p.click('#start-settings');
+    await p.click('label:has(input[name="you"][value="vell"])');
+    await p.click('#settings button[value="apply"]');
+    await p.waitForTimeout(200);
+    for (let i = 0; i < 20; i++) await p.mouse.wheel(0, 400);   // zoomed out: everything on screen
+    await p.waitForTimeout(100);
+    let s = await dbg(p);
+    // Where to fly them, worked out on the same game here (the plot helpers are pure).
+    const sim = await import('../src/sim.js');
+    const plot = await import('../src/plot.js');
+    const { paramsFor, DEFAULT_SETTINGS } = await import('../src/settings.js');
+    const g = sim.createGame(paramsFor({ ...DEFAULT_SETTINGS, you: 'vell' }, s.seed));
+    const units = plot.unitsFor(g, 0);
+    const nb = (c) => [0, 1, 2, 3, 4, 5].map((k) => g.grid.nbr[c * 6 + k]).filter((n) => n >= 0);
+    const free = (c) => !sim.living(g).some((t) => t.cell === c);
+    let plan = null;
+    for (const A of units) for (const B of units) for (const C of units) {
+      if (plan || A === B || A === C || B.id >= C.id) continue;
+      for (const b of nb(A.cell)) for (const c of nb(A.cell)) {
+        if (plan || b === c || !free(b) || !free(c) || !nb(b).includes(c)) continue;
+        if (plot.setDestination(g, B, sim.idle(), b) && plot.setDestination(g, C, sim.idle(), c)) plan = { A: A.id, B: B.id, C: C.id, b, c };
+      }
+    }
+    check(!!plan, 'two Vell can fly in beside a third this stage');
+    if (plan) {
+      for (const [id, cell] of [[plan.B, plan.b], [plan.C, plan.c]]) {
+        await p.click(`.unit-chip[data-id="${id}"]`);
+        await p.waitForTimeout(30);
+        const [x, y] = await at(p, cell);
+        await p.mouse.click(x, y);
+        await p.waitForTimeout(30);
+      }
+      s = await dbg(p);
+      check(s.units.find((u) => u.id === plan.B).done && s.units.find((u) => u.id === plan.C).done, 'both flights plotted');
+      await p.click('#btn-commit');
+      await p.waitForTimeout(80);
+      if (await p.$('#confirm[open]')) await p.click('#confirm button[value="idle"]');
+      await p.waitForFunction(() => starTroopersDebug().phase !== 'plot', null, { timeout: 3000 }).catch(() => {});
+      for (let i = 0; i < 150 && (await dbg(p)).phase !== 'plot'; i++) await p.waitForTimeout(100);
+      s = await dbg(p);
+      const mates = s.units.find((u) => u.id === plan.A)?.mates ?? [];
+      check(mates.includes(plan.B) && mates.includes(plan.C), `after the stage the three are a swarm (mates ${JSON.stringify(mates)})`);
+      // An enemy all three can see.
+      const seen = [];
+      for (const id of [plan.A, plan.B, plan.C]) {
+        await p.click(`.unit-chip[data-id="${id}"]`);
+        await p.waitForTimeout(30);
+        seen.push((await dbg(p)).enemies.filter((e) => e.visible).map((e) => e.id));
+      }
+      const foe = (await dbg(p)).enemies.find((e) => seen.every((ids) => ids.includes(e.id)));
+      check(!!foe, 'an enemy in sight of the whole swarm');
+      if (foe) {
+        await p.click(`.unit-chip[data-id="${plan.A}"]`);
+        await p.waitForTimeout(30);
+        const tapCell = async (cell) => { const [x, y] = await at(p, cell); await p.mouse.click(x, y); await p.waitForTimeout(40); };
+        await tapCell(foe.cell);
+        const pool = await p.$('#popover button[data-act="pool"]');
+        check(!!pool && (await pool.textContent()) === 'Swarm shot…', 'the fire popover offers Swarm shot');
+        if (pool) await pool.click();
+        await p.waitForTimeout(30);
+        s = await dbg(p);
+        check(s.pop === 'fire' && s.shot === null, 'choosing Swarm shot keeps the popover open, with nobody added yet');
+        const fire0 = await p.$eval('#popover .val', (e) => Number(e.textContent));
+        await tapCell(s.units.find((u) => u.id === plan.B).cell);
+        s = await dbg(p);
+        check(s.shot && s.shot.ids.join() === [plan.A, plan.B].join() && s.shot.points === Math.ceil(fire0 / 2),
+          `tapping a mate adds it: ${fire0} TP split two ways, rounding up (${JSON.stringify(s.shot)})`);
+        await tapCell(s.units.find((u) => u.id === plan.C).cell);
+        s = await dbg(p);
+        check(s.shot && s.shot.ids.length === 3 && s.pop === 'fire', `and the third (${JSON.stringify(s.shot)})`);
+        if (shots) await p.screenshot({ path: `${shots}/swarm-shot.png` });
+        await tapCell(s.units.find((u) => u.id === plan.B).cell);
+        s = await dbg(p);
+        check(s.shot && s.shot.ids.length === 2 && !s.shot.ids.includes(plan.B), 'tapping a mate again takes it out');
+        await tapCell(s.units.find((u) => u.id === plan.B).cell);
+        // The stepper changes each shooter's points (down one, then back: the poorest may have no more).
+        const before = (await dbg(p)).shot.points;
+        await p.click('#popover button[data-adj="fire"][data-d="-1"]');
+        const less = (await dbg(p)).shot.points;
+        await p.click('#popover button[data-adj="fire"][data-d="1"]');
+        s = await dbg(p);
+        check(less === Math.max(1, before - 1) && s.shot.points === Math.max(2, before), `the stepper changes each shooter's points (${before} → ${less} → ${s.shot.points})`);
+        await p.click('#popover button[data-act="done"]');
+        await p.click('#btn-commit');
+        await p.waitForTimeout(80);
+        if (await p.$('#confirm[open]')) await p.click('#confirm button[value="idle"]');
+        await p.waitForFunction(() => starTroopersDebug().phase !== 'plot', null, { timeout: 3000 }).catch(() => {});
+        check((await dbg(p)).phase !== 'plot', 'the swarm shot commits');
+      }
+    }
     await ctx.close();
   }
 

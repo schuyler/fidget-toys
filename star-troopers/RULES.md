@@ -251,10 +251,13 @@ after losing their leader) but changes win rates by only a point or two.
 Most Terrans damage comes from bombs, and losses before launching rarely
 cancel one.
 
-### Swarms (setting, off by default)
+### Swarms
 
 After the Rame's Killer Swarm (rule 23.1), our way (#100). Nobody
-stacks: one trooper to a cell, Vell included. With swarms on:
+stacks: one trooper to a cell, Vell included. Swarms are part of the
+game (#151): there's no setting, and only a feature flag in the URL,
+`?swarms=off`, turns them off, for measuring and debugging (online, the
+host's flag applies to both devices).
 
 - **A swarm is three Vell whose cells all touch each other** (a
   triangle), at any heights. Nobody else swarms. It isn't a unit: it's
@@ -275,15 +278,16 @@ stacks: one trooper to a cell, Vell included. With swarms on:
   leading it. If the group doesn't hold together when the stage is
   played, each fires its own shot as plotted.
 - The Vell deploy one to a cell, like everyone else.
-- **(open: the interface for swarm shots.** Each Vell is its own counter;
-  shared dodge needs nothing from the player, but nobody can plot a
-  swarm shot in the browser yet, and the CPU only swarms with
-  `swarmPlan`, an experiment.)
+- Shared dodge needs nothing from the player. A swarm shot is plotted
+  from the fire popover (Controls). The CPU plans swarms at both levels
+  (`swarmPlan`): it tries formations and swarm shots as whole-side plans
+  against its plain plan, and in the first stage a formation keeps one
+  member's points back to dodge for the others in the second.
 
-Measured with the CPU's swarm planner (DESIGN.md, Measurements 15):
-swarms help the Vell a little against the Orrin, whose damage is fire,
-and cost them against the Terrans, whose damage is bombs, unless one
-member keeps its points to dodge for the others in the second stage.
+Measured with the CPU's swarm planner (DESIGN.md, Measurements 15 and
+17): swarms help the Vell a little against the Orrin, whose damage is
+fire, and cost them against the Terrans, whose damage is bombs, unless
+one member keeps its points to dodge for the others in the second stage.
 
 ### Launched weapons
 
@@ -470,9 +474,19 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
   fewest points that land the bomb if nobody dodges near it and the rest
   into dodge, and shows the blast, the chance it lands, and a warning if
   one of yours will be in it), and Cancel move.
-- **Swarms** (with the setting on): each Vell is its own counter, and
-  shares its dodge with any swarm it's in. **(open: plotting a swarm
-  shot)**
+- **Swarm shots:** each Vell is its own counter, and shares its dodge
+  with any swarm it's in without being told. To pool a shot, aim a Vell
+  in a swarm at an enemy, choose **Swarm shot…** in the fire popover
+  (offered when a swarm mate can see the target too), then tap its
+  swarm mates to add them, and again to take one out. The Vell you
+  started with leads: range counts from it. The shot's points are split
+  evenly between the shooters, rounding up (6 points between two is 3
+  each, 5 is also 3 each), and the stepper then sets each one's share,
+  as far as the poorest can go. Nobody in a swarm shot dodges, so their
+  Dodge steppers are off. A mate that can't see the target, or has no
+  points to spare, can't join. Aiming a shooter at another enemy takes
+  it out of the shot; Cancel shot takes a mate out, or, on the lead,
+  cancels everyone's. The shooters are highlighted with the selection.
 - **Committing:** the bar shows the selected trooper's points for this
   stage as pips, coloured by task, and in the first stage how many it will
   have in the second if it isn't hit. **Repeat all** gives every trooper
@@ -496,7 +510,10 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
 
 ## Settings
 
-The browser game has seven, remembered between visits:
+The browser game has six, remembered between visits. The dialog shows
+only the ones that matter for the game it starts: CPU for a game against
+the CPU, Turn clock for one online (Play online opens it first, and its
+button makes the room).
 
 | Setting | Choices |
 |---|---|
@@ -505,7 +522,6 @@ The browser game has seven, remembered between visits:
 | CPU | Easy, Hard |
 | Forces | Lighter (4 Orrin, 6 Terrans or 5 Vell a side), Standard (7, 10 or 8) |
 | Terrain | Open, Some, Dense |
-| Vell swarms | Off, On |
 | Turn clock | 30 s, 60 s, 2 min, Off (online only) |
 
 For playtesting, it plays Meeting with Command on (`command=1`). The forces are the best measured
@@ -515,12 +531,14 @@ equal-cost ratio. Assault and map size aren't offered yet.
 
 ## Playing online
 
-**Play online** makes a room and shows its code and a link; the other
+**Play online** shows the settings that apply online, then makes a room
+and shows its code and a link; the other
 player opens the link or types the code under **Join with code**. Games
 go through the relay in [`multiplayer/`](../multiplayer/README.md).
 
 - The host plays side 0 (blue) and their settings apply: both factions,
-  forces, terrain, swarms and the turn clock. The guest plays the
+  forces, terrain and the turn clock, and the swarms flag
+  (`?swarms=off`) if they used it. The guest plays the
   Enemy faction as side 1 (red), with the board turned round so their
   own edge is at the bottom too.
 - Each stage, your orders travel the moment you commit them, and the
@@ -558,7 +576,7 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `surplusPct` | 120 | Attacker's value as a percentage of the defender's |
 | `holdToWin` | 2 | Victory hexes the attacker needs in Assault |
 | `turnLimit` | 12 | Turns before a scenario is decided |
-| `swarm` | 0 | Vell swarms on (1) or off (0) |
+| `swarm` | 0 | Vell swarms on (1) or off (0); the browser game plays 1 unless the URL says `swarms=off` |
 | `swarmPool` | 1 | Tuning: with swarms on, 1 = swarm shots allowed; 0 = shared dodge only |
 | `command` | 0 | Command Communication on (1) or off (0) |
 | `combat` | dice | Damage on the 1977 tables: `dice`, or `mean` (each column's average, rounded, with no stuns; for tests) |

@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitize, paramsFor, DEFAULT_SETTINGS, FORCES } from '../src/settings.js';
+import { sanitize, paramsFor, flagsFrom, DEFAULT_SETTINGS, CHOICES, FORCES, FLAGS } from '../src/settings.js';
 import { squadSizes, DEFAULTS } from '../src/sim.js';
 
 test('R2: every settings choice plays the 1977 rules (the defaults), with command, Meeting', () => {
-  for (const you of ['terrans', 'orrin', 'vell']) for (const swarms of ['off', 'on']) {
-    const p = paramsFor({ ...DEFAULT_SETTINGS, you, swarms }, 7);
+  for (const you of ['terrans', 'orrin', 'vell']) for (const swarms of [true, false]) {
+    const p = paramsFor({ ...DEFAULT_SETTINGS, you }, 7, { swarms });
     assert.equal(p.combat ?? DEFAULTS.combat, 'dice');
     assert.equal(p.command, 1);
     assert.equal(p.scenario, 'meeting');
@@ -26,23 +26,34 @@ test('R3: forces come from the FORCES table, by each side\'s faction', () => {
   assert.deepEqual(FORCES.standard, { orrin: 7, terrans: 10, vell: 8 });
 });
 
-test('R3: the defaults: you Terrans, enemy Orrin, CPU Easy, Lighter forces, some terrain, no swarms, 30 s clock', () => {
-  assert.deepEqual(DEFAULT_SETTINGS, { you: 'terrans', enemy: 'orrin', cpu: 'easy', forces: 'lighter', terrain: 'some', swarms: 'off', clock: '30' });
+test('R3: six settings; the defaults: you Terrans, enemy Orrin, CPU Easy, Lighter forces, some terrain, 30 s clock', () => {
+  assert.deepEqual(Object.keys(CHOICES), ['you', 'enemy', 'cpu', 'forces', 'terrain', 'clock']);
+  assert.deepEqual(DEFAULT_SETTINGS, { you: 'terrans', enemy: 'orrin', cpu: 'easy', forces: 'lighter', terrain: 'some', clock: '30' });
 });
 
-test('R3: terrain and swarms map onto the sim parameters; swarms are off by default', () => {
-  assert.equal(DEFAULT_SETTINGS.swarms, 'off');
-  assert.equal(paramsFor(DEFAULT_SETTINGS, 1).swarm, 0);
-  assert.equal(paramsFor({ ...DEFAULT_SETTINGS, swarms: 'on' }, 1).swarm, 1);
+test('R3: terrain maps onto the sim parameters', () => {
   for (const terrain of ['open', 'some', 'dense']) assert.equal(paramsFor({ ...DEFAULT_SETTINGS, terrain }, 1).terrain, terrain);
+});
+
+test('swarms are part of the game (#151): on unless the URL\'s feature flag says swarms=off', () => {
+  assert.deepEqual(FLAGS, { swarms: true });
+  assert.equal(paramsFor(DEFAULT_SETTINGS, 1).swarm, 1);
+  assert.equal(paramsFor(DEFAULT_SETTINGS, 1, { swarms: false }).swarm, 0);
+  const q = (s) => flagsFrom(new URLSearchParams(s));
+  assert.deepEqual(q(''), { swarms: true });
+  assert.deepEqual(q('?debug&swarms=off'), { swarms: false });
+  assert.deepEqual(q('?swarms=on'), { swarms: true });
+  assert.deepEqual(q('?swarms=no'), { swarms: true }, 'only "off" turns them off');
+  // A stored setting from before is dropped, not obeyed.
+  assert.equal('swarms' in sanitize({ swarms: 'off' }), false);
 });
 
 test('R3: stored settings are sanitized: junk and partial values fall back to the defaults', () => {
   assert.deepEqual(sanitize(null), DEFAULT_SETTINGS);
   assert.deepEqual(sanitize('nope'), DEFAULT_SETTINGS);
   assert.deepEqual(sanitize({ you: 'xeno', cpu: 'brutal', forces: 3 }), DEFAULT_SETTINGS);
-  const s = sanitize({ you: 'vell', enemy: 'terrans', cpu: 'hard', forces: 'standard', terrain: 'dense', swarms: 'on', clock: 'off', extra: 1 });
-  assert.deepEqual(s, { you: 'vell', enemy: 'terrans', cpu: 'hard', forces: 'standard', terrain: 'dense', swarms: 'on', clock: 'off' });
+  const s = sanitize({ you: 'vell', enemy: 'terrans', cpu: 'hard', forces: 'standard', terrain: 'dense', clock: 'off', extra: 1 });
+  assert.deepEqual(s, { you: 'vell', enemy: 'terrans', cpu: 'hard', forces: 'standard', terrain: 'dense', clock: 'off' });
   assert.equal(sanitize({ clock: '45' }).clock, '30');
   assert.deepEqual(sanitize({ you: 'orrin' }), { ...DEFAULT_SETTINGS, you: 'orrin' });
 });

@@ -130,7 +130,7 @@ the headless tool. Settings the player sees are the five presets in
 - A rule change means updating `sim.js`, a test, `RULES.md`, and the How
   to play card in `index.html` together, then running
   `node star-troopers/tools/headless.js` to check games still finish.
-- The player sees seven settings (`src/settings.js`; the turn clock is
+- The player sees six settings (`src/settings.js`; the turn clock is
   online only); the playtest rules
   (dice, original defence, command, Meeting) are fixed there, and so are
   the squad sizes (`FORCES`).

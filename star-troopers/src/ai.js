@@ -100,7 +100,9 @@ const key = (/** @type {number} */ cell, /** @type {boolean} */ air) => cell * 2
  *   reserveWeight and focusHexes are for experiments. bombReserve (on;
  *   0 for the CPU before it) also values points kept back by the bombs
  *   they'd make scatter next stage (DESIGN.md, Measurements 14). swarmPlan
- *   and the other swarm options are experiments with swarms (#100). easyHold
+ *   (on; 0 for the CPU before it) plans swarm formations and swarm shots
+ *   whenever the game has swarms (DESIGN.md, Measurements 17); the other
+ *   swarm options tune it (#100). easyHold
  *   is how often Easy keeps to a hex its best order holds (0.5; 0 for the
  *   CPU before it); easyStage plays one stage the Easy way, for measuring. onDecide
  *   is a debugging hook: it sees every candidate and the pick.
@@ -112,14 +114,14 @@ export function createAI(side, seed, opts = {}) {
   // (Experimental) how many Meeting hexes to go for (0 = all).
   const bombReserve = opts.bombReserve ?? true;
   const focusHexes = Number(opts.focusHexes ?? 0);
-  // Swarms (#100, experimental): swarmPlan has the Vell value the dodge
-  // they share in swarms; swarmShots is how many swarm shots to try as
+  // Swarms (#100): swarmPlan has the Vell value the dodge they share in
+  // swarms, at both levels, whenever the game has them; swarmShots is how many swarm shots to try as
   // whole-side plans (0 = none); swarmPass re-plans the Vell once everyone's
   // plan is known; swarmJoin adds spots that make a swarm with friends;
   // stackRisk is the share of a blast at a friend that a Vell ending in its
   // reach expects to draw; swarmAssume is the points a mate is expected to
   // dodge with next turn.
-  const swarmPlan = Number(opts.swarmPlan ?? 0);
+  const swarmPlan = Number(opts.swarmPlan ?? 1);
   const swarmShots = Number(opts.swarmShots ?? 3);
   const swarmAssume = Number(opts.swarmAssume ?? 2);
   const swarmPass = Number(opts.swarmPass ?? 1);

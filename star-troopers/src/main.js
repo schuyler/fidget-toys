@@ -42,6 +42,15 @@ let me = 0, them = 1;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const canvas = /** @type {HTMLCanvasElement} */ ($('board'));
 const renderer = createRenderer(canvas);
+/**
+ * The system's reduce-motion setting, followed as it changes: the board's
+ * loops hold still all the time, and playback keeps its information without
+ * the movement (one hit blink, a steady beam, smoke that doesn't drift,
+ * callouts in place, the camera jumping instead of gliding).
+ */
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+renderer.reducedMotion = reduceMotion.matches;
+reduceMotion.addEventListener('change', () => { renderer.reducedMotion = reduceMotion.matches; });
 
 /** @type {Game} */ let game;
 /** @type {ReturnType<typeof createAI>} */ let cpu;
@@ -556,14 +565,34 @@ popEl.addEventListener('click', (e) => {
 // ---------------------------------------------------------------------------
 // HUD and bar
 
+/**
+ * Who holds each victory hex as the player sees it: during playback, as of
+ * the moment shown, each capture counting from when it plays (its time in
+ * the beat's plan, staggered when the camera visits groups).
+ */
+function ownersNow(/** @type {number} */ now) {
+  if (!show || phase !== 'playback') return game.victory.map((v) => v.owner);
+  const owner = stateAfter(show.before, show.beats, Math.max(-1, show.k - 1)).owner, b = show.beats[show.k], plan = show.cur;
+  if (b?.kind === 'end' && plan && !show.waiting) {
+    b.captures.forEach((c, j) => { if (now >= show.t0 + plan.capture[j]) owner[show.before.victoryCells.indexOf(c.cell)] = c.to; });
+  }
+  return owner;
+}
+
+/** The top bar's victory hexes, in their holders' colours (changed only when they change). */
+function showHexes(/** @type {number} */ now) {
+  const html = ownersNow(now).map((o) => `<span class="${o < 0 ? 'hex-n' : `hex-${o}`}">◆</span>`).join('');
+  const el = $('hud-hexes');
+  if (el.innerHTML !== html) el.innerHTML = html;
+}
+
 function updateUI() {
   if (!game) return;
   // While a stage plays back (or after the game), show the stage that was played.
   const shown = show && phase !== 'plot' ? show.ev : game;
   const turnsLeft = game.params.turnLimit - shown.turn;
   $('hud-turn').textContent = `Turn ${shown.turn}/${game.params.turnLimit} · Stage ${shown.stage} of ${game.params.stages}${turnsLeft === 0 ? ' · last turn' : ''}`;
-  const owners = (show && phase === 'playback') ? stateAfter(show.before, show.beats, Math.max(-1, show.k - 1)).owner : game.victory.map((v) => v.owner);
-  $('hud-hexes').innerHTML = owners.map((o) => `<span class="${o < 0 ? 'hex-n' : `hex-${o}`}">◆</span>`).join('');
+  showHexes(performance.now());
   $('bar').classList.toggle('watching', phase !== 'plot');
 
   const chips = $('chips');
@@ -916,7 +945,11 @@ function startBeat(/** @type {Beat} */ b, /** @type {number} */ now) {
   } else if (b.kind === 'end') {
     caption.textContent = b.captures.length > 1 ? 'Bases change hands' : b.captures.length ? 'A base changes hands' : 'Recovery';
     for (const r of b.recovered) fx.text(at.cell[r.id], `+${r.amount}`, '#7dffb0', now);
-    b.captures.forEach((c, j) => fx.text(c.cell, c.to === me ? 'yours' : 'theirs', COLORS.sides[c.to], now + plan.capture[j], 1));
+    // each beacon takes its new colour, with a flare, as its capture plays (ownersNow)
+    b.captures.forEach((c, j) => {
+      fx.capture(c.cell, c.to, now + plan.capture[j]);
+      fx.text(c.cell, c.to === me ? 'yours' : 'theirs', COLORS.sides[c.to], now + plan.capture[j], 1);
+    });
   }
 }
 
@@ -972,7 +1005,7 @@ function piecesNow(/** @type {number} */ now) {
 function scene(/** @type {number} */ now) {
   const plotting = phase === 'plot';
   const u = unitById(selected);
-  const owners = show && phase === 'playback' ? stateAfter(show.before, show.beats, Math.max(-1, show.k - 1)).owner : game.victory.map((v) => v.owner);
+  const owners = ownersNow(now);
   /** @type {import('./render.js').Scene['plans']} */
   const plans = plotting ? units.filter((x) => drafts.has(x.id)).map((x) => ({ from: x.cell, d: draftOf(x), side: me, selected: x.id === selected, air: x.air })) : [];
   let aim = null;
@@ -993,7 +1026,7 @@ function scene(/** @type {number} */ now) {
     dest: plotting && u && !aiming && !pop && draftOf(u).path.length
       ? { cell: draftOf(u).path[draftOf(u).path.length - 1], label: moveLabel(u, draftOf(u)) } : null,
     bodies: show && phase === 'playback' ? bodiesAfter(show.bodies0, show.before, show.beats, show.k - 1) : bodies,
-    still: phase === 'playback',
+    still: phase === 'playback' || reduceMotion.matches,
   };
 }
 
@@ -1018,6 +1051,7 @@ function frame(/** @type {number} */ now) {
       }
       if (show.k >= show.beats.length && !show.waiting) finishPlayback();
       while (camQueue.length && now >= camQueue[0].at) { const g = /** @type {typeof camQueue[number]} */ (camQueue.shift()); renderer.glide(g.to, g.at, GLIDE_MS); }
+      if (phase === 'playback') showHexes(now);
     }
     if (net) netFrame(now); else lobbyFrame();
     renderer.draw(scene(now), now);

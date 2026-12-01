@@ -10,7 +10,7 @@
 // resolution, where it can be read.
 
 import { pixLayout, cellAtPixel, HW, HH, HALF } from './pixgeom.js';
-import { backdropKeys, siteKeys, BAYER } from './backdrop.js';
+import { backdropKeys, siteKeys, flareKeys, BAYER } from './backdrop.js';
 import { WORLDS, SPRITES, worldFor } from './sprites.js';
 
 /** @typedef {import('./sim.js').Game} Game */
@@ -35,6 +35,8 @@ export const BASE_SIZE = 24;
 
 /** How long each frame of the beacons' animation lasts, in ms. */
 const BEACON_MS = 330;
+/** A capture's flare: when each of its four steps ends, in ms. */
+const FLARE_STEPS = [80, 200, 320, 480], FLARE_MS = FLARE_STEPS[3];
 /** How long a frame of jetpack flame lasts, and of the Vell's wobble, in ms. */
 const FLAME_MS = 110, WOBBLE_MS = 420;
 /** A shot: the muzzle flash, then the beam reaching the target after HIT_MS, gone after BEAM_MS. */
@@ -73,7 +75,7 @@ const SWARM = [[], [], [[-4, -1], [5, 2]], [[-5, -3], [5, -2], [0, 3]]];
  * @property {{ cell: number, cells: number[] } | null} aim   bomb footprint under the finger
  * @property {{ cell: number, label: string } | null} [dest]  the selected trooper's plotted destination and its cost/sight label
  * @property {{ id: number, cell: number }[]} [bodies]  the fallen, where they lie (the last in a hex is drawn)
- * @property {boolean} [still]             hold the board's animations: beacons, flames, the Vell's wobble (during playback)
+ * @property {boolean} [still]             hold the board's animations: beacons, flames, the Vell's wobble (during playback, and always with reduced motion)
  */
 
 /** '#rrggbb' → [r, g, b] */
@@ -131,8 +133,11 @@ export function createRenderer(canvas) {
   /** White flashes on whoever's in a hex, each from a time. @type {Map<number, number[]>} */ let hits = new Map();
   /** Playback callouts by hex, oldest first, so newer ones can push older ones up. @type {Map<number, { t0: number, offset: number }[]>} */ let calls = new Map();
   /** A shooter turned to face its target: by hex, which way (-1 left, 1 right) and until when. @type {Map<number, { dir: number, until: number }>} */ let turns = new Map();
-  /** Where a site's box sits relative to its cell's centre. */
-  let siteAt = { ax: 0, ay: 0 };
+  /** Where a site's box sits relative to its cell's centre, and the capture flare's. */
+  let siteAt = { ax: 0, ay: 0 }, flareAt = { ax: 0, ay: 0 };
+  /** Capture flares by hex: the side taking it, and when. @type {Map<number, { owner: number, t0: number }>} */ let flares = new Map();
+  /** The system asks for reduced motion: playback effects keep their information but not their movement. */
+  let reduced = false;
   /** @type {Map<string, HTMLCanvasElement>} */ const sprites = new Map();
   /** @type {{ key: unknown, canvas: HTMLCanvasElement } | null} */ let sightLayer = null;
   /** @type {{ key: unknown, canvas: HTMLCanvasElement } | null} */ let reachLayer = null;
@@ -153,9 +158,10 @@ export function createRenderer(canvas) {
     back = paint(backdropKeys(g, L, world), L.W, L.H, pal);
     sites.clear();
     siteAt = siteKeys(0);
+    flareAt = flareKeys(0, 0);
     sprites.clear();
     sightLayer = reachLayer = planLayer = null;
-    fx = []; hits = new Map(); turns = new Map(); calls = new Map();
+    fx = []; hits = new Map(); turns = new Map(); calls = new Map(); flares = new Map();
     glider = null;
   }
 
@@ -246,13 +252,16 @@ export function createRenderer(canvas) {
     }
     return clamped(from.ox + dx, from.oy + dy);
   }
-  /** Glide the view to `to`, starting at t0 (from wherever it is then) and easing over `dur` ms. */
+  /**
+   * Glide the view to `to`, starting at t0 (from wherever it is then) and
+   * easing over `dur` ms. With reduced motion it jumps there at t0.
+   */
   function glide(/** @type {{ ox: number, oy: number }} */ to, /** @type {number} */ t0, /** @type {number} */ dur) { glider = { from: null, to, t0, dur }; }
   /** Move the view along its glide, at the start of a frame. */
   function stepGlide(/** @type {number} */ now) {
     if (!glider || now < glider.t0) return;
     if (!glider.from) glider.from = { ox, oy };
-    const u = Math.min(1, (now - glider.t0) / glider.dur), e = u * u * (3 - 2 * u);
+    const u = reduced || glider.dur <= 0 ? 1 : Math.min(1, (now - glider.t0) / glider.dur), e = u * u * (3 - 2 * u);
     ox = glider.from.ox + (glider.to.ox - glider.from.ox) * e;
     oy = glider.from.oy + (glider.to.oy - glider.from.oy) * e;
     clamp();
@@ -464,21 +473,42 @@ export function createRenderer(canvas) {
 
   // ---- Scene parts ----
 
-  /** A site for an owner and frame, painted once. */
+  /** A site for an owner and frame (4: all lit), painted once. */
   function siteCanvas(/** @type {number} */ owner, /** @type {number} */ frame) {
     const id = `${owner}|${frame}`;
     let c = sites.get(id);
     if (!c) { const k = siteKeys(frame, owner); c = paint(k.buf, k.w, k.h, pal); sites.set(id, c); }
     return c;
   }
+  /** A capture flare's step for the side taking it, painted once. */
+  function flareCanvas(/** @type {number} */ owner, /** @type {number} */ step) {
+    const id = `flare|${owner}|${step}`;
+    let c = sites.get(id);
+    if (!c) { const k = flareKeys(step, owner); c = paint(k.buf, k.w, k.h, pal); sites.set(id, c); }
+    return c;
+  }
 
+  /**
+   * The victory sites, in their owners' colours. A site being taken flares
+   * (FLARE_MS), even while the beacons hold still: white for a moment, then
+   * everything lit in the new holder's colour with a ring spreading from the
+   * pad and a column of light. With reduced motion, the ring and column
+   * appear in the new colour and hold, without the white or the spreading.
+   */
   function drawSites(/** @type {Scene} */ scene, /** @type {number} */ now) {
     if (!game || !L) return;
     const frame = scene.still ? 3 : Math.floor(now / BEACON_MS) & 3;
-    const s = siteAt;
     game.victory.forEach((v, n) => {
-      const owner = scene.owners[n] ?? v.owner;
-      b.drawImage(siteCanvas(owner, frame), centres[v.cell][0] - s.ax, centres[v.cell][1] - s.ay);
+      const [cx, cy] = centres[v.cell], f = flares.get(v.cell), dt = f ? now - f.t0 : -1;
+      let owner = scene.owners[n] ?? v.owner, fr = frame, step = -1;
+      if (f && dt >= FLARE_MS) flares.delete(v.cell);
+      else if (f && dt >= 0) {
+        step = FLARE_STEPS.findIndex((end) => dt < end);
+        owner = !reduced && step === 0 ? -1 : f.owner;
+        fr = reduced || step < 3 ? 4 : frame;
+      }
+      b.drawImage(siteCanvas(owner, fr), cx - siteAt.ax, cy - siteAt.ay);
+      if (f && step >= 0) b.drawImage(flareCanvas(f.owner, reduced ? 1 : step), cx - flareAt.ax, cy - flareAt.ay);
     });
   }
 
@@ -623,8 +653,8 @@ export function createRenderer(canvas) {
     }
   }
 
-  /** Whether a hit's flash shows white at this moment: two blinks. */
-  const flashing = (/** @type {number} */ dt) => (dt >= 0 && dt < 60) || (dt >= 120 && dt < 180);
+  /** Whether a hit's flash shows white at this moment: two blinks, or with reduced motion one, a little longer. */
+  const flashing = (/** @type {number} */ dt) => (reduced ? dt >= 0 && dt < 90 : (dt >= 0 && dt < 60) || (dt >= 120 && dt < 180));
 
   function drawPieces(/** @type {Piece[]} */ pieces, /** @type {Scene} */ scene, /** @type {number} */ now) {
     for (const p of [...pieces].sort((a, z) => a.y - z.y)) {
@@ -767,15 +797,30 @@ export function createRenderer(canvas) {
 
   // ---- Effects for playback ----
 
+  /**
+   * A sprite dithered away by `fade` steps (1–3), painted once. The dither
+   * is anchored to the sprite's own pixels, so it drifts up with a puff of
+   * smoke rather than shimmering against the board.
+   */
+  function fadedCanvas(/** @type {string} */ name, /** @type {number} */ fade) {
+    const id = `${name}|fade${fade}`;
+    let c = sprites.get(id);
+    if (c) return c;
+    const s = SPRITES[name], keys = /** @type {string[]} */ (new Array(s.w * s.h).fill(''));
+    for (let r = 0; r < s.h; r++) for (let c2 = 0; c2 < s.w; c2++) {
+      const ch = s.rows[r][c2];
+      if (ch !== '.' && !dropped(c2, r, fade)) keys[r * s.w + c2] = s.legend[ch];
+    }
+    c = paint(keys, s.w, s.h, pal);
+    sprites.set(id, c);
+    return c;
+  }
+
   /** Paste a sprite centred on a board pixel, optionally dithered away (0–4). */
   function centred(/** @type {string} */ name, /** @type {number} */ x, /** @type {number} */ y, fade = 0) {
+    if (fade >= 4) return;
     const s = SPRITES[name], x0 = Math.round(x - (s.w - 1) / 2), y0 = Math.round(y - (s.h - 1) / 2);
-    if (!fade) { b.drawImage(spriteCanvas(name), x0, y0); return; }
-    for (let r = 0; r < s.h; r++) for (let c = 0; c < s.w; c++) {
-      const ch = s.rows[r][c];
-      if (ch === '.' || dropped(x0 + c, y0 + r, fade)) continue;
-      b.fillStyle = pal[s.legend[ch]]; dot(x0 + c, y0 + r);
-    }
+    b.drawImage(fade ? fadedCanvas(name, fade) : spriteCanvas(name), x0, y0);
   }
 
   /** Where a hex's figure fires from (just past its muzzle), and which way it faces, at this moment. */
@@ -798,13 +843,14 @@ export function createRenderer(canvas) {
   /**
    * A beam from (ax, ay) to (bx, by) at t (0–1 of its life): one pixel wide
    * with a dark outline, it reaches the target over the first 15%, its core
-   * pulsing between white and its colour, then dims and dithers out.
+   * pulsing between white and its colour (steady with reduced motion), then
+   * dims and dithers out.
    */
   function beam(/** @type {number} */ ax, /** @type {number} */ ay, /** @type {number} */ bx, /** @type {number} */ by, /** @type {number} */ t, /** @type {string[]} */ k2) {
     ax = Math.round(ax); ay = Math.round(ay); bx = Math.round(bx); by = Math.round(by);
     const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay), 1), reach = Math.min(1, t / 0.15), steep = Math.abs(by - ay) > Math.abs(bx - ax);
     const fade = t > 0.75 ? Math.min(4, 1 + Math.floor((t - 0.75) / 0.07)) : 0;
-    const core = t > 0.6 ? k2[0] : Math.floor(t * 12) & 1 ? 'x4' : k2[1];
+    const core = t > 0.6 ? k2[0] : !reduced && Math.floor(t * 12) & 1 ? 'x4' : k2[1];
     /** @type {[number, number][]} */ const pts = [];
     for (let s = 0; s <= Math.round(n * reach); s++) {
       const x = Math.round(ax + ((bx - ax) * s) / n), y = Math.round(ay + ((by - ay) * s) / n);
@@ -855,7 +901,8 @@ export function createRenderer(canvas) {
      * A callout over a hex: it rises from above the figure's head (`offset`
      * lines higher) and fades. Callouts on one hex stack: each newer one
      * pushes the older ones a line up, easing over CALL_PUSH_MS, so a hex
-     * shot several times in a beat shows each hit apart.
+     * shot several times in a beat shows each hit apart. With reduced
+     * motion it appears in place and a push is a step.
      */
     text(/** @type {number} */ cell, /** @type {string} */ s, /** @type {string} */ col, /** @type {number} */ now, offset = 0) {
       const me = { t0: now, offset }, list = calls.get(cell) ?? [];
@@ -864,21 +911,21 @@ export function createRenderer(canvas) {
       list.splice(at, 0, me);
       calls.set(cell, list);
       fx.push({ t0: now, life: CALL_MS, draw: (t, ms) => {
-        const [x, y] = centres[cell], rise = 1 - (1 - t) * (1 - t), abs = now + ms;
+        const [x, y] = centres[cell], rise = reduced ? 0 : 1 - (1 - t) * (1 - t), abs = now + ms;
         // the line this one sits on: a line above each newer one showing, working down from the newest
         let above = -Infinity;
         for (let i = list.length - 1; list[i] !== me; i--) {
           const o = list[i];
           if (abs < o.t0 || abs >= o.t0 + CALL_MS) continue;
           // one that appeared with the callout below it pushes at once; a later one eases in
-          const u = list[i - 1].t0 === o.t0 ? 1 : Math.min(1, (abs - o.t0) / CALL_PUSH_MS);
+          const u = reduced || list[i - 1].t0 === o.t0 ? 1 : Math.min(1, (abs - o.t0) / CALL_PUSH_MS);
           above = Math.max(o.offset, above) + u * u * (3 - 2 * u);
         }
         const line = Math.max(offset, above);
         callout(x, y - 22 - line * 9 - rise * 12, s, col, t < 0.65 ? 1 : (1 - t) / 0.35);
       } });
     },
-    /** A bomb in flight: the shell, blinking, with a trail of sparks; the crosshair where it's aimed. */
+    /** A bomb in flight: the shell, blinking (not with reduced motion), with a trail of sparks; the crosshair where it's aimed. */
     arc(/** @type {number} */ from, /** @type {number} */ to, /** @type {number} */ now) {
       fx.push({ t0: now, life: 900, draw: (t, ms) => {
         const [ax, ay] = centres[from], [bx, by] = centres[to];
@@ -893,23 +940,24 @@ export function createRenderer(canvas) {
           b.fillStyle = pal[key]; dot(Math.round(x), Math.round(y) - 6);
         });
         const [x, y] = at(u);
-        centred(Math.floor(ms / 120) & 1 ? 'shell1' : 'shell0', x, y - 6);
+        centred(!reduced && Math.floor(ms / 120) & 1 ? 'shell1' : 'shell0', x, y - 6);
       } });
     },
-    /** A bomb going off: a big boom where it lands, smaller ones round it a beat later, then smoke that drifts up and thins. */
+    /** A bomb going off: a big boom where it lands, smaller ones round it a beat later, then smoke that drifts up (not with reduced motion) and thins. */
     blast(/** @type {number[]} */ cells, /** @type {number} */ centre, /** @type {number} */ now) {
       fx.push({ t0: now, life: 1500, draw: (_, e) => {
+        const drift = reduced ? 0 : 1;
         for (const c of cells) {
           const [x, y] = centres[c];
           if (c === centre) {
             const f = Math.floor(e / 80);
             if (f < 4) centred('boom' + f, x, y - 6);
-            else { const pe = e - 320, fade = Math.floor(pe / 220); if (fade < 4) centred('puff', x, y - 10 - Math.floor(pe / 160), fade); }
+            else { const pe = e - 320, fade = Math.floor(pe / 220); if (fade < 4) centred('puff', x, y - 10 - drift * Math.floor(pe / 160), fade); }
           } else {
             const delay = 60 + ((c * 37) % 3) * 40, f = Math.floor((e - delay) / 70);
             if (e < delay) continue;
             if (f < 3) centred('boomS' + f, x, y - 2);
-            else { const pe = e - delay - 210, fade = Math.floor(pe / 180); if (fade < 4) centred('puffS', x, y - 5 - Math.floor(pe / 200), fade); }
+            else { const pe = e - delay - 210, fade = Math.floor(pe / 180); if (fade < 4) centred('puffS', x, y - 5 - drift * Math.floor(pe / 200), fade); }
           }
         }
       } });
@@ -929,11 +977,16 @@ export function createRenderer(canvas) {
         b.globalAlpha = 1;
       } });
     },
-    clear() { fx = []; hits = new Map(); turns = new Map(); calls = new Map(); },
+    /** A victory site taken by `owner` at a time: its flare (the site's colour itself is the scene's owners). */
+    capture(/** @type {number} */ cell, /** @type {number} */ owner, /** @type {number} */ at) { flares.set(cell, { owner, t0: at }); },
+    clear() { fx = []; hits = new Map(); turns = new Map(); calls = new Map(); flares = new Map(); },
   };
 
   return {
     setGame, layout, home, pan, zoom, reveal, toScreen, cellAtPoint, draw, effects, fits, viewFor, glide,
+    /** Follow the system's reduced-motion setting. */
+    set reducedMotion(/** @type {boolean} */ v) { reduced = v; },
+    get reducedMotion() { return reduced; },
     /** Where the board's corner is on screen, in CSS px: to plan glides from and come back to. */
     view: () => ({ ox, oy }),
     /** The hex radius on screen, in CSS px. */

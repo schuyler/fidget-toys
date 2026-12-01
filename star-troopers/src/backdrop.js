@@ -204,8 +204,9 @@ const SITE_LIGHTS = [{ cy: 'x4', w4: 't3' }, { cy: 'A3', w4: 'A4' }, { cy: 'E3',
  * dashed glowing ring, two modules and the beacon. Keys for a box `w` × `h`
  * whose centre pixel sits on the cell's centre at (ax, ay). Its lights (the
  * ring, the beacon's bands and tip) are white while no one holds it, else in
- * the holder's colour.
- * @param {number} frame 0–3
+ * the holder's colour. Frame 4 isn't part of the loop: everything lit at
+ * once, for the moment the site is taken.
+ * @param {number} frame 0–3, or 4 (all lit)
  * @param {number} [owner] -1 for no one, else the side holding it
  */
 export function siteKeys(frame, owner = -1) {
@@ -217,15 +218,57 @@ export function siteKeys(frame, owner = -1) {
     if (e > 1) continue;
     const ring = e > 0.62 && e <= 0.82, rim = e > 0.88;
     const seg = Math.floor((Math.atan2(dy, dx) + Math.PI) * 12 / Math.PI);
-    set(ax + dx, ay + 2 + dy, rim ? 'out' : ring ? (((seg + frame) & 3) < 2 ? lights.cy : 't1') : dy < -5 ? 't2' : 't1');
+    const lit = frame === 4 || ((seg + frame) & 3) < 2;
+    set(ax + dx, ay + 2 + dy, rim ? 'out' : ring ? (lit ? lights.cy : 't1') : dy < -5 ? 't2' : 't1');
   }
   blit('module', ax - 11, ay - 1);
   blit('module', ax + 5, ay - 1, true);
-  const b = SPRITES['beacon' + (frame & 3)];
-  blit('beacon' + (frame & 3), ax - (b.w >> 1), ay + 5 - b.h, false, lights);
+  const name = frame === 4 ? 'beaconLit' : 'beacon' + (frame & 3), b = SPRITES[name];
+  blit(name, ax - (b.w >> 1), ay + 5 - b.h, false, lights);
   return { buf, w, h, ax, ay };
 }
 
+/** How the capture flare's steps look: the pulse ring's growth and dither, and the light column's height and dither (0: none). */
+const FLARE_STEPS = [
+  { grow: 1, ringDrop: 0, col: 15, colDrop: 0 },
+  { grow: 3, ringDrop: 0, col: 12, colDrop: 1 },
+  { grow: 5, ringDrop: 1, col: 8, colDrop: 2 },
+  { grow: 7, ringDrop: 2, col: 0, colDrop: 0 },
+];
+
+/**
+ * The flare as a site is taken, laid over the site (step 0–3): a ring
+ * spreading out from the pad's rim and dithering away, and a column of light
+ * from the beacon's tip, tall enough to show above a figure standing on the
+ * pad. Step 0 is white, the rest the new holder's colours. Keys for a box
+ * whose centre pixel sits on the cell's centre at (ax, ay).
+ * @param {number} step 0–3
+ * @param {number} owner the side taking it
+ */
+export function flareKeys(step, owner) {
+  const st = FLARE_STEPS[step], lights = step === 0 ? SITE_LIGHTS[0] : SITE_LIGHTS[owner + 1];
+  const w = 41, h = 54, ax = 20, ay = 38;
+  const { buf, set } = keyBuffer(w, h);
+  const gone = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ n) => BAYER[(y & 3) * 4 + (x & 3)] < n * 4;
+  // the ring: the pad's ellipse (11 × 8, two below the centre) grown
+  const rx = 11 + st.grow, ry = 8 + st.grow * 0.75;
+  for (let dy = -Math.ceil(ry) - 1; dy <= Math.ceil(ry) + 1; dy++) for (let dx = -rx - 1; dx <= rx + 1; dx++) {
+    const e = Math.sqrt((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry));
+    if (e < 0.93 || e > 1.07) continue;
+    const x = ax + dx, y = ay + 2 + dy;
+    if (!gone(x, y, st.ringDrop)) set(x, y, step === 0 ? 'x4' : step === 1 ? lights.w4 : lights.cy);
+  }
+  // the column: from the beacon's tip (11 above the centre) up, a white core with the light either side
+  for (let dy = 0; dy < st.col; dy++) {
+    const y = ay - 12 - dy, top = dy >= st.col - 3;
+    for (const dx of [-1, 0, 1]) {
+      const x = ax + dx;
+      if ((dx && top) || gone(x, y, st.colDrop + (top ? 1 : 0))) continue;
+      set(x, y, dx ? lights.cy : step === 0 ? 'x4' : lights.w4);
+    }
+  }
+  return { buf, w, h, ax, ay };
+}
 
 /** A 4×4 ordered dither, thresholds 0–15: the renderer thins smoke and beams away with it. */
 export const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];

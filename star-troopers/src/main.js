@@ -454,13 +454,11 @@ function renderPopover() {
     // Swarm mates that could join a shot at this target: in sight of it.
     const foe = game.troopers[target];
     const able = plot.swarmMates(game, shotLead(u)).filter((id) => { const m = game.troopers[id]; return los(game, m.cell, foe.cell, m.air, foe.air); });
-    const pooling = '<p class="note">Tap swarm mates to add or remove them. Nobody in a swarm shot dodges.</p>';
     if (pop.pool && shot) {
       const pv = plot.shotPreview(game, shot.ids, target, shot.points);
       html = `<h3>Swarm shot at ${nameOf(target)}</h3>
         ${stepper('Each', 'fire', shot.points)}
         <p class="note"><b>~${fmt(pv.shock)} damage</b>, one shot of ${shot.points * shot.ids.length} TP from ${shot.ids.length} Vell</p>
-        ${pooling}
         <div class="presets"><button data-act="nofire">Cancel shot</button><button data-act="done">Done</button></div>`;
     } else {
       const pv = plot.shotPreview(game, [u.id], target, d.fire);
@@ -469,7 +467,6 @@ function renderPopover() {
         <p class="note">${d.fire === 0 && free === 0
           ? '<b>~0 damage</b> (no TP left)'
           : `<b>~${fmt(pv.shock)} damage</b>`}</p>
-        ${pop.pool ? pooling : ''}
         <div class="presets">${!pop.pool && able.length ? `<button data-act="pool" ${d.fire > 0 ? '' : 'disabled'}>Swarm shot…</button>` : ''}<button data-act="nofire">Cancel shot</button><button data-act="done">Done</button></div>`;
     }
   } else if (pop.kind === 'bomb') {

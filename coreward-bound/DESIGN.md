@@ -10,9 +10,10 @@ the goal.
 
 The aim: the two civs meet at the edges of the galaxy and fight there.
 
-None of this is built. `RULES.md` describes the game as it is and gets
-rewritten when the hunt lands. The current game doesn't need to be kept:
-it plays, but it's flawed, and the hunt replaces it rather than sitting
+The hunt is built: the rules, the CPU, the measurements, the interface
+and the words (steps 1–6 below). `RULES.md` describes it as it plays;
+this file keeps the reasoning and the numbers. The race it replaced
+played, but it was flawed, and the hunt replaced it rather than sitting
 beside it as a setting. `RELIC-FINDINGS.md` holds the experiments this
 design draws on; `IDEAS.md` holds what was set aside.
 

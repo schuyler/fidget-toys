@@ -2,8 +2,9 @@
 // animations. Pure presentation: floats and Math.random are fine here, and
 // nothing in this file changes the game.
 
-import { cellCenter, pixelToCell, hexDist } from './hex.js';
+import { cellCenter, pixelToCell, hexDist, within } from './hex.js';
 import { VOID, PERIPHERY, ARM, CORE, band, isCore } from './sim.js';
+import { visible } from './knows.js';
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').Preview} Preview */
@@ -12,6 +13,8 @@ export const COLORS = {
   bg: '#06070f',
   civ: ['#4fb3ff', '#ff8a4c'],
   civRgb: [[79, 179, 255], [255, 138, 76]],
+  neutral: '#9aa0b4', // neutral systems and their raiders
+  neutralRgb: [154, 160, 180],
   gold: '#ffd36b',
   bad: '#ff5d6c',
   dust: 'rgba(150, 104, 62, 0.95)',
@@ -255,6 +258,19 @@ export function createRenderer(canvas) {
       anims.push({ kind: 'jump', from: e.from, to: e.to, landed: e.landed, civ: e.civ, lost: e.lost, t0: now, dur: 520 });
       if (e.lost) anims.push({ kind: 'text', cell: e.to, text: 'Lost!', color: COLORS.bad, t0: now + 520, dur: 1400 });
       else if (e.scatter) anims.push({ kind: 'text', cell: e.landed, text: e.losses ? `Scattered −${e.losses}` : 'Scattered', color: COLORS.gold, t0: now + 520, dur: 1400 });
+    } else if (e.type === 'raid') {
+      anims.push({ kind: 'jump', from: e.cell, to: e.target, landed: e.target, civ: -1, lost: false, t0: now, dur: 520 });
+    } else if (e.type === 'reveal') {
+      anims.push({ kind: 'burst', cell: e.cell, color: COLORS.neutral, t0: now, dur: 900, big: true });
+      anims.push({ kind: 'text', cell: e.cell, text: 'Neutral system', color: COLORS.neutral, t0: now, dur: 1800 });
+      centerOn(e.cell, { ifOffscreen: true });
+    } else if (e.type === 'find') {
+      anims.push({ kind: 'burst', cell: e.cell, color: COLORS.gold, t0: now, dur: 900, big: true });
+      anims.push({ kind: 'text', cell: e.cell, text: 'Relic found', color: COLORS.gold, t0: now, dur: 1800 });
+      centerOn(e.cell, { ifOffscreen: true });
+    } else if (e.type === 'capture') {
+      anims.push({ kind: 'burst', cell: e.cell, color: COLORS.gold, t0: now, dur: 900, big: true });
+      anims.push({ kind: 'text', cell: e.cell, text: 'Captured!', color: COLORS.gold, t0: now + 300, dur: 1800 });
     } else if (e.type === 'combat') {
       anims.push({ kind: 'burst', cell: e.cell, color: '#ffffff', t0: now, dur: 700, big: true });
       anims.push({ kind: 'text', cell: e.cell, text: `${e.before[0] - e.after[0]} : ${e.before[1] - e.after[1]} lost`, color: COLORS.text, t0: now + 200, dur: 1600 });
@@ -265,9 +281,24 @@ export function createRenderer(canvas) {
       anims.push({ kind: 'text', cell: e.cell, text: `Glare −${e.lost}`, color: COLORS.bad, t0: now, dur: 1600 });
     } else if (e.type === 'found' || e.type === 'grow' || e.type === 'build' || e.type === 'research') {
       anims.push({ kind: 'burst', cell: e.cell, color: civColor(e.civ), t0: now, dur: 500, big: false });
-    } else if (e.type === 'pickup' || e.type === 'deliver' || e.type === 'respawn' || e.type === 'return' || e.type === 'drop') {
+    } else if (e.type === 'pickup' || e.type === 'deliver' || e.type === 'return' || e.type === 'drop') {
       anims.push({ kind: 'burst', cell: e.cell, color: COLORS.gold, t0: now, dur: 900, big: true });
-      if (e.type === 'deliver') anims.push({ kind: 'text', cell: e.cell, text: `Relic ${e.total}/3`, color: COLORS.gold, t0: now, dur: 1800 });
+      if (e.type === 'deliver') anims.push({ kind: 'text', cell: e.cell, text: `Relic ${e.total}/${game ? game.params.relicsToWin : 4}`, color: COLORS.gold, t0: now, dur: 1800 });
+    }
+    dirty = true;
+  }
+
+  /** A civ has just reached four relics held: mark its settlements that hold them. @param {number} civ */
+  function fourth(civ) {
+    if (!game) return;
+    const now = performance.now();
+    const { held } = visible(game, me);
+    let first = true;
+    for (const cell of held.keys()) {
+      if (game.owner[cell] !== civ) continue;
+      anims.push({ kind: 'burst', cell, color: COLORS.gold, t0: now, dur: 1200, big: true });
+      if (first) anims.push({ kind: 'text', cell, text: 'Four held!', color: COLORS.gold, t0: now + 300, dur: 2400 });
+      first = false;
     }
     dirty = true;
   }
@@ -299,7 +330,8 @@ export function createRenderer(canvas) {
       dirty = true;
     }
     anims = anims.filter((a) => now < a.t0 + a.dur);
-    const animating = anims.length > 0 || view.selected >= 0 || (game && game.relicAt.some((r) => r > 0));
+    const sees = game ? visible(game, me) : null;
+    const animating = anims.length > 0 || view.selected >= 0 || (sees !== null && sees.loose.size > 0);
     if (!dirty && !animating) return;
     dirty = false;
 
@@ -322,6 +354,8 @@ export function createRenderer(canvas) {
 
     const known = game.civs[me].known;
     const detail = cam.z > 0.55;
+    const { loose, held, neutrals } = /** @type {ReturnType<typeof visible>} */ (sees);
+    const neutralCells = new Set(neutrals.map((n) => n.cell));
 
     // hex grid
     for (let i = 0; i < g.N; i++) {
@@ -339,15 +373,14 @@ export function createRenderer(canvas) {
         ctx.fill();
         ctx.strokeStyle = 'rgba(170, 150, 255, 0.45)';
       } else {
-        const spawn = game.spawns.includes(i); // where relics appear
-        ctx.fillStyle = spawn ? 'rgba(255, 200, 100, 0.22)' : 'rgba(255, 180, 90, 0.10)';
+        ctx.fillStyle = 'rgba(255, 180, 90, 0.10)';
         ctx.fill();
-        ctx.strokeStyle = spawn ? 'rgba(255, 210, 120, 0.6)' : 'rgba(255, 190, 110, 0.25)';
+        ctx.strokeStyle = 'rgba(255, 190, 110, 0.25)';
       }
       ctx.lineWidth = 1;
       ctx.stroke();
       // what a hex is worth, once you've been there
-      if (detail && known[i] && game.owner[i] < 0 && !isCore(game, i)) {
+      if (detail && known[i] && game.owner[i] < 0 && !isCore(game, i) && !neutralCells.has(i)) {
         const p = game.potential[i];
         ctx.fillStyle = p === 0 ? 'rgba(160, 165, 200, 0.45)' : 'rgba(230, 235, 255, 0.85)';
         if (p === 0) {
@@ -406,11 +439,10 @@ export function createRenderer(canvas) {
       star(x, y - (game.owner[i] >= 0 ? SIZE * 0.55 : 0), 9 + Math.sin(now / 400 + i) * 1.2, '#fffbe8');
     }
 
-    // relics
-    for (let i = 0; i < g.N; i++) {
-      if (!game.relicAt[i]) continue;
+    // relics you've found, lying loose
+    for (const [i, n] of loose) {
       const { x, y } = cellCenter(g, i, SIZE);
-      relic(x, y, 1 + 0.12 * Math.sin(now / 300 + i), game.relicAt[i]);
+      relic(x, y, 1 + 0.12 * Math.sin(now / 300 + i), n);
     }
 
     // settlements
@@ -489,10 +521,72 @@ export function createRenderer(canvas) {
       ctx.fillText(names[c], lx, ly + 0.5);
     }
 
+    // relics held in settlements (either civ's: anything you could capture, you can see)
+    for (const [i, n] of held) {
+      const { x, y } = cellCenter(g, i, SIZE);
+      const bx = x - SIZE * 0.5, by = y + SIZE * 0.42;
+      const label = `◆${n}`;
+      ctx.font = `700 ${SIZE * 0.42}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const w = ctx.measureText(label).width + 8;
+      ctx.fillStyle = 'rgba(26, 18, 0, 0.95)';
+      roundRect(bx - w / 2, by - 8, w, 16, 8);
+      ctx.fill();
+      ctx.strokeStyle = COLORS.gold;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = COLORS.gold;
+      ctx.fillText(label, bx, by + 0.5);
+    }
+
+    // neutral systems you've found: a faint territory outline, a grey ring, the garrison band
+    for (const n of neutrals) {
+      const range = game.params.neutralRange;
+      ctx.strokeStyle = 'rgba(154, 160, 180, 0.35)';
+      ctx.lineWidth = 2;
+      for (const i of within(g, n.cell, range)) {
+        const c = cellCenter(g, i, SIZE);
+        for (let d = 0; d < 6; d++) {
+          const nb = g.nbr[i * 6 + d];
+          if (nb >= 0 && hexDist(g, n.cell, nb) <= range) continue; // only the outer edge
+          const a1 = (-Math.PI / 3) * d + Math.PI / 6, a2 = a1 - Math.PI / 3;
+          ctx.beginPath();
+          ctx.moveTo(c.x + SIZE * Math.cos(a1), c.y + SIZE * Math.sin(a1));
+          ctx.lineTo(c.x + SIZE * Math.cos(a2), c.y + SIZE * Math.sin(a2));
+          ctx.stroke();
+        }
+      }
+      const { x, y } = cellCenter(g, n.cell, SIZE);
+      ctx.beginPath();
+      ctx.arc(x, y, SIZE * 0.5, 0, 6.29);
+      ctx.fillStyle = 'rgba(6, 8, 20, 0.92)';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = COLORS.neutral;
+      ctx.stroke();
+      ctx.fillStyle = COLORS.neutral;
+      ctx.font = `700 ${SIZE * 0.55}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${n.value}`, x, y + 1);
+      const label = n.fleets ? band(n.fleets) : 'none';
+      ctx.font = `700 ${SIZE * 0.36}px system-ui, sans-serif`;
+      const w = ctx.measureText(label).width + 8;
+      const by = y + SIZE * 0.62;
+      ctx.fillStyle = 'rgba(6, 8, 20, 0.95)';
+      roundRect(x - w / 2, by - 7, w, 14, 7);
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = COLORS.text;
+      ctx.fillText(label, x, by + 0.5);
+    }
+
     // stacks
     for (const s of game.stacks) {
       const { x, y } = cellCenter(g, s.cell, SIZE);
-      const onTown = game.owner[s.cell] >= 0;
+      const onTown = game.owner[s.cell] >= 0 || neutralCells.has(s.cell);
       const sx = onTown ? x + SIZE * 0.42 : x, sy = onTown ? y - SIZE * 0.42 : y;
       const mine = s.owner === me;
       const col = civColor(s.owner);
@@ -518,7 +612,7 @@ export function createRenderer(canvas) {
         ctx.font = `600 ${SIZE * 0.32}px system-ui, sans-serif`;
         ctx.fillText(`${s.ready} ready`, sx, sy - SIZE * 0.55);
       }
-      if (s.relics) relic(sx - SIZE * 0.32, sy + SIZE * 0.2, 0.6, s.relics);
+      if (s.relic >= 0) relic(sx - SIZE * 0.32, sy + SIZE * 0.2, 0.6, 1);
       ctx.globalAlpha = 1;
     }
 
@@ -602,7 +696,7 @@ export function createRenderer(canvas) {
           const k = (t - 0.75) / 0.25;
           px = aim.x + (land.x - aim.x) * k; py = aim.y + (land.y - aim.y) * k;
         }
-        const [r, gg, bb] = COLORS.civRgb[an.civ === me ? 0 : 1];
+        const [r, gg, bb] = an.civ < 0 ? COLORS.neutralRgb : COLORS.civRgb[an.civ === me ? 0 : 1];
         const grad = ctx.createLinearGradient(a.x, a.y, px, py);
         grad.addColorStop(0, `rgba(${r},${gg},${bb},0)`);
         grad.addColorStop(1, `rgba(${r},${gg},${bb},${0.9 * (1 - Math.max(0, t - 0.8) * 5)})`);
@@ -747,7 +841,7 @@ export function createRenderer(canvas) {
   }
 
   return {
-    resize, setGame, setNames, draw, pan, zoomAt, centerOn, fit, reveal, overview, startAt, cellAtScreen, animate, busy,
+    resize, setGame, setNames, draw, pan, zoomAt, centerOn, fit, reveal, overview, startAt, cellAtScreen, animate, fourth, busy,
     markDirty: () => { dirty = true; },
     get zoom() { return cam.z; },
   };

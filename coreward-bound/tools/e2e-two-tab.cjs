@@ -52,7 +52,11 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   check(a.current === 0 && a.net.clock === null, 'the host goes first, with no clock on the opening turn');
   const guestEnd = await guest.evaluate(() => document.querySelector('#btn-end').disabled);
   check(guestEnd, 'the guest can\'t end the host\'s turn');
-  check(/Rival moving/.test(await guest.textContent('#hud-turn')), 'the guest\'s HUD says the rival is moving');
+  const hostToast = await host.textContent('#toast'), guestToast = await guest.textContent('#toast');
+  const first = /^(\w+) move first\.$/.exec(guestToast.trim())?.[1];
+  check(/You move first\./.test(hostToast) && !!first, `the welcome toasts say who moves first ("${hostToast.trim()}" / "${guestToast.trim()}")`);
+  const hud = await guest.textContent('#hud-turn');
+  check(hud === `${first} moving…`, `the guest's top bar names the faction moving (${hud})`);
 
   /** Play `p`'s whole turn with its seat's CPU, then wait for the other side to have caught up. */
   const playTurn = async (p, other) => {
@@ -71,7 +75,9 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   [a, b] = await Promise.all([st(host), st(guest)]);
   check(a.hash === b.hash, 'the hashes match after the host\'s first turn');
   check(b.current === 1 && b.net.clock > 50000 && b.net.clock <= 60000, `the guest's clock is running (${b.net.clock} ms)`);
-  check(/⏱ \d+/.test(await guest.textContent('#hud-clock')), 'the guest\'s HUD shows its clock');
+  // the clock is drawn once a frame, so give it one
+  const clockShows = await until(guest, () => { const el = document.getElementById('hud-clock'); return !el.hidden && /⏱ \d+/.test(el.textContent); }, null, 2000).then(() => true, () => false);
+  check(clockShows, 'the guest\'s HUD shows its clock');
 
   // 2. The guest's clock runs out: its turn ends by itself.
   await guest.evaluate(() => window.corewardDebug.setClock(1500));

@@ -47,6 +47,26 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await ctx.close();
   }
 
+  // 1b. Settings show only what matters: no turn clock for a CPU game, no CPU
+  // level online, where the dialog's button makes the room.
+  {
+    const { p, ctx } = await open({ width: 390, height: 780 });
+    const shown = (name) => p.$eval(`#lbl-${name}`, (e) => !e.closest('.row').hidden);
+    const button = () => p.$eval('#settings button[value="apply"]', (e) => e.textContent);
+    await p.click('#start-settings');
+    check(await shown('cpu') && !(await shown('clock')) && (await button()) === 'New game', 'CPU game settings: CPU shown, no turn clock, New game');
+    await p.click('#settings button[value="cancel"]');
+    await p.waitForTimeout(100);
+    check(await p.$('#start[open]') !== null, 'Cancel goes back to the start menu');
+    await p.click('#start-online');
+    check(!(await shown('cpu')) && await shown('clock') && (await button()) === 'Play online', 'online settings: turn clock shown, no CPU, Play online');
+    await p.click('label:has(input[name="clock"][value="60"])');
+    await p.click('#settings button[value="apply"]');
+    await p.waitForTimeout(300);
+    check(await p.$('#lobby[open]') !== null, 'Play online in settings opens the lobby');
+    await ctx.close();
+  }
+
   // 2. The map scrolls by dragging empty ground, and zooms out to the whole board (R4).
   {
     const vp = { width: 390, height: 780 };

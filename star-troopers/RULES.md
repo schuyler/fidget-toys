@@ -510,7 +510,10 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
 
 ## Settings
 
-The browser game has six, remembered between visits:
+The browser game has six, remembered between visits. The dialog shows
+only the ones that matter for the game it starts: CPU for a game against
+the CPU, Turn clock for one online (Play online opens it first, and its
+button makes the room).
 
 | Setting | Choices |
 |---|---|
@@ -528,7 +531,8 @@ equal-cost ratio. Assault and map size aren't offered yet.
 
 ## Playing online
 
-**Play online** makes a room and shows its code and a link; the other
+**Play online** shows the settings that apply online, then makes a room
+and shows its code and a link; the other
 player opens the link or types the code under **Join with code**. Games
 go through the relay in [`multiplayer/`](../multiplayer/README.md).
 

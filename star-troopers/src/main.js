@@ -1188,11 +1188,23 @@ for (const d of [settingsDialog, rulesDialog]) {
     if (back && !back.open && !(d === settingsDialog && settingsDialog.returnValue === 'apply')) back.showModal();
   });
 }
-function openSettings() {
+/**
+ * The settings dialog shows only what matters for the game it starts: a
+ * CPU game has no turn clock, and online there's no CPU. Its main button
+ * starts that game.
+ * @type {'cpu'|'online'}
+ */
+let settingsFor = 'cpu';
+const rowOf = (/** @type {string} */ name) => /** @type {HTMLElement} */ ($(`lbl-${name}`).closest('.row'));
+function openSettings(/** @type {'cpu'|'online'} */ mode = 'cpu') {
+  settingsFor = mode;
   for (const [k, v] of Object.entries(settings)) {
     const el = /** @type {RadioNodeList|null} */ (form.elements.namedItem(k));
     if (el) el.value = v;
   }
+  rowOf('cpu').hidden = mode === 'online';
+  rowOf('clock').hidden = mode === 'cpu';
+  /** @type {HTMLElement} */ (form.querySelector('button[value="apply"]')).textContent = mode === 'online' ? 'Play online' : 'New game';
   settingsDialog.showModal();
 }
 form.addEventListener('submit', (e) => {
@@ -1203,15 +1215,15 @@ form.addEventListener('submit', (e) => {
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* ignore */ }
   if (submitter?.value === 'reset') { openSettingsSoon(); return; }
   returnTo = null;
-  newGame();
+  if (settingsFor === 'online') online.host(); else newGame();
 });
 /** "Defaults" just refills the form. */
-function openSettingsSoon() { setTimeout(openSettings, 0); }
+function openSettingsSoon() { setTimeout(() => openSettings(settingsFor), 0); }
 
 $('start-new').addEventListener('click', () => { startDialog.close(); newGame(); });
-$('start-online').addEventListener('click', () => { startDialog.close(); online.host(); });
+$('start-online').addEventListener('click', () => detour(startDialog, () => openSettings('online')));
 $('start-join').addEventListener('click', () => { startDialog.close(); online.join(); });
-$('start-settings').addEventListener('click', () => detour(startDialog, openSettings));
+$('start-settings').addEventListener('click', () => detour(startDialog, () => openSettings('cpu')));
 $('start-rules').addEventListener('click', () => detour(startDialog, openRules));
 startDialog.addEventListener('cancel', (e) => { e.preventDefault(); $('start-new').click(); });
 
@@ -1227,7 +1239,7 @@ $('btn-menu').addEventListener('click', () => {
 $('pause-leave').addEventListener('click', () => { pauseDialog.close(); online.leave(); });
 $('pause-resume').addEventListener('click', () => pauseDialog.close());
 $('pause-new').addEventListener('click', () => { pauseDialog.close(); newGame(); });
-$('pause-settings').addEventListener('click', () => detour(pauseDialog, openSettings));
+$('pause-settings').addEventListener('click', () => detour(pauseDialog, () => openSettings('cpu')));
 $('pause-rules').addEventListener('click', () => detour(pauseDialog, openRules));
 
 // ---------------------------------------------------------------------------

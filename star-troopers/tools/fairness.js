@@ -14,6 +14,7 @@
 //   ai=opt:v,...   CPU options for both sides, e.g. ai=fly:0
 //   p=key:v,...    sim parameters, e.g. p=mirror:0 or p=mirror:0,mirrorHexes:0
 //   seed=N         first map's seed (default 90000)
+//   out=file.json  also save each map's result (seed, faction, wins, draws, turns)
 // e.g. node star-troopers/tools/fairness.js 240 20 p=mirror:0 ai=fly:0
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
@@ -73,7 +74,7 @@ if (!isMainThread) {
 } else {
   const args = process.argv.slice(2);
   const nMaps = Number(args[0] ?? 240), games = Number(args[1] ?? 20);
-  let first = 90000, faction = '';
+  let first = 90000, faction = '', out = '';
   /** @type {Record<string, any>} */
   let ai = {}, over = {};
   const settings = { ...DEFAULT_SETTINGS, cpu: 'hard' };
@@ -81,6 +82,7 @@ if (!isMainThread) {
     const [k, v] = kv.split('=');
     if (k === 'seed') first = Number(v);
     else if (k === 'faction') faction = v;
+    else if (k === 'out') out = v;
     else if (k === 'ai') ai = parse(v, true);
     else if (k === 'p') over = parse(v);
     else /** @type {any} */ (settings)[k] = v;
@@ -94,6 +96,7 @@ if (!isMainThread) {
     w.on('error', reject);
   })))).flat();
 
+  if (out) (await import('node:fs')).writeFileSync(out, JSON.stringify({ settings, ai, over, games, maps: results }));
   console.log(`settings: ${JSON.stringify({ cpu: settings.cpu, forces: settings.forces, swarms: settings.swarms ?? 'on', terrain: settings.terrain })}`
     + `${Object.keys(ai).length ? ` ai: ${JSON.stringify(ai)}` : ''}${Object.keys(over).length ? ` p: ${JSON.stringify(over)}` : ''}`);
   /** @type {Record<string, any>} */

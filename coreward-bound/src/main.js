@@ -891,7 +891,7 @@ function showPage(/** @type {number} */ n) {
 }
 $('page-prev').addEventListener('click', () => showPage(page - 1));
 $('page-next').addEventListener('click', () => showPage(page + 1));
-const openRules = () => { showPage(0); dlg('rules').showModal(); };
+const openRules = () => { $('rules-faction').textContent = civLabel[YOU]; showPage(0); dlg('rules').showModal(); };
 $('start-rules').addEventListener('click', openRules);
 $('btn-menu').addEventListener('click', () => {
   // Online the host's settings rule and new games go through rematches.

@@ -199,6 +199,31 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
         await p.waitForTimeout(30);
         check(await popHidden(), 'tapping the selected trooper again still closes its popover');
         await reopen();
+        // tapping reachable ground outside the popover only closes it: no move is ordered
+        {
+          const s = await dbg(p);
+          const taken = new Set([...s.units.map((x) => x.cell), ...s.enemies.map((x) => x.cell)]);
+          const box = await p.$eval('#popover', (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; });
+          let dest = -1, dpos = null;
+          for (const c of s.reach) {
+            if (taken.has(c)) continue;
+            const q = await at(p, c);
+            if (onScreen(vp, q) && (q[0] < box[0] - 30 || q[0] > box[2] + 30 || q[1] < box[1] - 30 || q[1] > box[3] + 30)) { dest = c; dpos = q; break; }
+          }
+          check(dest >= 0, 'found reachable ground on screen, clear of the popover');
+          if (dest >= 0) {
+            await p.mouse.click(dpos[0], dpos[1]);
+            await p.waitForTimeout(30);
+            const s2 = await dbg(p);
+            check(await popHidden() && !s2.units.find((x) => x.id === u.id).done, 'tapping reachable ground with the popover open only closes it: no move is ordered');
+            await p.mouse.click(dpos[0], dpos[1]);
+            await p.waitForTimeout(30);
+            check((await dbg(p)).units.find((x) => x.id === u.id).done, 'and the next tap there does order the move');
+            await p.mouse.click(pos[0], pos[1]); // reopen for the steps below
+            await p.waitForTimeout(30);
+            await reopen();
+          }
+        }
         const other = s0.units.find((x) => x.id !== u.id);
         await p.click(`.unit-chip[data-id="${other.id}"]`);
         await p.waitForTimeout(30);

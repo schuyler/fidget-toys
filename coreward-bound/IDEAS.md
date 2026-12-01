@@ -313,14 +313,15 @@ periphery hexes were ever visited.
 - **Why hide more Precursor sites.** In the hunt's headless runs, play
   reaches about 30% of the galaxy's hexes, fights cluster in the middle
   third, and neutrals are mostly obstacles (DESIGN.md, the step 4
-  measurements). The two entries below give scouting something to find
-  besides relics, and give the arms something to contest. Both reuse the
-  hunt's machinery: things hidden at the start, found per civ from the
-  reveal distance (1 hex on small galaxies, 2 on medium and large), and
-  shown to each player through `src/knows.js`. Neither is measured. If
-  both go in, players scout for four kinds of hidden thing (relics,
-  neutrals, anomalies, ruins); ruins are the simpler of the two and could
-  go in first.
+  measurements). The entries below give scouting something to find
+  besides relics, and give the arms something to contest. They reuse the
+  hunt's machinery: things hidden at the start, found per civ (from the
+  reveal distance, 1 hex on small galaxies and 2 on medium and large,
+  except encounters), and shown to each player through `src/knows.js`. None is measured. If
+  all go in, players scout for five kinds of hidden thing (relics,
+  neutrals, anomalies, ruins, encounters); ruins and encounters are the
+  simplest and could go in first. Rescue encounters aren't Precursor
+  sites, but they're placed and hidden the same way.
 
 - **Precursor anomalies.** Hexes the Precursors left behind where a jump
   aimed at one always scatters. Nobody can found a settlement on one.
@@ -418,6 +419,56 @@ periphery hexes were ever visited.
     ruins in `render.js`, `ai.js` (a search goal for found ruins, no
     settling on them, and a test that it ignores ruins it hasn't found),
     and `headless.js` counters. Then headless runs.
+
+- **Rescue encounters.** A stack that lands on the right hex finds
+  someone in trouble, and they join your fleet: "You rescue an alien
+  trader from a Heissen stasis field. They gratefully join your fleet."
+  Or "You save an alien flotilla from marauding corsairs, and they join
+  forces with your faction." It fits the setting: every StarForce ship
+  is a merchantman, and a Heissen field "puts everybody to sleep"
+  (`star-troopers/STARFORCE-SETTING.md`). Corsairs aren't in the
+  setting, whose guild crews refuse to kill one another, but nothing
+  rules them out. Naming the rescued ship after one of the factions the
+  civs aren't using ("a Rigelian trader"), as the neutrals do, would
+  lean into it. Meant as a small reward for scouting that feels like
+  luck. The design so far, all numbers untested:
+  - **Hidden sites, never found from a distance.** Encounters are placed
+    at the start by the relic balance rule (equal total and median
+    distance to both homes, a tail check), on arm and periphery hexes
+    outside every territory, at least 4 from either home. Unlike relics,
+    nothing reveals one from the reveal distance: only a stack ending a
+    jump on the exact hex, aimed or scattered, and still standing there
+    once any fight is over, triggers it. Then it's spent. To a player it
+    feels like chance, because nothing on the map hints at it, but over
+    a game both civs face the same odds. 6 to start (a `DEFAULTS`
+    knob), an even number for the same reason as ruins.
+  - **The alternative, a true roll.** Each time a stack lands on a hex
+    its civ has never landed on, roll (say 1 in 20) for an encounter.
+    `arrive()` already marks first landings (`civs[c].known`), so the
+    hook is there. Real chance, and it rewards exploring, but the swing
+    between two players is pure luck, which the hunt's balanced
+    placement was built to avoid. Hidden sites are preferred.
+  - **What you get.** 1 fleet, joining the stack that landed, ready on
+    your next turn like a new one. A new fleet costs 3 resources, so
+    it's a small boon, and it counts toward upkeep (beyond the third
+    fleet in a hex) like any other. Much less snowball risk than a
+    ruin's tech. A larger flotilla (2 fleets) is a possible second kind.
+  - **What the rival sees.** Nothing directly. Stacks show as size
+    bands, so a gained fleet may bump a band.
+  - **Stories.** A few rescue texts, picked by the seeded RNG so both
+    devices show the same one. They'd be longer than most of the game's
+    toasts, though the opening toast already runs to two sentences. Any
+    text is in-game copy, proposed word for word.
+  - **CPU.** It can't seek encounters it can't see, so there's nothing
+    to cheat with; it gains from them as a side effect of scouting.
+    Needs a test that its choices don't depend on unfound encounters.
+  - **Seeds.** Placed after relics (and anomalies and ruins, if those
+    go in first), so existing seeds keep their galaxies.
+  - **Work:** `sim.js` (placement, a `spent` flag per site, the rescue in
+    `arrive`, an event for the interface, `stateHash`), tests, RULES.md,
+    the How to play card, the toast in `main.js`, and `headless.js`
+    counters (rescues per civ, and wins split by rescues). Then headless
+    runs.
 
 ## Interface
 

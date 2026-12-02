@@ -15,6 +15,8 @@
 //                                ways round (gamesPerMap each way), so the factions' own balance
 //                                cancels and what's left is how much the map favors side 0
 //   ai=opt:v,...   CPU options for both sides, e.g. ai=fly:0
+//   ai.terrans=opt:v,...   CPU options for a side only when it plays that faction, over ai=
+//                  (e.g. ai.terrans=caution:0.6 in a pairing with the Terrans)
 //   p=key:v,...    sim parameters, e.g. p=mirror:0 or p=mirror:0,mirrorHexes:0
 //   seed=N         first map's seed (default 90000)
 //   round=N        play games N*gamesPerMap onwards on each map: fresh games on the same maps
@@ -37,7 +39,7 @@ const FACTIONS = ['terrans', 'orrin', 'vell'];
  * first faction's wins (a draw is half).
  */
 function playMap(/** @type {any} */ job) {
-  const { settings, seed, faction, games, ai, over, round = 0, pairing } = job;
+  const { settings, seed, faction, games, ai, byFaction = {}, over, round = 0, pairing } = job;
   const out = { seed, faction, w0: 0, w1: 0, draws: 0, turns: 0, aWins: 0 };
   const ways = pairing ? [pairing, [pairing[1], pairing[0]]] : [[faction, faction]];
   for (let o = 0; o < ways.length; o++) {
@@ -45,7 +47,7 @@ function playMap(/** @type {any} */ job) {
       const kk = k + o * 1000; // the second way round gets its own dice and CPUs
       const game = createGame({ ...paramsFor({ ...settings, you: ways[o][0], enemy: ways[o][1] }, seed, { swarms: settings.swarms !== 'off' }), ...over });
       game.rng = createRng((seed * 7919 + kk * 104729 + 1) >>> 0);
-      const ais = [0, 1].map((side) => createAI(side, (seed * 31 + kk * 977 + side * 7 + 1) >>> 0, { level: settings.cpu, ...ai }));
+      const ais = [0, 1].map((side) => createAI(side, (seed * 31 + kk * 977 + side * 7 + 1) >>> 0, { level: settings.cpu, ...ai, ...(byFaction[ways[o][side]] ?? {}) }));
       while (game.winner < 0) {
         const x = ais[0].plan(game), y = ais[1].plan(game);
         resolveTurn(game, game.troopers.map((t) => (t.side ? y : x)[t.id]));
@@ -90,6 +92,8 @@ if (!isMainThread) {
   let first = 90000, faction = '', out = '', round = 0, mapsFile = '';
   /** @type {Record<string, any>} */
   let ai = {}, over = {};
+  /** @type {Record<string, Record<string, any>>} */
+  const byFaction = {};
   /** @type {string[] | null} */
   let pairing = null;
   const settings = { ...DEFAULT_SETTINGS, cpu: 'hard' };
@@ -102,13 +106,14 @@ if (!isMainThread) {
     else if (k === 'round') round = Number(v);
     else if (k === 'maps') mapsFile = v;
     else if (k === 'ai') ai = parse(v, true);
+    else if (/^ai\.(terrans|orrin|vell)$/.test(k)) byFaction[k.slice(3)] = parse(v, true);
     else if (k === 'p') over = parse(v);
     else /** @type {any} */ (settings)[k] = v;
   }
   const picked = mapsFile ? JSON.parse((await import('node:fs')).readFileSync(mapsFile, 'utf8')).maps : null;
   const jobs = picked
-    ? picked.map((/** @type {any} */ m) => ({ settings, seed: m.seed, faction: pairing ? faction : m.faction, games, ai, over, round, pairing }))
-    : Array.from({ length: nMaps }, (_, m) => ({ settings, seed: first + m, faction: faction || FACTIONS[m % 3], games, ai, over, round, pairing }));
+    ? picked.map((/** @type {any} */ m) => ({ settings, seed: m.seed, faction: pairing ? faction : m.faction, games, ai, byFaction, over, round, pairing }))
+    : Array.from({ length: nMaps }, (_, m) => ({ settings, seed: first + m, faction: faction || FACTIONS[m % 3], games, ai, byFaction, over, round, pairing }));
   const perMap = games * (pairing ? 2 : 1); // games on each map, both ways round with a pairing
   const threads = Math.min(availableParallelism(), 8);
   const chunks = Array.from({ length: threads }, (_, i) => jobs.filter((_, j) => j % threads === i));
@@ -118,9 +123,9 @@ if (!isMainThread) {
     w.on('error', reject);
   })))).flat();
 
-  if (out) (await import('node:fs')).writeFileSync(out, JSON.stringify({ settings, ai, over, games: perMap, pairing, maps: results }));
+  if (out) (await import('node:fs')).writeFileSync(out, JSON.stringify({ settings, ai, byFaction, over, games: perMap, pairing, maps: results }));
   console.log(`settings: ${JSON.stringify({ cpu: settings.cpu, forces: settings.forces, swarms: settings.swarms ?? 'on', terrain: settings.terrain })}`
-    + `${Object.keys(ai).length ? ` ai: ${JSON.stringify(ai)}` : ''}${Object.keys(over).length ? ` p: ${JSON.stringify(over)}` : ''}`);
+    + `${Object.keys(ai).length ? ` ai: ${JSON.stringify(ai)}` : ''}${Object.keys(byFaction).length ? ` by faction: ${JSON.stringify(byFaction)}` : ''}${Object.keys(over).length ? ` p: ${JSON.stringify(over)}` : ''}`);
   /** @type {Record<string, any>} */
   const rows = {};
   const groups = faction ? [faction] : FACTIONS;

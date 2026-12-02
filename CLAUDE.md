@@ -117,7 +117,9 @@ the headless tool. Settings the player sees are the five presets in
   `tools/versus.js` plays one CPU against another (e.g. `b=fly:0`, a
   walker), `tools/measure.js` reports balance, flying, range and sight,
   and `tools/fairness.js` measures how much single maps lean to one side
-  (`pairing=a,b` for two factions, each map both ways round; the plan for
+  (`pairing=a,b` for two factions, each map both ways round; `ai.terrans=`
+  for CPU options by faction; `ai=ties:1` breaks the CPU's ties at random,
+  off by default, Measurements 21; the plan for
   unsymmetric maps is #185);
   all run on the browser settings, over worker threads, and take `p=` for
   tuning parameters (e.g. `p=mirror:0`, `p=airHold:2`).

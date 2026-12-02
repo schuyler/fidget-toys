@@ -99,7 +99,7 @@ test('only well-formed saves are read back', () => {
   assert.deepEqual(readSave(store), save);
   for (const damaged of [
     'not json', '{}', JSON.stringify({ ...save, format: SAVE_FORMAT + 1 }), JSON.stringify({ ...save, stages: 'x' }),
-    JSON.stringify({ ...save, cpu: { side: 1 } }), JSON.stringify({ ...save, stats: null }), JSON.stringify({ ...save, hash: 'abc' }), 'null',
+    JSON.stringify({ ...save, cpu: { side: 1 } }), JSON.stringify({ ...save, cpu: { ...save.cpu, level: 'godlike' } }), JSON.stringify({ ...save, stats: null }), JSON.stringify({ ...save, hash: 'abc' }), 'null',
   ]) {
     store.setItem(SAVE_KEY, damaged);
     assert.equal(readSave(store), null, damaged.slice(0, 40));

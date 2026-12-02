@@ -28,7 +28,7 @@ export const SAVE_FORMAT = 1;
  * @typedef {object} Save
  * @property {number} format
  * @property {Record<string, any>} params  what createGame was given (seed included)
- * @property {{ side: number, seed: number, level: string }} cpu
+ * @property {{ side: number, seed: number, level: 'easy'|'hard' }} cpu
  * @property {(Order|null)[][]} stages  both sides' orders for each stage resolved, by trooper id
  * @property {PlotStats} stats  the end screen's plotting figures so far
  * @property {number|null} hash  stateHash of the game after the last stage, null before any
@@ -38,7 +38,7 @@ export const SAVE_FORMAT = 1;
 
 /**
  * A new save for a game that is about to start.
- * @param {Record<string, any>} params @param {{ side: number, seed: number, level: string }} cpu
+ * @param {Record<string, any>} params @param {{ side: number, seed: number, level: 'easy'|'hard' }} cpu
  * @returns {Save}
  */
 export function startSave(params, cpu) {
@@ -80,7 +80,7 @@ export function restore(save, step = (g, o) => { resolveTurn(g, o); }) {
 /** Is this parsed JSON the right shape to try restoring? @param {any} x @returns {x is Save} */
 function shaped(x) {
   return !!x && x.format === SAVE_FORMAT && !!x.params && typeof x.params === 'object'
-    && !!x.cpu && Number.isInteger(x.cpu.side) && Number.isFinite(x.cpu.seed) && typeof x.cpu.level === 'string'
+    && !!x.cpu && Number.isInteger(x.cpu.side) && Number.isFinite(x.cpu.seed) && (x.cpu.level === 'easy' || x.cpu.level === 'hard')
     && Array.isArray(x.stages) && x.stages.every((/** @type {any} */ s) => Array.isArray(s))
     && !!x.stats && Number.isFinite(x.stats.plots) && Number.isFinite(x.stats.ms) && Number.isFinite(x.stats.taps)
     && (x.hash === null || Number.isFinite(x.hash));

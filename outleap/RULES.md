@@ -251,8 +251,12 @@ never any more: nothing respawns.
   that wipes out with its attacker, drops its relic in the hex. Anyone
   can pick it up the same way: hold the hex for a turn. A dropped relic
   stays hidden from a civ that had never found it.
-- A carrier lost in space loses its relic too: it goes back to the hex
-  it was placed on, still revealed to whoever had found it.
+- A carrier lost in space loses its relic too: it turns up again in a
+  random hex, hidden from both civs. It can be any hex a relic could have
+  been hidden in at the start (away from both homes, outside every
+  neutral's territory, in the core or near somewhere a settlement could
+  go), as long as no settlement and no stack stands there, so it is never
+  delivered or picked up the moment it lands.
 
 ### Holding them
 
@@ -262,6 +266,10 @@ never any more: nothing respawns.
     too: the relic is delivered at the start of your next turn if the
     carrier is still there. Founding or researching can't spend a
     carrier's last fleets.
+- **A relic lying loose in one of your settlements is delivered** at the
+  start of your turn, unless the settlement is besieged. That happens
+  when a carrier dies attacking it, or when the core wipes a stack out
+  during a siege. Nobody has to arrive and hold the hex.
 - **A delivered relic stays in that settlement for good.** Nobody can
   pick it up or move it. It counts for whoever owns the settlement, even
   while the settlement is besieged.
@@ -323,7 +331,8 @@ At the start of your turn:
 1. **Relic win:** if your settlements hold four or more relics, you win
    (see Winning).
 2. Once a round, the neutrals' economy.
-3. Carriers waiting at your settlements deliver their relics.
+3. Carriers waiting at your settlements deliver their relics, and so do
+   relics lying loose in them.
 4. **Income and upkeep:** gain resources equal to the total value of your
    settlements that aren't besieged. Pay 1 resource for each fleet beyond the
    third in any one hex. Fleets you can't pay for are lost, from your

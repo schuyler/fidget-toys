@@ -27,6 +27,7 @@ node outleap/tools/headless.js 40      # CPU-vs-CPU games, for tuning
 node outleap/tools/hunt-sim.js 300     # relic placement alone, no games
 node outleap/tools/e2e.cjs             # turns and a whole CPU game in a browser; needs the repo served on port 8765
 node outleap/tools/e2e-two-tab.cjs     # an online game between two tabs (RELAY=ws://... for a relay)
+node outleap/tools/e2e-desync.cjs      # a forced desync between two tabs: both devices end on Out of step
 ```
 
 `headless.js` takes any sim parameter as `key=value`, and a comma list sweeps it: `galaxy=small,medium,large`, `level0=hard level1=easy`.

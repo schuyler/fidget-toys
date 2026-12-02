@@ -5,8 +5,7 @@
 
 // Each scene: seconds long, the bed at time t, and one-off events.
 // bed: { wind, speed, luff, shore, level }; events: [t, name, ...args].
-// Broadsides here fire 0.4 s a gun: the slower ripple the sound is designed
-// for (the game's ripple is still 0.1 s until that gameplay change lands).
+// Broadsides here fire 0.4 s a gun, the game's ripple (`ripple` in sim.js).
 export const SCENES = {
   // your broadside, then the other ship's at 300 m and at 700 m, over a quiet sea
   cannon: {

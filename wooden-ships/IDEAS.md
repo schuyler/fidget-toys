@@ -232,7 +232,7 @@ to the frigate's 3.1. Two sim parameters account for it, 8 × 12 runs:
 
 | Change | Current rule | Lookahead |
 |---|---|---|
-| Defaults (`ripple` 0.1 s, `gunSpan` 30 m) | 35 (58) | 37 (57) |
+| Defaults (`ripple` 0.1 s then, `gunSpan` 30 m) | 35 (58) | 37 (57) |
 | `ripple` 0.02 s | 45 (52) | 45 (50) |
 | `gunSpan` 15 m | 40 (54) | 46 (49) |
 | `gunSpan` 60 m | 36 (57), 55% accuracy | 31 (64), 49% accuracy |

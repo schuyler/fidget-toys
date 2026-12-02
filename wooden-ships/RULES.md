@@ -166,7 +166,8 @@ Getting upwind of your rival lets you steal their wind. **(open)**
 - Each ship carries **4 guns a side** (port and starboard).
 - Each player has two fire buttons, one per broadside (see Controls).
   Holding one raises that side's guns, and letting go fires its loaded
-  guns as a quick ripple, bow to stern, 0.1 s apart (see Charged shots).
+  guns as a ripple, bow to stern, 0.4 s apart (1.2 s from first gun to
+  last; see Charged shots).
   The guns are spaced along the middle 30 m of the hull.
 - **Traverse:** each gun can swing up to `traverse` (20°) forward or aft
   of square to the hull. When it fires, it aims at the centre of the
@@ -179,7 +180,8 @@ Getting upwind of your rival lets you steal their wind. **(open)**
   flies straight over the water and splashes harmlessly at the range the
   guns were raised to, rising and falling on the way (see Charged
   shots).
-- A side reloads in `reload` seconds after it fires. Each side has its
+- A side reloads in `reload` seconds from the moment its button is let
+  go (the first gun fires then; the last follows 1.2 s later). Each side has its
   own reload, so you can fire one broadside, turn, and fire the other.
   An arc beside each button shows its reload.
 - **Charged shots.** The longer you hold a fire button, the farther that
@@ -983,3 +985,16 @@ Each is a sketch, not a rule yet.
     when it costs crew.
   - A hull sprite is 108 px long for a 40 m ship. So 64 px terrain
     tiles come out at about 22 m, which sets the tile size above.
+
+- **The ripple is 0.4 s a gun (#139).** It was 0.1 s, which ran the four
+  booms together and made a broadside land as one group. At 0.4 s it
+  rolls out over 1.2 s: turning while it fires fans the balls across
+  four bearings, and a target that moves between the first ball and the
+  last makes a crossing shot more forgiving and a square-on one less so.
+  Hard against hard, 100 games, 0.1 s then 0.4 s: every game finished;
+  accuracy 71% then 63%; mean length 67 s then 73 s; blue/red/draw 46/46/8
+  then 39/51/10 (inside the noise at that size). The CPU reads the
+  parameter, so it allows for the spread. The aim rings still draw all
+  four guns landing together at the instant of release; they don't show
+  how far a moving foe drifts during the ripple (an open question for the
+  owner, since it would change what the player sees).

@@ -50,6 +50,11 @@ const FALL_WHITE = 180, FALL_KNEEL = 330;
 const INSET = 25;
 /** Each side's beam: [dim, bright], pulsing with white. */
 const BEAM = [['cy', 'bc'], ['x2', 'x3']];
+/** The opening drop: how high a trooper starts above its hex (board pixels), how long its fall takes, and when its jets light (a share of the fall). */
+export const DROP_H = 150, DROP_MS = 700;
+/** Room above the board for the drop layer, in board pixels. */
+const DROP_HEAD = DROP_H + 40;
+const DROP_BURN = 0.6;
 /** Where a swarm's small figures stand, from the hex centre, for two and for three. */
 const SWARM = [[], [], [[-4, -1], [5, 2]], [[-5, -3], [5, -2], [0, 3]]];
 
@@ -59,8 +64,9 @@ const SWARM = [[], [], [[-4, -1], [5, 2]], [[-5, -3], [5, -2], [0, 3]]];
  * with a shadow on the ground under it.
  * `cell` is the hex it's in (or moving to), which playback effects find it by.
  * `dying` is how long ago (ms) it was downed, while it falls.
+ * `drop` is how far through the opening drop it is (0 not yet, up to 1 landed); missing once it's down.
  * @typedef {{ id: number, x: number, y: number, cell: number, side: number, faction: string, shock: number, pool: number,
- *   leader: boolean, count: number, air: number, dim?: boolean, selected?: boolean, done?: boolean, dying?: number }} Piece
+ *   leader: boolean, count: number, air: number, dim?: boolean, selected?: boolean, done?: boolean, dying?: number, drop?: number }} Piece
  */
 
 /**
@@ -128,6 +134,9 @@ export function createRenderer(canvas) {
   /** The context the pixel helpers draw on: the board, or a layer being cached. */
   let b = boardCtx;
   /** @type {HTMLCanvasElement|null} */ let back = null;
+  /** The opening drop's layer: the board's size plus DROP_HEAD above, so troopers fall in from beyond its edge. */
+  const dropLayer = document.createElement('canvas');
+  const dropCtx = /** @type {CanvasRenderingContext2D} */ (dropLayer.getContext('2d'));
   /** Site canvases by owner and frame. @type {Map<string, HTMLCanvasElement>} */ const sites = new Map();
   /** Pieces in this frame by hex, for effects to find shooters and targets. @type {Map<number, Piece>} */ let byCell = new Map();
   /** White flashes on whoever's in a hex, each from a time. @type {Map<number, number[]>} */ let hits = new Map();
@@ -283,6 +292,33 @@ export function createRenderer(canvas) {
     clamp();
   }
 
+  /** The camera as it is: zoom step and where the board's corner sits. */
+  const camera = () => ({ k, ox, oy });
+  /** Put the camera somewhere (a zoom between steps draws the art unevenly, for a moment in a zoom). */
+  function setCamera(/** @type {{ k: number, ox: number, oy: number }} */ c) { glider = null; k = c.k; zf = Math.round(c.k); ox = c.ox; oy = c.oy; clamp(); }
+  /** The whole board in view, centred. */
+  function overview() {
+    if (!L) return camera();
+    k = Math.min(((cw - 8) * dpr) / L.W, ((viewH() - 8) * dpr) / L.H); // the exact fit: the drop is worth the uneven pixels
+    zf = Math.round(k);
+    clamp();
+    return camera();
+  }
+  /**
+   * A camera part way (u, 0–1) through a zoom from `a` to `b`: the zoom
+   * eases in log steps, and the board point in the middle of the view moves
+   * with it. `stepped` keeps to whole zoom steps, jumping between them.
+   * @param {{ k: number, ox: number, oy: number }} a @param {{ k: number, ox: number, oy: number }} b @param {number} u @param {boolean} stepped
+   */
+  function cameraBetween(a, b, u, stepped) {
+    const e = u * u * (3 - 2 * u), mx = cw / 2, my = area.top + viewH() / 2;
+    let kk = a.k * Math.pow(b.k / a.k, e), w = e;
+    if (stepped && a.k !== b.k) { kk = Math.round(kk); w = Math.log(kk / a.k) / Math.log(b.k / a.k); }
+    const pa = [(mx - a.ox) * dpr / a.k, (my - a.oy) * dpr / a.k], pb = [(mx - b.ox) * dpr / b.k, (my - b.oy) * dpr / b.k];
+    const px = pa[0] + (pb[0] - pa[0]) * w, py = pa[1] + (pb[1] - pa[1]) * w;
+    return { k: kk, ox: mx - (px * kk) / dpr, oy: my - (py * kk) / dpr };
+  }
+
   /** The player moving the view: this also stops any glide. */
   function pan(/** @type {number} */ dx, /** @type {number} */ dy) { glider = null; ox += dx; oy += dy; clamp(); }
 
@@ -382,11 +418,12 @@ export function createRenderer(canvas) {
    * told otherwise), and optionally a one-pixel outline round it (the halo
    * that keeps a figure readable on busy ground). `white` is a hit's flash:
    * everything but the outline in white.
-   * @param {string} name @param {{ side?: number, mirror?: boolean, halo?: string, white?: boolean }} [o]
+   * `fade` (1–3) dithers it away, anchored to its own pixels.
+   * @param {string} name @param {{ side?: number, mirror?: boolean, halo?: string, white?: boolean, fade?: number }} [o]
    */
   function spriteCanvas(name, o = {}) {
     const flip = o.mirror ?? o.side === 1;
-    const id = `${name}|${o.side ?? 0}|${flip ? 1 : 0}|${o.halo ?? ''}|${o.white ? 1 : 0}`;
+    const id = `${name}|${o.side ?? 0}|${flip ? 1 : 0}|${o.halo ?? ''}|${o.white ? 1 : 0}|${o.fade ?? 0}`;
     let c = sprites.get(id);
     if (c) return c;
     const s = SPRITES[name], m = o.halo ? 1 : 0, w = s.w + 2 * m, h = s.h + 2 * m;
@@ -399,6 +436,7 @@ export function createRenderer(canvas) {
         if (o.side === 1) key = /** @type {Record<string, string>} */ (ENEMY)[key] ?? key;
         keys[p] = o.white && key !== 'out' ? 'x4' : key;
       } else if (o.halo && (on(r - 1, c2) || on(r + 1, c2) || on(r, c2 - 1) || on(r, c2 + 1))) keys[p] = o.white ? 'x4' : o.halo;
+      if (o.fade && dropped(c2 + m, r + m, o.fade)) keys[p] = '';
     }
     c = paint(keys, w, h, pal);
     sprites.set(id, c);
@@ -656,8 +694,12 @@ export function createRenderer(canvas) {
   /** Whether a hit's flash shows white at this moment: two blinks, or with reduced motion one, a little longer. */
   const flashing = (/** @type {number} */ dt) => (reduced ? dt >= 0 && dt < 90 : (dt >= 0 && dt < 60) || (dt >= 120 && dt < 180));
 
+  /** Troopers still in the opening drop this frame, drawn on their own layer after the board. @type {Piece[]} */
+  let dropping = [];
+
   function drawPieces(/** @type {Piece[]} */ pieces, /** @type {Scene} */ scene, /** @type {number} */ now) {
     for (const p of [...pieces].sort((a, z) => a.y - z.y)) {
+      if (p.drop !== undefined) { dropping.push(p); continue; }
       const cx = Math.round(p.x), cy = Math.round(p.y), lift = Math.round(p.air * 8);
       const turn = turns.get(p.cell), left = turn && now < turn.until ? turn.dir < 0 : p.side === 1;
       const white = !!hits.get(p.cell)?.some((at) => flashing(now - at)) || (p.dying !== undefined && p.dying < FALL_WHITE && flashing(p.dying));
@@ -701,6 +743,41 @@ export function createRenderer(canvas) {
       }
       b.globalAlpha = 1;
     }
+  }
+
+  /**
+   * A trooper in the opening drop. It falls from DROP_H above its hex, fast
+   * at first and slowing all the way down, dithering in from nothing over the
+   * first half (so nothing shows above the board's edge) with a streak above
+   * it while it's fast. Its shadow grows under the hex as it nears, and its
+   * jets light for the last part. A flyer (the Vell) stops at flying height.
+   */
+  function drawDropping(/** @type {Piece} */ p, /** @type {number} */ now) {
+    const u = /** @type {number} */ (p.drop);
+    if (u <= 0) return;
+    const cx = Math.round(p.x), cy = Math.round(p.y), lift = Math.round(p.air * 8 + DROP_H * (1 - u) * (1 - u));
+    const fade = u < 0.3 ? 3 - Math.floor(u / 0.1) : 0, left = p.side === 1, halo = p.side ? 'HE' : 'HA';
+    const name = p.leader && SPRITES[p.faction + 'L'] ? p.faction + 'L' : p.faction;
+    const { s, sx, sy } = figure(name, cx, cy, lift, left);
+    if (u > 0.25) { // the shadow on the board, growing as it nears
+      const w = Math.round(3 + 5 * u), hh = u > 0.7 ? 2 : 1;
+      boardCtx.fillStyle = pal.out;
+      for (let dy = -hh; dy <= hh; dy++) for (let dx = -w; dx <= w; dx++) if ((dx * dx) / (w * w) + (dy * dy) / (hh * hh + 0.25) <= 1) boardCtx.fillRect(cx + dx, cy + 8 + dy, 1, 1);
+    }
+    if (u < DROP_BURN) { // the streak: a dithered trail above it, as long as it's fast
+      const len = Math.round(28 * (1 - u / DROP_BURN)), x = cx;
+      for (let i = 2; i < len; i++) {
+        const y = sy - i;
+        if (dropped(x, y, Math.min(3, Math.floor((i / len) * 4)))) continue;
+        b.fillStyle = pal[i < len / 3 ? (p.side ? 'E3' : 'A3') : 'x1']; dot(x, y);
+      }
+    }
+    if (u >= DROP_BURN) {
+      const flame = spriteCanvas(Math.floor(now / 60) & 1 ? 'flame1' : 'flame');
+      b.drawImage(flame, cx - 3, sy + s.h - 1);
+      if (u < 0.92) b.drawImage(flame, cx - 3, sy + s.h + 2); // a longer burn while braking hard
+    }
+    b.drawImage(spriteCanvas(name, { side: p.side, mirror: left, halo, fade }), sx - 1, sy - 1);
   }
 
   function drawAim(/** @type {Scene} */ scene) {
@@ -784,12 +861,20 @@ export function createRenderer(canvas) {
     drawAim(scene);
     if (scene.plans.length) { b.drawImage(planCanvas(scene), 0, 0); planLabels(scene); }
     byCell = new Map(scene.pieces.map((p) => [p.cell, p]));
+    dropping = [];
     drawPieces(scene.pieces, scene, now);
     fx = fx.filter((f) => now - f.t0 < f.life);
     for (const f of fx) if (now >= f.t0) f.draw(Math.min(1, (now - f.t0) / f.life), now - f.t0);
     drawDest(scene);
     ctx.imageSmoothingEnabled = k < 1;
     ctx.drawImage(board, devX(), devY(), L.W * k, L.H * k);
+    if (dropping.length) {
+      dropLayer.width = L.W; dropLayer.height = L.H + DROP_HEAD; // also clears it
+      b = dropCtx;
+      b.setTransform(1, 0, 0, 1, 0, DROP_HEAD);
+      try { for (const p of dropping) drawDropping(p, now); } finally { b = boardCtx; }
+      ctx.drawImage(dropLayer, devX(), devY() - DROP_HEAD * k, L.W * k, (L.H + DROP_HEAD) * k);
+    }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (const [x, y, s, col, a, bare] of texts) { ctx.globalAlpha = a; label(x, y, s, col, bare); }
     ctx.globalAlpha = 1;
@@ -977,13 +1062,21 @@ export function createRenderer(canvas) {
         b.globalAlpha = 1;
       } });
     },
+    /** Dust kicked out either side of a trooper's feet as it lands from the opening drop. */
+    dust(/** @type {number} */ cell, /** @type {number} */ at) {
+      fx.push({ t0: at, life: 520, draw: (t, ms) => {
+        const [x, y] = centres[cell], d = Math.round(3 + 7 * (1 - (1 - t) * (1 - t))), fade = Math.min(4, Math.floor(ms / 130));
+        centred('puffS', x - d, y + 6 - (ms > 260 ? 1 : 0), fade);
+        centred('puffS', x + d, y + 6 - (ms > 260 ? 1 : 0), fade);
+      } });
+    },
     /** A victory site taken by `owner` at a time: its flare (the site's colour itself is the scene's owners). */
     capture(/** @type {number} */ cell, /** @type {number} */ owner, /** @type {number} */ at) { flares.set(cell, { owner, t0: at }); },
     clear() { fx = []; hits = new Map(); turns = new Map(); calls = new Map(); flares = new Map(); },
   };
 
   return {
-    setGame, layout, home, pan, zoom, reveal, toScreen, cellAtPoint, draw, effects, fits, viewFor, glide,
+    setGame, layout, home, pan, zoom, camera, setCamera, overview, cameraBetween, reveal, toScreen, cellAtPoint, draw, effects, fits, viewFor, glide,
     /** Follow the system's reduced-motion setting. */
     set reducedMotion(/** @type {boolean} */ v) { reduced = v; },
     get reducedMotion() { return reduced; },

@@ -9,7 +9,6 @@ import { broadcastTransport } from '../../multiplayer/broadcast.js';
 import { relayTransport, DEFAULT_RELAY, SEAT_TAKEN } from '../../multiplayer/relay.js';
 import { createLobby, roomCode, cleanCode } from '../../multiplayer/lobby.js';
 import { createNetPanel } from '../../multiplayer/netpanel.js';
-import { createPerf } from '../../shared/perf-panel.js';
 
 // iOS Safari ignores the viewport's user-scalable=no, so a pinch that starts
 // on a panel or button (anywhere outside the canvas, which handles its own
@@ -46,8 +45,10 @@ try {
 } catch { /* storage unavailable: use defaults */ }
 
 const query = new URLSearchParams(location.search);
-/** ?perf: frame timings, by phase. Null without the flag. */
-const perf = createPerf(query);
+/** ?perf: frame timings, loaded only when asked for (shared/perf-panel.js); null until then and without the flag. */
+/** @type {{ begin: (now: number) => void, end: (mode: string) => void } | null} */
+let perf = null;
+if (query.has('perf')) import('../../shared/perf-panel.js').then((m) => { perf = m.createPerf(query); });
 const debug = query.has('debug');
 /**
  * ?charge=1: charged shots (hold a fire button to fire farther). Off, every

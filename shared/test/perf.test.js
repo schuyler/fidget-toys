@@ -34,10 +34,10 @@ test('dropped means late against this display\'s own median, so 120 Hz and 30 fp
     const s = createPerfStats();
     feed(s, 'play', { frames: 60, interval: iv, draw: 1 });
     assert.equal(s.summary('play').dropped, 0, `${hz} Hz steady: none dropped`);
-    // every 10th frame arrives two intervals late
+    // every 10th frame arrives two intervals late: it cost one refresh, so 10 missed of 110
     const t = createPerfStats();
     for (let i = 0; i < 100; i++) t.record('play', i * iv, 1, i % 10 === 0 ? iv * 2 : iv);
-    assert.equal(t.summary('play').dropped, 0.1, `${hz} Hz with one frame in ten twice as late: 10% dropped`);
+    assert.ok(Math.abs(t.summary('play').dropped - 10 / 110) < 1e-9, `${hz} Hz with one frame in ten twice as late: 10 of 110 refreshes missed`);
   }
 });
 
@@ -54,8 +54,34 @@ test('modes keep separate windows, and a mode the game has left ages out', () =>
   assert.deepEqual(s.modes(), ['plot'], 'so the readout stops listing it');
 });
 
-test('a gap over MAX_INTERVAL (a hidden tab) is not counted as a slow frame', () => {
+test('a long hitch counts as the refreshes it cost, not as one frame', () => {
+  const s = createPerfStats({ windowMs: 5000 });
+  feed(s, 'play', { frames: 60, interval: 16, draw: 1 });
+  s.record('play', 61 * 16 + 200, 1, 200); // a 200 ms stall: about 12 refreshes
+  const r = s.summary('play');
+  assert.ok(r.dropped > 0.1 && r.dropped < 0.2, `about 12 of 73 refreshes (${r.dropped})`);
+});
+
+test('the dropped share is not reported until there are enough intervals', () => {
   const s = createPerfStats();
+  feed(s, 'play', { frames: 5, interval: 16, draw: 1 });
+  assert.equal(s.summary('play').dropped, null);
+  assert.deepEqual(formatPerf('play', s.summary('play'))[3], 'dropped – · peak 1.0 / 16.0');
+});
+
+test('the peak never ages out of the window, and reset clears it', () => {
+  const s = createPerfStats({ windowMs: 1000 });
+  s.record('play', 0, 45, 16); // a chunk of island
+  feed(s, 'play', { frames: 200, interval: 16, draw: 1, from: 100 });
+  const r = s.summary('play');
+  assert.equal(r.draw.worst, 1, 'the spike has left the window');
+  assert.equal(r.peak.draw, 45, 'but the peak still has it (#107)');
+  s.reset();
+  assert.equal(s.summary('play').peak.draw, 0);
+});
+
+test('a gap over MAX_INTERVAL (a hidden tab) is not counted as a slow frame', () => {
+  const s = createPerfStats({ windowMs: 60000 }); // long enough to hold the frames before and after the gap
   feed(s, 'play', { frames: 20, interval: 16, draw: 1 });
   s.record('play', 20 * 16 + 30000, 1, 30000); // the tab came back after 30 s
   const r = s.summary('play');
@@ -66,12 +92,13 @@ test('a gap over MAX_INTERVAL (a hidden tab) is not counted as a slow frame', ()
 test('no frames: summary is null and the line says so', () => {
   const s = createPerfStats();
   assert.equal(s.summary('play'), null);
-  assert.equal(formatPerf('play', null), 'play: no frames');
+  assert.deepEqual(formatPerf('play', null), ['play: no frames']);
 });
 
 test('the readout line names the mode and every figure', () => {
   const s = createPerfStats();
   feed(s, 'plot', { frames: 30, interval: 16, draw: 2 });
-  const line = formatPerf('plot', s.summary('plot'));
-  assert.match(line, /^plot · draw avg 2\.0 p95 2\.0 worst 2\.0 ms · frame 16\.0 ms \(63 fps\) worst 16\.0 · dropped 0%$/);
+  const lines = formatPerf('plot', s.summary('plot'));
+  assert.deepEqual(lines, ['plot', 'draw 2.0 · p95 2.0 · worst 2.0 ms', 'frame 16.0 ms · 63 fps · worst 16.0', 'dropped 0% · peak 2.0 / 16.0']);
+  assert.ok(lines.every((l) => l.length <= 40), 'short enough for a phone');
 });

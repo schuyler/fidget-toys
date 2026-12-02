@@ -157,7 +157,7 @@ function enterGame(start, fresh = false) {
   caption.hidden = true;
   hideOver();
   drop = null;
-  if (start && fresh && !reduceMotion.matches) beginDrop();
+  if (start && fresh && !reduceMotion.matches && !dropOff) beginDrop();
   else if (start) beginPlot(); else { phase = 'menu'; units = plot.unitsFor(game, me); drafts = new Map(); updateUI(); }
 }
 
@@ -168,8 +168,8 @@ function enterGame(start, fresh = false) {
 
 /** A pause on the empty board, the gap between troopers (spread over DROP_SPREAD at most), a hold once all are down, and the zoom. */
 const DROP_LEAD = 450, DROP_GAP = 70, DROP_SPREAD = 900, DROP_HOLD = 350, DROP_ZOOM = 750;
-/** `?drop=steps` zooms in whole steps (for comparing; one will be chosen). */
-const dropStepped = query.get('drop') === 'steps';
+/** `?drop=off` leaves it out, for tests that want to start plotting at once. */
+const dropOff = query.get('drop') === 'off';
 /** @type {null | { t0: number, at: Map<number, number>, zoomAt: number, end: number, from: { k: number, ox: number, oy: number }, to: { k: number, ox: number, oy: number } }} */
 let drop = null;
 
@@ -178,7 +178,7 @@ function beginDrop() {
   units = plot.unitsFor(game, me);
   drafts = new Map();
   select(-1);
-  const to = renderer.camera(), from = renderer.overview(), centres = renderer.centres;
+  const { from, to } = dropViews(), centres = renderer.centres;
   // Back rows first: farthest from the middle of the board, both sides together.
   const midY = centres.reduce((s, c) => s + c[1], 0) / centres.length;
   const order = living(game).sort((a, z) => Math.abs(centres[z.cell][1] - midY) - Math.abs(centres[a.cell][1] - midY) || a.id - z.id);
@@ -190,11 +190,26 @@ function beginDrop() {
   updateUI();
 }
 
+/** Where the drop starts (the whole board) and ends (the opening view on the player's squad), for the screen as it is now. */
+function dropViews() {
+  renderer.home(BASE_SIZE, living(game, me).map((t) => t.cell));
+  const to = renderer.camera();
+  return { from: renderer.overview(), to };
+}
+
+/** The window changed size during the drop: aim for the views at the new size. */
+function relayoutDrop() {
+  if (!drop) return;
+  const cam = renderer.camera(), v = dropViews();
+  drop.from = v.from; drop.to = v.to;
+  if (performance.now() >= drop.zoomAt) renderer.setCamera(cam); // stepDrop puts it on the new path next frame
+}
+
 /** Move the drop along at the start of a frame: the zoom, then plotting. */
 function stepDrop(/** @type {number} */ now) {
   if (!drop) return;
   if (now >= drop.end) { finishDrop(); return; }
-  if (now >= drop.zoomAt) renderer.setCamera(renderer.cameraBetween(drop.from, drop.to, (now - drop.zoomAt) / DROP_ZOOM, dropStepped));
+  if (now >= drop.zoomAt) renderer.setCamera(renderer.cameraBetween(drop.from, drop.to, (now - drop.zoomAt) / DROP_ZOOM));
 }
 
 function finishDrop() {
@@ -308,7 +323,7 @@ function layout() {
   const bottom = $('bar').getBoundingClientRect().height;
   renderer.layout({ top, bottom });
 }
-window.addEventListener('resize', () => { layout(); placePopover(); });
+window.addEventListener('resize', () => { layout(); relayoutDrop(); placePopover(); });
 
 /** Pointers being tracked. */
 const pointers = new Map(); // id -> {x, y}
@@ -728,7 +743,7 @@ function updateUI() {
   if (phase === 'waiting') {
     sel.innerHTML = waitingText();
   } else if (phase !== 'plot') {
-    sel.textContent = phase === 'playback' || phase === 'drop' ? 'Watching… tap the board to skip.' : '';
+    sel.textContent = phase === 'playback' ? 'Watching… tap the board to skip.' : '';
   } else if (aiming) {
     sel.innerHTML = '<b>Tap a cell to target the bomb.</b> <button id="aim-cancel" class="chip-btn">Cancel</button>';
   } else if (!u) {

@@ -69,7 +69,7 @@ it in each toy (same server). `window.perfSummary(mode)` reads a mode's numbers 
 `star-troopers/tools/e2e-local.cjs` plays a whole Star Troopers game through
 taps and drags (same server, no relay). `star-troopers/tools/render-shots.cjs <dir>`
 draws Star Troopers scenes (shots, a busy fire beat, bombs, the fallen, beacons, captures,
-plotting, figures; `reduced` for reduced motion) with the real renderer at set moments, as PNGs and a contact sheet,
+plotting, the opening drop, figures; `reduced` for reduced motion) with the real renderer at set moments, as PNGs and a contact sheet,
 for looking at art changes; `render-shots.cjs perf` times `draw()` with the
 CPU throttled (same server). `outleap/tools/e2e-two-tab.cjs`
 and `star-troopers/tools/e2e-two-tab.cjs` play online games between two

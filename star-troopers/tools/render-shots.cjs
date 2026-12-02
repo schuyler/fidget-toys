@@ -12,7 +12,7 @@
 // and Playwright (preinstalled in Claude Code cloud sessions).
 // Usage: node star-troopers/tools/render-shots.cjs <out-dir> [scene ...] [world=dusk,ice] [flip] [reduced] [scale=2]
 //        node star-troopers/tools/render-shots.cjs perf [world=dusk] [throttle=4] [zoomed-out]
-// Scenes: fire, miss, kill, red, volley, bomb, beacons, capture, recapture, flare, plans, figures (all by default),
+// Scenes: fire, miss, kill, red, volley, bomb, beacons, capture, recapture, flare, plans, drop, figures (all by default),
 // and captureStill (the capture with reduced motion).
 // Worlds: dusk, mars, ice, moon (all by default). `flip` draws the guest's turned board, and
 // `reduced` draws with the system's reduce-motion setting on.
@@ -193,6 +193,32 @@ const SCENES = {
     grab('plotting');
     return frames;
   },
+  /**
+   * The opening drop: the whole board, both sides dropping in a trooper at a
+   * time (back rows first, 70 ms apart as in main.js), then the zoom in to the
+   * squad. Close-ups follow one trooper from its streak to its dust.
+   */
+  drop: (world, flip) => {
+    const { R, g, piece, scene, grab, frames } = setup(world, flip);
+    const DROP_MS = 700, GAP = 70, T = 20000;
+    const mine = g.troopers.filter((t) => t.side === 0);
+    R.home(24, mine.map((t) => t.cell));
+    const to = R.camera(), from = R.overview();
+    const midY = R.centres.reduce((s, c) => s + c[1], 0) / R.centres.length;
+    const order = [...g.troopers].sort((a, z) => Math.abs(R.centres[z.cell][1] - midY) - Math.abs(R.centres[a.cell][1] - midY) || a.id - z.id);
+    const at = new Map(order.map((t, i) => [t.id, i * GAP]));
+    for (const t of order) if (!t.air) R.effects.dust(t.cell, T + at.get(t.id) + DROP_MS);
+    const ps = (ms) => g.troopers.map((t) => {
+      const u = (ms - at.get(t.id)) / DROP_MS;
+      return piece(t.cell, { id: t.id, side: t.side, faction: t.faction, pool: t.pool, leader: t.leader, air: t.air ? 1 : 0, drop: u >= 1 ? undefined : Math.max(0, u) });
+    });
+    const first = order.find((t) => t.side === 0 && !t.air) ?? order[0], f0 = at.get(first.id);
+    for (const ms of [100, 250, 400, 550, 700, 850, 1100]) { R.draw(scene({ pieces: ps(f0 + ms) }), T + f0 + ms); grab(`close-up, ${ms} ms into its fall`, first.cell, 60); }
+    for (const ms of [200, 500, 900, 1300]) { R.draw(scene({ pieces: ps(ms) }), T + ms); grab(`${ms} ms`); }
+    const end = (order.length - 1) * GAP + DROP_MS;
+    for (const u of [0, 0.5, 1]) { R.setCamera(R.cameraBetween(from, to, u)); R.draw(scene({ pieces: ps(end + 400) }), T + end + 400); grab(`zoom ${u * 100}%`); }
+    return frames;
+  },
   /** Figures: a flying leader, a Vell, swarms of three (flying) and two (hurt), through the flame and wobble frames. */
   figures: (world, flip) => {
     const { R, C, piece, scene, grab, frames } = setup(world, flip);
@@ -259,7 +285,13 @@ function timeDraw(world, zoomedOut) {
     }
     R.draw({ ...base, bodies, still: true }, now);
   }, 240);
-  return { plot: +plot.toFixed(1), playback: +playback.toFixed(1) };
+  // the opening drop at its busiest: the whole board, everyone mid-fall with a streak or jets, dust landing
+  let drop = null;
+  if (R.overview) {
+    R.overview();
+    drop = time((i) => R.draw({ ...base, pieces: all.map((p, j) => ({ ...p, shock: 0, drop: ((i * 7 + j * 13) % 100) / 100 })) }, 200000 + i * 16), 120);
+  }
+  return { plot: +plot.toFixed(1), playback: +playback.toFixed(1), drop: drop === null ? '-' : +drop.toFixed(1) };
 }
 
 /** The contact sheet: each scene's frames in a row, at their real size divided by the scale. */
@@ -294,7 +326,7 @@ ${rows}`);
     console.log(`draw() in ms per frame, CPU throttled ${throttle}×, ${zoomedOut ? 'zoomed out' : 'opening zoom'} (${BASE})`);
     for (const w of worlds) {
       const r = await page.evaluate(`(${timeDraw})(${JSON.stringify(w)}, ${zoomedOut})`);
-      console.log(`  ${w.padEnd(5)} plotting ${r.plot}  playback ${r.playback}`);
+      console.log(`  ${w.padEnd(5)} plotting ${r.plot}  playback ${r.playback}  drop ${r.drop}`);
     }
   } else {
     if (!outDir) { console.error('Usage: node star-troopers/tools/render-shots.cjs <out-dir> [scene ...] [world=...] [flip] [scale=2]'); process.exit(2); }

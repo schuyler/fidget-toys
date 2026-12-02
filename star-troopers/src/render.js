@@ -164,6 +164,7 @@ export function createRenderer(canvas) {
     world = worldFor(g.params.seed);
     pal = WORLDS[world];
     board.width = L.W; board.height = L.H;
+    dropLayer.width = L.W; dropLayer.height = L.H + DROP_HEAD;
     back = paint(backdropKeys(g, L, world), L.W, L.H, pal);
     sites.clear();
     siteAt = siteKeys(0);
@@ -306,14 +307,13 @@ export function createRenderer(canvas) {
   }
   /**
    * A camera part way (u, 0–1) through a zoom from `a` to `b`: the zoom
-   * eases in log steps, and the board point in the middle of the view moves
-   * with it. `stepped` keeps to whole zoom steps, jumping between them.
-   * @param {{ k: number, ox: number, oy: number }} a @param {{ k: number, ox: number, oy: number }} b @param {number} u @param {boolean} stepped
+   * eases, evenly in proportion (so it doesn't rush the last steps), and the
+   * board point in the middle of the view moves with it. In between whole
+   * steps the art's pixels come out uneven, for the moment the zoom takes.
+   * @param {{ k: number, ox: number, oy: number }} a @param {{ k: number, ox: number, oy: number }} b @param {number} u
    */
-  function cameraBetween(a, b, u, stepped) {
-    const e = u * u * (3 - 2 * u), mx = cw / 2, my = area.top + viewH() / 2;
-    let kk = a.k * Math.pow(b.k / a.k, e), w = e;
-    if (stepped && a.k !== b.k) { kk = Math.round(kk); w = Math.log(kk / a.k) / Math.log(b.k / a.k); }
+  function cameraBetween(a, b, u) {
+    const w = u * u * (3 - 2 * u), mx = cw / 2, my = area.top + viewH() / 2, kk = a.k * Math.pow(b.k / a.k, w);
     const pa = [(mx - a.ox) * dpr / a.k, (my - a.oy) * dpr / a.k], pb = [(mx - b.ox) * dpr / b.k, (my - b.oy) * dpr / b.k];
     const px = pa[0] + (pb[0] - pa[0]) * w, py = pa[1] + (pb[1] - pa[1]) * w;
     return { k: kk, ox: mx - (px * kk) / dpr, oy: my - (py * kk) / dpr };
@@ -752,9 +752,10 @@ export function createRenderer(canvas) {
    * it while it's fast. Its shadow grows under the hex as it nears, and its
    * jets light for the last part. A flyer (the Vell) stops at flying height.
    */
+  /** @returns {[number, number, number, number] | null} the board rectangle it drew in (x, y, w, h), streak and jets included */
   function drawDropping(/** @type {Piece} */ p, /** @type {number} */ now) {
     const u = /** @type {number} */ (p.drop);
-    if (u <= 0) return;
+    if (u <= 0) return null;
     const cx = Math.round(p.x), cy = Math.round(p.y), lift = Math.round(p.air * 8 + DROP_H * (1 - u) * (1 - u));
     const fade = u < 0.3 ? 3 - Math.floor(u / 0.1) : 0, left = p.side === 1, halo = p.side ? 'HE' : 'HA';
     const name = p.leader && SPRITES[p.faction + 'L'] ? p.faction + 'L' : p.faction;
@@ -778,6 +779,7 @@ export function createRenderer(canvas) {
       if (u < 0.92) b.drawImage(flame, cx - 3, sy + s.h + 2); // a longer burn while braking hard
     }
     b.drawImage(spriteCanvas(name, { side: p.side, mirror: left, halo, fade }), sx - 1, sy - 1);
+    return [sx - 2, sy - 30, s.w + 4, s.h + 42];
   }
 
   function drawAim(/** @type {Scene} */ scene) {
@@ -868,12 +870,15 @@ export function createRenderer(canvas) {
     drawDest(scene);
     ctx.imageSmoothingEnabled = k < 1;
     ctx.drawImage(board, devX(), devY(), L.W * k, L.H * k);
-    if (dropping.length) {
-      dropLayer.width = L.W; dropLayer.height = L.H + DROP_HEAD; // also clears it
+    if (dropping.length) { // each falling trooper's own patch of the layer, copied and cleared: the whole layer every frame cost a slow phone ~12 ms
+      /** @type {[number, number, number, number][]} */ const rects = [];
       b = dropCtx;
       b.setTransform(1, 0, 0, 1, 0, DROP_HEAD);
-      try { for (const p of dropping) drawDropping(p, now); } finally { b = boardCtx; }
-      ctx.drawImage(dropLayer, devX(), devY() - DROP_HEAD * k, L.W * k, (L.H + DROP_HEAD) * k);
+      try { for (const p of dropping) { const r = drawDropping(p, now); if (r) rects.push(r); } } finally { b = boardCtx; }
+      dropCtx.setTransform(1, 0, 0, 1, 0, 0);
+      // all the copies, then all the clears: clearing between copies made each copy snapshot the whole layer again
+      for (const [x, y, w, h] of rects) ctx.drawImage(dropLayer, x, y + DROP_HEAD, w, h, devX() + x * k, devY() + y * k, w * k, h * k);
+      for (const [x, y, w, h] of rects) dropCtx.clearRect(x, y + DROP_HEAD, w, h);
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (const [x, y, s, col, a, bare] of texts) { ctx.globalAlpha = a; label(x, y, s, col, bare); }

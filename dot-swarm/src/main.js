@@ -315,7 +315,8 @@ function frame(/** @type {number} */ now) {
     acc += dt * 1000;
     let steps = 0;
     if (net && net.ls) net.ls.pump();
-    while (acc >= tickMs && steps++ < 4) {
+    checkDesync();
+    while (phase === 'play' && acc >= tickMs && steps++ < 4) {
       if (net && net.ls && !net.ls.ready()) break; // waiting on the other device's input
       acc -= tickMs;
       tick();
@@ -350,6 +351,21 @@ function frame(/** @type {number} */ now) {
   requestAnimationFrame(frame);
 }
 
+/**
+ * End the game as OUT OF SYNC if the devices have disagreed. A hash from the
+ * other device can arrive while this one is stalled waiting for its inputs, so
+ * this runs every frame as well as after each tick; checking only after a tick
+ * left this device on WAITING when the other one stopped.
+ * @returns {boolean} whether the game ended
+ */
+function checkDesync() {
+  if (!net || !net.ls || net.ls.desyncAt < 0 || phase === 'over') return false;
+  phase = 'over';
+  overAt = performance.now();
+  net.status = 'desync';
+  return true;
+}
+
 function tick() {
   for (const ai of ais) {
     if (!ai) continue;
@@ -363,12 +379,7 @@ function tick() {
     audio.capture(c.to);
     try { navigator.vibrate?.(30); } catch { /* not supported */ }
   }
-  if (net && net.ls && net.ls.desyncAt >= 0) {
-    phase = 'over';
-    overAt = performance.now();
-    net.status = 'desync';
-    return;
-  }
+  if (checkDesync()) return;
   if (game.winner >= 0) {
     phase = 'over';
     overAt = performance.now();

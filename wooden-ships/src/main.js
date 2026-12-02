@@ -398,7 +398,8 @@ function frame(/** @type {number} */ now) {
     acc += dt * 1000;
     let steps = 0;
     if (net && net.ls) net.ls.pump();
-    while (acc >= tickMs && steps++ < 4) {
+    checkDesync();
+    while (phase === 'play' && acc >= tickMs && steps++ < 4) {
       if (net && (!net.ls || !net.ls.ready())) break; // waiting on the other device's input
       acc -= tickMs;
       tick();
@@ -483,6 +484,21 @@ function gunSound(f) {
 /** ?debug: changes for browser tests to make at a given tick, the same tick on every device. @type {{tick: number, game?: Record<string, number>, ships?: Record<string, Record<string, any>>}[]} */
 const debugAt = [];
 
+/**
+ * End the game as OUT OF SYNC if the devices have disagreed. A hash from the
+ * other device can arrive while this one is stalled waiting for its inputs, so
+ * this runs every frame as well as after each tick; checking only after a tick
+ * left this device on WAITING when the other one stopped.
+ * @returns {boolean} whether the game ended
+ */
+function checkDesync() {
+  if (!net || !net.ls || net.ls.desyncAt < 0 || phase === 'over') return false;
+  phase = 'over';
+  overAt = performance.now();
+  net.status = 'desync';
+  return true;
+}
+
 function tick() {
   for (const c of debugAt.filter((c) => c.tick === game.tick)) {
     Object.assign(game, c.game ?? {});
@@ -501,12 +517,7 @@ function tick() {
     audio.crunch();
     if (ev.rocks.some((r) => r.crew && r.ship === you())) { try { navigator.vibrate?.(40); } catch { /* not supported */ } }
   }
-  if (net && net.ls && net.ls.desyncAt >= 0) {
-    phase = 'over';
-    overAt = performance.now();
-    net.status = 'desync';
-    return;
-  }
+  if (checkDesync()) return;
   if (debug) {
     hashAt.set(game.tick, stateHash(game));
     hashAt.delete(game.tick - 300);

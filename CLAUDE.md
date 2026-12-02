@@ -57,6 +57,14 @@ can read and add them. `synth/tools/freesound.cjs` searches Freesound for
 reference recordings and draws spectrograms (references only: no recorded
 sound ships). Moving a sound's numbers into `PARAMS` must not change it:
 check with the sampler's `COMPARE`.
+`?perf` on any toy's URL shows frame timings on the left edge (Prompt Critical
+records only while a shift runs), per mode (`shared/perf.js`, `shared/perf-panel.js`, loaded only
+when the flag is there): JS draw time, frame interval, the worst 5%, the single worst frame and the
+share of dropped frames over the last two seconds, judged against the display's own refresh, plus a
+peak that never ages (so a rare spike, like drawing a chunk of island, is still there when you look).
+It is for real phones, since headless Chromium draws in software. `shared/tools/e2e-perf.cjs` checks
+it in each toy (same server). `window.perfSummary(mode)` reads a mode's numbers from Playwright and
+`window.perfReset()` clears the peaks.
 `outleap/tools/e2e.cjs` plays Outleap turns and a whole game, and checks the panel, toasts and end screen.
 `star-troopers/tools/e2e-local.cjs` plays a whole Star Troopers game through
 taps and drags (same server, no relay). `star-troopers/tools/render-shots.cjs <dir>`

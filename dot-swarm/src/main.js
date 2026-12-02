@@ -57,6 +57,10 @@ try {
 } catch { /* storage unavailable: use defaults */ }
 
 const query = new URLSearchParams(location.search);
+/** ?perf: frame timings, loaded only when asked for (shared/perf-panel.js); null until then and without the flag. */
+/** @type {{ begin: (now: number) => void, end: (mode: string) => void } | null} */
+let perf = null;
+if (query.has('perf')) import('../../shared/perf-panel.js').then((m) => { perf = m.createPerf(query); });
 const debug = query.has('debug');
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game'));
@@ -342,11 +346,13 @@ function frame(/** @type {number} */ now) {
     return { x: m.x, y: m.y, player: me(), dragging };
   });
 
+  perf?.begin(now);
   renderer.draw(phase === 'play' ? acc / tickMs : 1, paused ? 0 : dt, {
     markers,
     overlay: overlay(),
     hints: now < hintsUntil,
   });
+  perf?.end(phase);
   placeOverSettings(now);
   requestAnimationFrame(frame);
 }

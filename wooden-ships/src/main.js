@@ -45,6 +45,10 @@ try {
 } catch { /* storage unavailable: use defaults */ }
 
 const query = new URLSearchParams(location.search);
+/** ?perf: frame timings, loaded only when asked for (shared/perf-panel.js); null until then and without the flag. */
+/** @type {{ begin: (now: number) => void, end: (mode: string) => void } | null} */
+let perf = null;
+if (query.has('perf')) import('../../shared/perf-panel.js').then((m) => { perf = m.createPerf(query); });
 const debug = query.has('debug');
 /**
  * ?charge=1: charged shots (hold a fire button to fire farther). Off, every
@@ -398,6 +402,7 @@ function frame(/** @type {number} */ now) {
   });
   const r = wantedRudder();
   const live = phase === 'play' && !paused;
+  perf?.begin(now);
   renderer.draw(live ? acc / tickMs : 1, paused ? 0 : dt, {
     you: you(),
     buttons: phase === 'menu' ? [] : buttons,
@@ -406,6 +411,7 @@ function frame(/** @type {number} */ now) {
     timeScale: game.params.timeScale,
     arc: showArc,
   });
+  perf?.end(phase);
   placeOverSettings(now);
   requestAnimationFrame(frame);
 }

@@ -14,6 +14,10 @@ import { setSeg } from './seg7.js';
 const HOUR = 3600;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const params = new URLSearchParams(location.search);
+/** ?perf: frame timings, loaded only when asked for (shared/perf-panel.js); null until then and without the flag. */
+/** @type {{ begin: (now: number) => void, end: (mode: string) => void } | null} */
+let perf = null;
+if (params.has('perf')) import('../../shared/perf-panel.js').then((m) => { perf = m.createPerf(params); });
 const debug = params.has('debug');
 const speed = debug ? Math.max(1, Math.min(200, Number(params.get('speed')) || 1)) : 1;
 /** ?debug&handover=H: the night ends at H:00 instead of 08:00 (for tests). */
@@ -363,7 +367,9 @@ function frame(now) {
     if (isOver(game)) break;
   }
   if (acc > ms * 8) acc = 0; // fell behind (a slow device): drop the backlog rather than spiral
+  perf?.begin(now);
   draw();
+  perf?.end('play');
   if (isOver(game)) { finish(); return; }
   requestAnimationFrame(frame);
 }

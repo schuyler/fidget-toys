@@ -644,6 +644,46 @@ async function dragSlider(p, key, value) {
     await ctx.close();
   }
 
+  // 7. A game against the CPU survives a reload (#57): play two stages, reload, Continue,
+  // and the same game comes back at the same point; a game that has ended doesn't.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 780 } });
+    const p = await ctx.newPage();
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.goto(`${BASE}?debug&seed=31337`);
+    check(await p.isHidden('#start-continue'), 'a first visit has nothing to continue');
+    await p.click('#start-new');
+    await p.waitForFunction(() => starTroopersDebug().phase === 'plot', null, { timeout: 5000 });
+    const commit = async () => {
+      await p.click('#btn-commit');
+      await p.waitForTimeout(150);
+      if (await p.$('#confirm[open]')) await p.click('#confirm button[value="idle"]');
+    };
+    await commit();
+    await p.waitForFunction(() => starTroopersDebug().phase === 'plot' && starTroopersDebug().stage === 2, null, { timeout: 30000 });
+    await commit();
+    await p.waitForFunction(() => starTroopersDebug().phase === 'plot' && starTroopersDebug().turn === 2, null, { timeout: 30000 });
+    const before = await dbg(p);
+    await p.reload();
+    await p.waitForFunction(() => typeof starTroopersDebug === 'function');
+    check(await p.isVisible('#start-continue'), 'after a reload the start dialog offers Continue');
+    await p.click('#start-continue');
+    await p.waitForFunction(() => starTroopersDebug().phase === 'plot', null, { timeout: 5000 });
+    const after = await dbg(p);
+    check(after.hash === before.hash && after.turn === before.turn && after.stage === before.stage, `Continue brings back the same game (turn ${before.turn}.${before.stage}, hash ${before.hash} → ${after.hash})`);
+    check(after.stats.plots === before.stats.plots && after.me === before.me, `and the plotting figures (${after.stats.plots} plots)`);
+    check(!(await p.isVisible('#start[open]')), 'the start dialog is gone');
+    // New game replaces the save; a corrupt save is dropped without a trace.
+    await p.reload();
+    await p.click('#start-new');
+    await p.waitForFunction(() => starTroopersDebug().phase === 'plot', null, { timeout: 5000 });
+    await p.reload();
+    await p.evaluate(() => localStorage.setItem('star-troopers-save-v1', '{"format":1,"params":{}}'));
+    await p.reload();
+    check(await p.isHidden('#start-continue'), 'a damaged save is not offered');
+    await ctx.close();
+  }
+
   check(errors.length === 0, `no page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
   await browser.close();
   if (failures.length) { console.log(`\n${failures.length} failed`); process.exit(1); }

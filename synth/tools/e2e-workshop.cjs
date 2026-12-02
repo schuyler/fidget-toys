@@ -1,6 +1,8 @@
 // Drives the sound workshop (synth/workshop/) in headless Chromium: plays
 // sounds in both games, moves sliders, saves, plays and loads a version, runs
-// the Wooden Ships bed, and fails on any page error or a silent output.
+// the Wooden Ships bed and a scene, makes a palette (layers, notes, a scene)
+// and checks it survives a reload, and fails on any page error or a silent
+// output.
 // Needs the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1).
 // Usage: node synth/tools/e2e-workshop.cjs [screenshot-dir]
 const { chromium } = require('playwright');
@@ -72,6 +74,68 @@ const shots = process.argv[2];
   await page.waitForTimeout(800);
   assert.equal(await page.textContent('#go'), 'Stop');
   await page.click('#go');
+
+  // a sampler scene plays, with the bed following it, and stops by itself or on Stop
+  await page.click('.snd[data-s="scene:cannon"] .play');
+  await page.waitForTimeout(1500);
+  assert.equal(await page.textContent('#sceneGo'), 'Stop');
+  assert.match(await page.textContent('#readout'), /peak -?\d/);
+  await page.click('#sceneGo');
+  assert.equal(await page.textContent('#sceneGo'), 'Play');
+
+  // a palette: a new one has one sound, which plays
+  await page.click('[data-g="new"]');
+  await page.waitForSelector('#palName');
+  assert.equal(await page.inputValue('#palName'), 'New palette');
+  await page.fill('#palName', 'Test palette');
+  await page.press('#palName', 'Enter');
+  await page.click('.snd[data-s="blip"] .play');
+  // layers: add a noise layer, turn it into a tone, give the first tone a melody
+  await page.click('[data-addlayer="noise"]');
+  assert.equal(await page.locator('.layer').count(), 2);
+  await page.selectOption('[data-kind="1"]', 'tone');
+  assert.equal(await page.locator('[data-row="blip.layers.1.wave"]').count(), 1);
+  await page.click('[data-addnote="blip.layers.0"]');
+  await page.click('[data-addnote="blip.layers.0"]');
+  await page.selectOption('[data-semis="blip.layers.0.notes.1"]', '7');
+  assert.equal(await page.locator('[data-semis="blip.layers.0.notes.1"] option:checked').textContent(), '5th');
+  await page.locator('[data-row="blip.layers.0.vol"] input[type=number]').fill('0.3');
+  // rename the sound, add another, and a scene that plays both
+  await page.fill('#rename', 'Alarm Two!');
+  await page.press('#rename', 'Enter');
+  await page.waitForSelector('.snd[data-s="alarm-two"]');
+  await page.click('#newSound');
+  await page.waitForSelector('.snd[data-s="sound"]');
+  await page.click('#newScene');
+  await page.waitForSelector('#addEvent');
+  await page.click('#addEvent');
+  await page.selectOption('[data-evs="1"]', 'sound');
+  await page.click('#sceneGo');
+  await page.waitForTimeout(900);
+  assert.match(await page.textContent('#readout'), /peak -?\d/);
+  // it's all there after a reload
+  await page.waitForTimeout(800); // the save waits for a pause
+  await page.reload();
+  await page.waitForSelector('#palName');
+  assert.equal(await page.inputValue('#palName'), 'Test palette');
+  await page.click('.snd[data-s="alarm-two"]');
+  assert.equal(await page.locator('[data-row="alarm-two.layers.0.vol"] input[type=number]').inputValue(), '0.3');
+  assert.equal(await page.locator('[data-semis="alarm-two.layers.0.notes.1"]').inputValue(), '7');
+  assert.equal(await page.locator('.layer').count(), 2);
+  await page.click('.snd[data-s="scene:scene"]');
+  assert.equal(await page.locator('.row.ev').count(), 2);
+  // a version of a palette sound holds the whole sound
+  await page.click('.snd[data-s="alarm-two"]');
+  await page.fill('#vname', 'two layers');
+  await page.click('#save');
+  await page.waitForSelector('.ver');
+  assert.match(await page.textContent('.ver code'), /2 layers/);
+  if (shots) await page.screenshot({ path: `${shots}/workshop-palette.png`, fullPage: true });
+  // delete it (two clicks)
+  await page.click('#delPal');
+  await page.click('#delPal');
+  await page.waitForSelector('[data-g="dot-swarm"][aria-pressed="true"]');
+  assert.equal(await page.locator('.seg .pal').count(), 0);
 
   // the draft survives a reload
   await page.click('[data-g="dot-swarm"]');

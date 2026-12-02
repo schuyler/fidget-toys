@@ -46,7 +46,9 @@ render against an earlier one, e.g. after changing `synth/`.
 The sound workshop (`synth/workshop/`, see its README) plays each game's
 real synth with sliders on the numbers its sounds read (`PARAMS` in that
 game's `audio.js`, listed in `synth/workshop/games.js`), and keeps named
-versions; `synth/tools/e2e-workshop.cjs` drives it (same server).
+versions. It also plays each game's sampler scenes (`<game>/tools/scenes.js`,
+shared with the sampler) and makes palettes: new sounds written as data
+(`synth/patch.js`). `synth/tools/e2e-workshop.cjs` drives it (same server).
 `synth/tools/workshop-page.cjs <out.html>` turns it into a claude.ai
 artifact page, where versions live in the artifact's database and Claude
 can read and add them. `synth/tools/freesound.cjs` searches Freesound for
@@ -88,7 +90,7 @@ the headless tool. Settings the player sees are the five presets in
   never touch game state directly.
 - `// @ts-check` files: `sim.js`, `hex.js`, `rng.js`, `ai.js`, `lockstep.js`,
   `net.js`, and `multiplayer/room.js`, `relay.js`, `dice.js`, `lobby.js`, `netpanel.js`,
-  `lockstep.js`, `broadcast.js`, `session.js`, `turns.js`; `synth/core.js`, `synth/page.js` and `synth/params.js` (the shared Web Audio
+  `lockstep.js`, `broadcast.js`, `session.js`, `turns.js`; `synth/core.js`, `synth/page.js`, `synth/params.js` and `synth/patch.js` (the shared Web Audio
   building blocks and page wrapper that `audio.js` in Dot Swarm and Wooden Ships is built on); in Wooden Ships, `sim.js`, `ai.js`, `rng.js` and `net.js`; in `outleap/`,
   `sim.js`, `hex.js`, `rng.js`, `ai.js`, `net.js`, `knows.js` and `names.js` (Star Troopers has its own list
   below). Keep them type-clean.

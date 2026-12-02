@@ -36,7 +36,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   // Charged shots are on only in the host's URL: the guest plays what the host deals.
   await host.goto(`${BASE}?room=${room}&host${q}&delay=5&charge=1`);
   await host.waitForFunction(() => typeof woodenShipsDebug === 'function');
-  await guest.goto(`${BASE}?room=${room}${q}&steer=drag`);
+  await guest.goto(`${BASE}?room=${room}${q}`);
   const dbg = (p) => p.evaluate(() => woodenShipsDebug());
 
   // The countdown says which ship is yours.
@@ -84,19 +84,24 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
       `guest's ${sideName} button fires the battery facing screen ${sideName} (battery ${fired}, screen x ${dx.toFixed?.(2)})`);
   }
 
-  // Drag right on the guest's screen: the bow swings toward screen right.
+  // A quarter turn clockwise on the guest's wheel: the guest's view is turned round,
+  // but clockwise is still clockwise there, so it's starboard rudder and the bow swings clockwise on screen.
   {
     const d0 = await dbg(guest);
-    const bowX = (d) => Math.cos(rad(d.ships[1].heading)) * (d.view.flip ? -1 : 1);
-    const [w, h] = d0.size;
-    await guest.mouse.move(w / 2, h * 0.45);
+    const w = d0.wheel;
+    await guest.mouse.move(w.x, w.y - w.r * 0.8);
     await guest.mouse.down();
-    await guest.mouse.move(w / 2 + 60, h * 0.45, { steps: 4 });
+    for (let i = 1; i <= 12; i++) {
+      const a = -Math.PI / 2 + (Math.PI / 2) * (i / 12);
+      await guest.mouse.move(w.x + Math.cos(a) * w.r * 0.8, w.y + Math.sin(a) * w.r * 0.8);
+    }
     await guest.waitForTimeout(1500);
     const d1 = await dbg(guest);
     await guest.mouse.up();
-    check(d1.ships[1].rudder > 0 && bowX(d1) > bowX(d0) + 0.05,
-      `guest's drag right swings the bow toward screen right (rudder ${d1.ships[1].rudder}, bow screen x ${bowX(d0).toFixed(2)} → ${bowX(d1).toFixed(2)})`);
+    // heading grows clockwise on screen (y is down), in 65,536 to a turn
+    const swing = ((d1.ships[1].heading - d0.ships[1].heading + 32768) % 65536 + 65536) % 65536 - 32768;
+    check(d1.ships[1].rudder === 100 && swing > 0,
+      `guest's wheel turned clockwise gives starboard rudder and swings the bow clockwise on screen (rudder ${d1.ships[1].rudder}, heading ${d0.ships[1].heading} → ${d1.ships[1].heading})`);
     for (let i = 0; i < 20 && (await dbg(guest)).ships[1].rudder !== 0; i++) await guest.waitForTimeout(100);
   }
 

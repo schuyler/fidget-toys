@@ -34,21 +34,19 @@ irons and the fight went static, and the fire buttons were too far apart.
 A second laptop game with the same controls was enjoyable. The wheel has
 since become the steering (see RULES.md, Controls), along with
 rotational keys and fire buttons pulled in from the corners on wide
-screens. Drag steering is to be removed; until then it stays behind
-`?steer=drag`.
+screens. Drag steering is gone (#184); an old `?steer=drag` link gets the wheel.
 
 - **The wheel springs back.** The first sketch had it stay where you
   left it, as a real one does. It centres when let go instead: a rudder
   left over while you watch the enemy turns you in circles into irons.
-- **Wheel vs drag (decided).** The wheel is the steering, on every
-  device. Drag is to be removed; it stays behind `?steer=drag` until
-  then (it is still what the e2e scripts use).
+- **Wheel vs drag (decided, done).** The wheel is the steering, on every
+  device. Drag steering was removed in #184; the e2e scripts steer with
+  the wheel.
 - **Reloading with a ring (decided).** The cannons run in and out as
   they reload, and the ring stays: the two together read well. Dropping
   the ring, or a glowing slow match, were the other ideas.
 - **Phone layout (done).** Played on a phone, the wheel with both cannons
-  together at bottom-centre works well, so it stays. (Drag steering keeps
-  its buttons in the corners.)
+  together at bottom-centre works well, so it stays.
 - **Set a course instead of a rudder** (set aside). Click where you want
   to go and a helmsman steers there. It's friendlier for a mouse, but it
   turns sailing into giving orders, and the wheel keeps more of the feel.

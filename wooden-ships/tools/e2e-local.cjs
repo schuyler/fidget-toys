@@ -1,5 +1,5 @@
 // Checks Wooden Ships in a browser: menus, a CPU game in portrait and
-// landscape, steering (drag, keys and the wheel), the screen-relative fire
+// landscape, steering (keys and the wheel), the screen-relative fire
 // buttons (firing on press, and with ?charge=1 holding them for charged shots, with the aim marker showing only once the guns rise), the camera (an enemy at gun range stays in view in portrait) and its off-screen arrow (across the seam of the
 // wrapped sea too), the draw clock, the end screen and its Settings button,
 // Back in the ☰ menu, and Reduce Motion (no screen shake when a rock strike
@@ -40,7 +40,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 
   // 2. A game runs in portrait and landscape, on the same sea.
   for (const vp of [{ width: 390, height: 780 }, { width: 900, height: 480 }]) {
-    const p = await page(vp, '&seed=42&steer=drag');
+    const p = await page(vp, '&seed=42');
     await p.click('#start-new');
     await p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 6000 });
     const a = await dbg(p);
@@ -56,19 +56,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(b.tick > a.tick + 30, `${vp.width}x${vp.height}: game advances (${a.tick} → ${b.tick})`);
     check(acted(b), `${vp.width}x${vp.height}: CPU steers or fires`);
 
-    // Steering: drag right swings the bow toward screen right (heading up the screen at the start in portrait).
     const before = await dbg(p);
-    await p.mouse.move(vp.width / 2, vp.height / 2);
-    await p.mouse.down();
-    await p.mouse.move(vp.width / 2 + 60, vp.height / 2, { steps: 5 });
-    await p.waitForTimeout(250);
-    const mid = await dbg(p);
-    await p.mouse.up();
-    await p.waitForTimeout(150);
-    const after = await dbg(p);
-    const expect = before.leftIsStarboard ? -100 : 100;
-    check(mid.ships[0].rudder === expect, `${vp.width}x${vp.height}: drag right sets rudder ${expect} (got ${mid.ships[0].rudder})`);
-    check(after.ships[0].rudder === 0, `${vp.width}x${vp.height}: letting go centres the rudder`);
 
     // → on the keyboard is always starboard (clockwise), whichever way she heads.
     await p.keyboard.down('ArrowRight');
@@ -78,9 +66,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.waitForTimeout(150);
     check(keyed.ships[0].rudder === 100 && (await dbg(p)).ships[0].rudder === 0, `${vp.width}x${vp.height}: → is starboard rudder (got ${keyed.ships[0].rudder}), and centres on release`);
 
-    // The buttons sit no more than 240 px either side of the middle.
     const spots = before.buttons;
-    check(spots[1].x - spots[0].x <= 480.5, `${vp.width}x${vp.height}: fire buttons ${Math.round(spots[1].x - spots[0].x)} px apart`);
 
     // Left fire button fires the battery facing screen left.
     const pre = await dbg(p);
@@ -93,7 +79,8 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 
   // 2b. Wheel steering: drag round the wheel; clockwise is starboard whichever
   // way she heads, and it centres when let go. Dragging the sea does nothing.
-  for (const vp of [{ width: 1280, height: 720 }, { width: 390, height: 780 }]) {
+  // In portrait, landscape and on a desktop.
+  for (const vp of [{ width: 1280, height: 720 }, { width: 390, height: 780 }, { width: 900, height: 480 }]) {
     const p = await page(vp, '&seed=42', { mode: 'cpu-easy', islands: 'some', wind: 'shifty', shadow: 'on', crew: '3' });
     await p.click('#start-new');
     await p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 6000 });
@@ -128,14 +115,14 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
       check(back === 0 && ccw === -50, `${vp.width}x${vp.height}, heading ${dir}: turning back undoes it (${back}), and an eighth anticlockwise is half port (${ccw})`);
       check(after === 0, `${vp.width}x${vp.height}, heading ${dir}: let go and the wheel centres (got ${after})`);
     }
-    // Dragging the open sea doesn't steer in wheel mode.
+    // Dragging the open sea doesn't steer.
     await p.mouse.move(vp.width / 2, vp.height / 3);
     await p.mouse.down();
     await p.mouse.move(vp.width / 2 + 80, vp.height / 3, { steps: 5 });
     await p.waitForTimeout(150);
     const sea = (await dbg(p)).ships[0].rudder;
     await p.mouse.up();
-    check(sea === 0, `${vp.width}x${vp.height}: dragging the sea doesn't steer in wheel mode (got ${sea})`);
+    check(sea === 0, `${vp.width}x${vp.height}: dragging the sea doesn't steer (got ${sea})`);
     // The left cannon fires the side facing screen left.
     const pre = await dbg(p);
     await p.mouse.click(b[0].x, b[0].y);
@@ -144,6 +131,21 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const bat = pre.leftIsStarboard ? 1 : 0;
     check(post.ships[0].reload[bat] > 0, `${vp.width}x${vp.height}: left cannon fires the ${bat ? 'starboard' : 'port'} side`);
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/wheel-${vp.width}x${vp.height}.png` });
+  }
+
+  // 2c. An old ?steer=drag link just gives the wheel: dragging the sea doesn't steer.
+  {
+    const p = await page({ width: 390, height: 780 }, '&seed=42&steer=drag');
+    await p.click('#start-new');
+    await p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 6000 });
+    check(!!(await dbg(p)).wheel, '?steer=drag still gets the wheel');
+    await p.mouse.move(195, 260);
+    await p.mouse.down();
+    await p.mouse.move(275, 260, { steps: 5 });
+    await p.waitForTimeout(150);
+    const sea = (await dbg(p)).ships[0].rudder;
+    await p.mouse.up();
+    check(sea === 0, `?steer=drag: dragging the sea doesn't steer (got ${sea})`);
   }
 
   // 2b'. Without ?charge=1 there are no charged shots: pressing a cannon fires

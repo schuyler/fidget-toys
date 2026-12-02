@@ -842,8 +842,7 @@ function tryResolve() {
   const [o0, o1] = sides;
   if (!o0 || !o1) { net.session.desync(); return; }
   if (!resolve(game.troopers.map((t) => (t.side === 0 ? o0 : o1)[t.id]), sides[them] ?? [])) { net.session.desync(); return; }
-  // The other side's hash may already be here, so this can find a desync (#209).
-  if (!net.sync.resolved(net.stage, stateHash(game))) { net.session.desync(); return; }
+  net.sync.resolved(net.stage, stateHash(game));
   net.stage++;
   net.playEnd = performance.now() + (show ? show.plans.reduce((ms, p) => ms + (p.hold ? GLIDE_MS : 0) + p.length, 0) : 0);
 }

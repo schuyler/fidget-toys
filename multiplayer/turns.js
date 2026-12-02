@@ -151,17 +151,11 @@ export function createSimultaneous(seats, local, send) {
       arrived.delete(t);
       return r;
     },
-    /**
-     * After resolving turn t: send this device's hash and compare. False if
-     * the devices are known to disagree, here or at an earlier turn: when the
-     * other seat's hash arrived first, this is where the comparison happens.
-     * @param {number} t @param {number} hash @returns {boolean}
-     */
+    /** After resolving turn t: send this device's hash and compare. @param {number} t @param {number} hash */
     resolved(t, hash) {
       row(hashes, t)[local] = hash >>> 0;
       send({ k: 'h', t, h: hash >>> 0 });
       compare(t);
-      return desyncAt < 0;
     },
     /** The first turn at which the devices disagreed, or -1. */
     get desyncAt() { return desyncAt; },

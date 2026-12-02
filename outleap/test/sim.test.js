@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createGame, preview, jump, found, grow, build, research, endTurn, act, stateHash, buildOptions, researchCost,
-  lineOfSight, crossesDust, inSight, stackAt, band, level, GALAXIES, DEFAULTS, DRAW,
+  lineOfSight, crossesDust, inSight, stackAt, band, level, seenBy, besieged, GALAXIES, DEFAULTS, DRAW,
   VOID, PERIPHERY, ARM, CORE, TERRAIN_NAMES, isCore, REACH, FOCUS, FORCE, INDUSTRY,
 } from '../src/sim.js';
 import { createGrid, rotate, axialToIndex, hexDist, ring, dirTo, within } from '../src/hex.js';
@@ -796,6 +796,51 @@ test('a settlement founded this turn can\'t build, anchor chain or long jumps, o
   assert.equal(buildOptions(game, b).build, null);
   assert.equal(preview(game, a, b).chain, true);
   assert.ok(!('error' in preview(game, b, far)));
+});
+
+test('a relic lying loose in your own settlement is delivered at the start of your turn (#23)', () => {
+  const ours = at(board(), 0, 9), theirs = at(board(), 0, -9);
+  const game = board({ towns: [[ours, 0, 2], [theirs, 1, 2]] });
+  const id = relic(game, ours); // dropped there, nobody has found it
+  const theirStart = endTurn(game);
+  assert.equal(theirStart.some((e) => e.type === 'deliver'), false, 'not civ 1\'s settlement: civ 1\'s turn delivers nothing');
+  assert.equal(looseAt(game, ours), 1, 'it stays loose through their turn');
+  const start = endTurn(game);
+  const d = start.find((e) => e.type === 'deliver');
+  assert.ok(d && d.civ === 0 && d.cell === ours && d.total === 1, 'delivered as civ 0\'s turn starts');
+  assert.equal(looseAt(game, ours), 0);
+  assert.equal(heldBy(game, 0), 1, 'it counts for the settlement\'s owner');
+  assert.equal(game.relics[id].held, true);
+  assert.ok(seenBy(game.relics[id], 0), 'and its owner now knows of it');
+});
+
+test('a loose relic is not delivered to a besieged settlement, and is once the siege is over (#23)', () => {
+  const ours = at(board(), 0, 9), theirs = at(board(), 0, -9);
+  // both stacks carry a relic, so neither can pick up the loose one lying there
+  const game = board({ towns: [[ours, 0, 2], [theirs, 1, 2]], stacks: [[ours, 0, 2, true], [ours, 1, 2, true]] });
+  const loose = relic(game, ours, { seen: 1 });
+  assert.ok(besieged(game, ours));
+  endTurn(game);
+  const start = endTurn(game);
+  assert.equal(start.some((e) => e.type === 'deliver'), false, 'nothing is delivered into a besieged settlement');
+  assert.equal(game.relics[loose].held, false, 'still loose');
+  game.stacks = game.stacks.filter((s) => s.owner !== 1);
+  endTurn(game);
+  const next = endTurn(game);
+  assert.ok(next.some((e) => e.type === 'deliver' && e.cell === ours));
+  assert.equal(game.relics[loose].held, true, 'delivered once the siege is lifted');
+});
+
+test('a loose relic in a rival\'s settlement is delivered to the rival, not to you (#23)', () => {
+  const ours = at(board(), 0, 9), theirs = at(board(), 0, -9);
+  const game = board({ towns: [[ours, 0, 2], [theirs, 1, 2]] });
+  relic(game, theirs, { seen: 1 });
+  const theirStart = endTurn(game); // civ 1's turn starts
+  assert.ok(theirStart.some((e) => e.type === 'deliver' && e.civ === 1 && e.cell === theirs), 'delivered as civ 1\'s turn starts');
+  const ourStart = endTurn(game);
+  assert.equal(ourStart.some((e) => e.type === 'deliver'), false);
+  assert.equal(heldBy(game, 1), 1);
+  assert.equal(heldBy(game, 0), 0);
 });
 
 test('a carrier waits at a settlement founded this turn, and delivers at the start of the next', () => {

@@ -784,6 +784,21 @@ function deliver(game, s, ev) {
   ev.push({ type: 'deliver', civ: s.owner, cell: s.cell, relics: 1, total: relicsHeld(game, s.owner) });
 }
 
+/**
+ * A relic lying loose in one of civ c's settlements is delivered at the start
+ * of its turn, if the settlement isn't besieged. It gets there when a carrier
+ * dies attacking the settlement, or when the core wipes a stack out mid-siege.
+ * @param {Game} game @param {number} c @param {GameEvent[]} ev
+ */
+function deliverLoose(game, c, ev) {
+  for (const r of game.relics) {
+    if (r.held || r.cell < 0 || !working(game, c, r.cell) || besieged(game, r.cell)) continue;
+    r.held = true;
+    r.seen |= 1 << c; // it's in your settlement: you know it's there
+    ev.push({ type: 'deliver', civ: c, cell: r.cell, relics: 1, total: relicsHeld(game, c) });
+  }
+}
+
 /** A civ's stack takes the relic of a carrier it destroyed. @param {Game} game @param {number} c @param {number} id @param {number} cell @param {GameEvent[]} ev */
 function capture(game, c, id, cell, ev) {
   /** @type {Relic} */ (game.relics[id]).seen |= 1 << c;
@@ -1046,6 +1061,7 @@ export function endTurn(game) {
   if (game.current === game.first) growNeutrals(game);
   // a carrier that waited at a settlement founded or taken last turn delivers now
   for (const s of game.stacks) if (s.owner === c) deliver(game, s, ev);
+  deliverLoose(game, c, ev);
   checkWin(game, ev);
   if (game.winner >= 0) return ev;
   if (game.current === game.first && game.turn >= 2 * p.turnLimit) {

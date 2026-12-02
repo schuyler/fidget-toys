@@ -483,7 +483,7 @@ function renderPopover() {
       <div class="acts">
         ${iconButton({ height: changed ? (u.air ? '1' : '0') : (u.air ? '0' : '1') }, u.air ? 'land' : 'takeoff', u.air ? 'Land' : 'Take off', { on: changed, off: !canChange })}
         <span class="gap"></span>
-        ${iconButton({ stance: 'dodge' }, 'jam', 'Dodge', { on: d.dodge > 0, off: plot.inShot(d) || (!d.dodge && !rest), count: d.dodge })}
+        ${iconButton({ stance: 'dodge' }, 'jam', 'Jam', { on: d.dodge > 0, off: plot.inShot(d) || (!d.dodge && !rest), count: d.dodge })}
         ${iconButton({ stance: 'overwatch' }, 'watch', 'Overwatch', { on: d.overwatch > 0, off: !d.overwatch && !rest, count: d.overwatch })}
         ${iconButton({ act: 'bomb' }, 'bomb', bombing ? 'Re-aim bomb' : 'Bomb…', { on: bombing, off: !bombing && !plot.bombAt(game, u, d, u.cell), count: d.launch ?? 0 })}
         ${iconButton({ act: 'nomove' }, 'clear', 'Cancel move', { off: !d.path.length })}
@@ -1167,7 +1167,7 @@ function renderLog() {
     if (o.path.length) parts.push(`${wasUp || up ? 'fly' : 'move'} ${o.path.length}`);
     if (wasUp && !up) parts.push('land');
     if (o.fire) parts.push(`fire ${o.fire} at ${nameOf(o.target)}`);
-    if (o.dodge) parts.push(`dodge ${o.dodge}`);
+    if (o.dodge) parts.push(`jam ${o.dodge}`);
     if (o.overwatch) parts.push(`overwatch ${o.overwatch}`);
     if (o.launch) parts.push(`bomb ${o.launch} at ${cellName(o.launchAt ?? -1)}`);
     html += `<p>${who(t.id)}: ${parts.join(', ') || 'nothing'}</p>`;

@@ -88,6 +88,8 @@ export function createSession(o) {
       else if (status === 'lobby') o.onReady?.(); // the host deals: see start()
     } else if (msg.k === 'bye' && msg.why === 'version') {
       setStatus('version');
+    } else if (msg.k === 'bye' && msg.why === 'desync' && status === 'playing') {
+      setStatus('desync'); // the other device found it (#209)
     } else if (msg.k === 'start' && role === 'guest') {
       const deal = o.checkDeal(msg.deal);
       if (msg.v !== protocol || !deal || !Number.isInteger(msg.g)) { setStatus('version'); return; }
@@ -149,8 +151,15 @@ export function createSession(o) {
     send(m) {
       if (!closed && status === 'playing') transport.send({ k: 'g', g: gameNo, m });
     },
-    /** The game found the two devices disagree. */
-    desync() { setStatus('desync'); },
+    /**
+     * The game found the two devices disagree. Tell the other one too: in
+     * alternating turns only the receiver checks hashes, so without this the
+     * sender would wait for a move that never comes (#209).
+     */
+    desync() {
+      if (!closed && status === 'playing') transport.send({ k: 'bye', why: 'desync' });
+      setStatus('desync');
+    },
     /** Guest: still waiting long enough that nobody seems to be hosting this code. */
     noHost() { return role === 'guest' && status === 'lobby' && now() - joinedAt > NO_HOST_MS; },
     stats() { return transport.stats(); },

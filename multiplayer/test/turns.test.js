@@ -64,6 +64,20 @@ test('simultaneous: ready once both commit, either order, then hashes compare', 
   assert.equal(s[1].desyncAt, 2);
 });
 
+test('simultaneous: resolved() reports a desync when the other hash came first (#209)', () => {
+  const wires = [[], []];
+  const s = [0, 1].map((seat) => createSimultaneous(2, seat, (m) => wires[1 - seat].push(copy(m))));
+  const deliver = (seat) => { while (wires[seat].length) s[seat].receive(1 - seat, wires[seat].shift()); };
+  assert.equal(s[0].resolved(1, 7), true, 'no answer yet is not a disagreement');
+  deliver(1);
+  assert.equal(s[1].resolved(1, 7), true);
+  assert.equal(s[0].resolved(2, 1), true);
+  deliver(1); // seat 1 has seat 0's hash before resolving turn 2
+  assert.equal(s[1].resolved(2, 2), false);
+  assert.equal(s[1].desyncAt, 2);
+  assert.equal(s[1].resolved(3, 5), false, 'stays false after');
+});
+
 test('simultaneous: orders twice for one turn break the protocol', () => {
   const s = createSimultaneous(2, 0, () => {});
   assert.equal(s.receive(1, { k: 'o', t: 1, o: 'a' }), true);

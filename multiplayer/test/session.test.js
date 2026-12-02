@@ -131,6 +131,31 @@ test('desync is reported once and stops game messages', () => {
   guest.close();
 });
 
+test('a desync ends the other device too, and a late notice changes nothing (#209)', () => {
+  const { net, host, guest, log } = sessions();
+  net.flush();
+  guest.desync();
+  net.flush();
+  assert.equal(host.status, 'desync', 'the host hears about it');
+  assert.deepEqual(log.host.filter((x) => x[0] === 'status'), [['status', 'playing'], ['status', 'desync']]);
+  host.desync(); // both noticing at once: neither re-reports
+  net.flush();
+  assert.equal(log.guest.filter((x) => x[0] === 'status' && x[1] === 'desync').length, 1);
+  assert.equal(net.ts[0].sent.filter((m) => m.k === 'bye').length, 0, 'an ended session sends no notice');
+  host.close();
+  guest.close();
+});
+
+test('a desync notice before the game starts is ignored', () => {
+  const net = pair();
+  const statuses = [];
+  const guest = createSession({ transport: net.ts[1], role: 'guest', protocol: 1, checkDeal, onStart: () => {}, onMessage: () => {}, onStatus: (s) => statuses.push(s) });
+  net.ts[1].cb({ k: 'bye', why: 'desync' });
+  assert.equal(guest.status, 'lobby');
+  assert.deepEqual(statuses, []);
+  guest.close();
+});
+
 test('noHost after a while with no answer', () => {
   const net = pair();
   let t = 1000;

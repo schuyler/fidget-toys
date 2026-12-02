@@ -166,7 +166,8 @@ Getting upwind of your rival lets you steal their wind. **(open)**
 - Each ship carries **4 guns a side** (port and starboard).
 - Each player has two fire buttons, one per broadside (see Controls).
   Holding one raises that side's guns, and letting go fires its loaded
-  guns as a quick ripple, bow to stern, 0.1 s apart (see Charged shots).
+  guns as a ripple, bow to stern, 0.4 s apart (1.2 s from first gun to
+  last; see Charged shots).
   The guns are spaced along the middle 30 m of the hull.
 - **Traverse:** each gun can swing up to `traverse` (20°) forward or aft
   of square to the hull. When it fires, it aims at the centre of the

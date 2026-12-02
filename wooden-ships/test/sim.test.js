@@ -143,11 +143,11 @@ test('a side reloads on its own; the other side is ready at once', () => {
   run(g, 20);
   applyInput(g, 0, { type: 'fire', battery: STARBOARD }); // still reloading: ignored
   applyInput(g, 0, { type: 'fire', battery: PORT });
-  run(g, 20);
+  run(g, 40); // a ripple takes 36 ticks from the first gun to the last
   assert.equal(g.stats.fired[BLUE], 8);
-  run(g, 150 - 40);
+  run(g, 150 - 60);
   applyInput(g, 0, { type: 'fire', battery: STARBOARD });
-  run(g, 15);
+  run(g, 40);
   assert.equal(g.stats.fired[BLUE], 12);
 });
 
@@ -180,12 +180,12 @@ test('charged shots: a tap falls short of a ship 280 m off; a full charge reache
   assert.equal(tap.ships[1].crew, 24, 'a tap splashes at 150 m');
   const full = gunnery(0, 285, 0);
   charge(full, 0, STARBOARD, fullHold(full.params));
-  run(full, 90);
+  run(full, 120); // the ripple's last ball is 1.2 s behind its first
   assert.equal(full.ships[1].crew, 24 - 4);
   // Without charging, a tap flies the whole way, flat, as it used to.
   const old = gunnery(0, 285, 0, { tapRange: 300 });
   applyInput(old, 0, { type: 'fire', battery: STARBOARD });
-  run(old, 90);
+  run(old, 120);
   assert.equal(old.ships[1].crew, 24 - 4);
 });
 
@@ -262,17 +262,17 @@ test('charged shots: a tap stops on an island in the way; a lofted ball passes o
   const tap = gunnery(0, 180, 0);
   island(tap, 90, 140);
   applyInput(tap, 0, { type: 'fire', battery: STARBOARD });
-  assert.equal(landed(tap, 90), 4, 'every ball of the tap hits the island');
+  assert.equal(landed(tap, 120), 4, 'every ball of the tap hits the island');
   assert.equal(tap.ships[1].crew, 24);
   const lob = gunnery(0, 285, 0);
   island(lob, 90, 140);
   charge(lob, 0, STARBOARD, fullHold(lob.params));
-  assert.equal(landed(lob, 90), 0, 'over the top of it');
+  assert.equal(landed(lob, 120), 0, 'over the top of it');
   assert.equal(lob.ships[1].crew, 24 - 4);
   const beach = gunnery(0, 400, 0);
   island(beach, 260, 320);
   charge(beach, 0, STARBOARD, fullHold(beach.params));
-  assert.equal(landed(beach, 90), 4, 'it comes down on the beach');
+  assert.equal(landed(beach, 120), 4, 'it comes down on the beach');
 });
 
 test('charged shots: the guns rise only once loaded; letting go while loading fires nothing', () => {
@@ -290,7 +290,7 @@ test('charged shots: the guns rise only once loaded; letting go while loading fi
   applyInput(g, 0, { type: 'fire', battery: STARBOARD });
   assert.equal(b.range, (p.tapRange + p.gunRange) / 2);
   assert.equal(b.aiming, false);
-  run(g, 20);
+  run(g, 40);
   assert.equal(g.stats.fired[BLUE], 8);
   // Pressed and let go while loading: no shot, and nothing left held.
   applyInput(g, 0, { type: 'aim', battery: STARBOARD });
@@ -319,6 +319,18 @@ test('a ship with no crew strikes and the other side wins; both at once is a dra
   d.ships[1].heading = deg(180); // …turn her round so her starboard faces us
   run(d, 90 + 3 * 30);
   assert.equal(d.winner, DRAW);
+});
+
+test('a broadside fires its guns one `ripple` apart, 0.4 s by default (#139)', () => {
+  const gaps = (params) => {
+    const g = gunnery(0, 150, 0, params);
+    applyInput(g, 0, { type: 'fire', battery: STARBOARD });
+    const at = [];
+    for (let t = 0; t < 120; t++) for (const f of step(g).fired) if (f.ship === 0) at.push(g.tick);
+    return at.slice(1).map((t, i) => t - at[i]);
+  };
+  assert.deepEqual(gaps({}), [12, 12, 12], 'four guns, 12 ticks (0.4 s at 30 ticks a second) apart');
+  assert.deepEqual(gaps({ ripple: 0.1 }), [3, 3, 3], 'the gap follows the parameter');
 });
 
 test('the game ends 3 s after the last ball lands, not when the last crew dies', () => {

@@ -185,8 +185,8 @@ export const DEFAULTS = {
   reload: 5,
   /** degrees each gun can swing forward or aft of square */
   traverse: 20,
-  /** real seconds between guns in a ripple */
-  ripple: 0.1,
+  /** real seconds between guns in a ripple: a broadside rolls out over 3 × this */
+  ripple: 0.4,
   /** real seconds the sea stays quiet (no ball in the air, no gun firing) before a finished fight is over */
   endDelay: 3,
   /**

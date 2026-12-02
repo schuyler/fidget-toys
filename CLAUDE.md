@@ -47,8 +47,9 @@ The sound workshop (`synth/workshop/`, see its README) plays each game's
 real synth with sliders on the numbers its sounds read (`PARAMS` in that
 game's `audio.js`, listed in `synth/workshop/games.js`), and keeps named
 versions. It also plays each game's sampler scenes (`<game>/tools/scenes.js`,
-shared with the sampler) and makes palettes: new sounds written as data
-(`synth/patch.js`). `synth/tools/e2e-workshop.cjs` drives it (same server).
+shared with the sampler) makes palettes: new sounds written as data
+(`synth/patch.js`), loops included; its mix plays sounds from any game or
+palette together on faders. `synth/tools/e2e-workshop.cjs` drives it (same server).
 `synth/tools/workshop-page.cjs <out.html>` turns it into a claude.ai
 artifact page, where versions live in the artifact's database and Claude
 can read and add them. `synth/tools/freesound.cjs` searches Freesound for

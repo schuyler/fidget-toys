@@ -3,6 +3,9 @@
 //   the sliders change while it plays, and the sampler's scenes;
 // - a palette: sounds written as data (synth/patch.js), made here from
 //   layers, with scenes of your own for hearing them together.
+// The mix holds sounds from any game or palette at once, each with its own
+// fader: loops held under one-shots fired by hand or on repeat. One audio
+// context serves the whole page, so they all sound together.
 // It draws what comes out, and keeps named versions of a sound. Versions and
 // palettes go to the artifact's database when the page runs as a claude.ai
 // artifact (so Claude can read them and write its own), and to this
@@ -12,7 +15,7 @@
 import { GAMES } from './games.js';
 import { clone, diff, apply, rangeFor, leaves, getPath, setPath } from '../params.js';
 import { createCore } from '../core.js';
-import { createPatchPlayer, newSound, newLayer, convertLayer, soundLength, RANGES, FIELDS, WAVES, COLORS, FILTERS } from '../patch.js';
+import { createPatchPlayer, newSound, newLayer, convertLayer, soundLength, RANGES, FIELDS, WAVES, COLORS, FILTERS, LOOP_DEFAULTS } from '../patch.js';
 
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const PLAY_ICON = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z"/></svg>';
@@ -50,7 +53,13 @@ function paletteSource(p) {
     PARAMS: null,
     createSynth: (ctx, out, P) => {
       const player = createPatchPlayer(createCore(ctx, out));
-      return { play: (/** @type {string} */ name, /** @type {any} */ a) => { if (P[name]) player.play(P[name], a); } };
+      // given the palette's own sounds, read the latest (a change from elsewhere replaces them)
+      const live = P === p.sounds;
+      const cur = () => (live ? palettes[p.id]?.sounds ?? P : P);
+      return {
+        play: (/** @type {string} */ name, /** @type {any} */ a) => { const snd = cur()[name]; if (snd) player.play(snd, a); },
+        start: (/** @type {string} */ name, /** @type {any} */ a) => { const snd = cur()[name]; return snd ? player.start(snd, a) : null; },
+      };
     },
     get sounds() {
       return Object.keys(p.sounds).map((name) => ({ name, params: name, args: [panArg, levelArg], play: (/** @type {any} */ s, /** @type {any} */ a) => s.play(name, a) }));
@@ -58,15 +67,38 @@ function paletteSource(p) {
   };
 }
 const isPalette = () => !!game.palette;
+/** A source by id, or undefined. @param {string} id @returns {Source|undefined} */
+function sourceById(id) {
+  if (id.startsWith('palette:')) return palettes[id.slice(8)] ? paletteSource(palettes[id.slice(8)]) : undefined;
+  return GAMES.find((g) => g.id === id);
+}
+/** Whether a source's sound is a loop. @param {string} id @param {string} name */
+const isLoop = (id, name) => !!(id.startsWith('palette:') && palettes[id.slice(8)]?.sounds[name]?.loop);
 
 // --- State ------------------------------------------------------------------
 const remembered = local.get('sound-workshop-view') ?? {};
 /** @type {Source} */
 let game = GAMES.find((g) => g.id === remembered.game) ?? GAMES[0];
+/** @type {Record<string, any>} each game's live numbers, kept while you look at another source */
+const Ps = {};
+/** @type {Record<string, any>} each source's copy for playing a saved version */
+const PAs = {};
+/** The live numbers a source's synths read: a game's copy of its PARAMS (with your unsaved changes), or a palette's sounds. @param {Source} src */
+function paramsOf(src) {
+  if (src.palette) return palettes[src.palette.id]?.sounds ?? src.palette.sounds;
+  if (!Ps[src.id]) {
+    Ps[src.id] = clone(src.PARAMS);
+    const draft = local.get(`sound-workshop-draft-${src.id}`);
+    if (draft) apply(Ps[src.id], draft);
+  }
+  return Ps[src.id];
+}
+/** @param {Source} src */
+const auditionOf = (src) => (PAs[src.id] ??= src.palette ? {} : clone(src.PARAMS));
 /** The live numbers the synth reads; the sliders change these. For a palette, its sounds. */
-let P = clone(game.PARAMS);
+let P = paramsOf(game);
 /** A second copy, for playing a saved version without loading it. */
-let PA = clone(game.PARAMS);
+let PA = auditionOf(game);
 /** The selected item: a sound's name, 'bed', or 'scene:<name>'. */
 let selected = remembered.sound ?? game.sounds[0]?.name ?? '';
 /** @type {Record<string, Record<string, number>>} game inputs per sound, per source */
@@ -76,11 +108,15 @@ let touched = false; // the viewer has chosen something since the page opened
 
 /** @type {AudioContext|null} */ let ctx = null;
 /** @type {AnalyserNode|null} */ let analyser = null;
-/** @type {any} */ let synth = null;
+/** @type {GainNode|null} */ let master = null;
+/** The current source's synth, and a second one for playing saved versions. @type {any} */
+let synth = null;
 /** @type {any} */ let audition = null;
 let bedOn = false, bedAt = -1;
-/** @type {{ name: string, start: number, events: any[][], secs: number, bed?: (t: number) => object } | null} */
+/** @type {{ name: string, start: number, events: any[][], secs: number, bed?: (t: number) => object, loops: { stop: () => void }[] } | null} */
 let running = null;
+/** The loop playing from the editor's Play, and which sound it is. @type {{ key: string, handle: { stop: () => void } } | null} */
+let editorLoop = null;
 
 const sceneName = () => (selected.startsWith('scene:') ? selected.slice(6) : null);
 const item = () => (selected === 'bed' && game.bed ? game.bed : game.sounds.find((s) => s.name === selected) ?? game.sounds[0]);
@@ -88,9 +124,9 @@ const item = () => (selected === 'bed' && game.bed ? game.bed : game.sounds.find
 const keyOf = (s) => (!s ? null : s === game.bed ? 'bed' : s.params === undefined ? (s.name in game.PARAMS ? s.name : null) : s.params);
 /** Whether a sound differs from the game's own values (never, for a palette). @param {string|null} k */
 const changedKey = (k) => !!k && !isPalette() && diff(game.PARAMS[k], P[k]) !== undefined;
-/** @param {any} s */
-function argsOf(s) {
-  const k = `${game.id}/${s.name}`;
+/** @param {any} s @param {Source} [src] */
+function argsOf(s, src = game) {
+  const k = `${src.id}/${s.name}`;
   argValues[k] ??= Object.fromEntries((s.args ?? []).map((/** @type {any} */ a) => [a.name, a.value]));
   return argValues[k];
 }
@@ -107,32 +143,76 @@ function saveDraft() {
 }
 
 // --- Audio --------------------------------------------------------------------
+// One context for the page. Each source gets its own output (its volume) and
+// synths built on demand, kept while you look at another source, so a mix
+// can hold sounds from several at once.
+/** @type {Record<string, { vol: GainNode, synth: any, audition: any }>} */
+const engines = {};
+/** @param {Source} src */
+function engine(src) {
+  if (!ctx || !master) throw new Error('no audio yet');
+  if (!engines[src.id]) {
+    const vol = ctx.createGain();
+    vol.gain.value = src.volume;
+    vol.connect(master);
+    engines[src.id] = { vol, synth: src.createSynth(ctx, vol, paramsOf(src)), audition: src.createSynth(ctx, vol, auditionOf(src)) };
+  }
+  return engines[src.id];
+}
 async function ensureAudio() {
   if (!ctx) {
     ctx = new AudioContext();
-    const master = ctx.createGain();
-    master.gain.value = game.volume;
+    master = ctx.createGain();
     analyser = ctx.createAnalyser();
     analyser.fftSize = 4096;
     analyser.smoothingTimeConstant = 0.2;
     master.connect(analyser).connect(ctx.destination);
-    synth = game.createSynth(ctx, master, P);
-    audition = game.createSynth(ctx, master, PA);
   }
+  ({ synth, audition } = engine(game));
   if (ctx.state !== 'running') await ctx.resume();
 }
-function closeAudio() {
+/** Leaving a source: its bed, scene and editor loop stop; the mix plays on. */
+function leaveSource() {
+  if (bedOn && synth && game.bed) synth.bed(game.bed.state({ ...argsOf(game.bed), level: 0 }));
   bedOn = false;
-  running = null;
-  if (ctx) ctx.close();
-  ctx = analyser = synth = audition = null;
+  stopScene();
+  stopEditorLoop();
+  synth = audition = null;
+}
+function stopEditorLoop() {
+  editorLoop?.handle.stop();
+  editorLoop = null;
 }
 /** @param {any} s @param {any} [using] */
 async function play(s, using) {
   if (!s) return;
   await ensureAudio();
   if (s === game.bed) { bedOn = !bedOn; renderEditor(); renderSounds(); return; }
+  if (!using && isLoop(game.id, s.name)) {
+    const key = `${game.id}/${s.name}`;
+    const was = editorLoop?.key;
+    stopEditorLoop();
+    if (was !== key) {
+      const handle = synth.start(s.name, argsOf(s));
+      if (handle) editorLoop = { key, handle };
+    }
+    renderEditor(); renderSounds();
+    return;
+  }
   s.play(using ?? synth, argsOf(s));
+}
+/** A loop sound changed: restart it wherever it's playing, so the change is heard. @param {string} srcId @param {string} name */
+function restartLoops(srcId, name) {
+  const key = `${srcId}/${name}`;
+  if (editorLoop?.key === key && synth) {
+    editorLoop.handle.stop();
+    const handle = synth.start(name, argsOf(item()));
+    editorLoop = handle ? { key, handle } : null;
+  }
+  for (const st of mix.strips) {
+    const rt = stripRt[st.id];
+    if (st.source === srcId && st.sound === name && rt?.loop) { rt.loop.stop(); rt.loop = rt.synth.start(name, {}); }
+  }
 }
 
 // --- Scenes -------------------------------------------------------------------
@@ -142,14 +222,20 @@ function scenesOf() {
   return game.scenes ?? {};
 }
 /** @param {string} name */
+function stopScene() {
+  for (const l of running?.loops ?? []) l.stop();
+  running = null;
+}
+/** @param {string} name */
 async function toggleScene(name) {
-  if (running?.name === name) { running = null; renderSounds(); renderEditor(); return; }
+  if (running?.name === name) { stopScene(); renderSounds(); renderEditor(); return; }
+  stopScene();
   const sc = scenesOf()[name];
   if (!sc) return;
   await ensureAudio();
   if (!ctx) return;
   const events = sc.events.slice().sort((a, b) => a[0] - b[0]);
-  running = { name, start: ctx.currentTime + 0.05, events, secs: sc.secs, bed: /** @type {any} */ (sc).bed };
+  running = { name, start: ctx.currentTime + 0.05, events, secs: sc.secs, bed: /** @type {any} */ (sc).bed, loops: [] };
   renderSounds(); renderEditor();
 }
 function tickScene() {
@@ -157,10 +243,11 @@ function tickScene() {
   const t = ctx.currentTime - running.start;
   while (running.events.length && running.events[0][0] <= t) {
     const [, ev, ...args] = /** @type {any[]} */ (running.events.shift());
-    if (game.palette) synth.play(ev, {});
+    if (game.palette && isLoop(game.id, ev)) { const h = synth.start(ev, {}); if (h) running.loops.push(h); }
+    else if (game.palette) synth.play(ev, {});
     else if (typeof synth[ev] === 'function') synth[ev](...args);
   }
-  if (t > running.secs) { running = null; renderSounds(); renderEditor(); }
+  if (t > running.secs) { stopScene(); renderSounds(); renderEditor(); }
 }
 function tickBed() {
   if (!(ctx && synth && game.bed && ctx.currentTime - bedAt >= 0.05)) return;
@@ -235,6 +322,7 @@ function drawSpec() {
 }
 function frame() {
   tickScene();
+  tickMix();
   tickBed();
   drawSpec();
   requestAnimationFrame(frame);
@@ -255,23 +343,17 @@ $('games').addEventListener('click', (e) => {
   const id = b.dataset.g ?? '';
   const next = id.startsWith('palette:') ? (palettes[id.slice(8)] && paletteSource(palettes[id.slice(8)])) : GAMES.find((g) => g.id === id);
   if (!next) return;
-  closeAudio();
   switchGame(next);
 });
 /** @param {Source} next */
 function switchGame(next) {
   flushDraft();
   flushPalette();
+  leaveSource();
   game = next;
-  if (game.palette) {
-    P = game.palette.sounds;
-    PA = {};
-  } else {
-    P = clone(game.PARAMS);
-    PA = clone(game.PARAMS);
-    const draft = local.get(`sound-workshop-draft-${game.id}`);
-    if (draft) apply(P, draft);
-  }
+  P = paramsOf(game);
+  PA = auditionOf(game);
+  if (ctx) ({ synth, audition } = engine(game));
   if (!validSelection()) selected = game.sounds[0]?.name ?? (Object.keys(scenesOf())[0] ? `scene:${Object.keys(scenesOf())[0]}` : '');
   remember();
   renderAll();
@@ -390,6 +472,7 @@ function renderEditor() {
   let html = `<div class="bar"><h2>${esc(s.name)}</h2>
     <button type="button" class="btn primary" id="go">${isBed ? (bedOn ? 'Stop' : 'Start') : 'Play'}</button>
     ${isBed ? '' : `<label class="chk"><input type="checkbox" id="replay"${replay ? ' checked' : ''}> Play on release</label>`}
+    ${isBed ? '' : '<button type="button" class="btn" id="toMix">+ Mix</button>'}
     <button type="button" class="btn" id="resetAll"${changedKey(k) ? '' : ' disabled'}>Reset sound</button></div>`;
   html += inputsHtml(s, isBed ? 'Sea state' : 'Game inputs');
   if (!k) {
@@ -420,6 +503,8 @@ function inputsHtml(s, title) {
   return `<div class="group inputs"><h3>${esc(title)}</h3>${s.args.map((/** @type {any} */ x) => rowHtml(`@${x.name}`, x.name, a[x.name], undefined, x, '<span></span>')).join('')}</div>`;
 }
 
+/** A sound's length, or that it loops (its notes then sound as a chord). @param {import('../patch.js').PatchSound} snd */
+const lengthText = (snd) => (snd.loop ? 'Loops until stopped; notes sound together' : `${soundLength(snd).toFixed(2)} s`);
 /** What a layer's fields are called on screen, by kind. */
 const LABELS = {
   tone: { f0: 'pitch', f1: 'glide to', every: 'note gap', at: 'start', vol: 'level', jitterPitch: 'random pitch', jitterVol: 'random level', jitterAt: 'random delay' },
@@ -437,13 +522,18 @@ function renderPatchEditor() {
   const snd = P[name];
   const none = '<span></span>';
   let html = `<div class="bar"><input class="title" id="rename" value="${esc(name)}" aria-label="Sound name" maxlength="40">
-    <button type="button" class="btn primary" id="go">Play</button>
-    <label class="chk"><input type="checkbox" id="replay"${replay ? ' checked' : ''}> Play on release</label>
+    <button type="button" class="btn primary" id="go">${snd.loop ? (editorLoop?.key === `${game.id}/${name}` ? 'Stop' : 'Start') : 'Play'}</button>
+    ${snd.loop ? '' : `<label class="chk"><input type="checkbox" id="replay"${replay ? ' checked' : ''}> Play on release</label>`}
+    <button type="button" class="btn" id="toMix">+ Mix</button>
     <button type="button" class="btn" id="dupSound">Duplicate</button>
     <button type="button" class="btn" id="delSound">Delete</button></div>
-    <p class="note len">${soundLength(snd).toFixed(2)} s</p>`;
+    <p class="note len">${lengthText(snd)}</p>`;
   html += inputsHtml(s, 'Game inputs');
-  html += `<div class="group"><h3>Sound</h3>${['level', 'pan', 'echo'].map((k) => rowHtml(`${name}.${k}`, k, snd[/** @type {'level'} */ (k)], undefined, RANGES[k], none)).join('')}</div>`;
+  const loopRows = snd.loop
+    ? /** @type {const} */ (['release', 'wobbleRate', 'wobbleDepth']).map((k) => rowHtml(`${name}.${k}`, { release: 'release', wobbleRate: 'wobble rate', wobbleDepth: 'wobble depth' }[k], snd[k] ?? LOOP_DEFAULTS[k], undefined, RANGES[k], none)).join('')
+    : '';
+  html += `<div class="group"><h3>Sound</h3>${['level', 'pan', 'echo'].map((k) => rowHtml(`${name}.${k}`, k, snd[/** @type {'level'} */ (k)], undefined, RANGES[k], none)).join('')}
+    ${rowHtml(`${name}.loop`, 'loop', !!snd.loop, undefined, null, none)}${loopRows}</div>`;
   snd.layers.forEach((l, i) => {
     const at = `${name}.layers.${i}`;
     const rows = FIELDS[l.kind].map((k) => {
@@ -454,7 +544,7 @@ function renderPatchEditor() {
           `<button type="button" class="reset show" data-delnote="${esc(`${at}.notes.${j}`)}" aria-label="Remove note ${j + 1}">×</button>`)).join('');
         return `${noteRows}<div class="row"><span></span><button type="button" class="btn small" data-addnote="${esc(at)}">+ Note</button><span></span><span></span></div>`;
       }
-      if (k === 'every' && !l.notes?.length) return '';
+      if (k === 'every' && (!l.notes?.length || snd.loop)) return '';
       const label = /** @type {Record<string, string>} */ (LABELS[l.kind])[k] ?? k;
       return v === undefined ? '' : rowHtml(`${at}.${k}`, label, v, undefined, RANGES[k] ?? null, none);
     }).join('');
@@ -516,7 +606,7 @@ function setValue(path, v) {
   if (rng && document.activeElement !== rng) rng.value = String(toPos(JSON.parse(rng.dataset.r ?? '{}'), v));
   if (isPalette()) {
     const len = $('editor').querySelector('.len');
-    if (len && P[selected]) len.textContent = `${soundLength(P[selected]).toFixed(2)} s`;
+    if (len && P[selected]) len.textContent = lengthText(P[selected]);
     return;
   }
   const k = keyOf(item());
@@ -538,6 +628,11 @@ $('editor').addEventListener('input', (e) => {
     setValue(t.dataset.semis, Number(t.value));
   } else if (t.dataset.bool !== undefined) {
     setValue(t.dataset.bool, t.checked);
+    if (t.dataset.bool.endsWith('.loop')) {
+      if (editorLoop?.key === `${game.id}/${selected}`) stopEditorLoop();
+      for (const st of mix.strips) if (st.source === game.id && st.sound === selected) stopStrip(st.id);
+      renderEditor(); renderMix();
+    }
   } else if (t.dataset.kind !== undefined) {
     const snd = P[selected], i = Number(t.dataset.kind);
     snd.layers[i] = convertLayer(snd.layers[i], /** @type {'tone'|'noise'} */ (t.value));
@@ -559,11 +654,13 @@ $('editor').addEventListener('change', (e) => {
   if (t.id === 'rename') { renameSound(t.value); return; }
   if (t.id === 'renameScene') { renameScene(t.value); return; }
   if (sceneName() !== null || ['replay'].includes(t.id)) return;
+  if (isLoop(game.id, selected)) { restartLoops(game.id, selected); return; }
   if (replay && item() !== game.bed) play(item());
 });
 $('editor').addEventListener('click', (e) => {
   const t = /** @type {HTMLElement} */ (e.target);
   if (t.id === 'go') play(item());
+  if (t.id === 'toMix') addToMix();
   if (t.id === 'sceneGo') toggleScene(sceneName() ?? '');
   const reset = t.closest('[data-reset]');
   if (reset instanceof HTMLElement && !isPalette()) {
@@ -642,7 +739,6 @@ function createPalette() {
   /** @type {StoredPalette} */
   const p = { id, name, sounds: { blip: newSound() }, scenes: [] };
   palettes[id] = p;
-  closeAudio();
   selected = 'blip';
   switchGame(paletteSource(p));
   savePaletteSoon();
@@ -730,8 +826,8 @@ $('palbar').addEventListener('click', async (e) => {
     armed(t, async () => {
       clearTimeout(palTimer);
       delete palettes[p.id];
-      closeAudio();
       switchGame(GAMES[0]);
+      dropMissingStrips();
       await store.removePalette(p.id).catch(() => { $('store').textContent = 'Couldn’t delete the palette.'; });
     });
   }
@@ -776,12 +872,12 @@ function receivePalettes(list) {
   palettes = next;
   if (game.palette) {
     const p = palettes[game.palette.id];
-    if (!p) { closeAudio(); switchGame(GAMES[0]); return; }
+    if (!p) { switchGame(GAMES[0]); renderMix(); return; }
     if (p !== game.palette) {
-      // changed elsewhere: show the new version
+      // changed elsewhere: show the new version (the synths read the latest sounds)
       game = paletteSource(p);
       P = p.sounds;
-      closeAudio();
+      stopEditorLoop();
       if (!validSelection()) selected = Object.keys(P)[0] ?? '';
       renderAll();
       return;
@@ -789,9 +885,188 @@ function receivePalettes(list) {
   } else if (!touched && remembered.game?.startsWith('palette:') && palettes[remembered.game.slice(8)]) {
     selected = remembered.sound ?? '';
     switchGame(paletteSource(palettes[remembered.game.slice(8)]));
+    renderMix();
     return;
   }
   renderGames();
+  renderMix();
+}
+
+// --- The mix -------------------------------------------------------------------
+// Strips of sounds from any source, each with a fader. A loop strip starts
+// and stops; a one-shot strip fires once, or on repeat every few seconds.
+/**
+ * @typedef {{ id: string, source: string, sound: string, level: number, muted: boolean, every: number }} Strip
+ * @typedef {{ node: GainNode, synth: any, loop: { stop: () => void } | null, next: number | null }} StripRuntime
+ */
+/** @type {{ strips: Strip[] }} */
+let mix = { strips: [] };
+/** @type {Record<string, StripRuntime>} */
+const stripRt = {};
+const FADER_MAX = 1.5;
+
+function addToMix() {
+  const s = item();
+  if (!s || s === game.bed) return;
+  const id = `s${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
+  mix.strips.push({ id, source: game.id, sound: s.name, level: 1, muted: false, every: 2 });
+  saveMixSoon(); renderMix();
+}
+/** The strip's audio, built on first use: its own synth on the source's output, through its fader. @param {Strip} st */
+function runtime(st) {
+  const src = sourceById(st.source);
+  if (!src || !ctx) return null;
+  if (!stripRt[st.id]) {
+    const node = ctx.createGain();
+    node.gain.value = st.muted ? 0 : st.level;
+    node.connect(engine(src).vol);
+    stripRt[st.id] = { node, synth: src.createSynth(ctx, node, paramsOf(src)), loop: null, next: null };
+  }
+  return stripRt[st.id];
+}
+/** Plays a one-shot strip's sound once. @param {Strip} st @param {StripRuntime} rt */
+function fire(st, rt) {
+  const src = sourceById(st.source);
+  const def = src?.sounds.find((x) => x.name === st.sound);
+  if (src && def) def.play(rt.synth, argsOf(def, src));
+}
+/** @param {string} id */
+function stopStrip(id) {
+  const rt = stripRt[id];
+  if (!rt) return;
+  rt.loop?.stop();
+  rt.loop = null;
+  rt.next = null;
+}
+function stopAll() {
+  for (const st of mix.strips) stopStrip(st.id);
+  stopEditorLoop();
+  stopScene();
+  if (bedOn) { bedOn = false; renderEditor(); }
+  renderSounds(); renderEditor(); renderMix();
+}
+/** Strips whose source or sound is gone stop, and show as missing. */
+function dropMissingStrips() {
+  for (const st of mix.strips) if (!sourceById(st.source)?.sounds.some((x) => x.name === st.sound)) stopStrip(st.id);
+  renderMix();
+}
+function tickMix() {
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  for (const st of mix.strips) {
+    const rt = stripRt[st.id];
+    if (rt?.next != null && now >= rt.next) {
+      fire(st, rt);
+      rt.next = now + st.every * (0.8 + 0.4 * Math.random()); // a little irregular, as real repeats are
+    }
+  }
+}
+/** @param {number} v */
+const dbText = (v) => (v <= 0.0001 ? '−∞' : `${(20 * Math.log10(v)).toFixed(1)}`);
+function renderMix() {
+  const el = $('strips');
+  if (!mix.strips.length) {
+    el.innerHTML = '<p class="empty">Add sounds with “+ Mix” beside Play: loops from a palette, one-shots from anywhere.</p>';
+    return;
+  }
+  el.innerHTML = mix.strips.map((st) => {
+    const src = sourceById(st.source);
+    const there = !!src?.sounds.some((x) => x.name === st.sound);
+    const loop = isLoop(st.source, st.sound);
+    const rt = stripRt[st.id];
+    const on = loop ? !!rt?.loop : rt?.next != null;
+    const main = loop
+      ? `<button type="button" class="play${on ? ' on' : ''}" data-strip-play aria-label="${on ? 'Stop' : 'Start'} ${esc(st.sound)}">${on ? STOP_ICON : PLAY_ICON}</button>`
+      : `<button type="button" class="play" data-strip-play aria-label="Play ${esc(st.sound)}">${PLAY_ICON}</button>
+         <button type="button" class="btn small${on ? ' on' : ''}" data-strip-repeat aria-pressed="${on}">Repeat</button>
+         <label class="every"><input type="number" data-strip-every min="0.2" max="60" step="0.1" value="${st.every}" aria-label="Repeat every, seconds"> s</label>`;
+    return `<div class="strip${there ? '' : ' gone'}${st.muted ? ' muted' : ''}" data-strip="${esc(st.id)}">
+      <div class="st-head"><b>${esc(st.sound)}</b><span>${esc(src?.name ?? 'missing')}${loop ? ' · loop' : ''}</span>
+        <button type="button" class="reset show" data-strip-del aria-label="Remove ${esc(st.sound)} from the mix">×</button></div>
+      <div class="st-ctl">${there ? main : '<span class="empty">Sound not found</span>'}</div>
+      <div class="st-fader"><input type="range" data-strip-level min="0" max="${FADER_MAX}" step="0.01" value="${st.level}" aria-label="${esc(st.sound)} level">
+        <span class="db">${dbText(st.level)} dB</span>
+        <button type="button" class="btn small${st.muted ? ' on' : ''}" data-strip-mute aria-pressed="${st.muted}">Mute</button></div></div>`;
+  }).join('');
+}
+/** @param {Event} e */
+const stripOf = (e) => {
+  const el = /** @type {HTMLElement} */ (e.target).closest('[data-strip]');
+  const st = mix.strips.find((x) => x.id === /** @type {HTMLElement|null} */ (el)?.dataset.strip);
+  return { el: /** @type {HTMLElement|null} */ (el), st };
+};
+$('strips').addEventListener('click', async (e) => {
+  const t = /** @type {HTMLElement} */ (e.target);
+  const { st } = stripOf(e);
+  if (!st) return;
+  if (t.closest('[data-strip-del]')) {
+    stopStrip(st.id);
+    stripRt[st.id]?.node.disconnect();
+    delete stripRt[st.id];
+    mix.strips = mix.strips.filter((x) => x !== st);
+    saveMixSoon(); renderMix();
+    return;
+  }
+  if (t.closest('[data-strip-mute]')) {
+    st.muted = !st.muted;
+    stripRt[st.id]?.node.gain.setTargetAtTime(st.muted ? 0 : st.level, ctx?.currentTime ?? 0, 0.02);
+    saveMixSoon(); renderMix();
+    return;
+  }
+  const playBtn = t.closest('[data-strip-play]'), repeatBtn = t.closest('[data-strip-repeat]');
+  if (!playBtn && !repeatBtn) return;
+  await ensureAudio();
+  const rt = runtime(st);
+  if (!rt || !ctx) return;
+  if (isLoop(st.source, st.sound) && playBtn) {
+    if (rt.loop) stopStrip(st.id); else rt.loop = rt.synth.start(st.sound, {});
+  } else if (playBtn) {
+    fire(st, rt);
+  } else if (repeatBtn) {
+    rt.next = rt.next == null ? ctx.currentTime : null;
+  }
+  renderMix();
+});
+$('strips').addEventListener('input', (e) => {
+  const t = /** @type {HTMLInputElement} */ (e.target);
+  const { el, st } = stripOf(e);
+  if (!st || !el) return;
+  if (t.dataset.stripLevel !== undefined) {
+    st.level = Number(t.value);
+    if (!st.muted) stripRt[st.id]?.node.gain.setTargetAtTime(st.level, ctx?.currentTime ?? 0, 0.02);
+    const db = el.querySelector('.db');
+    if (db) db.textContent = `${dbText(st.level)} dB`;
+    saveMixSoon();
+  } else if (t.dataset.stripEvery !== undefined && Number(t.value) >= 0.2) {
+    st.every = Number(t.value);
+    saveMixSoon();
+  }
+});
+$('stopAll').addEventListener('click', stopAll);
+
+// saving the mix: a moment after the last change
+let mixTimer = 0, mixPending = false, mixWritten = '';
+function saveMixSoon() {
+  mixPending = true;
+  clearTimeout(mixTimer);
+  mixTimer = window.setTimeout(() => {
+    mixPending = false;
+    mixWritten = JSON.stringify(mix.strips);
+    store.saveMix({ strips: clone(mix.strips), updated: new Date().toISOString() }).catch((err) => { $('store').textContent = `Couldn’t save the mix (${err?.code ?? err}).`; });
+  }, 600);
+}
+/** The mix from the store: the first load, our own write coming back, or a change from elsewhere. @param {{ strips?: Strip[] } | null} m */
+function receiveMix(m) {
+  const strips = Array.isArray(m?.strips) ? m.strips : [];
+  const body = JSON.stringify(strips);
+  if (mixPending || body === mixWritten || body === JSON.stringify(mix.strips)) return;
+  const keep = new Set(strips.map((x) => x.id));
+  for (const id of Object.keys(stripRt)) {
+    if (!keep.has(id)) { stopStrip(id); stripRt[id].node.disconnect(); delete stripRt[id]; }
+  }
+  mix = { strips };
+  for (const st of strips) stripRt[st.id]?.node.gain.setTargetAtTime(st.muted ? 0 : st.level, ctx?.currentTime ?? 0, 0.02);
+  renderMix();
 }
 
 // --- Versions -----------------------------------------------------------------
@@ -801,6 +1076,7 @@ function receivePalettes(list) {
  *   kind: string,
  *   onChange: (cb: (v: Version[]) => void) => void, add: (v: Omit<Version, 'id'>) => Promise<void>, remove: (id: string) => Promise<void>,
  *   onPalettes: (cb: (p: StoredPalette[]) => void) => void, savePalette: (id: string, p: object) => Promise<void>, removePalette: (id: string) => Promise<void>,
+ *   onMix: (cb: (m: any) => void) => void, saveMix: (m: object) => Promise<void>,
  * }} Store
  */
 /** @type {Version[]} */
@@ -821,10 +1097,13 @@ function localStore() {
     onPalettes(f) { pcb = f; f(Object.values(pals())); },
     async savePalette(id, p) { const next = { ...pals(), [id]: { ...p, id } }; local.set(PKEY, next); pcb(/** @type {any} */ (Object.values(next))); },
     async removePalette(id) { const next = pals(); delete next[id]; local.set(PKEY, next); pcb(Object.values(next)); },
+    onMix(f) { f(local.get('sound-workshop-mix')); },
+    async saveMix(m) { local.set('sound-workshop-mix', m); },
   };
 }
 /** @param {any} db @returns {Store} */
 function dbStore(db) {
+  let mixQueue = Promise.resolve();
   const col = db.collection('versions');
   const pcol = db.collection('palettes');
   /** @type {Record<string, Promise<void>>} one write at a time per palette */
@@ -848,6 +1127,14 @@ function dbStore(db) {
       return queue[id];
     },
     async removePalette(id) { await pcol.doc(id).delete(); },
+    onMix(f) {
+      db.doc('mixes/main').onSnapshot((/** @type {any} */ snap) => f(snap.exists ? snap.data() : null),
+        (/** @type {any} */ err) => { $('store').textContent = `The mix is unavailable (${err.code}).`; });
+    },
+    async saveMix(m) {
+      mixQueue = mixQueue.catch(() => {}).then(() => db.doc('mixes/main').set(m));
+      return mixQueue;
+    },
   };
 }
 /** @type {Store} */
@@ -942,6 +1229,7 @@ $('copy').addEventListener('click', async () => {
     store = s;
     s.onChange((v) => { versions = v; renderVersions(); });
     s.onPalettes(receivePalettes);
+    s.onMix(receiveMix);
   };
   connect(store);
   requestAnimationFrame(frame);

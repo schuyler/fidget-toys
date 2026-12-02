@@ -14,6 +14,7 @@ import { PROTOCOL, checkDeal, packOrders, unpackOrders } from './net.js';
 import { createOnline, STATUS_TEXT, ended } from '../../multiplayer/session.js';
 import { createSimultaneous, createClock, clockMs, STALL_GRACE_MS } from '../../multiplayer/turns.js';
 import { createNetPanel } from '../../multiplayer/netpanel.js';
+import { createPerf } from '../../shared/perf-panel.js';
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').Order} Order */
@@ -34,6 +35,8 @@ let settings = { ...DEFAULT_SETTINGS };
 try { settings = sanitize(JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null')); } catch { /* storage unavailable */ }
 
 const query = new URLSearchParams(location.search);
+/** ?perf: frame timings, by phase (plot, playback...). Null without the flag. */
+const perf = createPerf(query);
 const debug = query.has('debug');
 /** Feature flags from the URL (settings.js); online, the host's. */
 const flags = flagsFrom(query);
@@ -1106,7 +1109,9 @@ function frame(/** @type {number} */ now) {
       if (phase === 'playback') showHexes(now);
     }
     if (net) netFrame(now); else lobbyFrame();
+    perf?.begin(now);
     renderer.draw(scene(now), now);
+    perf?.end(phase);
   }
   requestAnimationFrame(frame);
 }

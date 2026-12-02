@@ -9,6 +9,7 @@ import { broadcastTransport } from '../../multiplayer/broadcast.js';
 import { relayTransport, DEFAULT_RELAY, SEAT_TAKEN } from '../../multiplayer/relay.js';
 import { createLobby, roomCode, cleanCode } from '../../multiplayer/lobby.js';
 import { createNetPanel } from '../../multiplayer/netpanel.js';
+import { createPerf } from '../../shared/perf-panel.js';
 
 // iOS Safari ignores the viewport's user-scalable=no, so a pinch that starts
 // on a panel or button (anywhere outside the canvas, which handles its own
@@ -45,6 +46,8 @@ try {
 } catch { /* storage unavailable: use defaults */ }
 
 const query = new URLSearchParams(location.search);
+/** ?perf: frame timings, by phase. Null without the flag. */
+const perf = createPerf(query);
 const debug = query.has('debug');
 /**
  * ?charge=1: charged shots (hold a fire button to fire farther). Off, every
@@ -398,6 +401,7 @@ function frame(/** @type {number} */ now) {
   });
   const r = wantedRudder();
   const live = phase === 'play' && !paused;
+  perf?.begin(now);
   renderer.draw(live ? acc / tickMs : 1, paused ? 0 : dt, {
     you: you(),
     buttons: phase === 'menu' ? [] : buttons,
@@ -406,6 +410,7 @@ function frame(/** @type {number} */ now) {
     timeScale: game.params.timeScale,
     arc: showArc,
   });
+  perf?.end(phase);
   placeOverSettings(now);
   requestAnimationFrame(frame);
 }

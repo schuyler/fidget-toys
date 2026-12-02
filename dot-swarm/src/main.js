@@ -11,6 +11,7 @@ import { broadcastTransport } from '../../multiplayer/broadcast.js';
 import { relayTransport, DEFAULT_RELAY, SEAT_TAKEN } from '../../multiplayer/relay.js';
 import { createLobby, roomCode, cleanCode } from '../../multiplayer/lobby.js';
 import { createNetPanel } from '../../multiplayer/netpanel.js';
+import { createPerf } from '../../shared/perf-panel.js';
 
 // iOS Safari ignores the viewport's user-scalable=no, so a pinch that starts
 // on a panel or button (anywhere outside the canvas, which handles its own
@@ -57,6 +58,8 @@ try {
 } catch { /* storage unavailable: use defaults */ }
 
 const query = new URLSearchParams(location.search);
+/** ?perf: frame timings, by phase. Null without the flag. */
+const perf = createPerf(query);
 const debug = query.has('debug');
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game'));
@@ -342,11 +345,13 @@ function frame(/** @type {number} */ now) {
     return { x: m.x, y: m.y, player: me(), dragging };
   });
 
+  perf?.begin(now);
   renderer.draw(phase === 'play' ? acc / tickMs : 1, paused ? 0 : dt, {
     markers,
     overlay: overlay(),
     hints: now < hintsUntil,
   });
+  perf?.end(phase);
   placeOverSettings(now);
   requestAnimationFrame(frame);
 }

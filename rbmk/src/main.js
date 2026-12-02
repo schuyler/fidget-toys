@@ -10,10 +10,13 @@
 import { createGame, tick, isOver, scramVerdict, byTheBook, TICK } from './shift.js';
 import { readouts, margin, DEFAULTS } from './sim.js';
 import { setSeg } from './seg7.js';
+import { createPerf } from '../../shared/perf-panel.js';
 
 const HOUR = 3600;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const params = new URLSearchParams(location.search);
+/** ?perf: frame timings. Null without the flag. */
+const perf = createPerf(params);
 const debug = params.has('debug');
 const speed = debug ? Math.max(1, Math.min(200, Number(params.get('speed')) || 1)) : 1;
 /** ?debug&handover=H: the night ends at H:00 instead of 08:00 (for tests). */
@@ -363,7 +366,9 @@ function frame(now) {
     if (isOver(game)) break;
   }
   if (acc > ms * 8) acc = 0; // fell behind (a slow device): drop the backlog rather than spiral
+  perf?.begin(now);
   draw();
+  perf?.end('play');
   if (isOver(game)) { finish(); return; }
   requestAnimationFrame(frame);
 }

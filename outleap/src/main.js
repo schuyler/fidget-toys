@@ -14,6 +14,7 @@ import { PROTOCOL, checkDeal, checkAction } from './net.js';
 import { createOnline, STATUS_TEXT, ended } from '../../multiplayer/session.js';
 import { createAlternating, createClock, clockMs, CLOCK_CHOICES, STALL_GRACE_MS } from '../../multiplayer/turns.js';
 import { createNetPanel } from '../../multiplayer/netpanel.js';
+import { createPerf } from '../../shared/perf-panel.js';
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').GameEvent} GameEvent */
@@ -53,6 +54,8 @@ let settings = { ...defaultSettings };
 try { settings = sanitize(JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null')); } catch { /* storage unavailable */ }
 
 const query = new URLSearchParams(location.search);
+/** ?perf: frame timings. Null without the flag. */
+const perf = createPerf(query);
 const debug = query.has('debug');
 /** CPU pacing: ?fast skips most of the waiting (for tests). */
 const pace = query.has('fast') ? 0.05 : 1;
@@ -938,7 +941,9 @@ if (debug) createNetPanel(() => online.session?.stats() ?? null);
 function frame(/** @type {number} */ now) {
   if (net) netFrame(now); else lobbyFrame();
   view.busy = cpuRunning;
+  perf?.begin(now);
   renderer.draw(view, now);
+  perf?.end('play');
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

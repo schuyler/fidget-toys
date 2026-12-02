@@ -9,5 +9,5 @@
     "noEmit": true,
     "strict": true
   },
-  "include": ["*/src/**/*.js", "multiplayer/*.js", "synth/*.js"]
+  "include": ["*/src/**/*.js", "multiplayer/*.js", "synth/*.js", "shared/*.js"]
 }

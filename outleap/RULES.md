@@ -266,6 +266,9 @@ never any more: nothing respawns.
   start of your turn, unless the settlement is besieged. That happens
   when a carrier dies attacking it, or when the core wipes a stack out
   during a siege. Nobody has to arrive and hold the hex.
+  This includes a relic lost in space, which goes back to the hex it was
+  placed on: if a settlement now stands there, its owner gets the relic,
+  whoever lost it.
 - **A delivered relic stays in that settlement for good.** Nobody can
   pick it up or move it. It counts for whoever owns the settlement, even
   while the settlement is besieged.

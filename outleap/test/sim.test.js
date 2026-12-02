@@ -843,6 +843,33 @@ test('a loose relic in a rival\'s settlement is delivered to the rival, not to y
   assert.equal(heldBy(game, 0), 0);
 });
 
+test('a fourth relic delivered from the floor wins at your next start, not this one (#23)', () => {
+  const ours = at(board(), 0, 9), theirs = at(board(), 0, -9);
+  const game = board({ towns: [[ours, 0, 3], [theirs, 1, 3]] });
+  for (let k = 0; k < 3; k++) relic(game, ours, { held: true, seen: 1 });
+  relic(game, ours); // the fourth, lying loose
+  endTurn(game);
+  assert.equal(game.winner, -1);
+  const start = endTurn(game);
+  assert.ok(start.some((e) => e.type === 'deliver' && e.total === 4), 'delivered as the turn starts');
+  assert.equal(game.winner, -1, 'the win check came first: the rival gets a turn to take it back');
+  endTurn(game);
+  endTurn(game);
+  assert.equal(game.winner, 0);
+});
+
+test('a stack holding its own settlement with a loose relic gets a delivery, not a pickup (#23)', () => {
+  const ours = at(board(), 0, 9), theirs = at(board(), 0, -9);
+  const game = board({ towns: [[ours, 0, 2], [theirs, 1, 2]], stacks: [[ours, 0, 2]] });
+  relic(game, ours);
+  endTurn(game);
+  const start = endTurn(game);
+  assert.ok(start.some((e) => e.type === 'deliver' && e.cell === ours));
+  assert.equal(start.some((e) => e.type === 'pickup'), false);
+  assert.equal(stackAt(game, 0, ours).relic, -1);
+  assert.equal(heldBy(game, 0), 1);
+});
+
 test('a carrier waits at a settlement founded this turn, and delivers at the start of the next', () => {
   const a = at(createGame(), 0, 6), b = at(createGame(), 1, 6);
   const game = board({ towns: [[a, 0, 3]], stacks: [[a, 0, 3, 1]] });

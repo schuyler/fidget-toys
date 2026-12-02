@@ -77,7 +77,7 @@ The CPU (`ai.js`) follows the same rule and acts only through
 `applyInput`. A rule change means updating `sim.js`, `test/sim.test.js`,
 `RULES.md` and the How to play card in `index.html` together, then running
 the headless tool. Settings the player sees are the five presets in
-`main.js` (`CHOICES`; steering is the wheel, with `?steer=drag` as a hidden override); tuning parameters are `DEFAULTS` and `SHIP_TYPES` in
+`main.js` (`CHOICES`; steering is the wheel); tuning parameters are `DEFAULTS` and `SHIP_TYPES` in
 `sim.js`.
 
 ## Rules for dot-swarm code

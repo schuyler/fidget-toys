@@ -67,6 +67,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(keyed.ships[0].rudder === 100 && (await dbg(p)).ships[0].rudder === 0, `${vp.width}x${vp.height}: → is starboard rudder (got ${keyed.ships[0].rudder}), and centres on release`);
 
     const spots = before.buttons;
+    check(spots.every((b) => b.x - b.r >= 0 && b.x + b.r <= vp.width && b.y + b.r <= vp.height), `${vp.width}x${vp.height}: both fire buttons are on screen`);
 
     // Left fire button fires the battery facing screen left.
     const pre = await dbg(p);
@@ -258,7 +259,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
           await new Promise((res) => setTimeout(res, 100));
         }
         const d = woodenShipsDebug(), e = d.screen[1];
-        const top = Math.min(d.buttons[0].y - d.buttons[0].r - 14, d.wheel ? d.wheel.y - d.wheel.r * 1.2 : Infinity);
+        const top = Math.min(d.buttons[0].y - d.buttons[0].r - 14, d.wheel.y - d.wheel.r * 1.2);
         return { x: e.x, y: e.y, ok: e.x >= 0 && e.x <= d.size[0] && e.y >= 0 && e.y <= top };
       }, { hd, side, off });
       check(r.ok, `portrait: enemy 300 m off the ${side < 0 ? 'port' : 'starboard'} beam (${off >= 0 ? '+' : ''}${off}°), heading ${hd === 270 ? 'up' : 'down'} the screen, is on screen (${Math.round(r.x)},${Math.round(r.y)})`);

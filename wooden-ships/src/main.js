@@ -59,7 +59,7 @@ const showArc = query.get('arc') !== '0';
 const hashAt = new Map();
 /** How far the wheel turns, either way, for full rudder (a quarter turn). */
 const WHEEL_LOCK = Math.PI / 2;
-/** The fire buttons and steering swap sides only once the bow is this far past straight across the screen. */
+/** The fire buttons swap sides only once the bow is this far past straight across the screen. */
 const SWAP = isin(deg(15));
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game'));

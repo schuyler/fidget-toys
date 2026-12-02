@@ -701,14 +701,13 @@ function pips(/** @type {Unit} */ u) {
   ];
   while (cells.length < b) cells.push('');
   const t = game.troopers[u.id];
-  const free = plot.free(game, u, d);
   // Stage 2 gets what's left of the pool, up to the stage cap. A trooper
   // that isn't hit recovers first (recoverWhenHit is off in the browser game).
   const spend = plot.used(game, u, d);
   const next = Math.max(0, Math.min(t.pool - Math.max(0, t.shock - t.recovery) - t.spent - spend, game.params.stageCap));
   const after = game.params.stages === 2 && game.stage === 1
     ? `stage 2: ${next}`
-    : (free > 0 ? `${free} unspent` : '');
+    : ''; // in the second stage, whatever is left jams on its own (leftoverDodge), so there is nothing to say
   // Task Points left after hits, as the ring on the board shows them.
   const tp = t.shock ? `${Math.max(0, t.pool - t.shock)} of ${t.pool} TP` : '';
   return `<span class="pips">${cells.map((c) => `<span class="pip ${c}"></span>`).join('')}</span>

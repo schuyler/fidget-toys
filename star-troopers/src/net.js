@@ -8,7 +8,7 @@ import { checkOrder, idle } from './sim.js';
 import { sanitize } from './settings.js';
 
 /** Bump when anything that affects the game or the messages changes. */
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').Order} Order */

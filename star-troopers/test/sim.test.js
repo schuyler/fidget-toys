@@ -349,6 +349,53 @@ test('two stages: at most 6 points a stage, and the second gets what the first l
   assert.equal(spendable(game, c), 6);   // a new game-turn
 });
 
+test('two stages: points left unspent in the second stage go into dodge; the first stage is untouched (#73)', () => {
+  /** The first shot's defence when the target does nothing, at the given stage, with the knob on or off. */
+  const defence = (stage, leftoverDodge) => {
+    const game = createGame({ stages: 2, combat: 'mean', leftoverDodge }, { troopers: [{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }] });
+    if (stage === 2) resolveTurn(game, orders(game, {})); // everyone idle: nothing spent, so 6 left (9 - 0, capped at 6)
+    assert.equal(game.stage, stage);
+    const ev = resolveTurn(game, orders(game, { 0: { target: 1, fire: 3 } }));
+    return { game, shot: ev.shots[0] };
+  };
+  const stage1On = defence(1, 1), stage1Off = defence(1, 0);
+  assert.equal(stage1On.shot.defence, stage1Off.shot.defence, 'stage 1: leftovers carry over, so nothing is dodged for free');
+  const on = defence(2, 1), off = defence(2, 0);
+  const target = on.game.troopers[1];
+  assert.equal(on.shot.defence - off.shot.defence, dodgeValue(on.game, target, 6, halfDodge(target, null)), 'stage 2: the target\'s 6 unspent points count as dodge');
+  assert.ok(on.shot.defence > off.shot.defence);
+});
+
+test('two stages: leftover dodge adds only what the orders leave, and not on a swarm shot (#73)', () => {
+  const mk = (leftoverDodge) => createGame({ stages: 2, combat: 'mean', leftoverDodge }, { troopers: [{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }] });
+  const play = (leftoverDodge, targetOrder) => {
+    const game = mk(leftoverDodge);
+    resolveTurn(game, orders(game, {}));
+    return resolveTurn(game, orders(game, { 0: { target: 1, fire: 3 }, 1: targetOrder })).shots[0].defence;
+  };
+  // A target that spends all 6 itself defends the same either way: nothing is left to add.
+  assert.equal(play(1, { dodge: 6 }), play(0, { dodge: 6 }));
+  // One that dodges 2 and leaves 4 over gets all 6 points of dodge with the knob on.
+  assert.equal(play(1, { dodge: 2 }), play(0, { dodge: 6 }));
+});
+
+test('two stages: a trooper in a swarm shot gets no automatic jam (#73)', () => {
+  const { a, b, c } = TRI;
+  /** The defence of swarm member 0 against a return shot in stage 2, as its swarm pools a shot at trooper 3. */
+  const defence = (leftoverDodge) => {
+    const g = board([
+      { side: 0, cell: a, faction: V, air: true }, { side: 0, cell: b, faction: V, air: true }, { side: 0, cell: c, faction: V, air: true },
+      { side: 1, cell: C(6, 15) },
+    ], {}, { ...SW, stages: 2, leftoverDodge });
+    resolveTurn(g, orders(g, {})); // stage 1: nothing spent, so the whole 6 is left for stage 2
+    const shot = { target: 3, fire: 2, swarmLead: 0 };
+    const ev = resolveTurn(g, orders(g, { 0: shot, 1: shot, 2: shot, 3: { target: 0, fire: 3 } }));
+    return ev.shots.find((x) => x.to === 0)?.defence;
+  };
+  assert.ok(defence(0) > 0);
+  assert.equal(defence(1), defence(0), 'the swarm shooters keep their leftovers unspent, so their defence is the same');
+});
+
 test('two stages: the turn limit counts game-turns, and recovery happens each stage', () => {
   const game = createGame({ stages: 2, turnLimit: 1 }, {
     troopers: [{ side: 0, cell: C(6, 15), shock: 6 }, { side: 1, cell: C(6, 2) }],
@@ -850,7 +897,7 @@ test('airHalfTurn (tuning): Terrans and Orrin that flew in the first stage dodge
       { side: 0, cell: C(2, 9) },
       { side: 1, cell: C(6, 9), air: true },
       { side: 1, cell: C(6, 13), air: true, faction: 'vell' },
-    ], {}, { stages: 2, airHalfTurn });
+    ], {}, { stages: 2, airHalfTurn, leftoverDodge: 0 }); // leftoverDodge off: this is about halving the dodge ordered
     resolveTurn(g, orders(g, { 1: { air: false }, 2: {} }));          // stage 1: the Terran lands, the Vell stays up
     const t = g.troopers[1], v = g.troopers[2];
     const halfT = halfDodge(t, idle()), halfV = halfDodge(v, idle());

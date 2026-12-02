@@ -349,6 +349,24 @@ from direct fire, and lob bombs, which need no line of sight.
 - Blasts hit everyone, friends included, and count as being hit, so no
   recovery that stage.
 
+### Heavy weapons (parameter, off by default)
+
+After the original's Heavy Weapon Soldiers (rule 9.5), with our own
+drawback. Not in the browser game yet: `heavy0` and `heavy1` put that
+many in side 0's and side 1's squads, for measuring (`tools/heavy.js`).
+
+- Only the Terrans and the Orrin have them; the Vell don't, as the Rame
+  had none. A heavy trooper is never a leader.
+- It shoots, and fires on overwatch, at **double Aim**. Its jam is at its
+  faction's usual Aim, as in the original.
+- It **never launches bombs**. The original's only drawback was no
+  Restricted Fire (picking one soldier out of a hex, and firing past
+  friends), which means nothing here: nobody stacks, and troopers never
+  block fire. So it gives up bombs instead, and has to find a line of
+  sight to be any use: the role the original's tactics articles gave it
+  anyway.
+- Otherwise it's a trooper of its faction: same pool and Recovery.
+
 ### Preview
 
 When you plot a shot, the game shows the damage it would deal on average
@@ -613,6 +631,7 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `startAir` | 1 | The Vell deploy flying (1), or everyone on the ground (0); Assault defenders always start on the ground (DESIGN.md, Measurements 12) |
 | `airHold` | 0 | Tuning: who takes and holds a victory hex flying over it: 0 nobody, 1 any flyer, 2 the Vell only (no help to the Vell: DESIGN.md, Measurements 9) |
 | `airHalfTurn` | 0 | Tuning: 1 = a Terran or Orrin that spent any of a game-turn's first stage in the air jams at half strength in the second too (rule 8.23 read per game-turn; the Vell keep the per-stage rule, 23.2). No effect on balance with the current CPU (DESIGN.md, Measurements 13) |
+| `heavy0`, `heavy1` | 0, 0 | Heavy-weapons troopers in side 0's and side 1's squads (Terrans and Orrin only; see Heavy weapons) |
 | `seed` | random | Same seed and same orders = same game |
 
 ## Later
@@ -937,7 +956,9 @@ None of this is in the first version, but it's the plan.
     the browser game.
   - Shots happen before anyone moves, from where everyone starts.
     Overwatch is the only fire during movement, and a hit pins.
-  - No heavy-weapons troopers, androids or support platforms.
+  - Heavy-weapons troopers only as a parameter, off by default, and
+    without bombs instead of without Restricted Fire (see Heavy
+    weapons). No androids or support platforms.
   - Victory hexes held at a deadline, instead of the original's
     victory points for casualties inflicted.
   - Orbital support, when it arrives, belongs to the attacker's role

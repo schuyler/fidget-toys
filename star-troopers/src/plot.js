@@ -7,7 +7,7 @@
 
 import {
   living, spendable, moveCost, enterCost, flyCost, los, occupants, idle, defenceOf, meanFireShock, cancelDodge,
-  dodgeValue, halfDodge, blastCells, meanBlastShock, landChance, swarmsOf, BLAST,
+  dodgeValue, halfDodge, blastCells, meanBlastShock, landChance, swarmsOf, BLAST, fireAim,
 } from './sim.js';
 import { hexDist } from './hex.js';
 
@@ -294,7 +294,7 @@ function plain(/** @type {Order} */ d) {
 export function shotPreview(game, shooters, targetId, points) {
   const lead = game.troopers[shooters[0]];
   const target = game.troopers[targetId];
-  const attack = points * lead.aim * shooters.length;
+  const attack = points * fireAim(lead) * shooters.length;
   const defence = defenceOf(game, target, lead.cell, null);
   return { attack, defence, shock: meanFireShock(game.params, attack, defence), cancel: cancelDodge(attack, defence, target.aim) };
 }
@@ -497,7 +497,8 @@ export function bombPreview(game, u, cell, points, drafts) {
  * Bomb at a cell, keeping the move, shot and overwatch already plotted: the
  * fewest points that land it if nobody dodges near it (or all it has), and
  * whatever's left into dodge (left free in a swarm shot, where nobody
- * dodges). null if there aren't enough points for a launch.
+ * dodges). null if there aren't enough points for a launch, or it's a
+ * heavy-weapons trooper, which never launches.
  * @param {Game} game @param {Unit} u @param {Order} d @param {number} cell
  * @returns {Order | null}
  */
@@ -505,7 +506,7 @@ export function bombAt(game, u, d, cell) {
   const base = { ...d, launch: 0, launchAt: cell, dodge: 0 };
   const avail = free(game, u, base);
   const min = game.params.minLaunch;
-  if (avail < min) return null;
+  if (avail < min || game.troopers[u.id].heavy) return null;
   const aim = game.troopers[u.id].aim;
   const rating = Math.ceil(hexDist(game.grid, u.cell, cell) / 5);
   let k = avail;

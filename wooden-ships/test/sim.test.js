@@ -335,7 +335,7 @@ test('a broadside fires its guns one `ripple` apart, 0.4 s by default (#139)', (
 
 test('the game ends 3 s after the last ball lands, not when the last crew dies', () => {
   const g = gunnery(0, 150, 0);
-  g.ships[1].crew = 1; // the first ball of the ripple strikes her; three more are still on their way
+  g.ships[1].crew = 1; // the first ball of the ripple strikes her; the rest are still on their way or yet to fire
   applyInput(g, 0, { type: 'fire', battery: STARBOARD });
   let landed = -1;
   while (g.winner < 0 && g.tick < 600) {

@@ -55,6 +55,20 @@ for (const cpu of ['easy', 'hard']) {
   });
 }
 
+test('a game with real human orders (paths, shots) restores the same, through JSON', () => {
+  const settings = { ...DEFAULT_SETTINGS, cpu: 'hard' };
+  const seed = 2024;
+  // The human side plays like a person who plots moves and shots: the CPU's planner, run for side 0.
+  const planner = createAI(0, 5150, { level: 'hard' });
+  const { save, game } = play(settings, seed, 6, (g) => planner.plan(g));
+  const shaped = save.stages.flat().filter(Boolean);
+  assert.ok(shaped.some((o) => o.path?.length > 0), 'the orders include moves');
+  assert.ok(shaped.some((o) => o.fire > 0 && o.target >= 0), 'and shots');
+  const restored = restore(JSON.parse(JSON.stringify(save)));
+  assert.ok(restored, 'it restores');
+  assert.equal(stateHash(restored.game), stateHash(game));
+});
+
 test('a save from before any stage restores to a fresh game', () => {
   const { save } = play({ ...DEFAULT_SETTINGS }, 99, 0);
   const r = restore(save);

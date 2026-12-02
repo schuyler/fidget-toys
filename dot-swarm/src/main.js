@@ -744,6 +744,8 @@ if (debug) {
     overlay: (() => { const o = overlay(); return o ? { lines: o.lines, sub: o.sub } : null; })(),
     board: renderer.board,
   });
+  /** For browser tests online: change this device's game alone (a swarm's first target), so the two devices disagree. */
+  /** @type {any} */ (window).dotSwarmDebugDesync = () => { const t = game.targets[0]; if (t) t[0] = (t[0] ?? 0) + 1; };
   /** End the CPU game now, won by `winner` (0 blue, 1 red): the end screen without playing it out. */
   /** @type {any} */ (window).dotSwarmDebugEnd = (/** @type {number} */ winner) => { if (!net) game.winner = winner; };
 }

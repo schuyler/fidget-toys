@@ -94,17 +94,6 @@ test('a hash mismatch from any seat is a desync', () => {
   assert.equal(ls.desyncAt, 1);
 });
 
-test('a desync is known while the device is stalled, with no further tick (#94)', () => {
-  const game = newToy(2);
-  const ls = createLockstep(game, toy, 0, () => {}, { seats: 2, delay: 1, hashEvery: 1 });
-  ls.pump();
-  ls.advance();
-  assert.equal(ls.ready(), false, 'waiting on the other seat\'s input');
-  ls.receive({ k: 'h', s: 1, t: 1, v: game.total + 1 });
-  assert.equal(ls.desyncAt, 1);
-  assert.equal(ls.ready(), false, 'still stalled: the game never steps again, so the UI has to look every frame');
-});
-
 test('a game that starts past tick 0 runs on (a match played on from the last)', () => {
   const net = devices(2, 2, 509);
   for (let f = 0; f < 100; f++) {

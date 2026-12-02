@@ -48,7 +48,8 @@ async function scenario(browser, jitter) {
 
 (async () => {
   const browser = await chromium.launch();
-  // The bug (#94) is a race, so one timing can pass by luck. These three failed before the fix.
+  // The bug (#94) is a race, so one timing can pass by luck. Before the fix the host stayed on
+  // WAITING at +37 and +260 ms; +900 ms passed by luck. All three are kept to cover the spread.
   for (const jitter of [37, 260, 900]) await scenario(browser, jitter);
   await browser.close();
   process.exit(failures ? 1 : 0);

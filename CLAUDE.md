@@ -144,7 +144,8 @@ the headless tool. Settings the player sees are the five presets in
   world comes from the seed (`worldFor`), so both players see the same one.
 - `// @ts-check` files: `sim.js`, `hex.js`, `rng.js`, `ai.js`, `plot.js`,
   `playback.js`, `settings.js`, `net.js`, `pixgeom.js`, `sprites.js`,
-  `backdrop.js`, `names.js`.
+  `backdrop.js`, `names.js`, `icons.js` (the order popover's pixel icons,
+  in the interface's colors, `test/icons.test.js`).
 - Online, each side's orders go through `src/net.js` (packed, then
   checked with `checkOrder` on arrival) and both devices run
   `resolveTurn` on the same orders (`test/net.test.js`).

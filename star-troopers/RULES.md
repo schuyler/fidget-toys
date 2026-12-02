@@ -467,17 +467,31 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
   mouse). If the move needs points
   you've put into dodge or overwatch, it takes them, dodge first. It never
   takes points from a shot or a bomb.
-- **Shooting:** tap an enemy the trooper can see. A popover sets the
-  points and shows the preview (see Preview).
-- **Everything else:** tap the selected trooper again for a popover with
-  the height to end at (Stay down or Take off on the ground, Land or Stay
-  up in the air; changing it keeps the destination if it can be reached
-  the new way, and takes any points it needs from dodge, then overwatch),
-  dodge, overwatch, **Bomb…** (then tap the cell to aim at, or Cancel, or
-  tap one of your troopers to change your mind; it puts in the
-  fewest points that land the bomb if nobody dodges near it and the rest
-  into dodge, and shows the blast, the chance it lands, and a warning if
-  one of yours will be in it), and Cancel move.
+- **Popovers** are icons and numbers, no sentences: each button's name
+  is its tooltip and its accessible name. The icons are pixel art in
+  `src/icons.js`.
+- **Shooting:** tap an enemy the trooper can see. A new shot starts
+  all-in: every point not in the move or a bomb, taking any in dodge or
+  overwatch. The fire popover has a slider with a tick at every point,
+  then the expected loss to the target (see Preview) and the dodge that
+  would make it miss, and Cancel shot and Done. A shot that needs more
+  points than are free takes them from dodge, then overwatch.
+- **Everything else:** tap the selected trooper again for its popover:
+  - Its one change of height: Take off on the ground, Land in the air,
+    lit up once chosen (tap it again to undo). Changing height keeps the
+    destination if it can be reached the new way, and takes any points
+    it needs from dodge, then overwatch.
+  - **Dodge** and **Overwatch** put every point the move, shot and bomb
+    leave over into that task, and none into the other; the button shows
+    how many. Tap it again to take them back out.
+  - **Bomb…**: tap the cell to aim at (or tap one of your troopers to
+    change your mind). It puts in the fewest points that land the bomb if
+    nobody dodges near it, and the rest into dodge. The bomb popover
+    then has a slider (the minimum launch up to everything the trooper
+    has; more points beat range and dodge), the chance it lands, Re-aim,
+    Cancel bomb and Done, and the blast is shaded on the board. With a
+    bomb plotted, the trooper's Bomb button opens the bomb popover.
+  - Cancel move.
 - **Swarm shots:** each Vell is its own counter, and shares its dodge
   with any swarm it's in without being told. To pool a shot, aim a Vell
   in a swarm at an enemy, choose **Swarm shot…** in the fire popover
@@ -485,9 +499,9 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
   swarm mates to add them, and again to take one out. The Vell you
   started with leads: range counts from it. The shot's points are split
   evenly between the shooters, rounding up (6 points between two is 3
-  each, 5 is also 3 each), and the stepper then sets each one's share,
+  each, 5 is also 3 each), and the slider then sets each one's share,
   as far as the poorest can go. Nobody in a swarm shot dodges, so their
-  Dodge steppers are off. A mate that can't see the target, or has no
+  Dodge buttons are off. A mate that can't see the target, or has no
   points to spare, can't join. Aiming a shooter at another enemy takes
   it out of the shot; Cancel shot takes a mate out, or, on the lead,
   cancels everyone's. The shooters are highlighted with the selection.

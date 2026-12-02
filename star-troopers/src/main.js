@@ -7,6 +7,7 @@ import { createAI } from './ai.js';
 import { trooperName } from './names.js';
 import { createRenderer, COLORS, BASE_SIZE, HIT_MS } from './render.js';
 import * as plot from './plot.js';
+import { iconHTML } from './icons.js';
 import { buildTimeline, stateAfter, bodiesAfter, beatTimes, DURATION, beatItems, clusterItems, beatPlan, GLIDE_MS } from './playback.js';
 import { sanitize, paramsFor, flagsFrom, DEFAULT_SETTINGS } from './settings.js';
 import { PROTOCOL, checkDeal, packOrders, unpackOrders } from './net.js';
@@ -388,7 +389,8 @@ function tap(/** @type {number} */ cell) {
     const d = draftOf(u);
     // Already in a swarm shot at it: that shot's popover.
     if (plot.shotOf(drafts, u.id)?.target === foe.id) { openPopover({ kind: 'fire', target: foe.id, pool: true }); return; }
-    const points = d.target === foe.id && d.fire > 0 ? d.fire : plot.free(game, u, { ...d, fire: 0 });
+    // a new shot starts all-in: everything not in the move or a bomb (dodge and watch give way)
+    const points = d.target === foe.id && d.fire > 0 ? d.fire : plot.pointsCap(game, u, { ...d, target: foe.id }, 'fire');
     if (setDrafts(plot.fireAt(game, drafts, u.id, foe.id, Math.max(1, points)))) openPopover({ kind: 'fire', target: foe.id });
     return;
   }
@@ -412,13 +414,33 @@ function closePopover() {
   popEl.hidden = true;
 }
 
-/** @param {string} label @param {string} key @param {number} value @param {string} [cls] @param {boolean} [off] */
-function stepper(label, key, value, cls = '', off = false) {
-  const dis = off ? ' disabled' : '';
-  return `<div class="line ${cls}"><span class="name">${label}</span>
-    <button class="step" data-adj="${key}" data-d="-1" aria-label="less ${label}"${dis}>−</button>
-    <span class="val">${value}</span>
-    <button class="step" data-adj="${key}" data-d="1" aria-label="more ${label}"${dis}>+</button></div>`;
+/**
+ * An icon button. `label` is its accessible name (and tooltip); `count`, if
+ * any, is shown in its corner.
+ * @param {Record<string, string>} data @param {string} icon @param {string} label
+ * @param {{ on?: boolean, off?: boolean, count?: number }} [opts]
+ */
+function iconButton(data, icon, label, { on = false, off = false, count = 0 } = {}) {
+  const attrs = Object.entries(data).map(([k, v]) => ` data-${k}="${v}"`).join('');
+  return `<button class="ibtn${on ? ' on' : ''}"${attrs} aria-label="${label}" title="${label}"${on ? ' aria-pressed="true"' : ''}${off ? ' disabled' : ''}>${iconHTML(icon)}${count ? `<span class="count">${count}</span>` : ''}</button>`;
+}
+
+/**
+ * A draggable slider from `min` to `max` points with a tick at each one.
+ * @param {'fire'|'launch'} key @param {string} icon @param {string} label
+ * @param {number} min @param {number} max @param {number} value
+ */
+function slider(key, icon, label, min, max, value) {
+  const ticks = '<i></i>'.repeat(Math.max(1, max - min + 1));
+  return `<div class="slide ${key}">${iconHTML(icon)}
+    <div class="track"><div class="ticks">${ticks}</div>
+      <input type="range" data-slide="${key}" min="${min}" max="${Math.max(min, max)}" step="1" value="${value}" aria-label="${label}"${max <= min ? ' disabled' : ''}></div>
+    <span class="val" data-live="val">${value}</span></div>`;
+}
+
+/** A shot's numbers: the points it would knock off the target, and the dodge that would make it miss. */
+function shotStats(/** @type {{ shock: number, cancel: number }} */ pv) {
+  return `<span class="stats" data-live="stats"><span><span class="tp-pill shock"></span>−${fmt(pv.shock)}</span><span>${iconHTML('jam')}${pv.cancel}</span></span>`;
 }
 
 /**
@@ -434,8 +456,15 @@ function tpPills(u, d, free) {
   const unspent = t.pool - shock - spent - allocated;
   const kinds = [[allocated, 'alloc'], [unspent, 'free'], [spent, 'spent'], [shock, 'shock']];
   const pills = kinds.flatMap(([n, k]) => Array(n).fill(`<span class="tp-pill ${k}"></span>`)).join('');
-  return `<span class="tp-pills" role="img" aria-label="${free} of ${plot.budget(game, u)} TP free">${pills}</span>`;
+  return `<span class="tp-pills" data-live="pills" role="img" aria-label="${free} of ${plot.budget(game, u)} TP free">${pills}</span>`;
 }
+
+/**
+ * True while a slider is being moved: renderPopover then only refreshes the
+ * numbers (the [data-live] parts), since replacing the slider mid-drag would
+ * drop the thumb.
+ */
+let sliding = false;
 
 function renderPopover() {
   const u = unitById(selected);
@@ -444,58 +473,58 @@ function renderPopover() {
   const free = plot.free(game, u, d);
   let html = '';
   if (pop.kind === 'unit') {
-    const air = plot.endHeight(u, d);
-    const heights = u.air ? [['Land', false], ['Stay up', true]] : [['Stay down', false], ['Take off', true]];
-    const can = (/** @type {boolean} */ h) => h === air || !!plot.setHeight(game, u, d, h);
-    html = `<h3>${unitName(u)}${u.air ? ' (flying)' : ''} ${tpPills(u, d, free)}</h3>
-      <div class="line height"><span class="name">Ends</span>${heights.map(([label, h]) =>
-        `<button class="seg ${h === air ? 'on' : ''}" data-height="${h ? 1 : 0}" ${can(/** @type {boolean} */ (h)) ? '' : 'disabled'} aria-pressed="${h === air}">${label}</button>`).join('')}</div>
-      ${stepper('Dodge', 'dodge', d.dodge, '', plot.inShot(d))}
-      ${stepper('Overwatch', 'overwatch', d.overwatch)}
-      ${(d.launch ?? 0) > 0 ? stepper('Bomb', 'launch', d.launch ?? 0) : ''}
-      <div class="presets">
-        <button data-act="bomb" ${plot.bombAt(game, u, d, u.cell) ? '' : 'disabled'}>${(d.launch ?? 0) > 0 ? 'Re-aim bomb' : 'Bomb…'}</button>
-        <button data-act="nomove" ${d.path.length ? '' : 'disabled'}>Cancel move</button>
-      </div>
-      ${plot.inShot(d) ? '<p class="note">In a swarm shot: no dodging.</p>' : ''}
-      <p class="note">Flying: 3 TP to take off, ½ a cell, landing free. Dodge counts half in a stage spent ${FACTIONS[game.troopers[u.id].faction].airDodge ? 'partly on the ground' : 'partly in the air'}.</p>`;
+    // Only the change of height it can make shows: land when flying, take off on the ground.
+    const air = plot.endHeight(u, d), changed = air !== u.air;
+    const canChange = changed || !!plot.setHeight(game, u, d, !u.air);
+    // what the move, shot and bomb leave over: with nothing, Dodge and Watch have nothing to do
+    const rest = plot.free(game, u, { ...d, dodge: 0, overwatch: 0 });
+    const bombing = (d.launch ?? 0) > 0;
+    html = `<h3>${unitName(u)} ${tpPills(u, d, free)}</h3>
+      <div class="acts">
+        ${iconButton({ height: changed ? (u.air ? '1' : '0') : (u.air ? '0' : '1') }, u.air ? 'land' : 'takeoff', u.air ? 'Land' : 'Take off', { on: changed, off: !canChange })}
+        <span class="gap"></span>
+        ${iconButton({ stance: 'dodge' }, 'jam', 'Dodge', { on: d.dodge > 0, off: plot.inShot(d) || (!d.dodge && !rest), count: d.dodge })}
+        ${iconButton({ stance: 'overwatch' }, 'watch', 'Overwatch', { on: d.overwatch > 0, off: !d.overwatch && !rest, count: d.overwatch })}
+        ${iconButton({ act: 'bomb' }, 'bomb', bombing ? 'Re-aim bomb' : 'Bomb…', { on: bombing, off: !bombing && !plot.bombAt(game, u, d, u.cell), count: d.launch ?? 0 })}
+        ${iconButton({ act: 'nomove' }, 'clear', 'Cancel move', { off: !d.path.length })}
+      </div>`;
   } else if (pop.kind === 'fire') {
     const target = pop.target;
     const shot = plot.shotOf(drafts, u.id);
     // Swarm mates that could join a shot at this target: in sight of it.
     const foe = game.troopers[target];
     const able = plot.swarmMates(game, shotLead(u)).filter((id) => { const m = game.troopers[id]; return los(game, m.cell, foe.cell, m.air, foe.air); });
-    const pooling = '<p class="note">Tap troopers to add to the swarm.</p>';
+    const swarmBtn = (/** @type {number} */ n, /** @type {boolean} */ off) => (able.length || shot
+      ? iconButton({ act: 'pool' }, 'swarm', 'Swarm shot…', { on: !!pop?.pool, off, count: n }) : '');
+    const end = `<span class="gap"></span>${iconButton({ act: 'nofire' }, 'cancel', 'Cancel shot')}${iconButton({ act: 'done' }, 'done', 'Done')}`;
     if (pop.pool && shot) {
-      const pv = plot.shotPreview(game, shot.ids, target, shot.points);
-      html = `<h3>Swarm shot at ${nameOf(target)}</h3>
-        ${stepper('Each', 'fire', shot.points)}
-        <p class="note"><b>~${fmt(pv.shock)} damage</b>, one shot of ${shot.points * shot.ids.length} TP from ${shot.ids.length} Vell</p>
-        ${pooling}
-        <div class="presets"><button data-act="nofire">Cancel shot</button><button data-act="done">Done</button></div>`;
+      html = `<h3>${nameOf(target)}</h3>
+        ${slider('fire', 'fire', 'Each', 1, plot.shotCap(game, drafts, shot.lead), shot.points)}
+        <div class="acts">${swarmBtn(shot.ids.length, false)}${shotStats(plot.shotPreview(game, shot.ids, target, shot.points))}${end}</div>`;
     } else {
-      const pv = plot.shotPreview(game, [u.id], target, d.fire);
-      html = `<h3>${pop.pool ? 'Swarm shot' : 'Fire'} at ${nameOf(target)}</h3>
-        ${stepper('Fire', 'fire', d.fire)}
-        <p class="note">${d.fire === 0 && free === 0
-          ? '<b>~0 damage</b> (no TP left)'
-          : `<b>~${fmt(pv.shock)} damage</b>`}</p>
-        ${pop.pool ? pooling : ''}
-        <div class="presets">${!pop.pool && able.length ? `<button data-act="pool" ${d.fire > 0 ? '' : 'disabled'}>Swarm shot…</button>` : ''}<button data-act="nofire">Cancel shot</button><button data-act="done">Done</button></div>`;
+      html = `<h3>${nameOf(target)}</h3>
+        ${slider('fire', 'fire', 'Fire', 0, plot.pointsCap(game, u, d, 'fire'), d.fire)}
+        <div class="acts">${swarmBtn(0, d.fire <= 0)}${shotStats(plot.shotPreview(game, [u.id], target, d.fire))}${end}</div>`;
     }
   } else if (pop.kind === 'bomb') {
     const at = d.launchAt ?? -1;
     if (at < 0 || !(d.launch ?? 0)) { openPopover({ kind: 'unit' }); return; }
     const bp = plot.bombPreview(game, u, at, d.launch ?? 0, drafts);
-    const hits = bp.hits.map((h) => `${nameOf(h.id)} ≈${fmt(h.shock)}`).join(', ') || 'nobody there now';
-    html = `<h3>Bomb</h3>
-      ${stepper('Points', 'launch', d.launch ?? 0)}
-      <p class="note">Lands <b>${Math.round(bp.land * 100)}%</b> of the time, counting your own troopers' dodge nearby; enemy dodge there makes it likelier to stray.</p>
-      <p class="note">Goes off after everyone moves. Would hit: ${hits}.</p>
-      ${bp.friendly ? '<p class="note warn">⚠ One of yours ends up in the blast.</p>' : ''}
-      <div class="presets"><button data-act="bomb">Re-aim</button><button data-act="nobomb">Cancel bomb</button><button data-act="done">Done</button></div>`;
+    html = `${slider('launch', 'bomb', 'Points', game.params.minLaunch, plot.pointsCap(game, u, d, 'launch'), d.launch ?? 0)}
+      <div class="acts">${iconButton({ act: 'bomb' }, 'aim', 'Re-aim')}<span class="stats" data-live="stats"><span>${Math.round(bp.land * 100)}%</span></span>
+        <span class="gap"></span>${iconButton({ act: 'nobomb' }, 'cancel', 'Cancel bomb')}${iconButton({ act: 'done' }, 'done', 'Done')}</div>`;
   }
   popEl.style.setProperty('--you', COLORS.sides[me]);
+  if (sliding) {
+    // Mid-drag: refresh the numbers in place and leave the slider alone.
+    const next = document.createElement('div');
+    next.innerHTML = html;
+    for (const el of popEl.querySelectorAll('[data-live]')) {
+      const fresh = next.querySelector(`[data-live="${/** @type {HTMLElement} */ (el).dataset.live}"]`);
+      if (fresh) el.innerHTML = fresh.innerHTML;
+    }
+    return;
+  }
   popEl.innerHTML = html;
   popEl.hidden = false;
   placePopover();
@@ -543,16 +572,17 @@ popEl.addEventListener('click', (e) => {
   if (b.dataset.height) {
     const nd = plot.setHeight(game, u, d, b.dataset.height === '1');
     if (!setDraft(u, nd)) toast('Not enough TP');
-  } else if (b.dataset.adj === 'fire' && plot.inShot(d)) {
-    setDrafts(plot.adjustShot(game, drafts, shotLead(u), Number(b.dataset.d)));
-  } else if (b.dataset.adj) {
-    setDraft(u, plot.adjust(game, u, d, /** @type {'fire'|'dodge'|'overwatch'|'launch'} */ (b.dataset.adj), Number(b.dataset.d)));
-    if (pop?.kind === 'bomb' && !(draftOf(u).launch ?? 0)) pop = { kind: 'unit' };
+  } else if (b.dataset.stance) {
+    setDraft(u, plot.stance(game, u, d, /** @type {'dodge'|'overwatch'} */ (b.dataset.stance)));
   } else {
     const act = b.dataset.act;
-    if (act === 'bomb') { aiming = true; hoverCell = -1; closePopover(); toast('Tap a cell to target the bomb'); updateUI(); return; }
+    if (act === 'bomb') {
+      // From the trooper's popover with a bomb plotted: its popover. Otherwise aim one.
+      if (pop?.kind === 'unit' && (d.launch ?? 0) > 0) { openPopover({ kind: 'bomb' }); updateUI(); return; }
+      aiming = true; hoverCell = -1; closePopover(); toast('Tap a cell to target the bomb'); updateUI(); return;
+    }
     if (act === 'nomove') cancelMove(u);
-    if (act === 'pool' && pop?.kind === 'fire') pop = { ...pop, pool: true };
+    if (act === 'pool' && pop?.kind === 'fire') pop = { ...pop, pool: !pop.pool };
     if (act === 'nofire') {
       if (plot.shotOf(drafts, u.id)) setDrafts(plot.cancelShot(game, drafts, u.id));
       else setDraft(u, { ...d, target: -1, fire: 0 });
@@ -562,6 +592,26 @@ popEl.addEventListener('click', (e) => {
     if (act === 'done') { closePopover(); return; }
   }
   renderPopover();
+});
+
+// The sliders: points for a shot (each shooter's, in a swarm shot) or a bomb.
+// While one moves, only the numbers are redrawn; on letting go, the whole popover.
+popEl.addEventListener('input', (e) => {
+  const el = /** @type {HTMLInputElement} */ (e.target);
+  const u = unitById(selected);
+  if (!el.dataset.slide || !u) return;
+  const key = /** @type {'fire'|'launch'} */ (el.dataset.slide), value = Number(el.value);
+  const d = draftOf(u);
+  sliding = true;
+  try {
+    if (key === 'fire' && plot.inShot(d)) {
+      const shot = plot.shotOf(drafts, u.id);
+      if (shot) setDrafts(plot.adjustShot(game, drafts, shot.lead, value - shot.points));
+    } else setDraft(u, plot.setPoints(game, u, d, key, value));
+  } finally { sliding = false; }
+});
+popEl.addEventListener('change', (e) => {
+  if (/** @type {HTMLElement} */ (e.target).dataset.slide) { plotTaps++; renderPopover(); }
 });
 
 // ---------------------------------------------------------------------------

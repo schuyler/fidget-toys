@@ -6,7 +6,7 @@ import {
 } from '../src/sim.js';
 import { createGrid, hexDist } from '../src/hex.js';
 import {
-  unitsFor, budget, used, free, reachable, route, visibleEnemies, setDestination, setFire, adjust,
+  unitsFor, budget, used, free, reachable, route, visibleEnemies, setDestination, setFire, setPoints, pointsCap, stance, shotCap,
   shotPreview, bombPreview, repeatLast, bombAt, ordersFor, setHeight, moveOf, endHeight,
   swarmMates, shotOf, swarmShot, toggleMate, adjustShot, cancelShot, fireAt, inShot,
 } from '../src/plot.js';
@@ -153,50 +153,60 @@ test('R7: a destination costing more than the points not in fire or launch is re
 
 // ---- Points (R8, R9) ----
 
-test('R8: setFire aims at a visible enemy, within the free points', () => {
+test('R8: setFire aims at a visible enemy, taking points from dodge, then overwatch, once the free ones run out', () => {
   const g = make([{ side: 0, cell: C(6, 14) }, { side: 1, cell: C(6, 8) }, { side: 1, cell: C(2, 14) }],
     { terrain: [[C(4, 14), MOUNTAIN]] });
   const u = unitOf(g, 0);
-  const d = /** @type {any} */ (setFire(g, u, draft({ dodge: 2 }), 1, 9));
-  assert.deepEqual([d.target, d.fire, d.dodge], [1, 4, 2]);
+  let d = /** @type {any} */ (setFire(g, u, draft({ dodge: 2 }), 1, 3));
+  assert.deepEqual([d.target, d.fire, d.dodge], [1, 3, 2]);    // the free points are enough
+  d = /** @type {any} */ (setFire(g, u, draft({ dodge: 2, overwatch: 2 }), 1, 5));
+  assert.deepEqual([d.fire, d.dodge, d.overwatch], [5, 0, 1]);
+  d = /** @type {any} */ (setFire(g, u, draft({ dodge: 2 }), 1, 9));
+  assert.deepEqual([d.fire, d.dodge], [6, 0]);                  // no more than it has
+  legal(g, u, d);
+  assert.equal(setFire(g, u, draft(), 2, 3), null);            // behind the mountain
+});
+
+test('R9: stance puts every point the move, shot and bomb leave over into dodge or overwatch, and takes it back out', () => {
+  const g = make([{ side: 0, cell: C(6, 14) }, { side: 1, cell: C(6, 8) }]);
+  const u = unitOf(g, 0);
+  let d = stance(g, u, draft(), 'dodge');
+  assert.deepEqual([d.dodge, d.overwatch], [6, 0]);
+  d = stance(g, u, d, 'overwatch');                 // all of it moves across
+  assert.deepEqual([d.dodge, d.overwatch], [0, 6]);
+  d = stance(g, u, d, 'overwatch');                 // asked again: off
+  assert.deepEqual([d.dodge, d.overwatch, free(g, u, d)], [0, 0, 6]);
+  // the shot keeps its points
+  d = stance(g, u, /** @type {any} */ (setFire(g, u, draft(), 1, 4)), 'dodge');
+  assert.deepEqual([d.fire, d.dodge], [4, 2]);
+  legal(g, u, d);
+  // and a later, bigger shot takes them back from dodge
+  d = setPoints(g, u, d, 'fire', 6);
+  assert.deepEqual([d.fire, d.dodge], [6, 0]);
   legal(g, u, d);
 });
 
-test('R9: adjust keeps every task between 0 and the free points', () => {
+test('R9: setPoints keeps a launch between the minimum and what the trooper has, and needs a cell (fire a target)', () => {
   const g = make([{ side: 0, cell: C(6, 14) }, { side: 1, cell: C(6, 3) }]);
   const u = unitOf(g, 0);
-  let d = draft();
-  for (let i = 0; i < 10; i++) d = adjust(g, u, d, 'dodge', 1);
-  assert.equal(d.dodge, 6);
-  d = adjust(g, u, d, 'overwatch', 1);
-  assert.equal(d.overwatch, 0);
-  d = adjust(g, u, adjust(g, u, d, 'dodge', -2), 'overwatch', 1);
-  assert.deepEqual([d.dodge, d.overwatch], [4, 1]);
-  for (let i = 0; i < 10; i++) d = adjust(g, u, d, 'overwatch', -1);
-  assert.equal(d.overwatch, 0);
-  assert.equal(free(g, u, d), 2);
+  assert.equal(setPoints(g, u, draft(), 'launch', 4).launch, 0);    // no cell aimed at
+  let d = draft({ launchAt: C(6, 8), launch: 3, overwatch: 3 });
+  assert.equal(pointsCap(g, u, d, 'launch'), 6);
+  d = setPoints(g, u, d, 'launch', 1);
+  assert.equal(d.launch, 3);                                        // never under the minimum
+  d = setPoints(g, u, d, 'launch', 5);
+  assert.deepEqual([d.launch, d.overwatch], [5, 1]);                // overwatch gives way
   legal(g, u, d);
-});
-
-test('R9: launch points can\'t be added before a cell is aimed at, and step between 0 and the minimum', () => {
-  const g = make([{ side: 0, cell: C(6, 14) }, { side: 1, cell: C(6, 3) }]);
-  const u = unitOf(g, 0);
-  assert.equal(adjust(g, u, draft(), 'launch', 1).launch, 0);
-  let d = draft({ launchAt: C(6, 8) });
-  d = adjust(g, u, d, 'launch', 1);
-  assert.equal(d.launch, 3);
-  d = adjust(g, u, d, 'launch', 1);
-  assert.equal(d.launch, 4);
+  d = setPoints(g, u, d, 'launch', 99);
+  assert.deepEqual([d.launch, d.overwatch], [6, 0]);
   legal(g, u, d);
-  d = adjust(g, u, adjust(g, u, d, 'launch', -1), 'launch', -1);
-  assert.equal(d.launch, 0);
-  legal(g, u, d);
-  // too few points for the minimum: no launch
+  // too few points for the minimum: unchanged
   const tired = make([{ side: 0, cell: C(6, 14), shock: 7 }, { side: 1, cell: C(6, 3) }]);
   const tu = unitOf(tired, 0);
-  assert.equal(adjust(tired, tu, draft({ launchAt: C(6, 8) }), 'launch', 1).launch, 0);
+  const td = draft({ launchAt: C(6, 8) });
+  assert.equal(setPoints(tired, tu, td, 'launch', 3), td);
   // fire needs a target first
-  assert.equal(adjust(g, u, draft(), 'fire', 1).fire, 0);
+  assert.equal(setPoints(g, u, draft(), 'fire', 1).fire, 0);
 });
 
 test('cover is the original\'s terrain value: clear 1, forest 3, urban 6, broken 2, mountain 6, lake 2 (1 flying)', () => {
@@ -287,8 +297,10 @@ test('R9: every helper and adjustment produces legal orders, in a busy random po
       if (foes.length) ds.push(setFire(g, u, draft(), foes[0], 99));
       for (const d of ds.filter(Boolean)) {
         legal(g, u, d);
-        legal(g, u, adjust(g, u, d, 'dodge', 1));
-        legal(g, u, adjust(g, u, d, 'overwatch', 3));
+        legal(g, u, stance(g, u, d, 'dodge'));
+        legal(g, u, stance(g, u, d, 'overwatch'));
+        if (d.target >= 0) legal(g, u, setPoints(g, u, d, 'fire', 2));
+        if ((d.launch ?? 0) > 0) legal(g, u, setPoints(g, u, d, 'launch', 99));
         legal(g, u, repeatLast(g, u, d));
       }
     }
@@ -428,10 +440,12 @@ test('swarm shots: more or less for each shooter, within what the poorest can sp
   assert.equal(shotOf(drafts, 0).points, 3);     // trooper 1 has 3 in overwatch
   drafts = apply(drafts, adjustShot(g, drafts, 0, -9));
   assert.equal(shotOf(drafts, 0).points, 1);     // at least 1
+  assert.equal(shotCap(g, drafts, 0), 3);       // what the slider can reach
+  assert.equal(shotCap(g, drafts, 3), 0);       // no shot
   allLegal(g, drafts);
   // dodge and fire can't be changed one trooper at a time
-  assert.equal(adjust(g, unitOf(g, 1), drafts.get(1), 'dodge', 1), drafts.get(1));
-  assert.equal(adjust(g, unitOf(g, 1), drafts.get(1), 'fire', 1), drafts.get(1));
+  assert.equal(stance(g, unitOf(g, 1), drafts.get(1), 'dodge'), drafts.get(1));
+  assert.equal(setPoints(g, unitOf(g, 1), drafts.get(1), 'fire', 2), drafts.get(1));
   // a mate cancelling leaves the others' shot
   const left = apply(drafts, cancelShot(g, drafts, 2));
   assert.deepEqual(shotOf(left, 0).ids, [0, 1]);
@@ -463,7 +477,7 @@ test('swarm shots: helpers keep shooters\' orders legal (no dodge from Bomb at, 
   drafts = apply(drafts, toggleMate(g, drafts, 0, 1));
   const u = unitOf(g, 0);
   const d = drafts.get(0);
-  for (const nd of [bombAt(g, u, d, C(6, 5)), setHeight(g, u, d, false), setDestination(g, u, d, C(3, 12)), adjust(g, u, d, 'overwatch', 2)]) {
+  for (const nd of [bombAt(g, u, d, C(6, 5)), setHeight(g, u, d, false), setDestination(g, u, d, C(3, 12)), stance(g, u, d, 'overwatch')]) {
     assert.ok(nd);
     assert.equal(nd.dodge, 0);
     assert.equal(nd.swarmLead, 0);

@@ -37,8 +37,10 @@ async function dragSlider(p, key, value) {
 (async () => {
   const browser = await chromium.launch();
   const errors = [];
-  const open = async (viewport, query = '') => {
-    const ctx = await browser.newContext({ viewport, hasTouch: false });
+  // Games start plotting at once (drop=off) except in the test of the opening drop, which asks for it.
+  const open = async (viewport, query = '', ctxOpts = {}) => {
+    if (!query.includes('drop=')) query += '&drop=off';
+    const ctx = await browser.newContext({ viewport, hasTouch: false, ...ctxOpts });
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errors.push(e.message));
     p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -113,6 +115,39 @@ async function dragSlider(p, key, value) {
     check(corners.every(([x, y]) => x > 0 && x < vp.width && y > 0 && y < vp.height), `zoomed out (hex ${s.size.toFixed(1)} px), the whole board is on screen`);
     if (shots) await p.screenshot({ path: `${shots}/zoomed-out.png` });
     for (let i = 0; i < 20; i++) await p.mouse.wheel(0, -400);
+    await ctx.close();
+  }
+
+  // 2a. The opening drop: a new game opens on the whole board while both sides drop in, then zooms in to
+  // the squad and plotting starts; a tap skips it, and with reduced motion there's none.
+  {
+    const vp = { width: 390, height: 780 };
+    const wholeBoard = async (p) => {
+      const s = await dbg(p);
+      const corners = await Promise.all([0, s.W - 1, (s.H - 1) * s.W, s.H * s.W - 1].map((c) => at(p, c)));
+      return corners.every(([x, y]) => x > 0 && x < vp.width && y > 0 && y < vp.height);
+    };
+    let { p, ctx } = await open(vp, '&seed=11&drop=on');
+    await p.click('#start-new');
+    await p.waitForTimeout(300);
+    check((await dbg(p)).phase === 'drop' && await wholeBoard(p), 'a new game opens on the whole board, dropping in');
+    check(await p.$eval('#sel', (e) => e.textContent) === '', 'no text in the bar during the drop');
+    await p.waitForTimeout(3200);
+    const s = await dbg(p);
+    check(s.phase === 'plot' && !(await wholeBoard(p)), `then zooms in and plotting starts (${s.phase}, hex ${s.size.toFixed(1)} px)`);
+    await ctx.close();
+    ({ p, ctx } = await open(vp, '&seed=11&drop=on'));
+    await p.click('#start-new');
+    await p.waitForTimeout(500);
+    await p.mouse.click(195, 400);
+    await p.waitForTimeout(100);
+    const sk = await dbg(p);
+    check(sk.phase === 'plot' && sk.selected < 0 && !(await wholeBoard(p)), `a tap skips the drop, selecting nothing (${sk.phase})`);
+    await ctx.close();
+    ({ p, ctx } = await open(vp, '&seed=11&drop=on', { reducedMotion: 'reduce' }));
+    await p.click('#start-new');
+    await p.waitForTimeout(200);
+    check((await dbg(p)).phase === 'plot', 'with reduced motion there is no drop');
     await ctx.close();
   }
 
@@ -393,7 +428,7 @@ async function dragSlider(p, key, value) {
     const ctx = await browser.newContext({ viewport: vp, isMobile: true, hasTouch: true });
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errors.push(e.message));
-    await p.goto(`${BASE}?debug&seed=5`);
+    await p.goto(`${BASE}?debug&seed=5&drop=off`);
     await p.click('#start-rules');
     await p.waitForTimeout(150);
     check(await p.$eval('#rules', (d) => d.scrollTop === 0), 'How to play opens at the top');
@@ -458,7 +493,7 @@ async function dragSlider(p, key, value) {
     const ctx = await browser.newContext({ viewport: vp, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errors.push(e.message));
-    await p.goto(`${BASE}?debug&seed=8`);
+    await p.goto(`${BASE}?debug&seed=8&drop=off`);
     await p.click('#start-new');
     await p.waitForTimeout(250);
     const cdp = await ctx.newCDPSession(p);
@@ -650,7 +685,7 @@ async function dragSlider(p, key, value) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 780 } });
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errors.push(e.message));
-    await p.goto(`${BASE}?debug&seed=31337`);
+    await p.goto(`${BASE}?debug&seed=31337&drop=off`);
     check(await p.isHidden('#start-continue'), 'a first visit has nothing to continue');
     await p.click('#start-new');
     await p.waitForFunction(() => starTroopersDebug().phase === 'plot', null, { timeout: 5000 });

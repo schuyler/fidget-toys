@@ -6,7 +6,7 @@ import { createGame, resolveTurn, checkOrder, inCommand, living, held, los, blas
 import { createAI } from './ai.js';
 import { startSave, withStage, restore, readSave, writeSave, clearSave } from './save.js';
 import { trooperName } from './names.js';
-import { createRenderer, COLORS, BASE_SIZE, HIT_MS } from './render.js';
+import { createRenderer, COLORS, BASE_SIZE, HIT_MS, DROP_MS } from './render.js';
 import * as plot from './plot.js';
 import { iconHTML } from './icons.js';
 import { buildTimeline, stateAfter, bodiesAfter, beatTimes, DURATION, beatItems, clusterItems, beatPlan, GLIDE_MS } from './playback.js';
@@ -62,7 +62,7 @@ reduceMotion.addEventListener('change', () => { renderer.reducedMotion = reduceM
 /** @type {ReturnType<typeof createAI>} */ let cpu;
 /** The game against the CPU in progress, as it is saved (save.js); null online or when none is under way. @type {import('./save.js').Save|null} */
 let save = null;
-/** waiting: online, your orders are in and the other side's aren't. @type {'menu'|'plot'|'waiting'|'playback'|'over'} */ let phase = 'menu';
+/** waiting: online, your orders are in and the other side's aren't. @type {'menu'|'drop'|'plot'|'waiting'|'playback'|'over'} */ let phase = 'menu';
 /** This stage's units (one per trooper). @type {Unit[]} */ let units = [];
 /** Drafts for this stage, by trooper id. @type {Map<number, Order>} */ let drafts = new Map();
 /** Each trooper's last committed orders, by trooper id. @type {Map<number, Order>} */ let last = new Map();
@@ -135,15 +135,18 @@ function newGame(start = true, deal) {
   cpu = createAI(them, cpuSeed, { level });
   bodies = [];
   stats = { plots: 0, ms: 0, taps: 0 };
-  enterGame(start);
+  enterGame(start, start);
   // A game against the CPU is saved from its first stage on, so a reload can pick it up. The menu board behind
   // the start dialog (start false) is not a game, and leaves any saved one alone.
   save = start && !net && !deal ? startSave(params, { side: them, seed: cpuSeed, level }) : null;
   if (save) writeSave(localStorage, save);
 }
 
-/** Put the renderer and the interface on `game`: a new one, or one restored from a save. @param {boolean} start */
-function enterGame(start) {
+/**
+ * Put the renderer and the interface on `game`: a new one, or one restored from a save.
+ * @param {boolean} start @param {boolean} [fresh] a new game: the troopers drop in first (not with reduced motion)
+ */
+function enterGame(start, fresh = false) {
   renderer.setGame(game, me === 1);
   layout();
   renderer.home(BASE_SIZE, living(game, me).map((t) => t.cell));
@@ -153,7 +156,68 @@ function enterGame(start) {
   renderer.effects.clear();
   caption.hidden = true;
   hideOver();
-  if (start) beginPlot(); else { phase = 'menu'; units = plot.unitsFor(game, me); drafts = new Map(); updateUI(); }
+  drop = null;
+  if (start && fresh && !reduceMotion.matches && !dropOff) beginDrop();
+  else if (start) beginPlot(); else { phase = 'menu'; units = plot.unitsFor(game, me); drafts = new Map(); updateUI(); }
+}
+
+// ---------------------------------------------------------------------------
+// The opening drop: the whole board in view, both sides drop in from orbit,
+// back rows first, then the view zooms in to the player's squad. Presentation
+// only; a tap skips it.
+
+/** A pause on the empty board, the gap between troopers (spread over DROP_SPREAD at most), a hold once all are down, and the zoom. */
+const DROP_LEAD = 450, DROP_GAP = 70, DROP_SPREAD = 900, DROP_HOLD = 350, DROP_ZOOM = 750;
+/** `?drop=off` leaves it out, for tests that want to start plotting at once. */
+const dropOff = query.get('drop') === 'off';
+/** @type {null | { t0: number, at: Map<number, number>, zoomAt: number, end: number, from: { k: number, ox: number, oy: number }, to: { k: number, ox: number, oy: number } }} */
+let drop = null;
+
+function beginDrop() {
+  phase = 'drop';
+  units = plot.unitsFor(game, me);
+  drafts = new Map();
+  select(-1);
+  const { from, to } = dropViews(), centres = renderer.centres;
+  // Back rows first: farthest from the middle of the board, both sides together.
+  const midY = centres.reduce((s, c) => s + c[1], 0) / centres.length;
+  const order = living(game).sort((a, z) => Math.abs(centres[z.cell][1] - midY) - Math.abs(centres[a.cell][1] - midY) || a.id - z.id);
+  const gap = Math.min(DROP_GAP, DROP_SPREAD / Math.max(1, order.length - 1));
+  const t0 = performance.now() + DROP_LEAD, at = new Map(order.map((t, i) => [t.id, Math.round(i * gap)]));
+  for (const t of order) if (!t.air) renderer.effects.dust(t.cell, t0 + /** @type {number} */ (at.get(t.id)) + DROP_MS);
+  const landed = t0 + Math.round((order.length - 1) * gap) + DROP_MS;
+  drop = { t0, at, zoomAt: landed + DROP_HOLD, end: landed + DROP_HOLD + DROP_ZOOM, from, to };
+  updateUI();
+}
+
+/** Where the drop starts (the whole board) and ends (the opening view on the player's squad), for the screen as it is now. */
+function dropViews() {
+  renderer.home(BASE_SIZE, living(game, me).map((t) => t.cell));
+  const to = renderer.camera();
+  return { from: renderer.overview(), to };
+}
+
+/** The window changed size during the drop: aim for the views at the new size. */
+function relayoutDrop() {
+  if (!drop) return;
+  const cam = renderer.camera(), v = dropViews();
+  drop.from = v.from; drop.to = v.to;
+  if (performance.now() >= drop.zoomAt) renderer.setCamera(cam); // stepDrop puts it on the new path next frame
+}
+
+/** Move the drop along at the start of a frame: the zoom, then plotting. */
+function stepDrop(/** @type {number} */ now) {
+  if (!drop) return;
+  if (now >= drop.end) { finishDrop(); return; }
+  if (now >= drop.zoomAt) renderer.setCamera(renderer.cameraBetween(drop.from, drop.to, (now - drop.zoomAt) / DROP_ZOOM));
+}
+
+function finishDrop() {
+  if (!drop) return;
+  renderer.setCamera(drop.to);
+  renderer.effects.clear();
+  drop = null;
+  beginPlot();
 }
 
 function beginPlot() {
@@ -259,7 +323,7 @@ function layout() {
   const bottom = $('bar').getBoundingClientRect().height;
   renderer.layout({ top, bottom });
 }
-window.addEventListener('resize', () => { layout(); placePopover(); });
+window.addEventListener('resize', () => { layout(); relayoutDrop(); placePopover(); });
 
 /** Pointers being tracked. */
 const pointers = new Map(); // id -> {x, y}
@@ -270,6 +334,7 @@ const SLOP = { mouse: 8, touch: 14 };
 
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
+  if (phase === 'drop') { finishDrop(); return; }
   try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2) {
@@ -327,6 +392,7 @@ canvas.addEventListener('pointerup', (e) => endPress(e));
 canvas.addEventListener('pointercancel', (e) => endPress(e, true));
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
+  if (phase === 'drop') return;
   stopFollowing();
   renderer.zoom(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
   closePopover();
@@ -371,6 +437,7 @@ function dropUnit(/** @type {number} */ id, /** @type {number} */ cell) {
 
 function tap(/** @type {number} */ cell) {
   if (phase === 'playback') { skipPlayback(); return; }
+  if (phase === 'drop') { finishDrop(); return; }
   if (phase !== 'plot') return;
   const u = unitById(selected);
   if (aiming && u) {
@@ -1027,6 +1094,13 @@ function startBeat(/** @type {Beat} */ b, /** @type {number} */ now) {
   }
 }
 
+/** How far a trooper is through the opening drop (0–1), or undefined once it's down. */
+function dropOf(/** @type {number} */ id, /** @type {number} */ now) {
+  if (!drop || phase !== 'drop') return undefined;
+  const u = (now - drop.t0 - (drop.at.get(id) ?? 0)) / DROP_MS;
+  return u >= 1 ? undefined : Math.max(0, u);
+}
+
 /** Pieces to draw, with movement (and take-offs and landings) interpolated during their beats. */
 function piecesNow(/** @type {number} */ now) {
   /** @type {{cell: number[], air: boolean[], shock: number[], down: boolean[]}} */
@@ -1071,6 +1145,7 @@ function piecesNow(/** @type {number} */ now) {
       selected: !!u && (u.id === t.id || inShotWith.includes(t.id)),
       dim: !!u && t.side === them && !selVisible.has(t.id),
       done: !!unit && drafts.has(unit.id),
+      drop: dropOf(t.id, now),
     });
   }
   return pieces;
@@ -1127,6 +1202,7 @@ function frame(/** @type {number} */ now) {
       while (camQueue.length && now >= camQueue[0].at) { const g = /** @type {typeof camQueue[number]} */ (camQueue.shift()); renderer.glide(g.to, g.at, GLIDE_MS); }
       if (phase === 'playback') showHexes(now);
     }
+    if (phase === 'drop') stepDrop(now);
     if (net) netFrame(now); else lobbyFrame();
     perf?.begin(now);
     renderer.draw(scene(now), now);

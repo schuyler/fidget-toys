@@ -1715,6 +1715,28 @@ homage, but they said "board game", and this isn't one.
   screen is centred on its target, and its beam comes in from the edge.
   The cost is time: a fight on four fronts made one test stage about 4 s
   longer.
+- **The opening drop.** A new game opens on the whole board, and both
+  sides drop in from orbit, back rows first, 70 ms apart: each trooper
+  falls from well above its hex through the dark beyond the board's edge,
+  dithering in, with a streak above it while it's fast, its shadow
+  growing on the hex, and its jets lit for the last stretch as it slows.
+  Walkers kick up dust; the Vell stop at flying height. Then the view
+  zooms in to the player's squad and plotting starts, about 3 s in all
+  (the owner's pick). A tap skips it, and
+  the bar says nothing meanwhile. It plays for a new game and online
+  once the deal arrives, both devices alike, not for a restored save.
+  The whole board is shown at its exact fit, not the largest whole zoom
+  step: on a 2× phone that step is 1×, half the screen's width, with
+  figures too small to follow. The uneven pixels of a fit between steps
+  last only the drop, and the zoom in is smooth through the steps for
+  the same reason (zooming a step at a time was mocked side by side and
+  looked jerky). Falling troopers are drawn on a layer of their own with
+  room above the board, since on the board canvas the far side's back
+  row was cut off at its edge and appeared out of nowhere. Copying that
+  whole layer to the screen each frame cost about 12 ms with the CPU
+  throttled 4×; copying just each trooper's patch brings the drop to
+  about playback's cost (`render-shots.cjs perf`). Tests skip it with
+  `?drop=off`.
 - **Reduced motion** (#114). With the system's setting on, the board's
   loops (beacons, flames, the Vell's wobble) hold still all the time, as
   they do in playback, and playback keeps what it shows but not how it
@@ -1723,7 +1745,8 @@ homage, but they said "board game", and this isn't one.
   drifting; callouts appear in place and stack in steps; the camera jumps
   to each group instead of gliding, then waits as long as the glide
   would have taken; and a capture's flare is its ring and column held,
-  without the white or the spreading. Troopers still move: that's the
+  without the white or the spreading. There's no opening drop: the
+  game opens on the squad, as it did before. Troopers still move: that's the
   stage. Flying and landed, owned and unowned, are shapes and colours, so
   they read the same. The stylesheet has no transitions or animations.
 - **Plotted orders** are heavy: a move is a two-pixel line with a dark
@@ -1746,6 +1769,6 @@ homage, but they said "board game", and this isn't one.
 - Everything was drawn for this game, as character grids in
   `sprites.js`; no asset packs.
 - To look at an art change, `tools/render-shots.cjs` draws fixed scenes
-  (shots, a miss, a kill, a busy fire beat, bombs, beacons, captures, plotting, figures) with the real
+  (shots, a miss, a kill, a busy fire beat, bombs, beacons, captures, plotting, the opening drop, figures) with the real
   renderer at set moments in any world, flipped too, and with reduced
   motion (`reduced`); `perf` times `draw()` with the CPU throttled.

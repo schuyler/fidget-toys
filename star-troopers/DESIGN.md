@@ -1449,6 +1449,145 @@ side 0's share over both ways, so the factions' own balance cancels:
   is the question.
 - The staged plan is #185.
 
+### 21. Settling the instrument: Hard's handedness, the Terrans' caution, and a baseline
+
+Stage 1 of #185: what the CPUs add to a map's measured lean before
+choosing maps with them. Lighter, terrain `some`, swarms on, 120
+unmirrored maps from seed 90000 (240 for `rotate.js`), 20 games a map
+(20 each way round for a pairing). Lean is `fairness.js`'s `lean
+(points)`; "in common" is `map-pairs.js` on the two saved files.
+
+**Hard's lean on symmetric maps is its tie-breaking.** Every tie the CPU
+breaks by order was made mirror-symmetric between the sides: the order
+spots are listed in (`reflect` in `spots`), the direction order of its
+path searches (`(6 - k) % 6`), goal ties (`reflect` in `assignGoals`),
+planning troopers in id order (which is column order, for both sides),
+fire and bomb targets in foe order, and the Vell's formation search. On
+a mirrored map that's fair. On a rotated one it means side 0 breaks ties
+towards its own left and side 1 towards its own right, and Hard, which
+mostly takes its best order, does it every game. `ai=ties:1` (off by
+default) breaks all of these from the CPU's own RNG instead; `tieParts`
+picks which (a mask, for measuring; not measured part by part). With it
+off, the CPU plays game for game as before (checked against the old code
+on all three mirror matches at both levels: the same winners and turns).
+
+| `rotate.js 240 20` | Lean | Terrans / Orrin / Vell | Spread vs chance |
+|---|---|---|---|
+| Hard (as 20) | 14.5 | 12 / 13 / 17 | 2.67 |
+| Hard, `ai=ties:1` | 0 | 4 / 0 / 4 | 0.97 |
+
+- All of it. With ties broken at random, Hard on point-symmetric maps
+  is at chance (a spread of 1.0 is chance, ±0.09 for 240 maps).
+- Hard still takes a clearly better order every time (`margin`); only
+  orders it scores exactly the same are chosen at random. Exact ties are
+  common on open or symmetric ground, where the same threat and cover
+  numbers come out for many cells.
+- A guess, not measured: Easy's 5 points on these maps is the same
+  thing, diluted by its picking among its top six.
+
+**On unmirrored maps it matters only where the Vell play.**
+The same 120 maps with Hard at `ties:1`
+(`fairness.js 120 20 p=mirror:0 ai=ties:1 faction=` / `pairing=`):
+
+| Hard | Default | `ties:1` | Same lean in both |
+|---|---|---|---|
+| Terran mirror | 21 | 21 | 93% |
+| Orrin mirror | 17 | 17 | 97% |
+| Vell mirror | 17 | 8 | 65% |
+| Terrans v Orrin | 17 | 16 | 96% |
+| Terrans v Vell | 12 | 9 | 83% |
+| Orrin v Vell | 14 | 11 | 92% |
+
+- For the walkers, the lean of an unmirrored map is the terrain, not
+  Hard's handedness. Handedness worth 12–13 points on a symmetric map
+  adds nothing measurable here. A guess: a lean is a sum of small edges,
+  and on terrain that differs everywhere, which way a tie falls is one
+  more small edge pointing whichever way the terrain already does.
+- Where the Vell play, some of it is Hard's: 3 points in each pairing
+  with them, and half the Vell mirror's lean, as the low Hard/Easy
+  agreement below already suggested. The Vell make the most
+  tie-bound choices (paths through the air at one point a step, swarm
+  formations ranked by whole cells).
+
+**The Terrans' caution (#160) matters to the Terran mirror only**
+(`fairness.js 120 20 p=mirror:0 faction=terrans ai.terrans=caution:0.6`;
+for pairings, `pairing=… ai.terrans=caution:x`, new in `fairness.js`,
+sets it for whichever side plays the Terrans). Lighter's Terrans already
+play the Vell at 0.6 (`STYLES`), so for Terrans v Vell the comparison is
+with `caution:1`. Hard:
+
+| | Caution 1 | Caution 0.6 | Same lean in both | Terrans won (1 / 0.6) |
+|---|---|---|---|---|
+| Terran mirror | 21 | 16 | 75% | |
+| Terrans v Orrin | 17 | 16 | 96% | 53% / 54% |
+| Terrans v Vell | 13 | 12 (the default) | 88% | 40% / 55% |
+
+- The Orrin mirror, the Vell mirror and Orrin v Vell have no Terrans,
+  so caution can't change them.
+- In cross-faction games caution moves the balance (Terrans v Vell, 40%
+  to 55%, as in 18) but hardly the lean, and the same maps lean the same
+  way. A pool curated before #160 lands would mostly hold for the
+  pairings; the Terran mirror would need re-measuring.
+
+**Baseline: typical lean for the six pairings**
+(`fairness.js 120 20 p=mirror:0 faction=<f>` or `pairing=<a>,<b>`;
+`cpu=easy` for Easy):
+
+| Pairing | Hard | Easy | In common | First faction won (Hard / Easy) |
+|---|---|---|---|---|
+| Terran mirror | 21 | 17 | 18 (88%) | |
+| Orrin mirror | 17 | 13 | 11 (58%) | |
+| Vell mirror | 17 | 10 | 9 (45%) | |
+| Terrans v Orrin | 17 | 14 | 14 (88%) | 53% / 58% |
+| Terrans v Vell | 12 | 9 | 10 (83%) | 55% / 52% |
+| Orrin v Vell | 14 | 10 | 11 (86%) | 54% / 52% |
+
+- Every cell is two to three times the 7-point target, so no pairing is
+  an easy place to start.
+- Hard leans 3–7 points more than Easy everywhere.
+- Where walkers are involved the two levels agree on which maps lean
+  (83–88%), so a map kept on Hard there will mostly pass on Easy. The
+  Orrin and Vell mirrors agree less; for the Vell mirror that's Hard's
+  handedness (above).
+- How many maps would pass all twelve cells at once, from these
+  results: 16 of the 120 are within 30–70% everywhere (at 20 or 40
+  games a cell, so partly luck), and the Terran mirror on Hard is the
+  first cell to fail on about half of the rest.
+- Easy's Terrans beat the Orrin 58%, outside 50 ± 7. That's faction
+  balance, not maps (the both-ways method takes it out of each map's
+  lean); noted, not followed up.
+
+**Strength and balance with `ties:1`** (`versus.js 400 a=ties:1`, and
+with `cpu=easy`; `measure.js 400` with and without `ai=ties:1`):
+
+| `ties:1` against the CPU as it is | Hard | Easy |
+|---|---|---|
+| Terran mirror | 174–224 | 178–220 |
+| Orrin mirror | 174–225 | 180–219 |
+| Vell mirror | 197–202 | 187–211 |
+| Terrans v Orrin | 196–204 | 220–180 |
+| Terrans v Vell | 220–179 | 185–214 |
+| Orrin v Vell | 191–207 | 218–182 |
+| All | 1152–1241 (−89, one standard error 49) | 1168–1226 (−58) |
+
+- **It plays a little worse**, in the walkers' mirror matches most
+  (about 2.5 standard errors each on Hard). Not followed up: which of the
+  four kinds of tie costs it (`tieParts`), or why. A guess: some of the
+  orderings do a job besides breaking ties, such as troopers planned in
+  column order not getting in each other's way, or one direction order
+  keeping a trooper's path the same from turn to turn.
+- **Faction balance doesn't move** beyond chance (`measure.js`, ±5):
+  first faction's share with and without, Orrin v Terrans 43% / 45%,
+  Terrans v Vell 55% / 51%, Orrin v Vell 51% / 47%; mirrors 52, 47, 51
+  against 53, 47, 53.
+
+**Left for the owner:** whether Hard should break ties at random (it
+removes all of its lean on symmetric maps, half of the Vell mirror's
+and 3 points of the Vell pairings' on unmirrored ones, and plays a
+little worse as it stands; whatever is chosen should be in before maps
+are chosen with it), and whether #160 lands before the pool is built (by
+these numbers it matters to the Terran mirror's pool only).
+
 ## Names and ranks
 
 Presentation only; `src/names.js` holds the lists and nothing in the sim

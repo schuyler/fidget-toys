@@ -93,7 +93,7 @@ const key = (/** @type {number} */ cell, /** @type {boolean} */ air) => cell * 2
  * @param {number} seed
  * @param {{level?: 'easy'|'hard', bombAware?: boolean, fly?: boolean, landOnHex?: boolean, airDanger?: boolean, heightSight?: boolean,
  *   reserveWeight?: number, bombReserve?: boolean, keep?: number, keepFrom?: number, keepNear?: number, stayUp?: number, focusHexes?: number, margin?: number, swarmBombs?: number, hoverHeld?: number, caution?: number, style?: boolean,
- *   swarmPlan?: number, swarmShots?: number, swarmAssume?: number, swarmPass?: number, swarmJoin?: number, stackRisk?: number, swarmForms?: number, formWeight?: number, anchorKeep?: number, easyStage?: number, easyHold?: number,
+ *   swarmPlan?: number, swarmShots?: number, swarmAssume?: number, swarmPass?: number, swarmJoin?: number, stackRisk?: number, swarmForms?: number, formWeight?: number, anchorKeep?: number, easyStage?: number, easyHold?: number, ties?: number, tieParts?: number,
  *   onDecide?: (info: {trooper: Trooper, goal: number, chosen: any, cands: any[], threatAt: Map<number, number>}) => void}} [opts]
  *   fly: false keeps it on the ground (a walker, as the CPU was before
  *   flight). landOnHex, airDanger and heightSight are on unless switched
@@ -109,8 +109,14 @@ const key = (/** @type {number} */ cell, /** @type {boolean} */ air) => cell * 2
  *   whenever the game has swarms (DESIGN.md, Measurements 17); the other
  *   swarm options tune it (#100). easyHold
  *   is how often Easy keeps to a hex its best order holds (0.5; 0 for the
- *   CPU before it); easyStage plays one stage the Easy way, for measuring. onDecide
- *   is a debugging hook: it sees every candidate and the pick.
+ *   CPU before it); easyStage plays one stage the Easy way, for measuring.
+ *   ties (off; for measuring, #185) breaks ties from its own RNG instead of
+ *   by cell, direction and trooper order, which are mirror-symmetric
+ *   between the sides but not otherwise; tieParts picks which (a mask:
+ *   1 the order of spots, candidates and targets, 2 the direction order
+ *   of paths, 4 goal ties, 8 the order troopers are planned in; all by
+ *   default). onDecide is a debugging hook: it sees every candidate and
+ *   the pick.
  */
 export function createAI(side, seed, opts = {}) {
   const rng = createRng(seed);
@@ -147,6 +153,21 @@ export function createAI(side, seed, opts = {}) {
   // How often Easy keeps to a hex its best order holds (DESIGN.md,
   // Measurements 16; 0 for the CPU before it).
   const easyHold = Number(opts.easyHold ?? 0.5);
+  // (For measuring, #185) which ties to break at random: see above.
+  const tieParts = opts.ties ? Number(opts.tieParts ?? 15) : 0;
+  const tieOrder = !!(tieParts & 1), tieDirs = !!(tieParts & 2), tieGoals = !!(tieParts & 4), tiePlan = !!(tieParts & 8);
+  /** Shuffles an array in place from the CPU's RNG. @template T @param {T[]} a @returns {T[]} */
+  const shuffle = (a) => {
+    for (let i = a.length - 1; i > 0; i--) { const j = rng.int(i + 1); const x = a[i]; a[i] = a[j]; a[j] = x; }
+    return a;
+  };
+  /** A random direction order for one search (tieDirs). */
+  const dirOrder = () => (tieDirs ? shuffle([0, 1, 2, 3, 4, 5]) : undefined);
+  /** Random numbers drawn once a game, by trooper (-1 - id) and by cell (tieGoals, tiePlan). @type {Map<number, number>} */
+  const drawnFor = new Map();
+  const drawn = (/** @type {number} */ k) => { let v = drawnFor.get(k); if (v === undefined) { v = rng.int(1 << 30); drawnFor.set(k, v); } return v; };
+  /** Its troopers in the order it plans them: by id, or (tiePlan) in an order drawn once a game. @param {Trooper[]} ts */
+  const planOrder = (ts) => (tiePlan ? ts.slice().sort((a, b) => drawn(-1 - a.id) - drawn(-1 - b.id)) : ts);
   /**
    * How it plays a faction against another: its STYLES entry and the
    * entry's changes against that foe, and for a small squad (unless
@@ -337,10 +358,11 @@ export function createAI(side, seed, opts = {}) {
       // Where it could end the stage, walking or flying, within its points,
       // in an order that's the same for both sides once the map is
       // mirrored, so ties never favour one side.
-      const reachable = spots(game, t, budget, [t], fly).filter((s) => s.cell === t.cell || !enders.has(s.cell))
+      const reachable = spots(game, t, budget, [t], fly, dirOrder()).filter((s) => s.cell === t.cell || !enders.has(s.cell))
         .filter((s) => !inShot || budget - s.cost >= inShot.points)
         .filter((s) => !forcedEnds.has(t.id) || s.cell === forcedEnds.get(t.id))
         .filter((s) => t.id !== anchorId || (budget - s.cost >= Math.min(anchorKeep, budget) && (s.air || !FACTIONS[t.faction].airDodge)));
+      if (tieOrder) shuffle(reachable);
       const byKey = new Map(reachable.map((s) => [key(s.cell, s.air), s]));
 
       // Candidate end spots: where it stands, the goal and the cells round
@@ -480,9 +502,10 @@ export function createAI(side, seed, opts = {}) {
 
       // Who can it shoot from where it stands? (Fire happens before moving.)
       const targets = foes.filter((f) => see(t.cell, f.cell, t.air, f.air));
+      if (tieOrder) shuffle(targets);
 
       // The best bomb it could launch from here, if any is worth it.
-      const bomb = p.launched && !inShot ? planLaunch(game, t, budget, foes, friendPlans, allocated) : null;
+      const bomb = p.launched && !inShot ? planLaunch(game, t, budget, foes, friendPlans, allocated, tieOrder ? shuffle(foes.slice()) : foes) : null;
 
       /** @type {{order: Order, score: number, given: number, target: number, dealt: number, end: number, air: boolean, bomb: boolean, mates: number, formation: number, threat: number}[]} */
       const cands = [];
@@ -599,6 +622,7 @@ export function createAI(side, seed, opts = {}) {
         }
       }
 
+      if (tieOrder) shuffle(cands);
       cands.sort((a, b) => b.score - a.score);
       const lvl = easyStage && game.stage === easyStage ? 'easy' : level;
       // Easy picks at random among its best few orders, and a trooper with
@@ -636,11 +660,11 @@ export function createAI(side, seed, opts = {}) {
       // A swarm shot's lead plans first, then the rest of it; then a formation's members.
       if (shot) for (const id of [shot.lead, ...shot.ids.filter((x) => x !== shot.lead)]) planOne(game.troopers[id]);
       for (const id of form.keys()) if (!plans.has(id)) planOne(game.troopers[id]);
-      for (const t of mine) if (!plans.has(t.id)) planOne(t);
+      for (const t of planOrder(mine)) if (!plans.has(t.id)) planOne(t);
       // A second look for the Vell, now that every friend's plan is known: a
       // mate that planned first couldn't count on the others' dodge.
       if (swarming && swarmPass > 0) {
-        for (const t of mine) {
+        for (const t of planOrder(mine)) {
           if (!isVell(t) || (shot && shot.ids.includes(t.id))) continue;
           uncommit(t);
           planOne(t);
@@ -690,6 +714,7 @@ export function createAI(side, seed, opts = {}) {
           }
         }
       }
+      if (tieOrder) shuffle(tries);
       tries.sort((a, b) => b.gain - a.gain);
       let best = { total: plain, orders: orders.slice() };
       for (const { shot } of tries.slice(0, swarmShots)) {
@@ -714,7 +739,7 @@ export function createAI(side, seed, opts = {}) {
       const reachAir = new Map();
       for (const m of vell) {
         const r = new Map(), ra = new Map();
-        for (const s of spots(game, m, spendable(game, m), [m], fly)) {
+        for (const s of spots(game, m, spendable(game, m), [m], fly, dirOrder())) {
           r.set(s.cell, Math.min(r.get(s.cell) ?? Infinity, s.cost));
           if (s.air || !FACTIONS[m.faction].airDodge) ra.set(s.cell, Math.min(ra.get(s.cell) ?? Infinity, s.cost));
         }
@@ -738,7 +763,7 @@ export function createAI(side, seed, opts = {}) {
             const c = reachAir.get(m.id)?.get(cell);
             return c !== undefined && spendable(game, m) - c >= anchorKeep ? c : undefined;
           };
-          let best = null;
+          let best = null, tied = 0;
           const seenTri = new Set();
           const startCells = [...(/** @type {Map<number, number>} */ (anchor >= 0 ? reachAir.get(anchor) : reach.get(trio[0].id))).keys()];
           for (const c of startCells) {
@@ -755,13 +780,16 @@ export function createAI(side, seed, opts = {}) {
                 if (costs.some((x) => x === undefined)) continue;
                 // Near each member's goal, and cheap to get to.
                 const rank = cells.reduce((acc, cell, q) => acc + hexDist(g, cell, /** @type {number} */ (goals.get(trio[q].id))) + 0.3 * /** @type {number} */ (costs[q]), 0);
-                if (!best || rank < best.rank) best = { form: new Map(trio.map((m, q) => [m.id, cells[q]])), anchor, rank };
+                if (!best || rank < best.rank) { best = { form: new Map(trio.map((m, q) => [m.id, cells[q]])), anchor, rank }; tied = 1; }
+                // (tieOrder) an equal rank replaces it one time in however many have tied: a pick at random among them
+                else if (tieOrder && rank === best.rank && rng.int(++tied) === 0) best = { form: new Map(trio.map((m, q) => [m.id, cells[q]])), anchor, rank };
               }
             }
           }
           if (best) forms.push(best);
         }
       }
+      if (tieOrder) shuffle(forms);
       forms.sort((x, y) => x.rank - y.rank);
       let bestF = { total: base, orders: orders.slice() };
       for (const { form, anchor } of forms.slice(0, swarmForms)) {
@@ -814,7 +842,8 @@ export function createAI(side, seed, opts = {}) {
     // Ties go by cell, counted from this side's own edge, so both sides
     // break them the same way on a mirrored map.
     const mirrored = (/** @type {number} */ h) => (side === 0 ? h : reflect(g, h));
-    pairs.sort((a, b) => a.d - b.d || a.t.id - b.t.id || mirrored(a.h) - mirrored(b.h));
+    if (tieGoals) pairs.sort((a, b) => a.d - b.d || drawn(-1 - a.t.id) - drawn(-1 - b.t.id) || drawn(a.h) - drawn(b.h));
+    else pairs.sort((a, b) => a.d - b.d || a.t.id - b.t.id || mirrored(a.h) - mirrored(b.h));
     for (const { t, h } of pairs) {
       if (goals.has(t.id) || /** @type {number} */ (load.get(h)) >= cap) continue;
       goals.set(t.id, h);
@@ -921,9 +950,10 @@ function fireSavingAt(game, t, cell, air, foes, see, bonus) {
  * @param {Game} game @param {Trooper} t @param {number} budget
  * @param {Trooper[]} foes @param {{start: number, path: number[]}[]} friendPlans
  * @param {number[]} allocated  shock friends already expect to deal each foe
+ * @param {Trooper[]} [order]  the foes in the order to try them as targets (ties go to the first)
  * @returns {{cell: number, points: number, value: number, reach: Set<number>, alloc: {fi: number, amount: number}[]}|null}
  */
-function planLaunch(game, t, budget, foes, friendPlans, allocated) {
+function planLaunch(game, t, budget, foes, friendPlans, allocated, order = foes) {
   const p = game.params;
   if (budget < p.minLaunch) return null;
   // Where friends will be: their planned end cells, or where they stand.
@@ -931,7 +961,7 @@ function planLaunch(game, t, budget, foes, friendPlans, allocated) {
   for (const m of living(game, t.side)) if (m.id !== t.id && !friendPlans.some((f) => f.start === m.cell)) friendEnds.add(m.cell);
   const hexes = new Set(game.victory.map((v) => v.cell));
   let best = null;
-  for (const target of foes) {
+  for (const target of order) {
     const reach = blastCells(game, target.cell);
     let value = 0;
     /** @type {Trooper[]} */
@@ -1294,9 +1324,10 @@ function choose(cands, level, rng, margin = Infinity) {
  * Spots come out in mirrored order for the two sides, so ties don't favour
  * one.
  * @param {Game} game @param {Trooper} t @param {number} budget @param {Trooper[]} group @param {boolean} fly
+ * @param {number[]} [dirs]  a direction order to search in instead (ties broken at random)
  * @returns {Spot[]}
  */
-function spots(game, t, budget, group, fly) {
+function spots(game, t, budget, group, fly, dirs) {
   const g = game.grid;
   const p = game.params;
   /** Can the group move through (or stop in) this cell at this height? */
@@ -1306,7 +1337,7 @@ function spots(game, t, budget, group, fly) {
   };
   // Mirrored direction order for the top side (NE<->SE, NW<->SW), so
   // equal-cost paths come out as mirror images of each other.
-  const dir = (/** @type {number} */ k) => (t.side === 0 ? k : (6 - k) % 6);
+  const dir = (/** @type {number} */ k) => (dirs ? dirs[k] : t.side === 0 ? k : (6 - k) % 6);
   const pathTo = (/** @type {Int32Array} */ prev, /** @type {number} */ end) => {
     const out = [];
     for (let c = end; c !== t.cell; c = prev[c]) out.push(c);

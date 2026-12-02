@@ -152,18 +152,46 @@ button:disabled { opacity: 0.4; cursor: default; }
 .tp-pill.free { background: color-mix(in srgb, var(--you) 35%, transparent); }
 .tp-pill.spent { background: #9aa0b4; }
 .tp-pill.shock { background: #3a3f55; }
-#popover .line { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
-#popover .line .name { width: 76px; color: var(--muted); }
-#popover .line .val { min-width: 20px; text-align: center; font-weight: 600; }
-#popover .step { width: 34px; height: 32px; border-radius: 8px; border: 1px solid var(--edge); background: var(--bg); font-size: 17px; }
-#popover .seg { flex: 1; height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--edge); background: var(--bg); font-size: 13px; }
-#popover .seg.on { border-color: var(--dodge); color: var(--text); background: rgba(77, 195, 255, 0.16); font-weight: 600; }
-#popover .seg:disabled { opacity: 0.4; }
-#popover .note { color: var(--muted); font-size: 13px; margin: 4px 0; line-height: 1.35; }
-#popover .note b { color: var(--text); }
-#popover .warn { color: var(--watch); }
-#popover .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-#popover .presets button { padding: 6px 9px; border-radius: 8px; border: 1px solid var(--edge); background: var(--bg); font-size: 13px; }
+/* Icon buttons (src/icons.js), drawn at whole-pixel scale. */
+#popover .acts { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+#popover .gap { flex: 1; }
+#popover .ibtn {
+  position: relative; width: 44px; height: 44px; padding: 0; border-radius: 10px;
+  border: 1px solid var(--edge); background: var(--bg);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+#popover .ibtn.on { background: var(--edge); border-color: var(--muted); }
+#popover .ibtn:disabled { opacity: 0.35; }
+#popover .icon { display: block; image-rendering: pixelated; }
+#popover .count { position: absolute; right: 3px; top: 1px; font-size: 11px; font-weight: 700; color: var(--text); }
+#popover .stats { display: inline-flex; align-items: center; gap: 12px; margin-left: 6px; font-size: 15px; font-weight: 600; white-space: nowrap; }
+#popover .stats > span { display: inline-flex; align-items: center; gap: 4px; }
+#popover .stats .tp-pill { display: inline-block; outline: 1.5px solid var(--muted); }
+
+/* A slider with a tick at every point. The ticks sit under the thumb, inset by
+   half its width so each lines up with a value. */
+#popover .slide { display: flex; align-items: center; gap: 8px; margin: 4px 0; --thumb: 24px; }
+#popover .slide .val { min-width: 20px; text-align: center; font-weight: 600; }
+#popover .track { position: relative; flex: 1; min-width: 150px; height: 32px; }
+#popover .ticks {
+  position: absolute; left: calc(var(--thumb) / 2); right: calc(var(--thumb) / 2); top: 50%;
+  display: flex; justify-content: space-between; height: 14px; transform: translateY(-50%); pointer-events: none;
+}
+#popover .ticks i { width: 2px; height: 100%; border-radius: 1px; background: var(--muted); opacity: 0.6; }
+#popover .track input {
+  position: relative; z-index: 1; -webkit-appearance: none; appearance: none;
+  width: 100%; height: 32px; margin: 0; background: transparent; touch-action: none; cursor: pointer;
+}
+#popover .track input:disabled { opacity: 0.4; cursor: default; }
+#popover .track input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--edge); }
+#popover .track input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--edge); }
+#popover .track input::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: var(--thumb); height: var(--thumb); margin-top: -10px;
+  border-radius: 50%; background: var(--text); border: 2px solid var(--panel);
+}
+#popover .track input::-moz-range-thumb {
+  width: calc(var(--thumb) - 4px); height: calc(var(--thumb) - 4px); border-radius: 50%; background: var(--text); border: 2px solid var(--panel);
+}
 
 #caption, #toast {
   position: fixed;

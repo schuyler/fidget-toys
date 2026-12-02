@@ -11,6 +11,29 @@ const shots = process.argv[2];
 const failures = [];
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failures.push(what); };
 
+/**
+ * Drag a popover slider to `value` with real mouse events. Returns whether
+ * the slider was still the same element at the end of the drag (rebuilding
+ * the popover mid-drag would replace it and drop the thumb).
+ */
+async function dragSlider(p, key, value) {
+  const sel = `#popover input[data-slide="${key}"]`;
+  const r = await p.$eval(sel, (e) => {
+    window.__slider = e;
+    const b = e.getBoundingClientRect();
+    return { x: b.left, y: b.top + b.height / 2, w: b.width, min: Number(e.min), max: Number(e.max), v: Number(e.value) };
+  });
+  const thumb = 24;
+  const xAt = (v) => r.x + thumb / 2 + (r.max === r.min ? 0 : (v - r.min) / (r.max - r.min)) * (r.w - thumb);
+  await p.mouse.move(xAt(r.v), r.y);
+  await p.mouse.down();
+  await p.mouse.move(xAt(value), r.y, { steps: 8 });
+  const same = await p.$eval(sel, (e) => e === window.__slider);
+  await p.mouse.up();
+  await p.waitForTimeout(40);
+  return same;
+}
+
 (async () => {
   const browser = await chromium.launch();
   const errors = [];
@@ -289,11 +312,11 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
           await p.waitForTimeout(30);
           if ((await dbg(p)).pop === 'unit') {
             popovers++;
-            const more = '#popover button[data-adj="dodge"][data-d="1"]';
-            if (await p.$(more)) {
-              await p.click(more); await p.click(more); // the popover redraws after each
+            const jam = '#popover button[data-stance="dodge"]:not([disabled])';
+            if (await p.$(jam)) {
+              await p.click(jam);
               await p.waitForTimeout(30);
-              if ((await dbg(p)).units.find((x) => x.id === u.id).done) dodged++;
+              if ((await dbg(p)).units.find((x) => x.id === u.id).done && await p.$('#popover button[data-stance="dodge"][aria-pressed="true"]')) dodged++;
             }
             await p.mouse.click(here[0], here[1]); // a third tap closes it
             await p.waitForTimeout(30);
@@ -345,7 +368,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(moved > 0, `tapping a shaded cell plots a move (${moved})`);
     check(cancelled, 'tapping the destination again cancels the move');
     check(cancelledPop, 'Cancel move in the popover cancels the move, then is disabled');
-    check(popovers > 0 && dodged > 0, `tapping the selected trooper opens its popover; its Dodge stepper plots orders (${popovers}, ${dodged})`);
+    check(popovers > 0 && dodged > 0, `tapping the selected trooper opens its popover; its Dodge button plots orders (${popovers}, ${dodged})`);
     check(fired > 0, `tapping a visible enemy opens the fire popover (${fired})`);
     check(s.phase === 'over' && s.winner >= 0, `the game reaches a result (phase ${s.phase}, winner ${s.winner}, ${stages} stages)`);
     const over = await p.$('#over[open]');
@@ -491,7 +514,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
       await p.waitForTimeout(60);
       await tapAt(await at(p, after.cell));
       const landBtn = await p.$('#popover button[data-height="0"]');
-      check(!!landBtn && /Land/.test(await landBtn.textContent()), `${tag}: a flyer's popover offers Land`);
+      check(!!landBtn && (await landBtn.getAttribute('aria-label')) === 'Land' && !(await p.$('#popover button[data-height="1"]')), `${tag}: a flyer's popover offers Land (and only that)`);
       if (landBtn) await landBtn.tap();
       await p.waitForTimeout(60);
       check((await dbg(p)).units.find((x) => x.id === after.id).draftAir === false, `${tag}: Land plots a landing`);
@@ -582,7 +605,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
         const tapCell = async (cell) => { const [x, y] = await at(p, cell); await p.mouse.click(x, y); await p.waitForTimeout(40); };
         await tapCell(foe.cell);
         const pool = await p.$('#popover button[data-act="pool"]');
-        check(!!pool && (await pool.textContent()) === 'Swarm shot…', 'the fire popover offers Swarm shot');
+        check(!!pool && (await pool.getAttribute('aria-label')) === 'Swarm shot…', 'the fire popover offers Swarm shot');
         if (pool) await pool.click();
         await p.waitForTimeout(30);
         s = await dbg(p);
@@ -600,13 +623,16 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
         s = await dbg(p);
         check(s.shot && s.shot.ids.length === 2 && !s.shot.ids.includes(plan.B), 'tapping a mate again takes it out');
         await tapCell(s.units.find((u) => u.id === plan.B).cell);
-        // The stepper changes each shooter's points (down one, then back: the poorest may have no more).
+        // The slider changes each shooter's points: down to 1, then up to what the poorest can spare.
         const before = (await dbg(p)).shot.points;
-        await p.click('#popover button[data-adj="fire"][data-d="-1"]');
+        const most = Number(await p.$eval('#popover input[data-slide="fire"]', (e) => e.max));
+        const kept1 = await dragSlider(p, 'fire', 1);
         const less = (await dbg(p)).shot.points;
-        await p.click('#popover button[data-adj="fire"][data-d="1"]');
+        const kept2 = await dragSlider(p, 'fire', most);
         s = await dbg(p);
-        check(less === Math.max(1, before - 1) && s.shot.points === Math.max(2, before), `the stepper changes each shooter's points (${before} → ${less} → ${s.shot.points})`);
+        check(less === 1 && s.shot.points === most, `the slider changes each shooter's points (${before} → ${less} → ${s.shot.points} of ${most})`);
+        check(kept1 && kept2, 'the slider is not replaced while it is dragged');
+        check(Number(await p.$eval('#popover .val', (e) => e.textContent)) === most, 'the number beside the slider follows it');
         await p.click('#popover button[data-act="done"]');
         await p.click('#btn-commit');
         await p.waitForTimeout(80);

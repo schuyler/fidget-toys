@@ -215,16 +215,66 @@ export function setHeight(game, u, d, air) {
 }
 
 /**
- * Aim at an enemy with up to `points`, within the free points: a shot of
- * its own (out of any swarm shot; see leaveShot). null if the unit can't
- * see it.
+ * Most points a shot (or a bomb) can take: whatever the unit has left after
+ * its move and the other of the two, so the free points plus any in dodge
+ * or overwatch, which give way to it (and no more than the shot cap, if
+ * there is one).
+ * @param {Game} game @param {Unit} u @param {Order} d @param {'fire'|'launch'} key
+ */
+export function pointsCap(game, u, d, key) {
+  const base = { ...d, [key]: 0 };
+  const cap = free(game, u, base) + base.dodge + base.overwatch;
+  return key === 'fire' && game.params.maxShot > 0 ? Math.min(cap, game.params.maxShot) : cap;
+}
+
+/**
+ * Set a shot's or a bomb's points, pulled into range. They come from the
+ * free points first, then from dodge, then overwatch, as a move's do. Fire
+ * needs a target and a launch a cell; a launch never goes under the
+ * minimum (cancelling it is a separate act). Not for a swarm shot, whose
+ * points change together (adjustShot).
+ * @param {Game} game @param {Unit} u @param {Order} d @param {'fire'|'launch'} key @param {number} value
+ * @returns {Order}
+ */
+export function setPoints(game, u, d, key, value) {
+  if (key === 'fire' && (d.target < 0 || inShot(d))) return d;
+  if (key === 'launch' && (d.launchAt ?? -1) < 0) return d;
+  const min = key === 'launch' ? game.params.minLaunch : 0;
+  const cap = pointsCap(game, u, d, key);
+  if (cap < min) return d;
+  const nd = { ...d, [key]: Math.max(min, Math.min(cap, Math.round(value))) };
+  let over = Math.max(0, used(game, u, nd) - budget(game, u));
+  const fromDodge = Math.min(over, nd.dodge);
+  nd.dodge -= fromDodge;
+  over -= fromDodge;
+  nd.overwatch -= over;
+  return nd;
+}
+
+/**
+ * Put everything the move, shot and bomb leave over into dodge, or into
+ * overwatch, and none into the other; asked again, take it back out. A
+ * trooper in a swarm shot can't dodge.
+ * @param {Game} game @param {Unit} u @param {Order} d @param {'dodge'|'overwatch'} key
+ * @returns {Order}
+ */
+export function stance(game, u, d, key) {
+  if (key === 'dodge' && inShot(d)) return d;
+  if (d[key] > 0) return { ...d, [key]: 0 };
+  const base = { ...d, dodge: 0, overwatch: 0 };
+  return { ...base, [key]: free(game, u, base) };
+}
+
+/**
+ * Aim at an enemy with up to `points`: a shot of its own (out of any swarm
+ * shot; see cancelShot), taking points from dodge and overwatch if the free
+ * ones aren't enough (setPoints). null if the unit can't see it.
  * @param {Game} game @param {Unit} u @param {Order} d @param {number} target @param {number} points
  * @returns {Order | null}
  */
 export function setFire(game, u, d, target, points) {
   if (!visibleEnemies(game, u).includes(target)) return null;
-  const base = plain({ ...d, target, fire: 0 });
-  return { ...base, fire: Math.max(0, Math.min(points, free(game, u, base))) };
+  return setPoints(game, u, plain({ ...d, target, fire: 0 }), 'fire', points);
 }
 
 /** A draft without a swarm shot's lead. */
@@ -232,33 +282,6 @@ function plain(/** @type {Order} */ d) {
   const out = { ...d };
   delete out.swarmLead;
   return out;
-}
-
-/**
- * Change one task's points by `delta`, within 0 and the free points. Fire
- * needs a target first; a launch needs a cell, and steps between nothing
- * and the minimum launch. In a swarm shot, fire changes only through
- * adjustShot, and dodge not at all (swarm shooters don't dodge).
- * @param {Game} game @param {Unit} u @param {Order} d
- * @param {'fire'|'dodge'|'overwatch'|'launch'} key @param {number} delta
- * @returns {Order}
- */
-export function adjust(game, u, d, key, delta) {
-  const room = free(game, u, d);
-  if (key === 'fire' && d.target < 0) return d;
-  if ((key === 'fire' || key === 'dodge') && inShot(d)) return d;
-  if (key === 'launch') {
-    const cur = d.launch ?? 0;
-    const min = game.params.minLaunch;
-    if ((d.launchAt ?? -1) < 0) return d;
-    if (delta > 0) {
-      if (cur === 0) return room >= min ? { ...d, launch: min } : d;
-      return { ...d, launch: cur + Math.min(delta, room) };
-    }
-    return { ...d, launch: cur + delta < min ? 0 : cur + delta };
-  }
-  const cur = d[key];
-  return { ...d, [key]: Math.max(0, Math.min(cur + room, cur + delta)) };
 }
 
 /**
@@ -396,6 +419,12 @@ export function adjustShot(game, drafts, lead, delta) {
   if (!shot) return new Map();
   const r = swarmShot(game, drafts, shot.ids, shot.target, Math.max(1, shot.points + delta));
   return typeof r === 'string' ? new Map() : r;
+}
+
+/** Most points each shooter can put into the lead's swarm shot (0 if it has none). */
+export function shotCap(/** @type {Game} */ game, /** @type {Map<number, Order>} */ drafts, /** @type {number} */ lead) {
+  const shot = shotOf(drafts, lead);
+  return shot ? spare(game, shot.ids, drafts, shot.target) : 0;
 }
 
 /**

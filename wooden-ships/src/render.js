@@ -314,7 +314,6 @@ export function createRenderer(canvas, assets) {
    * @type {{t: number, ux: number, uy: number, marks: {a: number, b: number, len: number}[]}|null}
    */
   let paw = null;
-  /** @type {'drag'|'wheel'} */ let steer = 'drag';
   /**
    * The view: flip turns the sea 180° about the screen's centre (an online
    * guest, so their ship starts at the bottom heading up, as the host's
@@ -323,12 +322,6 @@ export function createRenderer(canvas, assets) {
   let view = { flip: false, local: 0 };
   /** the wheel's drawn turn (radians), easing back to centre after it's let go */
   let wheelShown = 0;
-
-  /** Drag steering, or a wheel at the bottom of the screen. @param {'drag'|'wheel'} mode */
-  function setSteering(mode) {
-    steer = mode;
-    wheelShown = 0;
-  }
 
   /** @param {{ flip: boolean, local: number }} v */
   function setView(v) {
@@ -559,6 +552,7 @@ export function createRenderer(canvas, assets) {
     streaks = [];
     flog = 0;
     paw = null;
+    wheelShown = 0;
     slackShown = new WeakMap();
     camReady = false;
     chunks.clear();
@@ -1103,7 +1097,7 @@ export function createRenderer(canvas, assets) {
   /**
    * @param {number} alpha 0–1 between the previous tick and this one
    * @param {number} dt real seconds since the last frame
-   * @param {{ you: number, buttons: FireButton[], rudder: number|null, wheel: {turn: number, held: boolean}|null, overlay: Overlay|null, timeScale: number, arc?: boolean }} ui (arc: the dashed arc while charging, default on)
+   * @param {{ you: number, buttons: FireButton[], wheel: {turn: number, held: boolean}|null, overlay: Overlay|null, timeScale: number, arc?: boolean }} ui (arc: the dashed arc while charging, default on)
    */
   function draw(alpha, dt, ui) {
     if (!game) return;
@@ -1149,9 +1143,8 @@ export function createRenderer(canvas, assets) {
     drawCompass();
     drawCrew(ui.you);
     drawClock();
-    if (steer === 'wheel' && ui.wheel) drawWheel(ui.wheel, dt);
+    if (ui.wheel) drawWheel(ui.wheel, dt);
     for (const b of ui.buttons) drawButton(b, me);
-    if (ui.rudder !== null && steer === 'drag') drawRudder(ui.rudder);
     overlayEnd = null;
     if (ui.overlay) drawOverlay(ui.overlay);
   }
@@ -1744,7 +1737,7 @@ export function createRenderer(canvas, assets) {
     ctx.beginPath();
     ctx.arc(b.x, b.y, b.r - 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, b.reload));
     ctx.stroke();
-    if (ship && steer === 'wheel') {
+    if (ship) {
       // A cannon, muzzle the way that side's guns point. It runs in when it
       // fires and out again as it reloads.
       const d = batteryDir(ship, b.battery);
@@ -1776,23 +1769,6 @@ export function createRenderer(canvas, assets) {
       ctx.globalAlpha = 0.7;
       ctx.fillText(b.label, 0, b.r + 3);
     }
-    ctx.restore();
-  }
-
-  /** Rudder indicator while steering. @param {number} rudder −1 … 1 */
-  function drawRudder(rudder) {
-    const w = Math.min(180, cw * 0.4), y = ch - 26 - safe.bottom;
-    ctx.save();
-    ctx.globalAlpha = 0.8;
-    ctx.fillStyle = 'rgba(13,16,32,0.55)';
-    roundRect(cw / 2 - w / 2 - 6, y - 9, w + 12, 18, 9);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.fillRect(cw / 2 - 1, y - 6, 2, 12);
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc(cw / 2 + rudder * (w / 2), y, 6, 0, Math.PI * 2);
-    ctx.fill();
     ctx.restore();
   }
 
@@ -1910,36 +1886,25 @@ export function createRenderer(canvas, assets) {
     return { top: top - lh / 2, bottom: top + lh * (st.rows.length + 0.5), right: xr };
   }
 
-  /** The wheel's hub and radius (to the rim; the handles stick out past it), or null in drag mode. */
+  /** The wheel's hub and radius (to the rim; the handles stick out past it). */
   function wheelSpot() {
-    if (steer !== 'wheel') return null;
     const r = Math.max(44, Math.min(68, Math.min(cw, ch) * 0.12));
     return { x: cw / 2, y: ch - 16 - r * 1.2 - safe.bottom, r };
   }
 
-  /**
-   * Where the two fire buttons go. Drag mode: along the bottom, in the
-   * corners on a narrow screen but no more than 240 px either side of the
-   * middle on a wide one. Wheel mode: either side of the wheel, a little
-   * way out from it, but never off the screen.
-   */
+  /** Where the two fire buttons go: either side of the wheel, a little way out from it, but never off the screen. */
   function buttonSpots() {
     const r = Math.max(30, Math.min(44, Math.min(cw, ch) * 0.1));
     const w = wheelSpot();
-    if (w) {
-      const off = Math.min(w.r * 1.2 + 36 + r, cw / 2 - 16 - Math.max(safe.left, safe.right) - r);
-      return [{ x: w.x - off, y: w.y, r }, { x: w.x + off, y: w.y, r }];
-    }
-    const y = ch - 22 - r - safe.bottom;
-    const lx = Math.max(16 + safe.left + r, cw / 2 - 240), rx = Math.min(cw - 16 - safe.right - r, cw / 2 + 240);
-    return [{ x: lx, y, r }, { x: rx, y, r }];
+    const off = Math.min(w.r * 1.2 + 36 + r, cw / 2 - 16 - Math.max(safe.left, safe.right) - r);
+    return [{ x: w.x - off, y: w.y, r }, { x: w.x + off, y: w.y, r }];
   }
 
   /** The top of the controls along the bottom of the screen, in screen pixels. */
   function controlsTop() {
     const w = wheelSpot();
     const b = buttonSpots()[0];
-    return Math.min(b.y - b.r - 14, w ? w.y - w.r * 1.2 : Infinity);
+    return Math.min(b.y - b.r - 14, w.y - w.r * 1.2);
   }
 
   /**
@@ -2013,7 +1978,7 @@ export function createRenderer(canvas, assets) {
   }
 
   return {
-    setGame, setSteering, setView, layout, onTick, draw, buttonSpots, wheelSpot, controlsTop, toScreen,
+    setGame, setView, layout, onTick, draw, buttonSpots, wheelSpot, controlsTop, toScreen,
     /** The last frame's overlay text in screen pixels (the stats table, if shown), or null if there was none. */
     overlayBox() { return overlayEnd; },
     /** Reduce Motion on or off. @param {boolean} on */

@@ -361,23 +361,12 @@ Getting upwind of your rival lets you steal their wind. **(open)**
 
 You're blue, and you have the whole screen.
 
-- **Steering** is the wheel, on every device. Let go and the rudder
-  centres. There's no setting for it.
-- **Drag** (off by default; add `?steer=drag` to the URL to use it, kept
-  for comparison): drag sideways anywhere. How far you drag from
-  where you first touched sets the rudder, up to full lock at about a
-  thumb's width (48 px).
-  - Drag the way you want the **bow to swing on screen**. With your ship
-    heading up the screen, dragging right is starboard rudder; heading
-    down toward you, dragging right is port rudder. Like the fire
-    buttons, this is so you never have to work out port and starboard.
-  - It uses the same 15° rule as the buttons for when it swaps, and it's
-    fixed for as long as your finger stays down, so a turn across the
-    screen doesn't reverse halfway through.
-- **Wheel** (the default): a ship's wheel at the bottom of the screen. Drag round it:
-  a quarter turn either way is full rudder, and turning past that does
-  nothing more. Let go and it spins back to centre, so you never have to
-  remember to straighten up. Dragging the open sea doesn't steer.
+- **Steering** is the wheel, on every device: a ship's wheel at the
+  bottom of the screen. There's no setting for it, and an old `?steer=drag`
+  link just gets the wheel. Drag round it: a quarter turn either way is
+  full rudder, and turning past that does nothing more. Let go and it
+  spins back to centre, so you never have to remember to straighten up.
+  Dragging the open sea doesn't steer.
   - Clockwise on the wheel is starboard rudder, and starboard rudder
     turns the ship clockwise on screen whatever her heading, so there's
     nothing to flip. The king spoke (straight up when centred) has a pale
@@ -386,9 +375,8 @@ You're blue, and you have the whole screen.
     where that side's guns point, run in when they fire, and run out
     again as they reload.
 - **Fire:** two buttons along the bottom, **left** and **right**
-  as *you* see the screen, not port and starboard. On a narrow screen
-  they're in the corners; on a wide one they come in to no more than
-  240 px either side of the middle, so they're never a long reach apart. The left button
+  as *you* see the screen, not port and starboard, either side of the
+  wheel. The left button
   fires whichever broadside is facing your left right now. Each button
   shows a small arrow pointing the way its guns point.
   - With `?charge=1` (see Charged shots; without it, pressing fires at

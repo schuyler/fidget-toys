@@ -46,8 +46,6 @@ try {
 
 const query = new URLSearchParams(location.search);
 const debug = query.has('debug');
-/** Steering is the wheel, on every device. ?steer=drag brings back the old drag-anywhere steering (kept for comparison; not offered in Settings). @type {'drag'|'wheel'} */
-const steerMode = query.get('steer') === 'drag' ? 'drag' : 'wheel';
 /**
  * ?charge=1: charged shots (hold a fire button to fire farther). Off, every
  * shot is a flat full-range one fired the moment the button is pressed.
@@ -59,11 +57,9 @@ const chargeFlag = query.get('charge') === '1';
 const showArc = query.get('arc') !== '0';
 /** ?debug: state hash after each of the last 300 ticks, so browser tests can compare two devices at the same tick. */
 const hashAt = new Map();
-/** Pixels of sideways drag for full rudder: about a thumb's width. */
-const FULL_LOCK_PX = 48;
-/** Wheel mode: how far the wheel turns, either way, for full rudder (a quarter turn). */
+/** How far the wheel turns, either way, for full rudder (a quarter turn). */
 const WHEEL_LOCK = Math.PI / 2;
-/** The fire buttons and steering swap sides only once the bow is this far past straight across the screen. */
+/** The fire buttons swap sides only once the bow is this far past straight across the screen. */
 const SWAP = isin(deg(15));
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game'));
@@ -153,12 +149,10 @@ function resetPlay(start) {
     net.ls = null; // the old game's lockstep is done; attachLockstep() makes the next
     net.ready = [false, false];
   }
-  renderer.setSteering(steerMode);
   renderer.setView({ flip: !!net && net.local === RED, local: you() });
   renderer.setGame(game);
   gameSerial++;
   acc = 0;
-  steering.clear();
   wheelGrip = null;
   keys.clear();
   pressed.clear();
@@ -175,12 +169,9 @@ function resetPlay(start) {
 }
 
 // ---------------------------------------------------------------------------
-// Input. Wheel mode (the default): drag round the wheel at the bottom. Drag
-// mode (?steer=drag): drag sideways anywhere to steer. Either way the rudder centres when you let go, and
-// two fire buttons sit along the bottom of the screen.
+// Input. Drag round the wheel at the bottom to steer; the rudder centres when you let go.
+// Two fire buttons sit either side of the wheel.
 
-/** @type {Map<number, {x0: number, cur: number, flip: boolean}>} pointers steering, with where each started and how far it has dragged */
-const steering = new Map();
 /** @type {Map<number, number>} pointers holding a fire button → button index */
 const pressed = new Map();
 /**
@@ -191,7 +182,7 @@ const pressed = new Map();
  */
 const aimed = new Map();
 /**
- * Wheel mode: the pointer turning the wheel, the angle it was last seen at
+ * The pointer turning the wheel, the angle it was last seen at
  * round the wheel's hub, and how far it has turned the wheel (radians,
  * clockwise on screen positive, clamped to ±WHEEL_LOCK).
  * @type {{id: number, last: number, turn: number}|null}
@@ -259,21 +250,15 @@ function fire(holder) {
  * Starboard rudder turns the ship clockwise on screen whatever her heading,
  * so the wheel and the keys need no flip: clockwise (or →) is starboard.
  * The guest's turned view is a rotation, not a mirror, so that holds there too.
- * Drag mode is screen-relative instead: drag the way you want the bow to swing.
  */
 function wantedRudder() {
   if (wheelGrip) return wheelGrip.turn / WHEEL_LOCK;
-  for (const [, s] of steering) {
-    const d = s.cur / FULL_LOCK_PX;
-    return Math.max(-1, Math.min(1, s.flip ? -d : d));
-  }
   return (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0);
 }
 
-/** Wheel mode: the pointer's angle round the wheel's hub, or null too near the hub to tell. @param {PointerEvent} e */
+/** The pointer's angle round the wheel's hub, or null too near the hub to tell. @param {PointerEvent} e */
 function wheelAngle(e) {
   const w = renderer.wheelSpot();
-  if (!w) return null;
   const dx = e.clientX - w.x, dy = e.clientY - w.y;
   return Math.hypot(dx, dy) < w.r * 0.2 ? null : Math.atan2(dy, dx);
 }
@@ -281,7 +266,7 @@ function wheelAngle(e) {
 /** Is this press on the wheel (spokes and handles included)? @param {PointerEvent} e */
 function onWheel(e) {
   const w = renderer.wheelSpot();
-  return !!w && Math.hypot(e.clientX - w.x, e.clientY - w.y) < w.r * 1.25;
+  return Math.hypot(e.clientX - w.x, e.clientY - w.y) < w.r * 1.25;
 }
 
 function syncRudder() {
@@ -317,22 +302,13 @@ canvas.addEventListener('pointerdown', (e) => {
     aim(e.pointerId, b);
     return;
   }
-  if (steerMode === 'wheel') {
-    if (!wheelGrip && onWheel(e)) {
-      canvas.setPointerCapture?.(e.pointerId);
-      // Grabbing the hub itself gives no angle yet; the first move away from it sets one.
-      wheelGrip = { id: e.pointerId, last: wheelAngle(e) ?? NaN, turn: 0 };
-    }
-    return;
-  }
-  if (steering.size === 0) {
+  if (!wheelGrip && onWheel(e)) {
     canvas.setPointerCapture?.(e.pointerId);
-    steering.set(e.pointerId, { x0: e.clientX, cur: 0, flip: leftIsStarboard });
+    // Grabbing the hub itself gives no angle yet; the first move away from it sets one.
+    wheelGrip = { id: e.pointerId, last: wheelAngle(e) ?? NaN, turn: 0 };
   }
 });
 canvas.addEventListener('pointermove', (e) => {
-  const s = steering.get(e.pointerId);
-  if (s) s.cur = e.clientX - s.x0;
   if (wheelGrip && wheelGrip.id === e.pointerId) {
     const a = wheelAngle(e);
     if (a === null) return;
@@ -346,7 +322,6 @@ canvas.addEventListener('pointermove', (e) => {
   }
 });
 const lift = (/** @type {PointerEvent} */ e) => {
-  steering.delete(e.pointerId);
   pressed.delete(e.pointerId);
   fire(e.pointerId);
   if (wheelGrip && wheelGrip.id === e.pointerId) wheelGrip = null; // let go and the wheel spins back to centre
@@ -426,7 +401,6 @@ function frame(/** @type {number} */ now) {
   renderer.draw(live ? acc / tickMs : 1, paused ? 0 : dt, {
     you: you(),
     buttons: phase === 'menu' ? [] : buttons,
-    rudder: steering.size && live ? r : null,
     wheel: phase === 'menu' ? null : { turn: live ? r * WHEEL_LOCK : 0, held: !!wheelGrip },
     overlay: overlay(),
     timeScale: game.params.timeScale,
@@ -592,7 +566,7 @@ function overlay() {
     if (waitingShown()) return { lines: ['WAITING'], sub: 'for the other ship…' };
   }
   if (phase === 'countdown' && !paused) {
-    const how = steerMode === 'wheel' ? 'turn the wheel to steer, cannons to fire' : 'drag to steer, buttons to fire';
+    const how = 'turn the wheel to steer, cannons to fire';
     return { lines: [String(Math.ceil(countdown))], sub: `you are ${you() === BLUE ? 'blue' : 'red'} · ${how}` };
   }
   if (paused) return { lines: ['PAUSED'], sub: net ? 'tap to resume · the other ship waits for you' : 'tap to resume' };

@@ -11,13 +11,59 @@ import { createCore } from '../../synth/core.js';
 import { createPageAudio } from '../../synth/page.js';
 
 /** Speed of sound, meters per second: the other ship's guns are heard after their flash. */
-const SOUND_SPEED = 343;
-/** The bed's share of the mix: well under the guns, so they carry on a small speaker too. */
-const BED_LEVEL = 0.6;
 /** The guns' level in the mix (about +4 dB over the rest of the effects). */
 const GUN_LEVEL = 1.6;
-/** Longest delay before a far gun is heard, seconds. */
-const MAX_DELAY = 1.5;
+/** The page's master volume. */
+export const VOLUME = 0.7;
+
+/**
+ * The numbers the one-off sounds use, so the sound workshop
+ * (synth/workshop/) can change them while they play: the synth reads them
+ * each time a sound plays. Layer objects are noise() or tone() options (see
+ * synth/core.js). The bed's inner workings, the canvas and the gulls are
+ * still written into the code below.
+ */
+export const PARAMS = {
+  gun: {
+    /** meters a second, for the delay before a far gun is heard */
+    soundSpeed: 343,
+    /** longest delay before a far gun is heard, seconds */
+    maxDelay: 1.5,
+    /** distances (m) at which level, the high end and the crack fall to half */
+    nearM: 220, darkM: 400, sharpM: 1000,
+    /** how far your own gun ducks the bed (0–1) */
+    duck: 0.82,
+    /** random pitch range per gun */
+    pitch: [0.9, 1.1],
+    /** share of the gun sent to the echo, near and added with distance */
+    wet: 0.25, wetFar: 0.75,
+    crack: { f0: 200, f0Dark: 200, f1: 120, q: 0.6, attack: 0.001, dur: 0.15, vol: 1.6 },
+    click: { f0: 1000, f0Sharp: 2000, f1: 300, attack: 0.001, dur: 0.04, vol: 0.7 },
+    edge: { f0: 1200, f0Sharp: 1300, q: 0.5, attack: 0.001, dur: 0.05, vol: 0.9 },
+    boom: { f0: 300, f0Dark: 600, f1: 120, attack: 0.001, dur: 0.5, vol: 0.9, rate: [0.5, 0.8] },
+    rumble: { f0: 250, f0Dark: 250, f1: 70, q: 0.5, attack: 0.035, dur: 1.6, vol: 0.8 },
+    band: { f0: 260, f1: 140, q: 0.7, attack: 0.02, dur: 0.9, vol: 4.5 },
+    body: { f0: 300, f0Dark: 300, f1: 180, q: 0.7, attack: 0.01, dur: 0.4, vol: 0.9 },
+    sub: { f0: 65, f1: 38, sweep: 0.35, attack: 0.03, dur: 0.5, vol: 0.3 },
+  },
+  hit: {
+    crack: { f0: 1800, f1: 600, q: 0.8, dur: 0.12, vol: 0.5 },
+    thud: { f0: 500, f1: 120, dur: 0.25, vol: 0.6 },
+    knock: { wave: 'square', f0: 220, f1: 80, dur: 0.08, vol: 0.04 },
+  },
+  splash: { f0: 1800, f1: 400, dur: 0.25, vol: 0.06 },
+  crunch: {
+    crack: { f0: 900, f1: 200, dur: 0.3, vol: 0.3 },
+    thud: { f0: 300, dur: 0.4, vol: 0.4 },
+    groan: { wave: 'sawtooth', f0: 90, f1: 45, dur: 0.25, vol: 0.08 },
+  },
+  bump: { wave: 'triangle', f0: 120, f1: 70, dur: 0.15, vol: 0.08 },
+  end: { wave: 'triangle', rootWon: 392, rootLost: 311.13, won: [1, 1.26, 1.5, 2, 1.5, 2, 2.52], lost: [1.5, 1.26, 1.19, 1], dur: 0.3, vol: 0.1, step: 0.12 },
+  go: { wave: 'sine', f0: 660, f1: 880, dur: 0.15, vol: 0.08 },
+  count: { wave: 'sine', f0: 440, f1: 440, dur: 0.08, vol: 0.05 },
+  /** the bed's share of the mix: well under the guns, so they carry on a small speaker too */
+  bed: { level: 0.6 },
+};
 
 /**
  * What the bed needs each frame. wind: knots. speed: your forward speed,
@@ -30,8 +76,9 @@ const MAX_DELAY = 1.5;
 /**
  * @param {BaseAudioContext} ctx
  * @param {AudioNode} out
+ * @param {typeof PARAMS} [P] the numbers to play with (the workshop passes its own copy)
  */
-export function createSynth(ctx, out) {
+export function createSynth(ctx, out, P = PARAMS) {
   // white, brown and echoIn are built when first read, in this order: keep it,
   // or the sampler's seeded renders (see synth/core.js) stop matching
   const { rand, clamp01, white, brown, loop, filter, gain, panner, noise, tone, sfx, echoIn, bedBus, duckBed } = createCore(ctx, out);
@@ -47,6 +94,9 @@ export function createSynth(ctx, out) {
   // everything a gun makes goes out through gunBus, so the guns' level in
   // the mix is one number
   const gunBus = gain(GUN_LEVEL);
+  const wave = (/** @type {string} */ w) => /** @type {OscillatorType} */ (w);
+  /** A tone layer from PARAMS. @param {{ wave: string, f0: number, f1: number, dur: number, vol: number }} l @param {number} [at] */
+  const toneOf = (l, at = 0) => tone(wave(l.wave), l.f0, l.f1, l.dur, l.vol, at);
   gunBus.connect(sfx);
   const bodyBus = gain(0.9);
   shaper.connect(bodyBus).connect(gunBus);
@@ -59,31 +109,33 @@ export function createSynth(ctx, out) {
    * @param {number} dist meters from you (0 for your own) @param {number} [pan]
    */
   function gun(dist, pan = 0) {
-    const at = Math.min(MAX_DELAY, dist / SOUND_SPEED);
-    const near = 1 / (1 + dist / 220);
-    const dark = 1 / (1 + dist / 400); // high end falls off faster than level
-    const sharp = 1 / (1 + dist / 1000); // but the crack carries: it's what tells you it's a gun
-    duckBed(at, 1 - 0.82 * near); // your own: about −15 dB; far guns duck it less
-    const pitch = rand(0.9, 1.1);
+    const g = P.gun;
+    const at = Math.min(g.maxDelay, dist / g.soundSpeed);
+    const near = 1 / (1 + dist / g.nearM);
+    const dark = 1 / (1 + dist / g.darkM); // high end falls off faster than level
+    const sharp = 1 / (1 + dist / g.sharpM); // but the crack carries: it's what tells you it's a gun
+    duckBed(at, 1 - g.duck * near); // your own: about −15 dB; far guns duck it less
+    const pitch = rand(g.pitch[0], g.pitch[1]);
     const p = panner(pan);
     p.connect(gunBus);
-    const wet = gain((0.25 + 0.75 * (1 - near)) * GUN_LEVEL);
+    const wet = gain((g.wet + g.wetFar * (1 - near)) * GUN_LEVEL);
     p.connect(wet).connect(echoIn);
     // Measured against recordings (tools/sound-sampler.cjs isolated): a real
     // boom is broadband rumble centered ~50–70 Hz with plenty at 150–400 Hz,
     // swelling over 30–50 ms, under a crack centered at 200–600 Hz.
     // the crack: instant, low-mid, a thump with body rather than a click
-    noise({ type: 'bandpass', f0: 200 + 200 * dark, f1: 120, q: 0.6, attack: 0.001, dur: 0.15, vol: 1.6 * near, at, dest: p });
-    noise({ f0: 1000 + 2000 * sharp, f1: 300, attack: 0.001, dur: 0.04, vol: 0.7 * near * sharp, at, dest: p });
+    const { crack, click, edge, boom, rumble, band, body, sub } = g;
+    noise({ type: 'bandpass', f0: crack.f0 + crack.f0Dark * dark, f1: crack.f1, q: crack.q, attack: crack.attack, dur: crack.dur, vol: crack.vol * near, at, dest: p });
+    noise({ f0: click.f0 + click.f0Sharp * sharp, f1: click.f1, attack: click.attack, dur: click.dur, vol: click.vol * near * sharp, at, dest: p });
     // a bright edge at 1–3 kHz: the part of the crack a phone speaker plays
-    noise({ type: 'bandpass', f0: 1200 + 1300 * sharp, q: 0.5, attack: 0.001, dur: 0.05, vol: 0.9 * near * sharp, at, dest: p });
+    noise({ type: 'bandpass', f0: edge.f0 + edge.f0Sharp * sharp, q: edge.q, attack: edge.attack, dur: edge.dur, vol: edge.vol * near * sharp, at, dest: p });
     // the original gun sound: slowed white noise under a closing low-pass
-    noise({ f0: 300 + 600 * dark, f1: 120, attack: 0.001, dur: 0.5, vol: 0.9 * near, at, dest: p, rate: rand(0.5, 0.8) });
+    noise({ f0: boom.f0 + boom.f0Dark * dark, f1: boom.f1, attack: boom.attack, dur: boom.dur, vol: boom.vol * near, at, dest: p, rate: rand(boom.rate[0], boom.rate[1]) });
     // the rumble swells in over ~35 ms: deep brown noise, and a band at 150–400 Hz
-    noise({ buf: brown, f0: 250 + 250 * dark, f1: 70, q: 0.5, attack: 0.035, dur: 1.6, vol: 0.8 * near, at, dest: p, rate: pitch });
-    noise({ buf: brown, type: 'bandpass', f0: 260 * pitch, f1: 140, q: 0.7, attack: 0.02, dur: 0.9, vol: 4.5 * near, at, dest: p });
+    noise({ buf: brown, f0: rumble.f0 + rumble.f0Dark * dark, f1: rumble.f1, q: rumble.q, attack: rumble.attack, dur: rumble.dur, vol: rumble.vol * near, at, dest: p, rate: pitch });
+    noise({ buf: brown, type: 'bandpass', f0: band.f0 * pitch, f1: band.f1, q: band.q, attack: band.attack, dur: band.dur, vol: band.vol * near, at, dest: p });
     // low-mid body at 300–600 Hz: what a small speaker plays of the boom
-    noise({ type: 'bandpass', f0: (300 + 300 * dark) * pitch, f1: 180, q: 0.7, attack: 0.01, dur: 0.4, vol: 0.9 * near, at, dest: p });
+    noise({ type: 'bandpass', f0: (body.f0 + body.f0Dark * dark) * pitch, f1: body.f1, q: body.q, attack: body.attack, dur: body.dur, vol: body.vol * near, at, dest: p });
     // a little falling tone through the soft clipper, so a phone speaker
     // still hears the depth as overtones; kept low so it doesn't sound tonal
     {
@@ -91,14 +143,14 @@ export function createSynth(ctx, out) {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(65 * pitch, t);
-      osc.frequency.exponentialRampToValueAtTime(38 * pitch, t + 0.35);
+      osc.frequency.setValueAtTime(sub.f0 * pitch, t);
+      osc.frequency.exponentialRampToValueAtTime(sub.f1 * pitch, t + sub.sweep);
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.3 * near, t + 0.03);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+      g.gain.exponentialRampToValueAtTime(sub.vol * near, t + sub.attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + sub.dur);
       osc.connect(g).connect(panner(pan)).connect(shaper);
       osc.start(t);
-      osc.stop(t + 0.55);
+      osc.stop(t + sub.dur + 0.05);
     }
   }
 
@@ -265,7 +317,7 @@ export function createSynth(ctx, out) {
     const now = ctx.currentTime;
     const dt = bedTime < 0 ? 0 : Math.min(0.25, now - bedTime);
     bedTime = now;
-    glide(bedBus.gain, s.level * BED_LEVEL, 0.4);
+    glide(bedBus.gain, s.level * P.bed.level, 0.4);
     if (s.level <= 0.001 && bedBus.gain.value < 0.002) return;
 
     const w = clamp01((s.wind - 6) / 16); // 0 at 6 kts … 1 at 22
@@ -328,21 +380,23 @@ export function createSynth(ctx, out) {
     gun,
     /** A ball striking timber. */
     hit() {
-      noise({ type: 'bandpass', f0: 1800, f1: 600, q: 0.8, dur: 0.12, vol: 0.5 });
-      noise({ buf: brown, f0: 500, f1: 120, dur: 0.25, vol: 0.6 });
-      tone('square', 220, 80, 0.08, 0.04);
+      const { crack, thud, knock } = P.hit;
+      noise({ type: 'bandpass', ...crack });
+      noise({ buf: brown, ...thud });
+      toneOf(knock);
     },
     splash() {
-      noise({ f0: 1800, f1: 400, dur: 0.25, vol: 0.06 });
+      noise({ ...P.splash });
     },
     /** Striking a rock hard enough to lose crew: a crunch of timber. */
     crunch() {
-      noise({ f0: 900, f1: 200, dur: 0.3, vol: 0.3 });
-      noise({ buf: brown, f0: 300, dur: 0.4, vol: 0.4 });
-      tone('sawtooth', 90, 45, 0.25, 0.08);
+      const { crack, thud, groan } = P.crunch;
+      noise({ ...crack });
+      noise({ buf: brown, ...thud });
+      toneOf(groan);
     },
     bump() {
-      tone('triangle', 120, 70, 0.15, 0.08);
+      toneOf(P.bump);
     },
     /** Sail set at the start: one fill. */
     setSail() { fill(0.6); },
@@ -358,17 +412,18 @@ export function createSynth(ctx, out) {
     },
     /** @param {boolean} won */
     end(won) {
-      const root = won ? 392 : 311.13;
-      const steps = won ? [1, 1.26, 1.5, 2, 1.5, 2, 2.52] : [1.5, 1.26, 1.19, 1];
-      steps.forEach((m, i) => tone('triangle', root * m, root * m, 0.3, 0.1, i * 0.12));
+      const p = P.end;
+      const root = won ? p.rootWon : p.rootLost;
+      const steps = won ? p.won : p.lost;
+      steps.forEach((m, i) => tone(wave(p.wave), root * m, root * m, p.dur, p.vol, i * p.step));
     },
-    go() { tone('sine', 660, 880, 0.15, 0.08); },
-    count() { tone('sine', 440, 440, 0.08, 0.05); },
+    go() { toneOf(P.go); },
+    count() { toneOf(P.count); },
   };
 }
 
 export function createAudio() {
-  const page = createPageAudio({ key: 'wooden-ships-muted', volume: 0.7, make: createSynth });
+  const page = createPageAudio({ key: 'wooden-ships-muted', volume: VOLUME, make: createSynth });
   const on = () => page.on();
   let bedAt = -1;
 

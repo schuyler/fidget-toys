@@ -43,6 +43,17 @@ const shots = process.argv[2];
   await page.click('.ver [data-act="load"]');
   assert.equal(await page.locator('[data-row="capture.vol"] input[type=number]').inputValue(), '0.2');
 
+  // melody notes are semitone dropdowns: the game's 1.26 reads as +4, and
+  // picking +5 stores 2^(5/12); picking +4 again restores the exact 1.26
+  const note = page.locator('[data-row="capture.notes.1"] select');
+  assert.equal(await note.inputValue(), '4');
+  await note.selectOption('5');
+  assert.equal(await page.textContent('[data-row="capture.notes.1"] [data-ratio]'), '×1.335');
+  assert.ok(await page.locator('[data-row="capture.notes.1"].changed').count(), 'note marked changed');
+  await note.selectOption('4');
+  assert.equal(await page.textContent('[data-row="capture.notes.1"] [data-ratio]'), '×1.26');
+  assert.equal(await page.locator('[data-row="capture.notes.1"].changed').count(), 0, 'back to the game value');
+
   // a log slider (a frequency) moves the value
   await page.click('.snd[data-s="go"]');
   const f0 = page.locator('[data-row="go.f0"] input[type=range]');

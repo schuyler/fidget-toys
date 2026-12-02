@@ -50,7 +50,8 @@ only; nothing recorded ships in a game.
   Wooden Ships' gun, impacts, end phrases and the bed's level. The canvas,
   gulls, surf and the bed's inner workings are still numbers in the code, so
   they play but have no sliders.
-- A version can't add or remove notes from a phrase, only change them.
+- A phrase's notes are picked by interval from the root, in equal
+  temperament. A version can't add or remove notes, only change them.
 - Slider ranges are guessed from each number's name and default
   (`synth/params.js`), and a few will be too narrow or too wide.
 - The artifact runs a copy of the code from the commit shown under the

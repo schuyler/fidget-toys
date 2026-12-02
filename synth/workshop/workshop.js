@@ -215,6 +215,21 @@ $('sounds').addEventListener('keydown', (e) => {
 /** Slider position (0–1000) for a value, and back. @param {ReturnType<typeof rangeFor>} r */
 const toPos = (r, /** @type {number} */ v) => (r.log ? (Math.log(v / r.min) / Math.log(r.max / r.min)) * 1000 : v);
 const fromPos = (r, /** @type {number} */ p) => (r.log ? r.min * (r.max / r.min) ** (p / 1000) : p);
+// --- Melodies: notes as semitone steps from the root ------------------------
+const INTERVALS = ['root', 'min 2nd', 'maj 2nd', 'min 3rd', 'maj 3rd', '4th', 'tritone', '5th', 'min 6th', 'maj 6th', 'min 7th', 'maj 7th',
+  'octave', 'min 9th', 'maj 9th', 'min 10th', 'maj 10th', '11th', 'aug 11th', '12th', 'min 13th', 'maj 13th', 'min 14th', 'maj 14th', '2 octaves'];
+const STEP_MIN = -12, STEP_MAX = 24;
+/** The nearest semitone step to a ratio. @param {number} r */
+const stepOf = (r) => Math.round(12 * Math.log2(r));
+/** @param {number} n */
+const stepLabel = (n) => (n >= 0 ? INTERVALS[n] : `${INTERVALS[-n]} below`);
+/** The ratio for a step, keeping the game's own value when it rounds to the same step. @param {number} n @param {number|undefined} base */
+const ratioOf = (n, base) => (typeof base === 'number' && stepOf(base) === n ? base : 2 ** (n / 12));
+/** @param {string} path a dotted path to one note, e.g. capture.notes.2 */
+const isMelody = (path) => (game.melodies ?? []).includes(path.replace(/\.\d+$/, ''));
+/** @param {number} r */
+const ratioText = (r) => `×${Number(r.toFixed(3))}`;
+
 /** Rounds a log slider's value to three significant figures. @param {number} v */
 const tidy = (v) => Number(v.toPrecision(3));
 
@@ -226,7 +241,12 @@ function rowHtml(path, label, v, base, r) {
   const changed = base !== undefined && JSON.stringify(base) !== JSON.stringify(v);
   const id = `p-${path.replace(/\W/g, '-')}`;
   let control;
-  if (typeof v === 'string') {
+  if (typeof v === 'number' && isMelody(path)) {
+    const now = stepOf(v);
+    const opts = [];
+    for (let n = Math.min(STEP_MIN, now); n <= Math.max(STEP_MAX, now); n++) opts.push(`<option value="${n}"${n === now ? ' selected' : ''}>${stepLabel(n)}</option>`);
+    control = `<select id="${id}" data-melody="${esc(path)}">${opts.join('')}</select><span class="ratio" data-ratio>${ratioText(v)}</span>`;
+  } else if (typeof v === 'string') {
     const opts = WAVES.includes(v) ? WAVES : [v];
     control = `<select id="${id}" data-path="${esc(path)}">${opts.map((o) => `<option${o === v ? ' selected' : ''}>${o}</option>`).join('')}</select><span></span>`;
   } else {
@@ -265,7 +285,7 @@ function renderEditor() {
       const layers = Object.entries(tree).filter(([, v]) => typeof v === 'object' && !Array.isArray(v));
       const group = (/** @type {string} */ title, /** @type {[string, any][]} */ entries, /** @type {string} */ at) => {
         const rows = entries.flatMap(([n, v]) => (Array.isArray(v)
-          ? v.map((x, i) => rowHtml(`${at}.${n}.${i}`, `${n} ${i + 1}`, x, getPath(game.PARAMS, `${at}.${n}.${i}`), typeof x === 'number' ? rangeFor(n, getPath(game.PARAMS, `${at}.${n}.${i}`) ?? x) : null))
+          ? v.map((x, i) => rowHtml(`${at}.${n}.${i}`, isMelody(`${at}.${n}.0`) ? `${n.replace(/s$/, '')} ${i + 1}` : `${n} ${i + 1}`, x, getPath(game.PARAMS, `${at}.${n}.${i}`), typeof x === 'number' ? rangeFor(n, getPath(game.PARAMS, `${at}.${n}.${i}`) ?? x) : null))
           : [rowHtml(`${at}.${n}`, n, v, getPath(game.PARAMS, `${at}.${n}`))]));
         return rows.length ? `<div class="group"><h3>${esc(title)}</h3>${rows.join('')}</div>` : '';
       };
@@ -288,6 +308,10 @@ function setValue(path, v) {
   if (!row) return;
   const base = path.startsWith('@') ? undefined : getPath(game.PARAMS, path);
   row.classList.toggle('changed', base !== undefined && JSON.stringify(base) !== JSON.stringify(v));
+  const ratio = row.querySelector('[data-ratio]');
+  if (ratio && typeof v === 'number') ratio.textContent = ratioText(v);
+  const mel = /** @type {HTMLSelectElement|null} */ (row.querySelector('[data-melody]'));
+  if (mel && typeof v === 'number') mel.value = String(stepOf(v));
   const num = /** @type {HTMLInputElement|null} */ (row.querySelector('[data-num]'));
   if (num && document.activeElement !== num) num.value = String(v);
   const rng = /** @type {HTMLInputElement|null} */ (row.querySelector('input[type=range]'));
@@ -304,6 +328,9 @@ $('editor').addEventListener('input', (e) => {
     setValue(t.dataset.path ?? '', r.log ? tidy(v) : Number(v.toFixed(6)));
   } else if (t.dataset.num !== undefined && t.value !== '' && Number.isFinite(Number(t.value))) {
     setValue(t.dataset.num, Number(t.value));
+  } else if (t.dataset.melody !== undefined) {
+    const path = t.dataset.melody;
+    setValue(path, ratioOf(Number(t.value), getPath(game.PARAMS, path)));
   } else if (t.tagName === 'SELECT') {
     setValue(t.dataset.path ?? '', t.value);
   } else if (t.id === 'replay') {

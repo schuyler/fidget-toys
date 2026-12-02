@@ -4,6 +4,7 @@
 
 import { createGame, resolveTurn, checkOrder, inCommand, living, held, los, blastCells, stateHash, DRAW, FACTIONS, idle } from './sim.js';
 import { createAI } from './ai.js';
+import { startSave, withStage, restore, readSave, writeSave, clearSave } from './save.js';
 import { trooperName } from './names.js';
 import { createRenderer, COLORS, BASE_SIZE, HIT_MS } from './render.js';
 import * as plot from './plot.js';
@@ -55,6 +56,8 @@ reduceMotion.addEventListener('change', () => { renderer.reducedMotion = reduceM
 
 /** @type {Game} */ let game;
 /** @type {ReturnType<typeof createAI>} */ let cpu;
+/** The game against the CPU in progress, as it is saved (save.js); null online or when none is under way. @type {import('./save.js').Save|null} */
+let save = null;
 /** waiting: online, your orders are in and the other side's aren't. @type {'menu'|'plot'|'waiting'|'playback'|'over'} */ let phase = 'menu';
 /** This stage's units (one per trooper). @type {Unit[]} */ let units = [];
 /** Drafts for this stage, by trooper id. @type {Map<number, Order>} */ let drafts = new Map();
@@ -120,17 +123,28 @@ let net = null;
  */
 function newGame(start = true, deal) {
   const seed = deal ? deal.seed : query.has('seed') ? Number(query.get('seed')) >>> 0 : (Math.random() * 2 ** 31) >>> 0;
-  game = createGame(paramsFor(deal ? deal.settings : settings, seed, deal ? { swarms: deal.swarms } : flags));
+  const params = paramsFor(deal ? deal.settings : settings, seed, deal ? { swarms: deal.swarms } : flags);
+  game = createGame(params);
   me = net ? net.session.seat : 0;
   them = 1 - me;
-  cpu = createAI(them, (seed ^ 0x5bd1e995) >>> 0, { level: settings.cpu === 'hard' ? 'hard' : 'easy' });
+  const cpuSeed = (seed ^ 0x5bd1e995) >>> 0, level = settings.cpu === 'hard' ? 'hard' : 'easy';
+  cpu = createAI(them, cpuSeed, { level });
+  bodies = [];
+  stats = { plots: 0, ms: 0, taps: 0 };
+  enterGame(start);
+  // A game against the CPU is saved from its first stage on, so a reload can pick it up. The menu board behind
+  // the start dialog (start false) is not a game, and leaves any saved one alone.
+  save = start && !net && !deal ? startSave(params, { side: them, seed: cpuSeed, level }) : null;
+  if (save) writeSave(localStorage, save);
+}
+
+/** Put the renderer and the interface on `game`: a new one, or one restored from a save. @param {boolean} start */
+function enterGame(start) {
   renderer.setGame(game, me === 1);
   layout();
   renderer.home(BASE_SIZE, living(game, me).map((t) => t.cell));
   last = new Map();
-  stats = { plots: 0, ms: 0, taps: 0 };
   show = null;
-  bodies = [];
   falling.clear();
   renderer.effects.clear();
   caption.hidden = true;
@@ -842,6 +856,10 @@ function resolve(orders, theirs) {
   const before = snapshot();
   const cmd = game.params.command ? new Set(living(game).filter((t) => inCommand(game, t)).map((t) => t.id)) : null;
   const ev = resolveTurn(game, orders);
+  if (save && !net) {
+    // Against the CPU: keep the game as far as it has got, or forget it once it is over.
+    if (game.winner >= 0) { save = null; clearSave(localStorage); } else { save = withStage(save, orders, stats, game); writeSave(localStorage, save); }
+  }
   show = { before, beats: buildTimeline(before, ev, cmd), ev, cpuOrders: theirs, k: 0, t0: 0, started: false, replaying: false, bodies0: bodies,
     plans: [], cur: null, waiting: false, follow: true, view0: renderer.view() };
   select(-1);
@@ -1307,6 +1325,37 @@ form.addEventListener('submit', (e) => {
 function openSettingsSoon() { setTimeout(() => openSettings(settingsFor), 0); }
 
 $('start-new').addEventListener('click', () => { startDialog.close(); newGame(); });
+/** Show Continue on the start dialog only if there is a saved game. */
+const syncContinue = () => { $('start-continue').hidden = !readSave(localStorage); };
+$('start-continue').addEventListener('click', () => {
+  const saved = readSave(localStorage);
+  const prev = { game, bodies };
+  bodies = [];
+  const r = saved && restore(saved, (g, orders) => {
+    // The stage played again as it was, keeping what the board draws that the sim doesn't: where the fallen lie.
+    game = g; // snapshot() reads the game being replayed
+    const before = snapshot();
+    const cmd = g.params.command ? new Set(living(g).filter((t) => inCommand(g, t)).map((t) => t.id)) : null;
+    const beats = buildTimeline(before, resolveTurn(g, orders), cmd);
+    bodies = bodiesAfter(bodies, before, beats, beats.length - 1);
+  });
+  if (!saved || !r || r.game.winner >= 0) {
+    // Damaged, from before a rule change, or already over: forget it, and leave the menu board as it was.
+    game = prev.game;
+    bodies = prev.bodies;
+    clearSave(localStorage);
+    syncContinue();
+    return;
+  }
+  startDialog.close();
+  game = r.game;
+  cpu = r.cpu;
+  me = 0;
+  them = 1;
+  stats = r.stats;
+  save = saved;
+  enterGame(true);
+});
 $('start-online').addEventListener('click', () => detour(startDialog, () => openSettings('online')));
 $('start-join').addEventListener('click', () => { startDialog.close(); online.join(); });
 $('start-settings').addEventListener('click', () => detour(startDialog, () => openSettings('cpu')));
@@ -1368,7 +1417,7 @@ function backToMenu() {
   caption.hidden = true;
   hideOver();
   newGame(false);
-  if (!startDialog.open) startDialog.showModal();
+  if (!startDialog.open) { syncContinue(); startDialog.showModal(); }
 }
 
 /** @param {any} m */
@@ -1479,7 +1528,7 @@ function lobbyFrame() {
 // Start
 
 newGame(false);
-if (!online.fromQuery()) startDialog.showModal();
+if (!online.fromQuery()) { syncContinue(); startDialog.showModal(); }
 if (debug) createNetPanel(() => online.session?.stats() ?? null);
 requestAnimationFrame(frame);
 

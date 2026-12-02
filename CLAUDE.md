@@ -38,7 +38,7 @@ last two also need a relay: `node multiplayer/server.js`. Wooden Ships has
 `wooden-ships/tools/e2e-local.cjs` (a CPU game, steering, fire buttons) and
 `wooden-ships/tools/e2e-two-tab.cjs` (online between two tabs; with
 `RELAY=ws://127.0.0.1:8788`, through a relay).
-`wooden-ships/tools/e2e-desync.cjs` and `dot-swarm/tools/e2e-desync.cjs` force a desync between two tabs and check both end on OUT OF SYNC.
+`wooden-ships/tools/e2e-desync.cjs` and `dot-swarm/tools/e2e-desync.cjs` force a desync between two tabs and check both end on OUT OF SYNC; `outleap/tools/e2e-desync.cjs` does the same for a bad move from either side (Out of step).
 `wooden-ships/tools/sound-sampler.cjs <dir> [scene ...]` renders the
 synthesized sound (`src/audio.js`) offline to WAV and MP3 through the real
 code, for listening to sound changes (same server). `dot-swarm/tools/sound-sampler.cjs`

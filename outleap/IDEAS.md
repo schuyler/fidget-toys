@@ -72,12 +72,6 @@ so, since their numbers may not carry over.
   between the civs. Play still reaches only about 30% of hexes, and
   pickups from the rival's side are rare (0.2–0.3 a game). The Precursor
   sites under "The map" are aimed at what's left.
-- **Floor relics at your own settlement deliver themselves.** A relic
-  lying in one of your working settlements (dropped when a carrier and
-  its attacker wipe each other out there, or one you founded a
-  settlement on top of) would be delivered at the start of your turn.
-  Today a stack has to hold the hex through your rival's turn to pick
-  it up, like anywhere else.
 
 ## The core
 

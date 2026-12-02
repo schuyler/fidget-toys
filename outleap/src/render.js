@@ -147,8 +147,14 @@ export function createRenderer(canvas) {
   }
   function minZoom() {
     if (!game) return 0.3;
-    const span = (game.grid.R + 1) * SIZE * 2 * 0.9;
-    return Math.min(cw / span, ch / span) * 0.85;
+    // The whole galaxy, measured from its real extent, with a little room to spare.
+    const g = game.grid;
+    let x1 = 0, y1 = 0;
+    for (let i = 0; i < g.q.length; i++) {
+      const p = cellCenter(g, i, SIZE);
+      x1 = Math.max(x1, Math.abs(p.x)); y1 = Math.max(y1, Math.abs(p.y));
+    }
+    return Math.min(cw / (2 * x1 + SIZE * 4), (ch - TOP - BAR) / (2 * y1 + SIZE * 4)) * 0.9;
   }
 
   function pan(/** @type {number} */ dx, /** @type {number} */ dy) {
@@ -236,7 +242,7 @@ export function createRenderer(canvas) {
   /** Zoom out to the whole galaxy. */
   function overview() {
     if (!game) return;
-    tween = { x: 0, y: 0, z: minZoom() / 0.85 * 0.95, t0: performance.now(), dur: 500, from: { ...cam } };
+    tween = { x: 0, y: 0, z: minZoom() / 0.9, t0: performance.now(), dur: 500, from: { ...cam } };
     dirty = true;
   }
 

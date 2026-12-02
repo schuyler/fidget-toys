@@ -1,19 +1,25 @@
-// The sound workshop: plays each game's real synth (its audio.js) with a
-// copy of its PARAMS that the sliders change while it plays, draws what
-// comes out, and keeps named versions of a sound. Versions go to the
-// artifact's database when the page runs as a claude.ai artifact (so Claude
-// can read them and write its own), and to this browser's storage when it's
-// served from the repo. Presentation only; no game imports this.
+// The sound workshop. Two kinds of source:
+// - a game: its real synth (audio.js), playing from a copy of its PARAMS that
+//   the sliders change while it plays, and the sampler's scenes;
+// - a palette: sounds written as data (synth/patch.js), made here from
+//   layers, with scenes of your own for hearing them together.
+// It draws what comes out, and keeps named versions of a sound. Versions and
+// palettes go to the artifact's database when the page runs as a claude.ai
+// artifact (so Claude can read them and write its own), and to this
+// browser's storage when it's served from the repo. Presentation only; no
+// game imports this.
 
 import { GAMES } from './games.js';
 import { clone, diff, apply, rangeFor, leaves, getPath, setPath } from '../params.js';
+import { createCore } from '../core.js';
+import { createPatchPlayer, newSound, newLayer, convertLayer, soundLength, RANGES, FIELDS, WAVES, COLORS, FILTERS } from '../patch.js';
 
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
-const WAVES = ['sine', 'triangle', 'square', 'sawtooth'];
 const PLAY_ICON = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z"/></svg>';
 const STOP_ICON = '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="2.5" width="9" height="9" rx="1"/></svg>';
+const OPTIONS = { wave: WAVES, color: COLORS, filter: FILTERS };
 
-/** @param {string} s */
+/** @param {unknown} s */
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const local = {
   /** @param {string} k */
@@ -21,29 +27,67 @@ const local = {
   /** @param {string} k @param {unknown} v */
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
 };
+/** A name usable as a key and in a path: letters, digits, dashes. @param {string} s */
+const slug = (s) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+
+// --- Sources: games and palettes ------------------------------------------------
+/**
+ * @typedef {import('../patch.js').Palette & { id: string }} StoredPalette
+ * @typedef {import('./games.js').Game & { palette?: StoredPalette }} Source
+ */
+/** @type {Record<string, StoredPalette>} */
+let palettes = {};
+const panArg = { name: 'pan', min: -1, max: 1, step: 0.05, value: 0 };
+const levelArg = { name: 'level', min: 0, max: 2, step: 0.05, value: 1 };
+
+/** A palette as a source: its sounds are its keys, played through a patch player. @param {StoredPalette} p @returns {Source} */
+function paletteSource(p) {
+  return {
+    id: `palette:${p.id}`,
+    name: p.name,
+    palette: p,
+    volume: 0.7,
+    PARAMS: null,
+    createSynth: (ctx, out, P) => {
+      const player = createPatchPlayer(createCore(ctx, out));
+      return { play: (/** @type {string} */ name, /** @type {any} */ a) => { if (P[name]) player.play(P[name], a); } };
+    },
+    get sounds() {
+      return Object.keys(p.sounds).map((name) => ({ name, params: name, args: [panArg, levelArg], play: (/** @type {any} */ s, /** @type {any} */ a) => s.play(name, a) }));
+    },
+  };
+}
+const isPalette = () => !!game.palette;
 
 // --- State ------------------------------------------------------------------
 const remembered = local.get('sound-workshop-view') ?? {};
+/** @type {Source} */
 let game = GAMES.find((g) => g.id === remembered.game) ?? GAMES[0];
-/** The live numbers the synth reads; the sliders change these. */
+/** The live numbers the synth reads; the sliders change these. For a palette, its sounds. */
 let P = clone(game.PARAMS);
 /** A second copy, for playing a saved version without loading it. */
 let PA = clone(game.PARAMS);
-/** The selected sound's name, or 'bed'. */
-let selected = remembered.sound ?? game.sounds[0].name;
-/** @type {Record<string, Record<string, number>>} game inputs per sound, per game */
+/** The selected item: a sound's name, 'bed', or 'scene:<name>'. */
+let selected = remembered.sound ?? game.sounds[0]?.name ?? '';
+/** @type {Record<string, Record<string, number>>} game inputs per sound, per source */
 const argValues = {};
 let replay = remembered.replay ?? true;
+let touched = false; // the viewer has chosen something since the page opened
 
 /** @type {AudioContext|null} */ let ctx = null;
 /** @type {AnalyserNode|null} */ let analyser = null;
 /** @type {any} */ let synth = null;
 /** @type {any} */ let audition = null;
 let bedOn = false, bedAt = -1;
+/** @type {{ name: string, start: number, events: any[][], secs: number, bed?: (t: number) => object } | null} */
+let running = null;
 
+const sceneName = () => (selected.startsWith('scene:') ? selected.slice(6) : null);
 const item = () => (selected === 'bed' && game.bed ? game.bed : game.sounds.find((s) => s.name === selected) ?? game.sounds[0]);
 /** The PARAMS key a sound reads, or null. @param {any} s */
-const keyOf = (s) => (s === game.bed ? 'bed' : s.params === undefined ? (s.name in game.PARAMS ? s.name : null) : s.params);
+const keyOf = (s) => (!s ? null : s === game.bed ? 'bed' : s.params === undefined ? (s.name in game.PARAMS ? s.name : null) : s.params);
+/** Whether a sound differs from the game's own values (never, for a palette). @param {string|null} k */
+const changedKey = (k) => !!k && !isPalette() && diff(game.PARAMS[k], P[k]) !== undefined;
 /** @param {any} s */
 function argsOf(s) {
   const k = `${game.id}/${s.name}`;
@@ -54,6 +98,7 @@ function remember() { local.set('sound-workshop-view', { game: game.id, sound: s
 let draftTimer = 0;
 let flushDraft = () => {};
 function saveDraft() {
+  if (isPalette()) { savePaletteSoon(); return; }
   // taken now: by the time the timer fires, the page may be on another game
   const g = game, cur = P;
   clearTimeout(draftTimer);
@@ -78,21 +123,51 @@ async function ensureAudio() {
 }
 function closeAudio() {
   bedOn = false;
+  running = null;
   if (ctx) ctx.close();
   ctx = analyser = synth = audition = null;
 }
 /** @param {any} s @param {any} [using] */
 async function play(s, using) {
+  if (!s) return;
   await ensureAudio();
   if (s === game.bed) { bedOn = !bedOn; renderEditor(); renderSounds(); return; }
   s.play(using ?? synth, argsOf(s));
 }
-function tickBed() {
-  if (ctx && synth && game.bed && ctx.currentTime - bedAt >= 0.05) {
-    bedAt = ctx.currentTime;
-    const a = argsOf(game.bed);
-    synth.bed(game.bed.state(bedOn ? a : { ...a, level: 0 }));
+
+// --- Scenes -------------------------------------------------------------------
+/** The scenes of the current source, as { name: { secs, events, bed? } }. */
+function scenesOf() {
+  if (game.palette) return Object.fromEntries((game.palette.scenes ?? []).map((sc) => [sc.name, sc]));
+  return game.scenes ?? {};
+}
+/** @param {string} name */
+async function toggleScene(name) {
+  if (running?.name === name) { running = null; renderSounds(); renderEditor(); return; }
+  const sc = scenesOf()[name];
+  if (!sc) return;
+  await ensureAudio();
+  if (!ctx) return;
+  const events = sc.events.slice().sort((a, b) => a[0] - b[0]);
+  running = { name, start: ctx.currentTime + 0.05, events, secs: sc.secs, bed: /** @type {any} */ (sc).bed };
+  renderSounds(); renderEditor();
+}
+function tickScene() {
+  if (!running || !ctx || !synth) return;
+  const t = ctx.currentTime - running.start;
+  while (running.events.length && running.events[0][0] <= t) {
+    const [, ev, ...args] = /** @type {any[]} */ (running.events.shift());
+    if (game.palette) synth.play(ev, {});
+    else if (typeof synth[ev] === 'function') synth[ev](...args);
   }
+  if (t > running.secs) { running = null; renderSounds(); renderEditor(); }
+}
+function tickBed() {
+  if (!(ctx && synth && game.bed && ctx.currentTime - bedAt >= 0.05)) return;
+  bedAt = ctx.currentTime;
+  if (running?.bed) { synth.bed(running.bed(Math.max(0, ctx.currentTime - running.start))); return; }
+  const a = argsOf(game.bed);
+  synth.bed(game.bed.state(bedOn ? a : { ...a, level: 0 }));
 }
 
 // --- Spectrogram ------------------------------------------------------------
@@ -159,63 +234,94 @@ function drawSpec() {
   }
 }
 function frame() {
+  tickScene();
   tickBed();
   drawSpec();
   requestAnimationFrame(frame);
 }
 
-// --- Games and sounds ---------------------------------------------------------
+// --- Choosing a source ------------------------------------------------------------
 function renderGames() {
-  $('games').innerHTML = GAMES.map((g) => `<button type="button" data-g="${g.id}" aria-pressed="${g === game}">${esc(g.name)}</button>`).join('');
+  const all = [...GAMES, ...Object.values(palettes).sort((a, b) => a.name.localeCompare(b.name)).map(paletteSource)];
+  $('games').innerHTML = all.map((g) => `<button type="button" data-g="${esc(g.id)}" aria-pressed="${g.id === game.id}"${g.palette ? ' class="pal"' : ''}>${esc(g.name)}</button>`).join('')
+    + '<button type="button" data-g="new" class="add">+ Palette</button>';
 }
 $('games').addEventListener('click', (e) => {
   const b = /** @type {HTMLElement} */ (e.target).closest('button');
-  const next = GAMES.find((g) => g.id === b?.dataset.g);
-  if (!next || next === game) return;
+  if (!b) return;
+  touched = true;
+  if (b.dataset.g === 'new') { createPalette(); return; }
+  if (b.dataset.g === game.id) return;
+  const id = b.dataset.g ?? '';
+  const next = id.startsWith('palette:') ? (palettes[id.slice(8)] && paletteSource(palettes[id.slice(8)])) : GAMES.find((g) => g.id === id);
+  if (!next) return;
   closeAudio();
   switchGame(next);
 });
-/** @param {import('./games.js').Game} next */
+/** @param {Source} next */
 function switchGame(next) {
   flushDraft();
+  flushPalette();
   game = next;
-  P = clone(game.PARAMS);
-  PA = clone(game.PARAMS);
-  const draft = local.get(`sound-workshop-draft-${game.id}`);
-  if (draft) apply(P, draft);
-  if (!(selected === 'bed' && game.bed) && !game.sounds.some((s) => s.name === selected)) selected = game.sounds[0].name;
+  if (game.palette) {
+    P = game.palette.sounds;
+    PA = {};
+  } else {
+    P = clone(game.PARAMS);
+    PA = clone(game.PARAMS);
+    const draft = local.get(`sound-workshop-draft-${game.id}`);
+    if (draft) apply(P, draft);
+  }
+  if (!validSelection()) selected = game.sounds[0]?.name ?? (Object.keys(scenesOf())[0] ? `scene:${Object.keys(scenesOf())[0]}` : '');
   remember();
-  renderGames(); renderSounds(); renderEditor(); renderVersions();
+  renderAll();
 }
+function validSelection() {
+  const sc = sceneName();
+  if (sc !== null) return sc in scenesOf();
+  return (selected === 'bed' && !!game.bed) || game.sounds.some((s) => s.name === selected);
+}
+function renderAll() { renderGames(); renderPaletteBar(); renderSounds(); renderEditor(); renderVersions(); }
+
+// --- Sound and scene lists ------------------------------------------------------
 function renderSounds() {
   const all = [...game.sounds, ...(game.bed ? [game.bed] : [])];
-  $('sounds').innerHTML = all.map((s) => {
-    const k = keyOf(s);
-    const changed = k && diff(game.PARAMS[k], P[k]) !== undefined;
-    const on = s === game.bed && bedOn;
-    return `<div class="snd${changed ? ' changed' : ''}" role="option" tabindex="0" aria-selected="${s.name === selected}" data-s="${s.name}">
-      <span>${esc(s.name)}</span><i class="dot" title="changed"></i>
-      <button type="button" class="play${on ? ' on' : ''}" data-play="${s.name}" aria-label="${on ? 'Stop' : 'Play'} ${esc(s.name)}">${on ? STOP_ICON : PLAY_ICON}</button></div>`;
-  }).join('');
+  const row = (/** @type {string} */ id, /** @type {string} */ label, /** @type {boolean} */ changed, /** @type {boolean} */ on) => `
+    <div class="snd${changed ? ' changed' : ''}" role="option" tabindex="0" aria-selected="${id === selected}" data-s="${esc(id)}">
+      <span>${esc(label)}</span><i class="dot" title="changed"></i>
+      <button type="button" class="play${on ? ' on' : ''}" data-play aria-label="${on ? 'Stop' : 'Play'} ${esc(label)}">${on ? STOP_ICON : PLAY_ICON}</button></div>`;
+  $('sounds').innerHTML = all.map((s) => row(s.name, s.name, changedKey(keyOf(s)), s === game.bed && bedOn)).join('')
+    + (isPalette() ? '<button type="button" class="btn add" id="newSound">+ Sound</button>' : '');
+  const scenes = Object.keys(scenesOf());
+  $('scenes').innerHTML = scenes.map((n) => row(`scene:${n}`, n, false, running?.name === n)).join('')
+    + (isPalette() ? '<button type="button" class="btn add" id="newScene">+ Scene</button>' : '')
+    + (!scenes.length && !isPalette() ? '<p class="empty">No scenes.</p>' : '');
 }
-$('sounds').addEventListener('click', (e) => {
-  const t = /** @type {HTMLElement} */ (e.target);
-  const row = t.closest('.snd');
-  if (!(row instanceof HTMLElement)) return;
-  const name = row.dataset.s ?? '';
-  const s = name === 'bed' && game.bed ? game.bed : game.sounds.find((x) => x.name === name);
-  if (name !== selected) { selected = name; remember(); renderSounds(); renderEditor(); renderVersions(); }
-  if (t.closest('[data-play]') && s) play(s);
-});
-$('sounds').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && e.target instanceof HTMLElement && e.target.classList.contains('snd')) e.target.click();
-});
+for (const list of ['sounds', 'scenes']) {
+  $(list).addEventListener('click', (e) => {
+    const t = /** @type {HTMLElement} */ (e.target);
+    if (t.id === 'newSound') { addSound(); return; }
+    if (t.id === 'newScene') { addScene(); return; }
+    const row = t.closest('.snd');
+    if (!(row instanceof HTMLElement)) return;
+    touched = true;
+    const id = row.dataset.s ?? '';
+    if (id !== selected) { selected = id; remember(); renderSounds(); renderEditor(); renderVersions(); }
+    if (!t.closest('[data-play]')) return;
+    if (id.startsWith('scene:')) toggleScene(id.slice(6));
+    else play(id === 'bed' && game.bed ? game.bed : game.sounds.find((x) => x.name === id));
+  });
+  $(list).addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target instanceof HTMLElement && e.target.classList.contains('snd')) e.target.click();
+  });
+}
 
-// --- The editor ---------------------------------------------------------------
-/** Slider position (0–1000) for a value, and back. @param {ReturnType<typeof rangeFor>} r */
+// --- Controls -------------------------------------------------------------------
+/** Slider position (0–1000) for a value, and back. @param {{min:number,max:number,log?:boolean}} r */
 const toPos = (r, /** @type {number} */ v) => (r.log ? (Math.log(v / r.min) / Math.log(r.max / r.min)) * 1000 : v);
 const fromPos = (r, /** @type {number} */ p) => (r.log ? r.min * (r.max / r.min) ** (p / 1000) : p);
-// --- Melodies: notes as semitone steps from the root ------------------------
+
+// a phrase's notes are picked by interval from the root
 const INTERVALS = ['root', 'min 2nd', 'maj 2nd', 'min 3rd', 'maj 3rd', '4th', 'tritone', '5th', 'min 6th', 'maj 6th', 'min 7th', 'maj 7th',
   'octave', 'min 9th', 'maj 9th', 'min 10th', 'maj 10th', '11th', 'aug 11th', '12th', 'min 13th', 'maj 13th', 'min 14th', 'maj 14th', '2 octaves'];
 const STEP_MIN = -12, STEP_MAX = 24;
@@ -225,30 +331,41 @@ const stepOf = (r) => Math.round(12 * Math.log2(r));
 const stepLabel = (n) => (n >= 0 ? INTERVALS[n] : `${INTERVALS[-n]} below`);
 /** The ratio for a step, keeping the game's own value when it rounds to the same step. @param {number} n @param {number|undefined} base */
 const ratioOf = (n, base) => (typeof base === 'number' && stepOf(base) === n ? base : 2 ** (n / 12));
-/** @param {string} path a dotted path to one note, e.g. capture.notes.2 */
-const isMelody = (path) => (game.melodies ?? []).includes(path.replace(/\.\d+$/, ''));
+/** A game's melody note (a ratio), from games.js. @param {string} path a dotted path to one note */
+const isMelody = (path) => !isPalette() && (game.melodies ?? []).includes(path.replace(/\.\d+$/, ''));
+/** A palette's melody note (semitones). @param {string} path */
+const isSemis = (path) => isPalette() && /\.notes\.\d+$/.test(path);
 /** @param {number} r */
 const ratioText = (r) => `×${Number(r.toFixed(3))}`;
-
 /** Rounds a log slider's value to three significant figures. @param {number} v */
 const tidy = (v) => Number(v.toPrecision(3));
+/** @param {number} n */
+const intervalOptions = (n) => {
+  const opts = [];
+  for (let i = Math.min(STEP_MIN, n); i <= Math.max(STEP_MAX, n); i++) opts.push(`<option value="${i}"${i === n ? ' selected' : ''}>${stepLabel(i)}</option>`);
+  return opts.join('');
+};
 
 /**
- * One control row. `path` is a dotted path into `tree`; `base` is the default.
- * @param {string} path @param {string} label @param {any} v @param {any} base @param {{min:number,max:number,step:number,log?:boolean}|null} [r]
+ * One control row. `path` is a dotted path into P (or `@name` for a game input);
+ * `base` is the game's value (undefined for inputs and palettes).
+ * @param {string} path @param {string} label @param {any} v @param {any} base
+ * @param {{min:number,max:number,step:number,log?:boolean}|null} [r] @param {string} [extra] a button at the row's end
  */
-function rowHtml(path, label, v, base, r) {
+function rowHtml(path, label, v, base, r, extra) {
   const changed = base !== undefined && JSON.stringify(base) !== JSON.stringify(v);
   const id = `p-${path.replace(/\W/g, '-')}`;
+  const key = path.split('.').pop() ?? '';
   let control;
   if (typeof v === 'number' && isMelody(path)) {
-    const now = stepOf(v);
-    const opts = [];
-    for (let n = Math.min(STEP_MIN, now); n <= Math.max(STEP_MAX, now); n++) opts.push(`<option value="${n}"${n === now ? ' selected' : ''}>${stepLabel(n)}</option>`);
-    control = `<select id="${id}" data-melody="${esc(path)}">${opts.join('')}</select><span class="ratio" data-ratio>${ratioText(v)}</span>`;
+    control = `<select id="${id}" data-melody="${esc(path)}">${intervalOptions(stepOf(v))}</select><span class="ratio" data-ratio>${ratioText(v)}</span>`;
+  } else if (typeof v === 'number' && isSemis(path)) {
+    control = `<select id="${id}" data-semis="${esc(path)}">${intervalOptions(Math.round(v))}</select><span></span>`;
+  } else if (typeof v === 'boolean') {
+    control = `<input type="checkbox" id="${id}" data-bool="${esc(path)}"${v ? ' checked' : ''}><span></span>`;
   } else if (typeof v === 'string') {
-    const opts = WAVES.includes(v) ? WAVES : [v];
-    control = `<select id="${id}" data-path="${esc(path)}">${opts.map((o) => `<option${o === v ? ' selected' : ''}>${o}</option>`).join('')}</select><span></span>`;
+    const opts = /** @type {Record<string, string[]>} */ (OPTIONS)[key] ?? (WAVES.includes(v) ? WAVES : [v]);
+    control = `<select id="${id}" data-path="${esc(path)}">${opts.map((o) => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select><span></span>`;
   } else {
     const rr = r ?? rangeFor(label, typeof base === 'number' ? base : v);
     const lo = Math.min(rr.min, v), hi = Math.max(rr.max, v);
@@ -257,23 +374,24 @@ function rowHtml(path, label, v, base, r) {
       min="${rr.log ? 0 : lo}" max="${rr.log ? 1000 : hi}" step="${rr.log ? 1 : rr.step || 'any'}" value="${toPos(range, v)}">
       <input type="number" data-num="${esc(path)}" step="any" value="${v}" aria-label="${esc(label)} value">`;
   }
-  return `<div class="row${changed ? ' changed' : ''}" data-row="${esc(path)}"><label for="${id}">${esc(label)}</label>${control}
-    <button type="button" class="reset" data-reset="${esc(path)}" title="Back to the game's value" aria-label="Reset ${esc(label)}">↺</button></div>`;
+  const end = extra ?? `<button type="button" class="reset" data-reset="${esc(path)}" title="Back to the game's value" aria-label="Reset ${esc(label)}">↺</button>`;
+  return `<div class="row${changed ? ' changed' : ''}" data-row="${esc(path)}"><label for="${id}">${esc(label)}</label>${control}${end}</div>`;
 }
 
+// --- The editor -------------------------------------------------------------------
 function renderEditor() {
+  const sc = sceneName();
+  if (sc !== null) { renderSceneEditor(sc); return; }
+  if (isPalette()) { renderPatchEditor(); return; }
   const s = item();
+  if (!s) { $('editor').innerHTML = ''; return; }
   const k = keyOf(s);
   const isBed = s === game.bed;
-  const changed = k && diff(game.PARAMS[k], P[k]) !== undefined;
   let html = `<div class="bar"><h2>${esc(s.name)}</h2>
     <button type="button" class="btn primary" id="go">${isBed ? (bedOn ? 'Stop' : 'Start') : 'Play'}</button>
     ${isBed ? '' : `<label class="chk"><input type="checkbox" id="replay"${replay ? ' checked' : ''}> Play on release</label>`}
-    <button type="button" class="btn" id="resetAll"${changed ? '' : ' disabled'}>Reset sound</button></div>`;
-  if (s.args?.length) {
-    const a = argsOf(s);
-    html += `<div class="group inputs"><h3>${isBed ? 'Sea state' : 'Game inputs'}</h3>${s.args.map((/** @type {any} */ x) => rowHtml(`@${x.name}`, x.name, a[x.name], undefined, x)).join('')}</div>`;
-  }
+    <button type="button" class="btn" id="resetAll"${changedKey(k) ? '' : ' disabled'}>Reset sound</button></div>`;
+  html += inputsHtml(s, isBed ? 'Sea state' : 'Game inputs');
   if (!k) {
     html += '<p class="empty">This sound has no parameters yet: its numbers are still in the code.</p>';
   } else {
@@ -295,6 +413,88 @@ function renderEditor() {
   }
   $('editor').innerHTML = html;
 }
+/** @param {any} s @param {string} title */
+function inputsHtml(s, title) {
+  if (!s.args?.length) return '';
+  const a = argsOf(s);
+  return `<div class="group inputs"><h3>${esc(title)}</h3>${s.args.map((/** @type {any} */ x) => rowHtml(`@${x.name}`, x.name, a[x.name], undefined, x, '<span></span>')).join('')}</div>`;
+}
+
+/** What a layer's fields are called on screen, by kind. */
+const LABELS = {
+  tone: { f0: 'pitch', f1: 'glide to', every: 'note gap', at: 'start', vol: 'level', jitterPitch: 'random pitch', jitterVol: 'random level', jitterAt: 'random delay' },
+  noise: { color: 'noise', f0: 'filter', f1: 'sweep to', q: 'resonance', rate: 'speed', at: 'start', vol: 'level', jitterPitch: 'random pitch', jitterVol: 'random level', jitterAt: 'random delay' },
+};
+/** A palette sound: its own level, pan and echo, then each layer. */
+function renderPatchEditor() {
+  const s = item();
+  if (!s) {
+    $('editor').innerHTML = '<p class="empty">This palette has no sounds yet.</p>';
+    return;
+  }
+  const name = s.name;
+  /** @type {import('../patch.js').PatchSound} */
+  const snd = P[name];
+  const none = '<span></span>';
+  let html = `<div class="bar"><input class="title" id="rename" value="${esc(name)}" aria-label="Sound name" maxlength="40">
+    <button type="button" class="btn primary" id="go">Play</button>
+    <label class="chk"><input type="checkbox" id="replay"${replay ? ' checked' : ''}> Play on release</label>
+    <button type="button" class="btn" id="dupSound">Duplicate</button>
+    <button type="button" class="btn" id="delSound">Delete</button></div>
+    <p class="note len">${soundLength(snd).toFixed(2)} s</p>`;
+  html += inputsHtml(s, 'Game inputs');
+  html += `<div class="group"><h3>Sound</h3>${['level', 'pan', 'echo'].map((k) => rowHtml(`${name}.${k}`, k, snd[/** @type {'level'} */ (k)], undefined, RANGES[k], none)).join('')}</div>`;
+  snd.layers.forEach((l, i) => {
+    const at = `${name}.layers.${i}`;
+    const rows = FIELDS[l.kind].map((k) => {
+      const v = /** @type {any} */ (l)[k];
+      if (k === 'notes') {
+        const notes = /** @type {number[]} */ (v ?? []);
+        const noteRows = notes.map((n, j) => rowHtml(`${at}.notes.${j}`, `note ${j + 1}`, n, undefined, null,
+          `<button type="button" class="reset show" data-delnote="${esc(`${at}.notes.${j}`)}" aria-label="Remove note ${j + 1}">×</button>`)).join('');
+        return `${noteRows}<div class="row"><span></span><button type="button" class="btn small" data-addnote="${esc(at)}">+ Note</button><span></span><span></span></div>`;
+      }
+      if (k === 'every' && !l.notes?.length) return '';
+      const label = /** @type {Record<string, string>} */ (LABELS[l.kind])[k] ?? k;
+      return v === undefined ? '' : rowHtml(`${at}.${k}`, label, v, undefined, RANGES[k] ?? null, none);
+    }).join('');
+    html += `<div class="group layer"><div class="lhead"><select data-kind="${i}" aria-label="Layer ${i + 1} kind"><option${l.kind === 'tone' ? ' selected' : ''} value="tone">Tone</option><option${l.kind === 'noise' ? ' selected' : ''} value="noise">Noise</option></select>
+      <span class="grow"></span>
+      <button type="button" class="btn small" data-layer="up" data-i="${i}"${i ? '' : ' disabled'} aria-label="Move layer ${i + 1} up">↑</button>
+      <button type="button" class="btn small" data-layer="dup" data-i="${i}">Duplicate</button>
+      <button type="button" class="btn small" data-layer="del" data-i="${i}"${snd.layers.length > 1 ? '' : ' disabled'}>Remove</button></div>${rows}</div>`;
+  });
+  html += '<div class="bar"><button type="button" class="btn" data-addlayer="tone">+ Tone layer</button><button type="button" class="btn" data-addlayer="noise">+ Noise layer</button></div>';
+  $('editor').innerHTML = html;
+}
+
+/** A scene: the sampler's (read-only) for a game, or an editable timeline for a palette. @param {string} name */
+function renderSceneEditor(name) {
+  const sc = scenesOf()[name];
+  if (!sc) { $('editor').innerHTML = ''; return; }
+  const on = running?.name === name;
+  let html;
+  if (!isPalette()) {
+    const fmt = (/** @type {any[]} */ e) => `<tr><td>${e[0].toFixed(2)} s</td><td>${esc(e[1])}</td><td>${esc(e.slice(2).join(', '))}</td></tr>`;
+    const known = sc.events.filter((e) => game.sounds.some((s) => s.name === e[1]) || ['setSail', 'shift'].includes(e[1]));
+    html = `<div class="bar"><h2>${esc(name)}</h2><button type="button" class="btn primary" id="sceneGo">${on ? 'Stop' : 'Play'}</button></div>
+      <p class="note">${sc.secs} s${/** @type {any} */ (sc).bed ? ', with the bed following the scene' : ''}. Your slider changes play in it.</p>
+      ${known.length ? `<div class="scroll"><table class="events"><thead><tr><th>At</th><th>Sound</th><th>Inputs</th></tr></thead><tbody>${known.map(fmt).join('')}</tbody></table></div>` : '<p class="empty">The bed alone.</p>'}`;
+  } else {
+    const names = Object.keys(P);
+    const events = /** @type {[number, string][]} */ (sc.events);
+    html = `<div class="bar"><input class="title" id="renameScene" value="${esc(name)}" aria-label="Scene name" maxlength="40">
+      <button type="button" class="btn primary" id="sceneGo">${on ? 'Stop' : 'Play'}</button>
+      <button type="button" class="btn" id="delScene">Delete</button></div>
+      <div class="group"><div class="row"><label for="sceneSecs">length</label><input type="number" id="sceneSecs" min="0.5" max="120" step="0.5" value="${sc.secs}"><span>s</span><span></span></div></div>
+      <div class="group"><h3>Events</h3>${events.map(([t, s], i) => `<div class="row ev">
+        <input type="number" data-evt="${i}" min="0" step="0.05" value="${t}" aria-label="Event ${i + 1} time">
+        <select data-evs="${i}" aria-label="Event ${i + 1} sound">${names.map((n) => `<option${n === s ? ' selected' : ''}>${esc(n)}</option>`).join('')}${names.includes(s) ? '' : `<option selected>${esc(s)}</option>`}</select>
+        <span></span><button type="button" class="reset show" data-delev="${i}" aria-label="Remove event ${i + 1}">×</button></div>`).join('')}
+        <div class="row"><span></span><button type="button" class="btn small" id="addEvent"${names.length ? '' : ' disabled'}>+ Event</button><span></span><span></span></div></div>`;
+  }
+  $('editor').innerHTML = html;
+}
 
 /** Sets one value from a control, and refreshes that row. @param {string} path @param {any} v */
 function setValue(path, v) {
@@ -306,19 +506,23 @@ function setValue(path, v) {
   }
   const row = $('editor').querySelector(`[data-row="${CSS.escape(path)}"]`);
   if (!row) return;
-  const base = path.startsWith('@') ? undefined : getPath(game.PARAMS, path);
+  const base = path.startsWith('@') || isPalette() ? undefined : getPath(game.PARAMS, path);
   row.classList.toggle('changed', base !== undefined && JSON.stringify(base) !== JSON.stringify(v));
   const ratio = row.querySelector('[data-ratio]');
   if (ratio && typeof v === 'number') ratio.textContent = ratioText(v);
-  const mel = /** @type {HTMLSelectElement|null} */ (row.querySelector('[data-melody]'));
-  if (mel && typeof v === 'number') mel.value = String(stepOf(v));
   const num = /** @type {HTMLInputElement|null} */ (row.querySelector('[data-num]'));
   if (num && document.activeElement !== num) num.value = String(v);
   const rng = /** @type {HTMLInputElement|null} */ (row.querySelector('input[type=range]'));
   if (rng && document.activeElement !== rng) rng.value = String(toPos(JSON.parse(rng.dataset.r ?? '{}'), v));
+  if (isPalette()) {
+    const len = $('editor').querySelector('.len');
+    if (len && P[selected]) len.textContent = `${soundLength(P[selected]).toFixed(2)} s`;
+    return;
+  }
   const k = keyOf(item());
-  /** @type {HTMLButtonElement} */ ($('resetAll')).disabled = !(k && diff(game.PARAMS[k], P[k]) !== undefined);
-  $('sounds').querySelector(`[data-s="${CSS.escape(selected)}"]`)?.classList.toggle('changed', !!(k && diff(game.PARAMS[k], P[k]) !== undefined));
+  const reset = /** @type {HTMLButtonElement|null} */ (document.getElementById('resetAll'));
+  if (reset) reset.disabled = !changedKey(k);
+  $('sounds').querySelector(`[data-s="${CSS.escape(selected)}"]`)?.classList.toggle('changed', changedKey(k));
 }
 $('editor').addEventListener('input', (e) => {
   const t = /** @type {HTMLInputElement} */ (e.target);
@@ -329,23 +533,40 @@ $('editor').addEventListener('input', (e) => {
   } else if (t.dataset.num !== undefined && t.value !== '' && Number.isFinite(Number(t.value))) {
     setValue(t.dataset.num, Number(t.value));
   } else if (t.dataset.melody !== undefined) {
-    const path = t.dataset.melody;
-    setValue(path, ratioOf(Number(t.value), getPath(game.PARAMS, path)));
-  } else if (t.tagName === 'SELECT') {
-    setValue(t.dataset.path ?? '', t.value);
+    setValue(t.dataset.melody, ratioOf(Number(t.value), getPath(game.PARAMS, t.dataset.melody)));
+  } else if (t.dataset.semis !== undefined) {
+    setValue(t.dataset.semis, Number(t.value));
+  } else if (t.dataset.bool !== undefined) {
+    setValue(t.dataset.bool, t.checked);
+  } else if (t.dataset.kind !== undefined) {
+    const snd = P[selected], i = Number(t.dataset.kind);
+    snd.layers[i] = convertLayer(snd.layers[i], /** @type {'tone'|'noise'} */ (t.value));
+    saveDraft(); renderEditor();
+  } else if (t.dataset.evt !== undefined && t.value !== '' && Number.isFinite(Number(t.value))) {
+    sceneOfPalette().events[Number(t.dataset.evt)][0] = Math.max(0, Number(t.value)); savePaletteSoon();
+  } else if (t.dataset.evs !== undefined) {
+    sceneOfPalette().events[Number(t.dataset.evs)][1] = t.value; savePaletteSoon();
+  } else if (t.id === 'sceneSecs' && Number(t.value) > 0) {
+    sceneOfPalette().secs = Number(t.value); savePaletteSoon();
+  } else if (t.tagName === 'SELECT' && t.dataset.path !== undefined) {
+    setValue(t.dataset.path, t.value);
   } else if (t.id === 'replay') {
     replay = t.checked; remember();
   }
 });
 $('editor').addEventListener('change', (e) => {
-  const t = /** @type {HTMLElement} */ (e.target);
-  if (t.id !== 'replay' && replay && item() !== game.bed) play(item());
+  const t = /** @type {HTMLInputElement} */ (e.target);
+  if (t.id === 'rename') { renameSound(t.value); return; }
+  if (t.id === 'renameScene') { renameScene(t.value); return; }
+  if (sceneName() !== null || ['replay'].includes(t.id)) return;
+  if (replay && item() !== game.bed) play(item());
 });
 $('editor').addEventListener('click', (e) => {
   const t = /** @type {HTMLElement} */ (e.target);
   if (t.id === 'go') play(item());
+  if (t.id === 'sceneGo') toggleScene(sceneName() ?? '');
   const reset = t.closest('[data-reset]');
-  if (reset instanceof HTMLElement) {
+  if (reset instanceof HTMLElement && !isPalette()) {
     const path = reset.dataset.reset ?? '';
     if (!path.startsWith('@')) { setValue(path, clone(getPath(game.PARAMS, path))); renderEditor(); }
   }
@@ -353,46 +574,280 @@ $('editor').addEventListener('click', (e) => {
     const k = keyOf(item());
     if (k) { P[k] = clone(game.PARAMS[k]); saveDraft(); renderEditor(); renderSounds(); }
   }
+  // palette sounds
+  const snd = isPalette() ? P[selected] : null;
+  if (snd) {
+    if (t.dataset.addlayer) { snd.layers.push(newLayer(/** @type {'tone'|'noise'} */ (t.dataset.addlayer))); saveDraft(); renderEditor(); }
+    if (t.dataset.layer) {
+      const i = Number(t.dataset.i);
+      if (t.dataset.layer === 'up' && i > 0) [snd.layers[i - 1], snd.layers[i]] = [snd.layers[i], snd.layers[i - 1]];
+      if (t.dataset.layer === 'dup') snd.layers.splice(i + 1, 0, clone(snd.layers[i]));
+      if (t.dataset.layer === 'del' && snd.layers.length > 1) snd.layers.splice(i, 1);
+      saveDraft(); renderEditor();
+    }
+    if (t.dataset.addnote) {
+      const l = getPath(P, t.dataset.addnote);
+      l.notes = [...(l.notes ?? []), l.notes?.length ? l.notes[l.notes.length - 1] : 0];
+      saveDraft(); renderEditor();
+    }
+    if (t.dataset.delnote) {
+      const path = t.dataset.delnote, j = Number(path.split('.').pop());
+      getPath(P, path.replace(/\.\d+$/, '')).splice(j, 1);
+      saveDraft(); renderEditor();
+    }
+    if (t.id === 'dupSound') addSound(clone(snd), selected);
+    if (t.id === 'delSound') armed(t, () => deleteSound(selected));
+  }
+  // palette scenes
+  if (isPalette() && sceneName() !== null) {
+    const sc = sceneOfPalette();
+    if (t.id === 'addEvent') {
+      const last = sc.events[sc.events.length - 1];
+      sc.events.push([last ? Number((last[0] + 0.5).toFixed(2)) : 0.2, last?.[1] ?? Object.keys(P)[0]]);
+      savePaletteSoon(); renderEditor();
+    }
+    if (t.dataset.delev !== undefined) { sc.events.splice(Number(t.dataset.delev), 1); savePaletteSoon(); renderEditor(); }
+    if (t.id === 'delScene') armed(t, () => deleteScene(sceneName() ?? ''));
+  }
 });
 document.addEventListener('keydown', (e) => {
   const tag = /** @type {HTMLElement} */ (e.target).tagName;
-  if (e.key === ' ' && !['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(tag)) { e.preventDefault(); play(item()); }
+  if (e.key === ' ' && !['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(tag)) {
+    e.preventDefault();
+    const sc = sceneName();
+    if (sc !== null) toggleScene(sc); else play(item());
+  }
 });
+/** The page can't use confirm(): a second click within three seconds goes ahead. @param {HTMLElement} b @param {() => void} f */
+function armed(b, f) {
+  if (b.dataset.armed) { f(); return; }
+  const was = b.textContent;
+  b.dataset.armed = '1'; b.textContent = 'Sure?';
+  setTimeout(() => { delete b.dataset.armed; b.textContent = was; }, 3000);
+}
+
+// --- Palettes -----------------------------------------------------------------------
+/** A name not yet used among `taken`. @param {string} base @param {string[]} taken */
+function freeName(base, taken) {
+  let n = slug(base) || 'sound', i = 2;
+  const root = n.replace(/-\d+$/, '');
+  while (taken.includes(n)) n = `${root}-${i++}`;
+  return n;
+}
+function createPalette() {
+  const id = `p${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
+  const taken = Object.values(palettes).map((p) => p.name);
+  let name = 'New palette', i = 2;
+  while (taken.includes(name)) name = `New palette ${i++}`;
+  /** @type {StoredPalette} */
+  const p = { id, name, sounds: { blip: newSound() }, scenes: [] };
+  palettes[id] = p;
+  closeAudio();
+  selected = 'blip';
+  switchGame(paletteSource(p));
+  savePaletteSoon();
+}
+/** @param {import('../patch.js').PatchSound} [snd] @param {string} [like] */
+function addSound(snd, like) {
+  const name = freeName(like ?? 'sound', Object.keys(P));
+  P[name] = snd ?? newSound();
+  selected = name;
+  savePaletteSoon(); remember(); renderSounds(); renderEditor(); renderVersions();
+}
+/** @param {string} name */
+function deleteSound(name) {
+  delete P[name];
+  selected = Object.keys(P)[0] ?? '';
+  savePaletteSoon(); renderSounds(); renderEditor(); renderVersions();
+}
+/** Renames the selected sound, keeping its place, and its events in scenes. @param {string} raw */
+function renameSound(raw) {
+  const old = selected, name = slug(raw);
+  if (!name || name === old || name in P) { renderEditor(); return; }
+  const next = Object.fromEntries(Object.entries(P).map(([k, v]) => [k === old ? name : k, v]));
+  for (const k of Object.keys(P)) delete P[k];
+  Object.assign(P, next);
+  for (const sc of game.palette?.scenes ?? []) for (const e of sc.events) if (e[1] === old) e[1] = name;
+  selected = name;
+  savePaletteSoon(); remember(); renderSounds(); renderEditor(); renderVersions();
+}
+const sceneOfPalette = () => /** @type {import('../patch.js').Scene} */ ((game.palette?.scenes ?? []).find((s) => s.name === sceneName()));
+function addScene() {
+  const p = game.palette;
+  if (!p) return;
+  p.scenes ??= [];
+  const name = freeName('scene', p.scenes.map((s) => s.name));
+  const first = Object.keys(P)[0];
+  p.scenes.push({ name, secs: 4, events: first ? [[0.2, first]] : [] });
+  selected = `scene:${name}`;
+  savePaletteSoon(); remember(); renderSounds(); renderEditor(); renderVersions();
+}
+/** @param {string} raw */
+function renameScene(raw) {
+  const sc = sceneOfPalette(), name = slug(raw);
+  if (!sc || !name || (game.palette?.scenes ?? []).some((s) => s.name === name)) { renderEditor(); return; }
+  if (running?.name === sc.name) running = null;
+  sc.name = name;
+  selected = `scene:${name}`;
+  savePaletteSoon(); remember(); renderSounds(); renderEditor();
+}
+/** @param {string} name */
+function deleteScene(name) {
+  const p = game.palette;
+  if (!p?.scenes) return;
+  p.scenes = p.scenes.filter((s) => s.name !== name);
+  if (running?.name === name) running = null;
+  selected = Object.keys(P)[0] ?? '';
+  savePaletteSoon(); renderSounds(); renderEditor(); renderVersions();
+}
+function renderPaletteBar() {
+  const bar = $('palbar');
+  const p = game.palette;
+  bar.hidden = !p;
+  if (!p) return;
+  bar.innerHTML = `<input class="pname" id="palName" value="${esc(p.name)}" aria-label="Palette name" maxlength="60">
+    <div class="bar"><button type="button" class="btn small" id="copyPal">Copy palette</button><button type="button" class="btn small" id="delPal">Delete palette</button></div>`;
+}
+$('palbar').addEventListener('change', (e) => {
+  const t = /** @type {HTMLInputElement} */ (e.target);
+  if (t.id !== 'palName' || !game.palette) return;
+  const name = t.value.trim().slice(0, 60);
+  if (!name) { t.value = game.palette.name; return; }
+  game.palette.name = name;
+  game = paletteSource(game.palette);
+  savePaletteSoon(); renderGames();
+});
+$('palbar').addEventListener('click', async (e) => {
+  const t = /** @type {HTMLElement} */ (e.target);
+  const p = game.palette;
+  if (!p) return;
+  if (t.id === 'copyPal') {
+    const text = JSON.stringify({ name: p.name, sounds: p.sounds, scenes: p.scenes ?? [] }, null, 2);
+    try { await navigator.clipboard.writeText(text); t.textContent = 'Copied'; } catch { $('store').textContent = text; }
+    setTimeout(() => { t.textContent = 'Copy palette'; }, 1500);
+  }
+  if (t.id === 'delPal') {
+    armed(t, async () => {
+      clearTimeout(palTimer);
+      delete palettes[p.id];
+      closeAudio();
+      switchGame(GAMES[0]);
+      await store.removePalette(p.id).catch(() => { $('store').textContent = 'Couldn’t delete the palette.'; });
+    });
+  }
+});
+
+// saving: a palette is written a moment after the last change, one write at a time
+let palTimer = 0;
+let pending = false; // an edit here not yet written
+/** @type {Record<string, string>} what was last written, per palette, so its echo isn't taken as news */
+const written = {};
+/** @param {{ name: string, sounds: object, scenes?: object[] }} p */
+const bodyOf = (p) => JSON.stringify({ name: p.name, sounds: p.sounds, scenes: p.scenes ?? [] });
+let flushPalette = () => {};
+function savePaletteSoon() {
+  const p = game.palette;
+  if (!p) return;
+  pending = true;
+  clearTimeout(palTimer);
+  flushPalette = () => {
+    clearTimeout(palTimer);
+    flushPalette = () => {};
+    pending = false;
+    written[p.id] = bodyOf(p);
+    const body = { name: p.name, sounds: p.sounds, scenes: p.scenes ?? [], updated: new Date().toISOString() };
+    store.savePalette(p.id, clone(body)).catch((err) => { $('store').textContent = `Couldn’t save the palette (${err?.code ?? err}).`; });
+  };
+  palTimer = window.setTimeout(flushPalette, 600);
+}
+/** Palettes from the store: the first load, our own writes coming back, or changes from elsewhere (Claude). @param {StoredPalette[]} list */
+function receivePalettes(list) {
+  /** @type {Record<string, StoredPalette>} */
+  const next = {};
+  for (const p of list) {
+    const mine = palettes[p.id];
+    const body = bodyOf(p);
+    // keep our own object when nothing new came, or when an edit here is about to be saved over it
+    if (mine && (written[p.id] === body || bodyOf(mine) === body || (pending && game.palette?.id === p.id))) next[p.id] = mine;
+    else next[p.id] = { ...p, scenes: p.scenes ?? [] };
+  }
+  // a palette made here and not written yet stays
+  if (game.palette && !next[game.palette.id] && written[game.palette.id] === undefined) next[game.palette.id] = game.palette;
+  palettes = next;
+  if (game.palette) {
+    const p = palettes[game.palette.id];
+    if (!p) { closeAudio(); switchGame(GAMES[0]); return; }
+    if (p !== game.palette) {
+      // changed elsewhere: show the new version
+      game = paletteSource(p);
+      P = p.sounds;
+      closeAudio();
+      if (!validSelection()) selected = Object.keys(P)[0] ?? '';
+      renderAll();
+      return;
+    }
+  } else if (!touched && remembered.game?.startsWith('palette:') && palettes[remembered.game.slice(8)]) {
+    selected = remembered.sound ?? '';
+    switchGame(paletteSource(palettes[remembered.game.slice(8)]));
+    return;
+  }
+  renderGames();
+}
 
 // --- Versions -----------------------------------------------------------------
 /**
  * @typedef {{ id: string, game: string, sound: string, name: string, note?: string, author: string, at: string, changes: any }} Version
- * @typedef {{ kind: string, onChange: (cb: (v: Version[]) => void) => void, add: (v: Omit<Version, 'id'>) => Promise<void>, remove: (id: string) => Promise<void> }} Store
+ * @typedef {{
+ *   kind: string,
+ *   onChange: (cb: (v: Version[]) => void) => void, add: (v: Omit<Version, 'id'>) => Promise<void>, remove: (id: string) => Promise<void>,
+ *   onPalettes: (cb: (p: StoredPalette[]) => void) => void, savePalette: (id: string, p: object) => Promise<void>, removePalette: (id: string) => Promise<void>,
+ * }} Store
  */
 /** @type {Version[]} */
 let versions = [];
 
 /** @returns {Store} */
 function localStore() {
-  const KEY = 'sound-workshop-versions';
+  const KEY = 'sound-workshop-versions', PKEY = 'sound-workshop-palettes';
   /** @type {(v: Version[]) => void} */ let cb = () => {};
+  /** @type {(p: StoredPalette[]) => void} */ let pcb = () => {};
   const all = () => /** @type {Version[]} */ (local.get(KEY) ?? []);
+  const pals = () => /** @type {Record<string, StoredPalette>} */ (local.get(PKEY) ?? {});
   return {
     kind: 'local',
     onChange(f) { cb = f; f(all()); },
     async add(v) { const next = [...all(), { ...v, id: `l${Date.now().toString(36)}` }]; local.set(KEY, next); cb(next); },
     async remove(id) { const next = all().filter((v) => v.id !== id); local.set(KEY, next); cb(next); },
+    onPalettes(f) { pcb = f; f(Object.values(pals())); },
+    async savePalette(id, p) { const next = { ...pals(), [id]: { ...p, id } }; local.set(PKEY, next); pcb(/** @type {any} */ (Object.values(next))); },
+    async removePalette(id) { const next = pals(); delete next[id]; local.set(PKEY, next); pcb(Object.values(next)); },
   };
 }
 /** @param {any} db @returns {Store} */
 function dbStore(db) {
   const col = db.collection('versions');
+  const pcol = db.collection('palettes');
+  /** @type {Record<string, Promise<void>>} one write at a time per palette */
+  const queue = {};
+  /** @param {any} q @param {(docs: any[]) => void} f */
+  const listen = (q, f) => {
+    const timer = setTimeout(() => { $('store').textContent = 'Saved work can’t be reached yet.'; }, 10000);
+    q.onSnapshot((/** @type {any} */ snap) => {
+      if (!snap.metadata.fromCache) clearTimeout(timer);
+      f(snap.docs.map((/** @type {any} */ d) => ({ ...d.data(), id: d.id })));
+    }, (/** @type {any} */ err) => { clearTimeout(timer); $('store').textContent = `Saved work unavailable (${err.code}).`; });
+  };
   return {
     kind: 'db',
-    onChange(f) {
-      const timer = setTimeout(() => { $('store').textContent = 'The saved versions can’t be reached yet.'; }, 10000);
-      col.onSnapshot((/** @type {any} */ snap) => {
-        if (!snap.metadata.fromCache) clearTimeout(timer);
-        f(snap.docs.map((/** @type {any} */ d) => ({ ...d.data(), id: d.id })));
-      }, (/** @type {any} */ err) => { clearTimeout(timer); $('store').textContent = `Saved versions unavailable (${err.code}).`; });
-    },
+    onChange(f) { listen(col, f); },
     async add(v) { await col.add(v); },
     async remove(id) { await col.doc(id).delete(); },
+    onPalettes(f) { listen(pcol, f); },
+    savePalette(id, p) {
+      queue[id] = (queue[id] ?? Promise.resolve()).catch(() => {}).then(() => pcol.doc(id).set(p));
+      return queue[id];
+    },
+    async removePalette(id) { await pcol.doc(id).delete(); },
   };
 }
 /** @type {Store} */
@@ -400,18 +855,22 @@ let store = localStore();
 
 /** A short list of what a version changes, against the game's values. @param {any} base @param {any} changes */
 function summary(base, changes) {
+  if (isPalette()) {
+    const n = changes?.layers?.length ?? 0;
+    return [`${n} layer${n === 1 ? '' : 's'}, ${soundLength(changes).toFixed(2)} s`];
+  }
   return leaves(changes).map(([path, , v]) => {
     const was = getPath(base, path);
     return `${path} ${was === undefined ? '' : `${JSON.stringify(was)}→`}${JSON.stringify(v)}`;
   });
 }
 function renderVersions() {
-  const k = keyOf(item());
+  const k = sceneName() === null ? keyOf(item()) : null;
   const mine = versions.filter((v) => v.game === game.id && v.sound === k).sort((a, b) => (a.at < b.at ? 1 : -1));
   /** @type {HTMLButtonElement} */ ($('save')).disabled = !k;
-  if (!k) { $('vlist').innerHTML = '<p class="empty">Nothing to save for this sound yet.</p>'; return; }
+  if (!k) { $('vlist').innerHTML = `<p class="empty">${sceneName() === null ? 'Nothing to save for this sound yet.' : 'Versions are kept per sound.'}</p>`; return; }
   $('vlist').innerHTML = mine.length ? mine.map((v) => {
-    const lines = summary(game.PARAMS[k], v.changes ?? {});
+    const lines = summary(isPalette() ? null : game.PARAMS[k], v.changes ?? {});
     return `<div class="ver" data-v="${esc(v.id)}">
       <div class="top"><b>${esc(v.name || 'Untitled')}</b><span class="who ${v.author === 'claude' ? 'claude' : ''}">${v.author === 'claude' ? 'Claude' : 'You'}</span></div>
       ${v.note ? `<p>${esc(v.note)}</p>` : ''}
@@ -425,8 +884,13 @@ $('vlist').addEventListener('click', async (e) => {
   const v = versions.find((x) => x.id === /** @type {HTMLElement|null} */ (el)?.dataset.v);
   const k = keyOf(item());
   if (!act || !v || !k) return;
-  const merged = clone(game.PARAMS[k]);
-  if (typeof merged === 'object') apply(merged, v.changes ?? {});
+  // a game version holds what differs from the game; a palette version, the whole sound
+  let merged;
+  if (isPalette()) merged = clone(v.changes);
+  else {
+    merged = clone(game.PARAMS[k]);
+    if (typeof merged === 'object') apply(merged, v.changes ?? {});
+  }
   if (act === 'play') {
     PA[k] = merged;
     await play(item(), audition);
@@ -434,21 +898,19 @@ $('vlist').addEventListener('click', async (e) => {
     P[k] = merged;
     saveDraft(); renderEditor(); renderSounds();
   } else if (act === 'del') {
-    // the page can't use confirm(): a second click within three seconds deletes
-    if (t.dataset.armed) { await store.remove(v.id).catch(() => { t.textContent = 'Failed'; }); return; }
-    t.dataset.armed = '1'; t.textContent = 'Sure?';
-    setTimeout(() => { delete t.dataset.armed; t.textContent = 'Delete'; }, 3000);
+    armed(t, () => { store.remove(v.id).catch(() => { t.textContent = 'Failed'; }); });
   }
 });
 $('save').addEventListener('click', async () => {
   const k = keyOf(item());
   if (!k) return;
-  const name = /** @type {HTMLInputElement} */ ($('vname')).value.trim() || `${item().name} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  const name = /** @type {HTMLInputElement} */ ($('vname')).value.trim() || `${item()?.name} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
   const note = /** @type {HTMLTextAreaElement} */ ($('vnote')).value.trim();
   const b = /** @type {HTMLButtonElement} */ ($('save'));
   b.disabled = true;
   try {
-    await store.add({ game: game.id, sound: k, name, note, author: 'you', at: new Date().toISOString(), changes: diff(game.PARAMS[k], P[k]) ?? {} });
+    const changes = isPalette() ? clone(P[k]) : diff(game.PARAMS[k], P[k]) ?? {};
+    await store.add({ game: game.id, sound: k, name, note, author: 'you', at: new Date().toISOString(), changes });
     /** @type {HTMLInputElement} */ ($('vname')).value = '';
     /** @type {HTMLTextAreaElement} */ ($('vnote')).value = '';
   } catch (err) {
@@ -457,7 +919,9 @@ $('save').addEventListener('click', async () => {
   b.disabled = false;
 });
 $('copy').addEventListener('click', async () => {
-  const text = JSON.stringify({ game: game.id, changes: diff(game.PARAMS, P) ?? {} }, null, 2);
+  const text = isPalette()
+    ? JSON.stringify({ [selected]: P[selected] }, null, 2)
+    : JSON.stringify({ game: game.id, changes: diff(game.PARAMS, P) ?? {} }, null, 2);
   try {
     await navigator.clipboard.writeText(text);
     $('copy').textContent = 'Copied';
@@ -472,18 +936,23 @@ $('copy').addEventListener('click', async () => {
   const build = document.querySelector('meta[name="build"]')?.getAttribute('content');
   $('meta').textContent = build ? `Build ${build}` : 'Build: local';
   switchGame(game);
-  window.addEventListener('pagehide', () => flushDraft());
-  store.onChange((v) => { versions = v; renderVersions(); });
+  window.addEventListener('pagehide', () => { flushDraft(); flushPalette(); });
+  /** @param {Store} s */
+  const connect = (s) => {
+    store = s;
+    s.onChange((v) => { versions = v; renderVersions(); });
+    s.onPalettes(receivePalettes);
+  };
+  connect(store);
   requestAnimationFrame(frame);
-  // as a claude.ai artifact, versions live in the artifact's database instead
+  // as a claude.ai artifact, versions and palettes live in the artifact's database instead
   const use = /** @type {any} */ (window).claude?.use;
   if (use) {
-    $('store').textContent = 'Connecting to the saved versions…';
+    $('store').textContent = 'Connecting to saved work…';
     /** @type {any} */ (window).claude.use('db').then((/** @type {any} */ db) => {
       if (!db) { $('store').textContent = 'Saved in this browser.'; return; }
-      store = dbStore(db);
-      $('store').textContent = 'Saved with this page; Claude can read and add versions.';
-      store.onChange((v) => { versions = v; renderVersions(); });
+      $('store').textContent = 'Saved with this page; Claude can read and add versions and palettes.';
+      connect(dbStore(db));
     });
   }
 }

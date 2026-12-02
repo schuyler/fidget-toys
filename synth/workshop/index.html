@@ -10,7 +10,7 @@
 <style>
 /* VOICE work: a bench tool for tuning the toys' synthesized sound
    IDEA a mixing desk's channel strip: a scope across the top, a strip of faders per layer
-   PICTURE the live spectrogram, scrolling as sounds play
+   PICTURE the live spectrogram, scrolling as sounds and scenes play
    COLOUR deep green #00463c band, lime-white #e6f5c8 signal, coral #ff6f59 for clipping; white desk below
    TYPE Inter Tight 700 + Inter
    LAYOUT laptop: header band with game switch, scope full width, then sounds | faders | versions; phone: stacked in that order */
@@ -76,6 +76,28 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px}
 .ver .acts{display:flex;gap:6px;flex-wrap:wrap}
 .ver .acts .btn{min-height:32px;padding:4px 10px;font-size:13px}
 .note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.seg button.pal{border-style:dashed}
+.seg button.add{border-style:dotted;opacity:.85}
+.palbar{display:grid;gap:8px;margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.palbar .bar{margin:0}
+.pname,input.title{font:700 18px "Inter Tight",Inter,sans-serif;border:1px solid transparent;border-radius:8px;padding:4px 8px;background:transparent;color:var(--ink);width:100%}
+.pname:hover,.pname:focus,input.title:hover,input.title:focus{border-color:var(--line);background:var(--bg)}
+input.title{font-size:22px;flex:1;min-width:8em}
+h2.sub{margin-top:20px}
+.btn.small{min-height:30px;padding:3px 10px;font-size:13px}
+.btn.add{border-style:dashed;color:var(--mute);text-align:left}
+.lhead{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.lhead select{font:600 14px Inter,sans-serif;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.lhead .grow{flex:1}
+.row input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+.row .reset.show{visibility:visible}
+.row.ev{grid-template-columns:6em minmax(0,1fr) 0 22px}
+.len{margin:-6px 0 12px}
+.scroll{overflow-x:auto}
+table.events{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+table.events th{text-align:left;font-weight:600;color:var(--mute);border-bottom:1px solid var(--line);padding:6px 8px}
+table.events td{border-bottom:1px solid var(--line);padding:6px 8px;white-space:nowrap}
+
 </style>
 </head>
 <body>
@@ -91,9 +113,12 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px}
   <div class="readout" id="readout">peak −∞ dB</div>
 </div>
 <main class="gut">
-  <section aria-label="Sounds">
+  <section aria-label="Sounds and scenes">
+    <div id="palbar" class="palbar" hidden></div>
     <h2>Sounds</h2>
     <div class="sounds" id="sounds"></div>
+    <h2 class="sub">Scenes</h2>
+    <div class="sounds" id="scenes"></div>
   </section>
   <section id="editor" aria-label="Parameters"></section>
   <section id="versions" aria-label="Versions">

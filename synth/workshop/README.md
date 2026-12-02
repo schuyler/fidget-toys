@@ -1,10 +1,13 @@
 # Sound workshop
 
-A page for tuning the toys' synthesized sound by ear. It plays each game's
-real synth (the same `audio.js` the game runs) and puts a slider on every
-number a sound reads, so you can drag a gun's crack darker while it fires.
-It draws a live spectrogram of what comes out, with a peak meter that warns
-when the output clips, and keeps named versions of each sound.
+A page for tuning the toys' synthesized sound by ear, and for making new
+sounds. It plays each game's real synth (the same `audio.js` the game runs)
+and puts a slider on every number a sound reads, so you can drag a gun's
+crack darker while it fires. It plays the samplers' scenes, so a change is
+heard in the full mix. Palettes are new sets of sounds built from layers,
+for games that have none yet. It draws a live spectrogram of what comes
+out, with a peak meter that warns when the output clips, and keeps named
+versions of each sound.
 
 ```
 python3 -m http.server 8765 --bind 127.0.0.1   # then http://127.0.0.1:8765/synth/workshop/
@@ -22,6 +25,29 @@ gets the defaults.
 takes (a gun's distance and pan, which player captured), and how to call it.
 Wooden Ships' bed runs continuously while it's on, driven by the sea-state
 sliders.
+
+## Scenes
+
+A game's scenes are the timelines its sampler renders
+(`<game>/tools/scenes.js`, imported by both): broadsides at a distance over
+a quiet sea, sailing in toward an island, a fight's worth of kills. The bed
+follows the scene while it plays, and every slider change is heard in it.
+
+## Palettes
+
+"+ Palette" starts a new set of sounds, written as data (`synth/patch.js`).
+A sound is a few layers, each a tone (wave, pitch and glide, a melody picked
+by interval) or a burst of filtered noise (white or brown, filter and sweep,
+resonance, speed), with its own start, envelope and level, and a little
+randomness in pitch, level and timing so repeats don't sound identical.
+The whole sound has a level, a pan and a send to the room echo. A palette's
+scenes are timelines of its sounds, for hearing them together.
+
+Palettes save themselves a moment after each change. To use one in a game,
+"Copy palette" gives its data; the game's `audio.js` holds it and plays it
+with `createPatchPlayer(core).play(sound, { pan, level })`.
+
+## Versions
 
 Versions store only what differs from the game's values. "Play" on a
 version plays it through a second synth without touching your sliders, so
@@ -46,6 +72,11 @@ only; nothing recorded ships in a game.
 
 ## Rough edges
 
+- A palette sound can't follow the game beyond a pan and a level, or keep
+  playing like a bed. Those, and anything with logic (the Wooden Ships gun's
+  distance), are written as code.
+- Two people (or you and Claude) editing the same palette at once: the last
+  save wins.
 - Only some sounds have their numbers in `PARAMS`: all of Dot Swarm's, and
   Wooden Ships' gun, impacts, end phrases and the bed's level. The canvas,
   gulls, surf and the bed's inner workings are still numbers in the code, so

@@ -379,6 +379,23 @@ test('two stages: leftover dodge adds only what the orders leave, and not on a s
   assert.equal(play(1, { dodge: 2 }), play(0, { dodge: 6 }));
 });
 
+test('two stages: a trooper in a swarm shot gets no automatic jam (#73)', () => {
+  const { a, b, c } = TRI;
+  /** The defence of swarm member 0 against a return shot in stage 2, as its swarm pools a shot at trooper 3. */
+  const defence = (leftoverDodge) => {
+    const g = board([
+      { side: 0, cell: a, faction: V, air: true }, { side: 0, cell: b, faction: V, air: true }, { side: 0, cell: c, faction: V, air: true },
+      { side: 1, cell: C(6, 15) },
+    ], {}, { ...SW, stages: 2, leftoverDodge });
+    resolveTurn(g, orders(g, {})); // stage 1: nothing spent, so the whole 6 is left for stage 2
+    const shot = { target: 3, fire: 2, swarmLead: 0 };
+    const ev = resolveTurn(g, orders(g, { 0: shot, 1: shot, 2: shot, 3: { target: 0, fire: 3 } }));
+    return ev.shots.find((x) => x.to === 0)?.defence;
+  };
+  assert.ok(defence(0) > 0);
+  assert.equal(defence(1), defence(0), 'the swarm shooters keep their leftovers unspent, so their defence is the same');
+});
+
 test('two stages: the turn limit counts game-turns, and recovery happens each stage', () => {
   const game = createGame({ stages: 2, turnLimit: 1 }, {
     troopers: [{ side: 0, cell: C(6, 15), shock: 6 }, { side: 1, cell: C(6, 2) }],

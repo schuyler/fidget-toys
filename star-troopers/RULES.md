@@ -609,7 +609,7 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `combat` | dice | Damage on the 1977 tables: `dice`, or `mean` (each column's average, rounded, with no stuns; for tests) |
 | `coverScale` | 1 | Tuning: multiplies every cover value |
 | `recoverWhenHit` | 0 | Tuning: 1 = troopers recover even when hit |
-| `leftoverDodge` | 1 | 1 = points left unspent in the second stage go into jam; 0 = they are wasted |
+| `leftoverDodge` | 1 | Two-stage games: 1 = points left unspent in the second stage go into jam; 0 = they are wasted |
 | `hexTerrain` | urban | Tuning: what victory hexes stand on (`urban`, `broken`, `forest`, `clear`) |
 | `width`, `height` | 17, 25 | Map size (the height is made odd) |
 | `terrain` | some | How much terrain: `open`, `some`, `dense` |

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sound workshop</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a bench tool for tuning the toys' synthesized sound
+   IDEA a mixing desk's channel strip: a scope across the top, a strip of faders per layer
+   PICTURE the live spectrogram, scrolling as sounds play
+   COLOUR deep green #00463c band, lime-white #e6f5c8 signal, coral #ff6f59 for clipping; white desk below
+   TYPE Inter Tight 700 + Inter
+   LAYOUT laptop: header band with game switch, scope full width, then sounds | faders | versions; phone: stacked in that order */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1513);--ink:light-dark(#10201c,#e8f0ec);--mute:light-dark(#5a6b66,#9aaba5);--line:light-dark(#d9e2df,#26332f);--panel:light-dark(#f4f8f6,#151d1a);--band:#00463c;--band-ink:#e6f5c8;--accent:light-dark(#00745f,#7fe0b8);--hot:#ff6f59;--chip:light-dark(#e3eeea,#1d2925)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+.gut{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+header{background:var(--band);color:var(--band-ink);padding-block:18px 14px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+h1{font:700 clamp(28px,4vw,40px)/1.05 "Inter Tight",Inter,sans-serif;letter-spacing:-.02em;margin:0}
+.meta{font-size:13px;opacity:.8;margin-top:4px}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg button{font:600 14px Inter,sans-serif;border:1px solid color-mix(in srgb,var(--band-ink) 40%,transparent);background:transparent;color:var(--band-ink);border-radius:999px;padding:8px 14px;cursor:pointer;min-height:40px}
+.seg button[aria-pressed=true]{background:var(--band-ink);color:var(--band)}
+.scope{background:#06120f;position:relative;height:210px}
+.scope canvas{position:absolute;inset:0;width:100%;height:100%}
+.readout{position:absolute;right:max(4vw,16px);top:8px;font:600 13px Inter,sans-serif;color:var(--band-ink);font-variant-numeric:tabular-nums;background:#06120fcc;padding:2px 8px;border-radius:6px}
+.readout.hot{color:var(--hot)}
+main{display:grid;grid-template-columns:220px minmax(0,1fr) 300px;gap:20px;padding-block:20px 40px;align-items:start}
+@media(max-width:1000px){main{grid-template-columns:200px minmax(0,1fr)}#versions{grid-column:1/-1}}
+@media(max-width:640px){main{grid-template-columns:minmax(0,1fr)}.scope{height:150px}}
+h2{font:700 15px "Inter Tight",Inter,sans-serif;margin:0 0 10px}
+.sounds{display:flex;flex-direction:column;gap:4px}
+@media(max-width:640px){.sounds{flex-direction:row;flex-wrap:wrap}.bar h2{flex-basis:100%}.row{grid-template-columns:5.5em minmax(0,1fr) 5em 20px;gap:8px}}
+.snd{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:4px 4px 4px 12px;cursor:pointer}
+.snd[aria-selected=true]{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.snd span{flex:1;font-weight:500}
+.snd .dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--hot);visibility:hidden}
+.snd.changed .dot{visibility:visible}
+.play{flex:none;width:40px;height:36px;border-radius:8px;border:0;background:var(--band);color:var(--band-ink);cursor:pointer;display:grid;place-items:center}
+.play:active{transform:translateY(1px)}
+.play svg{width:14px;height:14px;fill:currentColor}
+.play.on{background:var(--hot);color:#fff}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.bar h2{margin:0;font-size:22px;flex:1}
+.btn{font:500 14px Inter,sans-serif;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:7px 12px;cursor:pointer;min-height:36px}
+.btn.primary{background:var(--band);color:var(--band-ink);border-color:var(--band)}
+.btn:disabled{opacity:.45;cursor:default}
+label.chk{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mute)}
+.group{border:1px solid var(--line);border-radius:12px;padding:10px 14px 6px;margin-bottom:12px;background:var(--panel)}
+.group.inputs{background:transparent;border-style:dashed}
+.group h3{font:600 13px Inter,sans-serif;margin:0 0 6px;color:var(--mute)}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 6.5em 22px;gap:10px;align-items:center;min-height:34px}
+.row label{font-size:14px;overflow-wrap:anywhere}
+.row.changed label{color:var(--accent);font-weight:600}
+.row input[type=number],.row select{font:14px Inter,sans-serif;width:100%;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums}
+.row .reset{border:0;background:none;color:var(--mute);cursor:pointer;font-size:16px;padding:0;visibility:hidden}
+.row.changed .reset{visibility:visible}
+input[type=range]{width:100%;accent-color:var(--accent);height:28px}
+.empty{color:var(--mute);font-size:14px;padding:8px 0}
+#versions .form{display:grid;gap:6px;margin-bottom:12px}
+#versions input[type=text],#versions textarea{font:14px Inter,sans-serif;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
+#versions textarea{min-height:52px;resize:vertical}
+.ver{border-top:1px solid var(--line);padding:10px 0;display:grid;gap:4px}
+.ver .top{display:flex;gap:8px;align-items:center}
+.ver b{flex:1;font-weight:600;overflow-wrap:anywhere}
+.who{font-size:12px;border-radius:999px;padding:1px 8px;background:var(--chip);color:var(--mute);white-space:nowrap}
+.who.claude{background:color-mix(in srgb,var(--hot) 22%,transparent);color:light-dark(#9a2e1e,#ffb3a6)}
+.ver p{margin:0;font-size:13px;color:var(--mute);white-space:pre-wrap}
+.ver code{font-size:12px;color:var(--mute);overflow-wrap:anywhere}
+.ver .acts{display:flex;gap:6px;flex-wrap:wrap}
+.ver .acts .btn{min-height:32px;padding:4px 10px;font-size:13px}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+</style>
+</head>
+<body>
+<header class="gut">
+  <div>
+    <h1>Sound workshop</h1>
+    <div class="meta" id="meta">Build: local</div>
+  </div>
+  <div class="seg" id="games" role="group" aria-label="Game"></div>
+</header>
+<div class="scope">
+  <canvas id="spec" aria-label="Spectrogram of the workshop's output"></canvas>
+  <div class="readout" id="readout">peak −∞ dB</div>
+</div>
+<main class="gut">
+  <section aria-label="Sounds">
+    <h2>Sounds</h2>
+    <div class="sounds" id="sounds"></div>
+  </section>
+  <section id="editor" aria-label="Parameters"></section>
+  <section id="versions" aria-label="Versions">
+    <h2>Versions</h2>
+    <div class="form">
+      <input type="text" id="vname" placeholder="Name, e.g. darker crack" maxlength="80">
+      <textarea id="vnote" placeholder="What changed and why (optional)" maxlength="600"></textarea>
+      <div class="bar" style="margin:0"><button class="btn primary" id="save">Save this sound</button><button class="btn" id="copy">Copy changes</button></div>
+    </div>
+    <div id="vlist"></div>
+    <p class="note" id="store">Saved in this browser.</p>
+  </section>
+</main>
+<script type="module" src="workshop.js"></script>
+</body>
+</html>

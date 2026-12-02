@@ -131,6 +131,28 @@ test('desync is reported once and stops game messages', () => {
   guest.close();
 });
 
+test('the other device is told of a desync, and stops too', () => {
+  const { net, host, guest, log } = sessions();
+  net.flush();
+  host.desync();
+  net.flush();
+  assert.equal(host.status, 'desync');
+  assert.equal(guest.status, 'desync');
+  assert.ok(log.guest.some((x) => x[0] === 'status' && x[1] === 'desync'));
+  host.close();
+  guest.close();
+});
+
+test('a desync notice for another game is ignored', () => {
+  const { net, host, guest } = sessions();
+  net.flush();
+  net.ts[0].send({ k: 'desync', g: host.gameNo + 1 });
+  net.flush();
+  assert.equal(guest.status, 'playing');
+  host.close();
+  guest.close();
+});
+
 test('noHost after a while with no answer', () => {
   const net = pair();
   let t = 1000;

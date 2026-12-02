@@ -97,6 +97,8 @@ export function createSession(o) {
       status = 'playing';
       o.onStatus?.('playing');
       o.onStart(deal, gameNo);
+    } else if (msg.k === 'desync' && msg.g === gameNo && status === 'playing') {
+      setStatus('desync'); // the other device found the games differ, and has stopped
     } else if (msg.k === 'g' && msg.g === gameNo && status === 'playing') {
       o.onMessage(msg.m);
     }
@@ -149,8 +151,14 @@ export function createSession(o) {
     send(m) {
       if (!closed && status === 'playing') transport.send({ k: 'g', g: gameNo, m });
     },
-    /** The game found the two devices disagree. */
-    desync() { setStatus('desync'); },
+    /**
+     * The game found the two devices disagree. The other device is told, since
+     * this one sends nothing more and it would wait for a move that never comes.
+     */
+    desync() {
+      if (!closed && status === 'playing') transport.send({ k: 'desync', g: gameNo });
+      setStatus('desync');
+    },
     /** Guest: still waiting long enough that nobody seems to be hosting this code. */
     noHost() { return role === 'guest' && status === 'lobby' && now() - joinedAt > NO_HOST_MS; },
     stats() { return transport.stats(); },

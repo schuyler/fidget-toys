@@ -345,10 +345,26 @@ function placeNeutrals(game) {
 }
 
 /**
- * Hide the relics. Candidates are hexes away from both homes, outside every
+ * The hexes a relic can be hidden in: away from both homes, outside every
  * neutral's territory, and either in the core or within 2 of an arm or
  * periphery hex that isn't in a territory either (somewhere a settlement
- * could be founded to anchor sight and delivery). A draw picks relicCount of them, spaced apart, every
+ * could be founded to anchor sight and delivery).
+ * @param {Game} game
+ */
+function relicHexes(game) {
+  const { grid: g, params: p } = game;
+  const homes = game.civs.map((c) => c.home);
+  const settleable = (/** @type {number} */ i) => (game.terrain[i] === ARM || game.terrain[i] === PERIPHERY) && !territoryOf(game, i);
+  /** @type {number[]} */ const cand = [];
+  for (let i = 0; i < g.N; i++) {
+    if (homes.some((h) => hexDist(g, i, h) < p.relicHomeGap) || territoryOf(game, i)) continue;
+    if (game.terrain[i] === CORE || within(g, i, 2).some(settleable)) cand.push(i);
+  }
+  return cand;
+}
+
+/**
+ * Hide the relics, in the hexes relicHexes gives. A draw picks relicCount of them, spaced apart, every
  * candidate equally likely; it's kept only if the relics' total and median
  * distances to the two homes are equal and neither civ has relicsToWin of
  * them relicTail or more hexes nearer to it. After relicDraws draws the
@@ -359,12 +375,7 @@ function placeNeutrals(game) {
 function placeRelics(game) {
   const { grid: g, params: p, rng } = game;
   const homes = game.civs.map((c) => c.home);
-  const settleable = (/** @type {number} */ i) => (game.terrain[i] === ARM || game.terrain[i] === PERIPHERY) && !territoryOf(game, i);
-  /** @type {number[]} */ const cand = [];
-  for (let i = 0; i < g.N; i++) {
-    if (homes.some((h) => hexDist(g, i, h) < p.relicHomeGap) || territoryOf(game, i)) continue;
-    if (game.terrain[i] === CORE || within(g, i, 2).some(settleable)) cand.push(i);
-  }
+  const cand = relicHexes(game);
   const median = (/** @type {number[]} */ a) => /** @type {number} */ ([...a].sort((x, y) => x - y)[a.length >> 1]);
   const total = (/** @type {number[]} */ a) => a.reduce((x, y) => x + y, 0);
   /** @param {number} gap */
@@ -868,11 +879,19 @@ function dropRelic(game, id, cell, ev, finder) {
   ev.push({ type: 'drop', cell });
 }
 
-/** A relic lost in space goes back to the hex it was placed on. @param {Game} game @param {number} id @param {GameEvent[]} ev */
+/**
+ * A relic lost in space turns up in a random hex, hidden again: one a relic
+ * could have been hidden in at the start, with no settlement and no stack in
+ * it (so it isn't delivered or picked up the moment it lands), and nobody has
+ * found it there. If there is no such hex it goes back to where it started.
+ * @param {Game} game @param {number} id @param {GameEvent[]} ev
+ */
 function returnRelic(game, id, ev) {
   const r = /** @type {Relic} */ (game.relics[id]);
-  r.cell = r.start;
-  ev.push({ type: 'return', cell: r.start });
+  const free = relicHexes(game).filter((i) => game.owner[i] < 0 && !game.stacks.some((s) => s.cell === i));
+  r.cell = free.length ? /** @type {number} */ (free[game.rng.int(free.length)]) : r.start;
+  r.seen = 0;
+  ev.push({ type: 'return', cell: r.cell });
 }
 
 /** @param {Game} game @param {number} c @param {number} tech */

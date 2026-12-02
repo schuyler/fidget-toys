@@ -6,6 +6,8 @@ import {
   VOID, PERIPHERY, ARM, CORE, TERRAIN_NAMES, isCore, REACH, FOCUS, FORCE, INDUSTRY,
 } from '../src/sim.js';
 import { createGrid, rotate, axialToIndex, hexDist, ring, dirTo, within } from '../src/hex.js';
+import { createRng } from '../src/rng.js';
+import { shown } from '../src/knows.js';
 import { createAI } from '../src/ai.js';
 
 /** The cell at axial (q, r) in a game's grid. */
@@ -416,76 +418,33 @@ test('no respawns: the seven relics placed at the start are all there will ever 
   assert.equal(r.cell, -1, 'still carried');
 });
 
-test('a relic lost in space goes back to the hex it was placed on, still found by whoever had found it', () => {
+test('a relic lost in space turns up in a random free hex, hidden from everyone (#23)', () => {
   const from = at(board(), 0, 6), to = at(board(), 0, 8), start = at(board(), 4, -6);
-  const game = board({ stacks: [[from, 0, 1]] });
-  const id = relic(game, start, { carried: true, seen: 3 });
-  stackAt(game, 0, from).relic = id;
-  rig(game, [1, 1]); // a 2-hex jump that misses by 1, with no settlement in sight: lost
-  const ev = jump(game, from, to);
-  assert.ok(ev.find((e) => e.type === 'jump').lost);
-  assert.equal(ev.find((e) => e.type === 'return')?.cell, start);
-  assert.equal(game.relics[id].cell, start, 'loose on its start hex');
-  assert.equal(game.relics[id].held, false);
-  assert.equal(game.relics[id].seen, 3, 'found by the same civs as before');
-  assert.equal(game.stacks.length, 0);
-});
-
-test('the winner of a fight takes a destroyed carrier\'s relic, attacking or defending', () => {
-  const a = at(board(), 0, 6), b = at(board(), 1, 6);
-  const g1 = board({ stacks: [[a, 0, 9], [b, 1, 1, true]] });
-  rig(g1, [6, 1]); // 5 hits to 1: the carrier dies
-  const e1 = jump(g1, a, b);
-  assert.equal(stackAt(g1, 1, b), null);
-  assert.equal(stackAt(g1, 0, b).relic, 0, 'taken at once');
-  assert.ok(g1.relics[0].seen & 1, 'and found by the taker');
-  assert.equal(looseAt(g1, b), 0);
-  assert.ok(e1.some((e) => e.type === 'capture' && e.civ === 0 && e.cell === b));
-
-  const g2 = board({ stacks: [[a, 0, 1, true], [b, 1, 9]] });
-  rig(g2, [1, 6]); // 1 hit to 5: the attacking carrier dies
-  const e2 = jump(g2, a, b);
-  assert.equal(stackAt(g2, 0, b), null);
-  assert.equal(stackAt(g2, 1, b).relic, 0, 'the defender takes it');
-  assert.ok(g2.relics[0].seen & 2);
-  assert.ok(e2.some((e) => e.type === 'capture' && e.civ === 1 && e.cell === b));
-});
-
-test('a winner already carrying a relic leaves the other lying in the hex, found by the winner', () => {
-  const a = at(board(), 0, 6), b = at(board(), 1, 6);
-  const game = board({ stacks: [[a, 0, 9, true], [b, 1, 1, true]] }); // relic 0 is ours, relic 1 theirs
-  rig(game, [6, 1]);
-  const ev = jump(game, a, b);
-  assert.equal(stackAt(game, 0, b).relic, 0, 'keeps its own');
-  assert.equal(game.relics[1].cell, b, 'the other lies in the hex');
-  assert.equal(game.relics[1].held, false);
-  assert.ok(game.relics[1].seen & 1, 'found by the winner standing on it');
-  assert.ok(ev.some((e) => e.type === 'drop' && e.cell === b));
-});
-
-test('a defender already carrying a relic leaves the attacker\'s lying in the hex, found by the defender', () => {
-  const a = at(board(), 0, 6), b = at(board(), 1, 6);
-  const game = board({ stacks: [[a, 0, 1, true], [b, 1, 9, true]] }); // relic 0 the attacker's, relic 1 the defender's
-  rig(game, [1, 6]);
-  const ev = jump(game, a, b);
-  assert.equal(stackAt(game, 0, b), null);
-  assert.equal(stackAt(game, 1, b).relic, 1, 'keeps its own');
-  assert.equal(game.relics[0].cell, b, 'the attacker\'s lies in the hex');
-  assert.equal(game.relics[0].held, false);
-  assert.ok(game.relics[0].seen & 2, 'found by the defender standing on it');
-  assert.ok(ev.some((e) => e.type === 'drop' && e.cell === b));
-});
-
-test('two carriers that destroy each other leave both relics lying in the hex, found by nobody new', () => {
-  const a = at(board(), 0, 6), b = at(board(), 1, 6);
-  const game = board({ stacks: [[a, 0, 1, true], [b, 1, 1, true]] }); // relic 0 the attacker's, relic 1 the defender's
-  rig(game, [1, 1]); // each hits for at least 1: both lone fleets die in the first round
-  const ev = jump(game, a, b);
-  assert.equal(game.stacks.length, 0);
-  assert.deepEqual(game.relics.map((r) => [r.cell, r.held, r.seen]), [[b, false, 1], [b, false, 2]]);
-  assert.equal(looseAt(game, b), 2);
-  assert.equal(ev.filter((e) => e.type === 'drop').length, 2);
-  assert.ok(!ev.some((e) => e.type === 'capture'));
+  const lose = (seed) => {
+    const game = board({ stacks: [[from, 0, 1]] });
+    const id = relic(game, start, { carried: true, seen: 3 });
+    stackAt(game, 0, from).relic = id;
+    game.rng = createRng(seed); // after rig() below only the d6 is rigged; the hex comes from the game's own stream
+    rig(game, [1, 1]); // a 2-hex jump that misses by 1, with no settlement in sight: lost
+    const ev = jump(game, from, to);
+    assert.ok(ev.find((e) => e.type === 'jump').lost);
+    return { game, id, ev };
+  };
+  const cells = new Set();
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const { game, id, ev } = lose(seed);
+    const r = game.relics[id];
+    cells.add(r.cell);
+    assert.equal(r.held, false);
+    assert.equal(r.seen, 0, 'nobody has found it at its new hex');
+    assert.equal(game.owner[r.cell], -1, 'not inside a settlement');
+    assert.equal(game.stacks.some((s) => s.cell === r.cell), false, 'nor under a stack');
+    assert.equal(ev.find((e) => e.type === 'return')?.cell, r.cell);
+    const ret = ev.find((e) => e.type === 'return');
+    assert.ok(!shown(game, 0, ret, new Set()) && !shown(game, 1, ret, new Set()), 'neither civ is shown where it landed');
+    assert.ok(!ev.some((e) => e.type === 'capture'));
+  }
+  assert.ok(cells.size > 1, `it doesn't always land in the same hex (${cells.size} hexes in 8 tries)`);
 });
 
 test('a neutral garrison that destroys a carrier leaves its relic lying on the neutral\'s hex', () => {

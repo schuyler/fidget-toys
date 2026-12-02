@@ -282,8 +282,11 @@ through the rival's turn; one relic per stack; carriers never chain.
   defender alike.
 - A carrier destroyed by the glare or by a neutral's raid drops its
   relic in the hex, as now.
-- A relic lost in space goes back to the hex it started on, still
-  revealed to whoever had found it.
+- A relic lost in space turns up in a random free hex, hidden from both
+  civs (#23). It used to go back to the hex it started on, still revealed
+  to whoever had found it; with loose relics in your own settlement now
+  delivered, a settlement could have stood on that hex and handed the
+  relic to its owner, the rival included.
 
 ### Holding relics
 

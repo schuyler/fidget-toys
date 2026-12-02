@@ -251,8 +251,12 @@ never any more: nothing respawns.
   that wipes out with its attacker, drops its relic in the hex. Anyone
   can pick it up the same way: hold the hex for a turn. A dropped relic
   stays hidden from a civ that had never found it.
-- A carrier lost in space loses its relic too: it goes back to the hex
-  it was placed on, still revealed to whoever had found it.
+- A carrier lost in space loses its relic too: it turns up again in a
+  random hex, hidden from both civs. It can be any hex a relic could have
+  been hidden in at the start (away from both homes, outside every
+  neutral's territory, in the core or near somewhere a settlement could
+  go), as long as no settlement and no stack stands there, so it is never
+  delivered or picked up the moment it lands.
 
 ### Holding them
 
@@ -266,9 +270,6 @@ never any more: nothing respawns.
   start of your turn, unless the settlement is besieged. That happens
   when a carrier dies attacking it, or when the core wipes a stack out
   during a siege. Nobody has to arrive and hold the hex.
-  This includes a relic lost in space, which goes back to the hex it was
-  placed on: if a settlement now stands there, its owner gets the relic,
-  whoever lost it.
 - **A delivered relic stays in that settlement for good.** Nobody can
   pick it up or move it. It counts for whoever owns the settlement, even
   while the settlement is besieged.

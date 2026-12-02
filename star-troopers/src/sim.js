@@ -92,6 +92,7 @@ export const DEFAULTS = {
   command: 0,               // Command Communication (rule 16): 1 = troopers in command fire and launch first
   dodgeAimCap: 0,           // tuning knob: dodge counts at most this much per point (0 = full Aim)
   recoverWhenHit: 0,        // tuning knob: 1 = troopers recover even when hit (the original: only if not hit)
+  leftoverDodge: 1,         // 1 = points a trooper leaves unspent in the second stage go into dodge (Jam) automatically; 0 = they are wasted (#73)
   mirror: 1,                // tuning: 1 = terrain is a mirror image top to bottom; 0 = grown over the whole field
   mirrorHexes: 1,           // tuning: 1 = Meeting victory hexes are a mirror image; 0 = three anywhere in the centre band
   airHold: 0,               // tuning: who takes and holds a victory hex from the air: 0 = nobody (the ground only), 1 = any flyer, 2 = Vell flyers only
@@ -1019,6 +1020,18 @@ export function resolveTurn(game, orders) {
   for (const t of living(game)) {
     const why = checkOrder(game, t, ord[t.id]);
     if (why) throw new Error(`trooper ${t.id}: ${why}`);
+  }
+  // Points left over at the end of the second stage would be wasted, so they
+  // go into dodge instead (#73): the CPU already plots them there. Orders are
+  // fixed at plot time, so the dodge counts against every shot of the stage.
+  // A swarm shot can't dodge (checkOrder), so those troopers keep theirs unspent.
+  if (p.leftoverDodge && p.stages === 2 && game.stage === 2) {
+    for (const t of living(game)) {
+      const o = ord[t.id];
+      if (o.swarmLead >= 0) continue;
+      const free = spendable(game, t) - (orderMoveCost(game, t, o) + o.fire + o.dodge + o.overwatch + o.launch);
+      if (free > 0) o.dodge += free;
+    }
   }
   /** @type {TurnEvents} */
   const ev = { turn: game.turn, stage: game.stage, shots: [], steps: [], blocked: [], pinned: [], downs: [], recovered: [], captures: [], launches: [], stunned: [], takeoffs: [], heights: [] };

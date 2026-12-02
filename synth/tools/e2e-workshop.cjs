@@ -1,7 +1,8 @@
 // Drives the sound workshop (synth/workshop/) in headless Chromium: plays
 // sounds in both games, moves sliders, saves, plays and loads a version, runs
 // the Wooden Ships bed and a scene, makes a palette (layers, notes, a scene)
-// and checks it survives a reload, and fails on any page error or a silent
+// and checks it survives a reload, mixes a palette loop under a Wooden Ships
+// gun, and fails on any page error or a silent
 // output.
 // Needs the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1).
 // Usage: node synth/tools/e2e-workshop.cjs [screenshot-dir]
@@ -131,11 +132,54 @@ const shots = process.argv[2];
   await page.waitForSelector('.ver');
   assert.match(await page.textContent('.ver code'), /2 layers/);
   if (shots) await page.screenshot({ path: `${shots}/workshop-palette.png`, fullPage: true });
-  // delete it (two clicks)
+
+  // a loop sound: Start and Stop in the editor, then into the mix with a Wooden Ships gun
+  await page.click('.snd[data-s="sound"]');
+  await page.check('[data-bool="sound.loop"]');
+  assert.equal(await page.textContent('#go'), 'Start');
+  assert.equal(await page.locator('[data-row="sound.release"]').count(), 1);
+  await page.click('#go');
+  assert.equal(await page.textContent('#go'), 'Stop');
+  await page.click('#go');
+  await page.click('#toMix');
+  await page.click('[data-g="wooden-ships"]');
+  await page.click('.snd[data-s="gun"]');
+  await page.click('#toMix');
+  assert.equal(await page.locator('.strip').count(), 2);
+  const loopStrip = page.locator('.strip').nth(0), gunStrip = page.locator('.strip').nth(1);
+  assert.equal(await page.locator('#palbar').isVisible(), false, 'the palette bar hides for a game');
+  assert.match(await loopStrip.textContent(), /loop/);
+  // the palette's loop plays while Wooden Ships is the source, under the gun
+  await loopStrip.locator('[data-strip-play]').click();
+  assert.equal(await loopStrip.locator('.play.on').count(), 1);
+  await gunStrip.locator('[data-strip-level]').fill('0.5');
+  assert.match(await gunStrip.locator('.db').textContent(), /-6\.0 dB/);
+  await gunStrip.locator('[data-strip-play]').click();
+  await page.waitForTimeout(600);
+  assert.match(await page.textContent('#readout'), /peak -?\d/);
+  await gunStrip.locator('[data-strip-repeat]').click();
+  assert.equal(await gunStrip.locator('[data-strip-repeat]').getAttribute('aria-pressed'), 'true');
+  if (shots) await page.screenshot({ path: `${shots}/workshop-mix.png` });
+  await page.click('#stopAll');
+  assert.equal(await loopStrip.locator('.play.on').count(), 0);
+  assert.equal(await gunStrip.locator('[data-strip-repeat]').getAttribute('aria-pressed'), 'false');
+  // the mix is kept
+  await page.waitForTimeout(800);
+  await page.reload();
+  await page.waitForSelector('.strip');
+  assert.equal(await page.locator('.strip').count(), 2);
+  assert.equal(await page.locator('.strip').nth(1).locator('[data-strip-level]').inputValue(), '0.5');
+  await page.click('.seg .pal');
+  await page.waitForSelector('#delPal');
+
+  // delete the palette (two clicks): its strip shows as missing
   await page.click('#delPal');
   await page.click('#delPal');
   await page.waitForSelector('[data-g="dot-swarm"][aria-pressed="true"]');
   assert.equal(await page.locator('.seg .pal').count(), 0);
+  assert.equal(await page.locator('.strip.gone').count(), 1);
+  await page.locator('.strip.gone [data-strip-del]').click();
+  assert.equal(await page.locator('.strip').count(), 1);
 
   // the draft survives a reload
   await page.click('[data-g="dot-swarm"]');

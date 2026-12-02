@@ -18,6 +18,7 @@
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
 .gut{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
 header{background:var(--band);color:var(--band-ink);padding-block:18px 14px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
@@ -76,6 +77,24 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px}
 .ver .acts{display:flex;gap:6px;flex-wrap:wrap}
 .ver .acts .btn{min-height:32px;padding:4px 10px;font-size:13px}
 .note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.mixband{background:var(--panel);border-bottom:1px solid var(--line);padding-block:12px 14px}
+.mixhead{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.mixhead h2{margin:0}
+.strips{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.strips .empty{grid-column:1/-1;padding:0}
+.strip{border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:8px 10px;display:grid;gap:6px}
+.strip.gone{opacity:.55}
+.strip.muted .st-fader input{opacity:.4}
+.st-head{display:flex;align-items:baseline;gap:6px}
+.st-head b{font-weight:600;overflow-wrap:anywhere}
+.st-head span{flex:1;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-head .reset{border:0;background:none;color:var(--mute);cursor:pointer;font-size:16px;padding:0}
+.st-ctl{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:36px}
+.st-ctl .every{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--mute)}
+.st-ctl .every input{width:4.2em;font:13px Inter,sans-serif;padding:3px 5px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.st-fader{display:grid;grid-template-columns:minmax(0,1fr) 4.2em auto;gap:6px;align-items:center}
+.st-fader .db{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.btn.on{background:var(--hot);border-color:var(--hot);color:#fff}
 .seg button.pal{border-style:dashed}
 .seg button.add{border-style:dotted;opacity:.85}
 .palbar{display:grid;gap:8px;margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--line)}
@@ -112,6 +131,10 @@ table.events td{border-bottom:1px solid var(--line);padding:6px 8px;white-space:
   <canvas id="spec" aria-label="Spectrogram of the workshop's output"></canvas>
   <div class="readout" id="readout">peak −∞ dB</div>
 </div>
+<section class="mixband gut" aria-label="Mix">
+  <div class="mixhead"><h2>Mix</h2><button type="button" class="btn small" id="stopAll">Stop all</button></div>
+  <div class="strips" id="strips"></div>
+</section>
 <main class="gut">
   <section aria-label="Sounds and scenes">
     <div id="palbar" class="palbar" hidden></div>

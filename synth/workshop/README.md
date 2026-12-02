@@ -5,7 +5,9 @@ sounds. It plays each game's real synth (the same `audio.js` the game runs)
 and puts a slider on every number a sound reads, so you can drag a gun's
 crack darker while it fires. It plays the samplers' scenes, so a change is
 heard in the full mix. Palettes are new sets of sounds built from layers,
-for games that have none yet. It draws a live spectrogram of what comes
+for games that have none yet, including loops (pads, hums) that hold until
+stopped. The mix plays sounds from any game or palette together, each on its
+own fader: fire a Wooden Ships gun over a palette's pads. It draws a live spectrogram of what comes
 out, with a peak meter that warns when the output clips, and keeps named
 versions of each sound.
 
@@ -43,9 +45,24 @@ randomness in pitch, level and timing so repeats don't sound identical.
 The whole sound has a level, a pan and a send to the room echo. A palette's
 scenes are timelines of its sounds, for hearing them together.
 
+Turn on "Loop" and a sound holds until it's stopped, for a pad or a hum:
+each layer rises over its attack, its glide or sweep takes its duration and
+then holds, a tone's notes sound together as a chord, and Stop fades it out
+over the release. A wobble swells its level slowly.
+
 Palettes save themselves a moment after each change. To use one in a game,
 "Copy palette" gives its data; the game's `audio.js` holds it and plays it
 with `createPatchPlayer(core).play(sound, { pan, level })`.
+
+## The mix
+
+"+ Mix" beside Play puts a sound on a strip in the Mix band under the
+spectrogram. Strips come from any game or palette and stay when you switch
+between them. A loop's strip starts and stops it; a one-shot's strip fires
+it, or repeats it every few seconds (a little irregularly). Each strip has
+a fader and a mute, and "Stop all" stops everything. A game sound on a strip
+plays with that sound's current sliders and game inputs. The mix is saved
+like palettes, so Claude can set one up.
 
 ## Versions
 
@@ -72,9 +89,12 @@ only; nothing recorded ships in a game.
 
 ## Rough edges
 
-- A palette sound can't follow the game beyond a pan and a level, or keep
-  playing like a bed. Those, and anything with logic (the Wooden Ships gun's
-  distance), are written as code.
+- A palette sound can't follow the game while it plays, beyond a pan and a
+  level when it starts. That, and anything with logic (the Wooden Ships gun's
+  distance, the bed's gusts and gulls), is written as code and play-tested in
+  the game. The Wooden Ships bed can't go on a strip.
+- Each strip has its own copy of its game's synth, so a Wooden Ships strip
+  builds its own noise buffers (a few tens of ms) the first time it plays.
 - Two people (or you and Claude) editing the same palette at once: the last
   save wins.
 - Only some sounds have their numbers in `PARAMS`: all of Dot Swarm's, and

@@ -1,9 +1,10 @@
 // What one heavy-weapons trooper is worth, in regular troopers of its own
-// faction. For each matchup, side A plays four squads against the same
-// side B: one trooper short, its usual size, one extra, and its usual size
-// with one of them heavy weapons. The first three are the ruler (how much
-// a trooper moves the win rate); where the heavy squad falls on it is the
-// heavy trooper's worth: 1.0 is one regular trooper, 1.5 half again.
+// faction. For each matchup, side A plays five squads against the same
+// side B: one trooper short, its usual size, one and two extra, and its
+// usual size with one of them heavy weapons. The first four are the ruler
+// (how much a trooper moves the win rate); where the heavy squad falls on
+// it is the heavy trooper's worth: 1.0 is one regular trooper, 1.5 half
+// again (past n+2 it's extrapolated, marked >).
 // Every squad plays the same seeds, half from each side of the map, on
 // the browser settings, over worker threads. Also reports what heavy
 // weapons troopers did: shock dealt by fire, against A's regular troopers'
@@ -73,6 +74,7 @@ if (!isMainThread) {
     { tag: `${n - 1}`, size: n - 1, heavy: 0 },
     { tag: `${n}`, size: n, heavy: 0 },
     { tag: `${n + 1}`, size: n + 1, heavy: 0 },
+    { tag: `${n + 2}`, size: n + 2, heavy: 0 },
     { tag: `${n - 1}+H`, size: n, heavy: 1 },
   ];
   const jobs = [];
@@ -103,11 +105,23 @@ if (!isMainThread) {
   for (const terrain of terrains) for (const fa of as) for (const fb of bs) {
     const n = /** @type {any} */ (forces)[fa];
     const k = (/** @type {string} */ tag) => `${terrain}|${fa}|${fb}|${tag}`;
-    const lo = share(k(`${n - 1}`)), mid = share(k(`${n}`)), hi = share(k(`${n + 1}`)), h = share(k(`${n - 1}+H`));
-    // Where h falls on the ruler, in troopers above n − 1 (piecewise linear between the three points).
-    const worth = h <= mid ? (mid > lo ? (h - lo) / (mid - lo) : NaN) : (hi > mid ? 1 + (h - mid) / (hi - mid) : NaN);
+    const ruler = [n - 1, n, n + 1, n + 2].map((m) => share(k(`${m}`)));
+    const h = share(k(`${n - 1}+H`));
+    // Where h falls on the ruler, in troopers above n − 1, piecewise linear
+    // between its points; past the last step it's extrapolated (marked >).
+    let worth = NaN, past = false;
+    for (let i = 0; i < 3; i++) {
+      const last = i === 2;
+      if (h <= ruler[i + 1] || last) {
+        const d = ruler[i + 1] - ruler[i];
+        worth = d > 0 ? i + (h - ruler[i]) / d : NaN;
+        past = last && h > ruler[3];
+        break;
+      }
+    }
     const label = `${terrain} ${fa} v ${fb}`;
-    rows[label] = { [`A ${n - 1}`]: Math.round(lo), [`A ${n}`]: Math.round(mid), [`A ${n + 1}`]: Math.round(hi), [`A ${n - 1}+H`]: Math.round(h), 'H worth': Number.isFinite(worth) ? +worth.toFixed(2) : '?' };
+    rows[label] = { 'A n-1': Math.round(ruler[0]), 'A n': Math.round(ruler[1]), 'A n+1': Math.round(ruler[2]), 'A n+2': Math.round(ruler[3]),
+      'A n-1 +H': Math.round(h), 'H worth': Number.isFinite(worth) ? `${past ? '>' : ''}${worth.toFixed(2)}` : '?' };
     const hs = by.get(k(`${n - 1}+H`)) ?? [];
     const sum = (/** @type {string} */ f) => hs.reduce((s, g) => s + g.st[f], 0);
     const regs = (n - 1) * hs.length;
@@ -122,7 +136,7 @@ if (!isMainThread) {
       'reg down %': Math.round((100 * sum('rDown')) / regs),
     };
   }
-  console.log('\nA\'s share of games (draws half), by A\'s squad; H worth = the heavy trooper in regular troopers');
+  console.log(`\nA's share of games (draws half), by A's squad (n is its usual size: ${as.map((f) => `${f} ${/** @type {any} */ (forces)[f]}`).join(', ')}); H worth = the heavy trooper in regular troopers`);
   console.table(rows);
   console.log('\nWhat the heavy trooper (H) did, against one of A\'s regular troopers in the same games (shock dealt per game)');
   console.table(acts);

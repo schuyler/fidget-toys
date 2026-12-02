@@ -252,6 +252,12 @@ test('R9: the bomb preview shows the blast footprint, the landing chance countin
 
 // ---- Bomb at and Repeat last (R10) ----
 
+test('Bomb at: none for a heavy-weapons trooper, whose shot preview is at double Aim', () => {
+  const g = make([{ side: 0, cell: C(6, 14), heavy: true }, { side: 1, cell: C(6, 8) }]);
+  assert.equal(bombAt(g, unitOf(g, 0), draft(), C(6, 8)), null);
+  assert.equal(shotPreview(g, [0], 1, 3).attack, 12);
+});
+
 test('R10: Bomb at: the fewest points that land it if nobody dodges, the rest into dodge; none with under 3 points', () => {
   const g = make([{ side: 0, cell: C(6, 14) }, { side: 1, cell: C(6, 8) }]);
   const u = unitOf(g, 0);

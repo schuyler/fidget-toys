@@ -4,7 +4,7 @@ import {
   createGame, resolveTurn, checkOrder, squadSizes, los, preview, stateHash, idle, spendable, blastCells,
   fireLoss, meanFireShock, blastLoss, landChance, defenceOf, FIRE_CRT, LW_CRT, inCommand, canShare, swarmsOf, blastCM,
   cellAt, startRow, VICTORY_BAND, VICTORY_SPACING, CLEAR, BROKEN, FOREST, MOUNTAIN, URBAN, LAKE, DRAW, DEFAULTS,
-  pathCost, moveCost, flyCost, halfDodge, dodgeValue, coverValue, TERRAIN_MIX, TERRAIN_NAMES, orderMoveCost,
+  pathCost, moveCost, flyCost, halfDodge, dodgeValue, coverValue, TERRAIN_MIX, TERRAIN_NAMES, orderMoveCost, fireAim,
 } from '../src/sim.js';
 import { createGrid, reflect, axialToIndex, linePairs, rowOf, hexDist } from '../src/hex.js';
 import { createAI, STYLES } from '../src/ai.js';
@@ -166,6 +166,59 @@ test('a shot misses when attack is below defence, and the preview says so', () =
   const ev = resolveTurn(game, orders(game, { 0: { target: 1, fire: 1 } }));
   assert.equal(ev.shots[0].miss, true);
   assert.equal(game.troopers[1].shock, 0);
+});
+
+test('heavy weapons shoot at double Aim, and the preview agrees; their jam is plain Aim', () => {
+  // 3 points at range 4 in the open: attack 12 against 1 + 1 is +10, so the +9 column (11 on average, capped by the pool)
+  const game = board([{ side: 0, cell: C(2, 9), heavy: true }, { side: 1, cell: C(6, 9), heavy: true }], {}, { recoverWhenHit: 0 });
+  assert.equal(fireAim(game.troopers[0]), 4);
+  assert.equal(preview(game, game.troopers[0], game.troopers[1], 3).attack, 12);
+  const ev = resolveTurn(game, orders(game, { 0: { target: 1, fire: 3 }, 1: { dodge: 2 } }));
+  assert.equal(ev.shots[0].attack, 12);
+  assert.equal(ev.shots[0].defence, 2 + 2 * 2); // the target's jam at Aim 2, not 4
+  assert.equal(dodgeValue(game, game.troopers[1], 2), 4);
+});
+
+test('heavy weapons overwatch at double Aim', () => {
+  const runner = () => board(
+    [{ side: 0, cell: C(2, 9), heavy: true }, { side: 1, cell: C(6, 7) }],
+    { terrain: [[C(4, 8), MOUNTAIN], [C(5, 8), MOUNTAIN], [C(4, 7), MOUNTAIN], [C(3, 8), MOUNTAIN]] },
+  );
+  const game = runner();
+  const ev = resolveTurn(game, orders(game, { 0: { overwatch: 2 }, 1: { path: [C(6, 8), C(6, 9), C(6, 10)] } }));
+  assert.equal(ev.shots[0].kind, 'overwatch');
+  assert.equal(ev.shots[0].attack, 8);
+});
+
+test('heavy weapons never launch bombs', () => {
+  const game = board([{ side: 0, cell: C(2, 9), heavy: true }, { side: 1, cell: C(6, 9) }]);
+  assert.equal(checkOrder(game, game.troopers[0], { ...idle(), launch: 5, launchAt: C(6, 9) }), 'heavy weapons never launch');
+  assert.equal(checkOrder(game, game.troopers[1], { ...idle(), launch: 5, launchAt: C(2, 9) }), null);
+});
+
+test('heavy0 / heavy1 put heavy weapons in Terran and Orrin squads, never on leaders, and never among the Vell', () => {
+  assert.ok(createGame({ squad: 5 }).troopers.every((t) => !t.heavy)); // off by default
+  const game = createGame({ squad: 5, faction0: 'terrans', faction1: 'orrin', heavy0: 1, heavy1: 2 });
+  for (const side of [0, 1]) {
+    const heavy = game.troopers.filter((t) => t.side === side && t.heavy);
+    assert.equal(heavy.length, side ? 2 : 1);
+    assert.ok(heavy.every((t) => !t.leader));
+  }
+  const vell = createGame({ squad: 5, faction0: 'vell', faction1: 'vell', heavy0: 1, heavy1: 1 });
+  assert.ok(vell.troopers.every((t) => !t.heavy));
+});
+
+test('with heavy weapons, the CPU never plans a bomb for one', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const game = createGame({ seed, squad: 4, faction0: 'terrans', faction1: 'orrin', heavy0: 2, heavy1: 2 });
+    const ais = [createAI(0, seed), createAI(1, seed + 9)];
+    while (game.winner < 0 && game.turn <= 6) {
+      const x = ais[0].plan(game), y = ais[1].plan(game);
+      const all = game.troopers.map((t) => (t.side ? y : x)[t.id]);
+      for (const t of game.troopers) if (t.heavy && all[t.id]) assert.ok(!(all[t.id].launch > 0));
+      resolveTurn(game, all);
+    }
+  }
 });
 
 test('fire is simultaneous: a trooper that goes down still shoots', () => {

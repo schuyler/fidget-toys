@@ -50,9 +50,10 @@ export const FACTIONS = /** @type {const} */ ({
   // Rame have none: as a joint mind, they're always in command.
   // airDodge: countermeasures work fully in the air and are halved on the
   // ground, as for the Rame (rule 23.2); everyone else is the reverse (rule 8.23).
-  terrans: { name: 'Terrans', pool: 9, aim: 2, recovery: 3, leaders: 2 / 10, alwaysInCommand: false, airDodge: false },
-  orrin: { name: 'Orrin', pool: 12, aim: 2, recovery: 1, leaders: 3 / 7, alwaysInCommand: false, airDodge: false },
-  vell: { name: 'Vell', pool: 6, aim: 4, recovery: 2, leaders: 0, alwaysInCommand: true, airDodge: true },
+  // heavy: fields heavy-weapons troopers (rule 9.5); the Rame have none.
+  terrans: { name: 'Terrans', pool: 9, aim: 2, recovery: 3, leaders: 2 / 10, alwaysInCommand: false, airDodge: false, heavy: true },
+  orrin: { name: 'Orrin', pool: 12, aim: 2, recovery: 1, leaders: 3 / 7, alwaysInCommand: false, airDodge: false, heavy: true },
+  vell: { name: 'Vell', pool: 6, aim: 4, recovery: 2, leaders: 0, alwaysInCommand: true, airDodge: true, heavy: false },
 });
 
 /** @typedef {keyof typeof FACTIONS} FactionKey */
@@ -61,6 +62,14 @@ export const FACTIONS = /** @type {const} */ ({
 export function factionValue(/** @type {FactionKey} */ f) {
   const x = FACTIONS[f];
   return x.pool + x.aim + x.recovery;
+}
+
+/**
+ * The Aim a trooper shoots with, overwatch included: doubled for heavy
+ * weapons (rule 9.5). Jam and bomb accuracy use plain `aim`.
+ */
+export function fireAim(/** @type {Trooper} */ t) {
+  return t.heavy ? 2 * t.aim : t.aim;
 }
 
 export const DEFAULTS = {
@@ -74,6 +83,8 @@ export const DEFAULTS = {
   squad: 4,
   squad0: 0,                // tuning: side 0's squad size, overriding squad (0 = use squad)
   squad1: 0,                // tuning: side 1's squad size, overriding squad (0 = use squad)
+  heavy0: 0,                // tuning: heavy-weapons troopers in side 0's squad (Terrans and Orrin only; not leaders)
+  heavy1: 0,                // tuning: the same for side 1
   coverScale: 1,            // tuning knob: multiplies every cover value
   stages: 2,                // stages per game-turn: 2 as in the original's Standard Game, or 1
   stageCap: 6,              // most points a trooper spends in one stage (two-stage turns)
@@ -118,6 +129,7 @@ export const DEFAULTS = {
  * @property {boolean} down
  * @property {boolean} dugIn    Assault defenders until they leave their zone
  * @property {boolean} leader   a leader: always in command, and keeps nearby troopers in command
+ * @property {boolean} heavy    heavy weapons: shoots at double Aim, never launches (rule 9.5; our rule: no bombs)
  * @property {number} spent    points already spent this game-turn (in its first stage)
  * @property {boolean} [flew]  spent some of this game-turn's first stage in the air (set only with airHalfTurn)
  */
@@ -196,7 +208,7 @@ export const DEFAULTS = {
  * Explicit layout, for tests and hand-made maps. Terrain defaults to open.
  * @typedef {Object} Layout
  * @property {[number, number][]} [terrain]   [cell, type] pairs
- * @property {{side: number, cell: number, faction?: FactionKey, shock?: number, dugIn?: boolean, leader?: boolean, air?: boolean}[]} troopers
+ * @property {{side: number, cell: number, faction?: FactionKey, shock?: number, dugIn?: boolean, leader?: boolean, heavy?: boolean, air?: boolean}[]} troopers
  * @property {Victory[]} [victory]
  */
 
@@ -233,6 +245,7 @@ export function createGame(overrides = {}, layout) {
       tr.shock = t.shock ?? 0;
       tr.dugIn = t.dugIn ?? false;
       tr.leader = t.leader ?? false;
+      tr.heavy = t.heavy ?? false;
       tr.air = t.air ?? false;
     }
     game.victory = (layout.victory ?? []).map((v) => ({ ...v }));
@@ -256,7 +269,7 @@ function addTrooper(game, side, faction, cell) {
   const t = {
     id: game.troopers.length, side, faction,
     pool: f.pool, aim: f.aim, recovery: f.recovery,
-    cell, air: false, shock: 0, down: false, dugIn: false, spent: 0, leader: false, flew: false,
+    cell, air: false, shock: 0, down: false, dugIn: false, spent: 0, leader: false, heavy: false, flew: false,
   };
   game.troopers.push(t);
   return t;
@@ -328,6 +341,12 @@ function generate(game) {
     const rate = FACTIONS[sideFaction(game, side)].leaders;
     const k = rate > 0 ? Math.max(1, Math.round(n * rate)) : 0;
     for (let j = 0; j < k; j++) squad[Math.floor(((2 * j + 1) * n) / (2 * k))].leader = true;
+    // Heavy weapons, spread across the rest.
+    if (FACTIONS[sideFaction(game, side)].heavy) {
+      const rest = squad.filter((t) => !t.leader);
+      const h = Math.min(rest.length, side ? params.heavy1 : params.heavy0);
+      for (let j = 0; j < h; j++) rest[Math.floor(((2 * j + 1) * rest.length) / (2 * h))].heavy = true;
+    }
   }
 }
 
@@ -838,7 +857,7 @@ export function meanFireShock(p, attack, defence) {
  * @param {Game} game @param {Trooper} shooter @param {Trooper} target @param {number} points
  */
 export function preview(game, shooter, target, points) {
-  const attack = points * shooter.aim;
+  const attack = points * fireAim(shooter);
   const still = defenceOf(game, target, shooter.cell, null);
   const shock = meanFireShock(game.params, attack, still);
   return { attack, defence: still, shock, cancel: cancelDodge(attack, still, target.aim) };
@@ -989,6 +1008,7 @@ export function checkOrder(game, t, order) {
   }
   if (o.launch > 0) {
     if (!game.params.launched) return 'no launched weapons';
+    if (t.heavy) return 'heavy weapons never launch';
     if (o.launch < game.params.minLaunch) return 'launch too small';
     if (!Number.isInteger(o.launchAt) || o.launchAt < 0 || o.launchAt >= game.grid.N) return 'bad launch target';
   }
@@ -1053,7 +1073,7 @@ export function resolveTurn(game, orders) {
    * @param {number} [shooters]  how many swarm members pooled this shot
    */
   const shoot = (kind, from, to, points, step, pending, shooters = 1) => {
-    const attack = points * from.aim * shooters;
+    const attack = points * fireAim(from) * shooters;
     // In a swarm it defends with the swarm's dodge, not just its own.
     const own = (/** @type {Trooper} */ m) => dodgeValue(game, m, ord[m.id].dodge, ord[m.id].halfDodge);
     const defence = defenceOf(game, to, from.cell, ord[to.id]) - own(to) + swarmDodge(game, to, own);

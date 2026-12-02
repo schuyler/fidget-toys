@@ -14,7 +14,7 @@ import { createRng } from './rng.js';
 import { hexDist, reflect } from './hex.js';
 import {
   living, usable, spendable, enterCost, blastCells, meanBlastShock, landChance, dodgeValue, BLAST, los, defenceOf, meanFireShock, held, isCover, coverValue,
-  inZone, idle, occupants, canShare, flyCost, halfDodge, holdsFromAir, FACTIONS, swarmsOf, swarmDodge, blastCM, orderMoveCost,
+  inZone, idle, occupants, canShare, flyCost, halfDodge, holdsFromAir, FACTIONS, fireAim, swarmsOf, swarmDodge, blastCM, orderMoveCost,
 } from './sim.js';
 
 // The CPU judges cover, defence and damage with the same functions the
@@ -472,7 +472,7 @@ export function createAI(side, seed, opts = {}) {
       // this stage, ending at `cell`: it counts against a bomb whose blast
       // reaches it (rule 10.14), or reaches a friend it ends in a swarm with.
       const friends = swarming && isVell(t) && p.launched ? mine.filter((m) => m !== t) : [];
-      const launchers = foes.filter((f) => spendable(game, f) >= p.minLaunch);
+      const launchers = foes.filter((f) => !f.heavy && spendable(game, f) >= p.minLaunch);
       const bestLauncher = launchers.length ? launchers.reduce((a, f) => (f.aim > a.aim ? f : a)) : null;
       /** @type {Map<number, number>} */
       const shieldCache = new Map();
@@ -916,7 +916,7 @@ function incomingOn(game, m, order, extra, foes, see, shareOf) {
   let s = 0;
   for (const f of foes) {
     if (!see(f.cell, m.cell, f.air, m.air)) continue;
-    const x = meanFireShock(game.params, guessShot(game, f) * f.aim, defenceOf(game, m, f.cell, order) + extra);
+    const x = meanFireShock(game.params, guessShot(game, f) * fireAim(f), defenceOf(game, m, f.cell, order) + extra);
     if (x > 0) s += x / shareOf(f, m);
   }
   return s;
@@ -934,7 +934,7 @@ function fireSavingAt(game, t, cell, air, foes, see, bonus) {
   let saved = 0;
   for (const f of foes) {
     if (!see(f.cell, cell, f.air, air)) continue;
-    const attack = Math.ceil(nextShot(game, f) / 2) * f.aim;
+    const attack = Math.ceil(nextShot(game, f) / 2) * fireAim(f);
     const d = standingDefence(game, t, cell, air, f.cell);
     saved += meanFireShock(game.params, attack, d) - meanFireShock(game.params, attack, d + bonus);
   }
@@ -955,7 +955,7 @@ function fireSavingAt(game, t, cell, air, foes, see, bonus) {
  */
 function planLaunch(game, t, budget, foes, friendPlans, allocated, order = foes) {
   const p = game.params;
-  if (budget < p.minLaunch) return null;
+  if (budget < p.minLaunch || t.heavy) return null;
   // Where friends will be: their planned end cells, or where they stand.
   const friendEnds = new Set(friendPlans.map((f) => (f.path.length ? f.path[f.path.length - 1] : f.start)));
   for (const m of living(game, t.side)) if (m.id !== t.id && !friendPlans.some((f) => f.start === m.cell)) friendEnds.add(m.cell);
@@ -1029,7 +1029,7 @@ function expectedShock(game, t, f, points) {
   const guess = { path: [], target: -1, fire: 0, dodge: Math.floor(spendable(game, f) / 3), overwatch: 0 };
   // In a swarm, it defends with its mates' (guessed) dodge too (#100).
   const mates = guessedDodge(game, f) - guessedDodge(game, f, false);
-  const s = meanFireShock(game.params, points * t.aim, defenceOf(game, f, t.cell, guess) + mates);
+  const s = meanFireShock(game.params, points * fireAim(t), defenceOf(game, f, t.cell, guess) + mates);
   return Math.max(0, s);
 }
 
@@ -1117,7 +1117,7 @@ function dodgeSaving(game, t, end, foes, see, points, know, bombs = false) {
   const dodge = dodgeValue(game, t, points, halfAt(game, t, end.air, know));
   for (const f of foes) {
     if (!see(f.cell, end.cell, f.air, end.air)) continue;
-    const attack = Math.ceil(nextShot(game, f) / 2) * f.aim;
+    const attack = Math.ceil(nextShot(game, f) / 2) * fireAim(f);
     const defence = standingDefence(game, t, end.cell, end.air, f.cell);
     saved += meanFireShock(p, attack, defence) - meanFireShock(p, attack, defence + dodge);
   }
@@ -1142,6 +1142,7 @@ function bombSavingAt(game, cell, air, foes, cm) {
   if (!p.launched || cm <= 0) return 0;
   let best = null, launchers = 0;
   for (const f of foes) {
+    if (f.heavy) continue;
     const pts = p.stages === 2 ? Math.min(p.stageCap, usable(f) - p.stageCap) : usable(f);
     if (pts < p.minLaunch) continue;
     launchers++;
@@ -1170,14 +1171,14 @@ function threatNextTurn(game, t, cell, air, foes, see, shareOf, friendEnds) {
   let threat = 0;
   for (const f of foes) {
     if (!see(f.cell, cell, f.air, air)) continue;
-    const s = meanFireShock(p, nextShot(game, f) * f.aim, standingDefence(game, t, cell, air, f.cell));
+    const s = meanFireShock(p, nextShot(game, f) * fireAim(f), standingDefence(game, t, cell, air, f.cell));
     if (s > 0) threat += s / shareOf(f, t);
   }
   // Bombs need no line of sight. The more enemies that could launch one,
   // the likelier one lands here, and the harder it hits the less cover
   // there is. Ending up near friends is risky too: one bomb, several hits.
   if (p.launched) {
-    const launchers = foes.filter((f) => usable(f) >= p.minLaunch).length;
+    const launchers = foes.filter((f) => !f.heavy && usable(f) >= p.minLaunch).length;
     if (launchers > 0) {
       threat += meanBlastShock(game, BLAST[0], cell, air) * Math.min(1, 0.25 * launchers);
       for (const e of friendEnds) {
@@ -1221,7 +1222,7 @@ function scoreOrder(game, t, order, end, goal, gd, gdHere, foes, see, shareOf, u
   let incoming = 0;
   for (const f of foes) {
     if (!see(f.cell, t.cell, f.air, t.air)) continue;
-    const s = meanFireShock(p, guessShot(game, f) * f.aim, defenceOf(game, t, f.cell, judged) + extraDef);
+    const s = meanFireShock(p, guessShot(game, f) * fireAim(f), defenceOf(game, t, f.cell, judged) + extraDef);
     if (s > 0) incoming += s / shareOf(f, t);
   }
   score -= incoming * 1.1 * care;
@@ -1232,7 +1233,7 @@ function scoreOrder(game, t, order, end, goal, gd, gdHere, foes, see, shareOf, u
   // dodging: their accuracy is countered by the dodge of everyone in the
   // blast radius (for a swarm, all of its members).
   if (p.launched && bombAware) {
-    const launchers = foes.filter((f) => spendable(game, f) >= p.minLaunch);
+    const launchers = foes.filter((f) => !f.heavy && spendable(game, f) >= p.minLaunch);
     if (launchers.length) {
       const reach = blastCells(game, t.cell).find((b) => b.cell === end.cell);
       if (reach) {
@@ -1282,7 +1283,7 @@ function scoreOrder(game, t, order, end, goal, gd, gdHere, foes, see, shareOf, u
   // Overwatch is worth something if enemies could walk into view.
   if (order.overwatch > 0) {
     const near = foes.filter((f) => hexDist(g, end.cell, f.cell) <= p.overwatchRange + 3).length;
-    score += near > 0 ? OVERWATCH_FIRES * meanFireShock(p, order.overwatch * t.aim, MOVER_DEFENCE) : -1;
+    score += near > 0 ? OVERWATCH_FIRES * meanFireShock(p, order.overwatch * fireAim(t), MOVER_DEFENCE) : -1;
   }
 
   // A little credit for dodge points, so leftovers aren't thrown away.

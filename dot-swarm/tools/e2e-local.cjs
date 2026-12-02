@@ -1,5 +1,5 @@
 // Checks Dot Swarm's local (vs CPU) play after the removal of the shared-screen
-// two-player mode, and the end screen's Settings button.
+// two-player mode, the end screen's Settings button, and Resume or Back in ☰.
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1)
 // and Playwright (preinstalled in Claude Code cloud sessions).
@@ -139,6 +139,28 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.waitForFunction(() => ['countdown', 'play'].includes(dotSwarmDebug().phase), null, { timeout: 3000 });
     const hid = await p.waitForSelector('#over-settings', { state: 'hidden', timeout: 1000 }).then(() => true, () => false);
     check(hid, `${tag}: New game from Settings starts a game and hides the button`);
+  }
+
+  // 7. In the ☰ menu: Resume during play, no Back; on the end screen Back, no Resume,
+  // and Back closes the menu and leaves the end screen (#131).
+  {
+    const p = await page({ width: 390, height: 780 });
+    await p.click('#start-new');
+    await p.waitForFunction(() => dotSwarmDebug().phase === 'play', null, { timeout: 6000 });
+    await p.click('#btn-menu');
+    check(await p.isVisible('#pause-resume') && await p.isHidden('#pause-back'), 'during play ☰ offers Resume, not Back');
+    await p.click('#pause-resume');
+    check(!(await p.isVisible('#pause[open]')) && (await p.evaluate(() => dotSwarmDebug())).phase === 'play', 'Resume closes the menu and the game goes on');
+    await p.evaluate(() => dotSwarmDebugEnd(0));
+    await p.waitForFunction(() => dotSwarmDebug().phase === 'over', null, { timeout: 3000 });
+    await p.click('#btn-menu');
+    check(await p.isHidden('#pause-resume') && await p.isVisible('#pause-back'), 'on the end screen ☰ offers Back, not Resume');
+    await p.click('#pause-back');
+    check(!(await p.isVisible('#pause[open]')) && (await p.evaluate(() => dotSwarmDebug())).phase === 'over', 'Back closes the menu and leaves the end screen');
+    // Escape closes it too, as before.
+    await p.click('#btn-menu');
+    await p.keyboard.press('Escape');
+    check(!(await p.isVisible('#pause[open]')) && (await p.evaluate(() => dotSwarmDebug())).phase === 'over', 'Escape closes the menu and leaves the end screen');
   }
 
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join('; ') : ''}`);

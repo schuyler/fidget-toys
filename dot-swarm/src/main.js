@@ -555,6 +555,8 @@ $('btn-menu').addEventListener('click', () => {
   audio.unlock();
   if (phase === 'countdown' || phase === 'play') paused = true;
   $('pause-resume').hidden = phase === 'over';
+  // No game to resume on the end screen: Back just closes the menu.
+  $('pause-back').hidden = !$('pause-resume').hidden;
   // In a network game the host's settings rule and rematches go through the host.
   $('pause-new').hidden = !!net;
   $('pause-settings').hidden = !!net;
@@ -567,6 +569,7 @@ function resume() {
   if (!rotated()) paused = false;
 }
 $('pause-resume').addEventListener('click', resume);
+$('pause-back').addEventListener('click', () => pauseDialog.close());
 pauseDialog.addEventListener('cancel', (e) => { e.preventDefault(); resume(); });
 $('pause-leave').addEventListener('click', () => leaveToMenu());
 $('pause-new').addEventListener('click', () => { pauseDialog.close(); newGame(); });

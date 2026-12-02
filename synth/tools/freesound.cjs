@@ -18,7 +18,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const API = 'https://freesound.org/apiv2';
-const FIELDS = 'id,name,username,license,duration,tags,previews,url,ac_analysis';
+// Freesound's analysis values come as plain fields: brightness, hardness and
+// depth on a 0–100 scale, spectral_centroid in Hz, loudness in LUFS
+const ANALYSIS = ['brightness', 'hardness', 'depth', 'spectral_centroid', 'loudness'];
+const FIELDS = ['id,name,username,license,duration,tags,previews,url', ...ANALYSIS].join(',');
+/** @param {any} s */
+const analysisOf = (s) => Object.fromEntries(ANALYSIS.filter((k) => s[k] != null).map((k) => [k, s[k]]));
 
 /** @param {string} url */
 function getJson(url) {
@@ -52,8 +57,8 @@ if (cmd === 'search') {
   const res = getJson(`${API}/search/text/?${q}`);
   console.log(`${res.count} matches for "${query}"`);
   for (const s of res.results) {
-    const a = s.ac_analysis ?? {};
-    const traits = [a.ac_brightness && `bright ${Math.round(a.ac_brightness)}`, a.ac_depth && `depth ${Math.round(a.ac_depth)}`, a.ac_hardness && `hard ${Math.round(a.ac_hardness)}`].filter(Boolean).join(', ');
+    const a = analysisOf(s);
+    const traits = [a.brightness != null && `bright ${Math.round(a.brightness)}`, a.depth != null && `depth ${Math.round(a.depth)}`, a.hardness != null && `hard ${Math.round(a.hardness)}`, a.spectral_centroid != null && `centroid ${Math.round(a.spectral_centroid)} Hz`].filter(Boolean).join(', ');
     console.log(`${String(s.id).padStart(7)}  ${s.duration.toFixed(1).padStart(5)} s  ${license(s.license).padEnd(9)} ${s.name} (${s.username})${traits ? `  [${traits}]` : ''}`);
   }
 } else if (cmd === 'get') {
@@ -63,7 +68,7 @@ if (cmd === 'search') {
   const s = getJson(`${API}/sounds/${id}/?fields=${FIELDS}`);
   const mp3 = path.join(dir, `${id}.mp3`);
   download(s.previews['preview-hq-mp3'], mp3);
-  const info = { id: s.id, name: s.name, author: s.username, license: license(s.license), licenseUrl: s.license, url: s.url, duration: s.duration, tags: s.tags, analysis: s.ac_analysis };
+  const info = { id: s.id, name: s.name, author: s.username, license: license(s.license), licenseUrl: s.license, url: s.url, duration: s.duration, tags: s.tags, analysis: analysisOf(s) };
   fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify(info, null, 2));
   const png = path.join(dir, `${id}.png`);
   spectrogram(mp3, png);

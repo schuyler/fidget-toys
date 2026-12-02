@@ -2,9 +2,13 @@
 
 Two small squads fight over a patch of a colony world, one soldier at a
 time. Every trooper has a pool of task points per turn to spend on
-moving, shooting, dodging and keeping watch, and every hit it takes comes
+moving, shooting, jamming and keeping watch, and every hit it takes comes
 out of that same pool. Both sides plan their orders in secret, then the
 whole turn plays out at once.
+
+The original's Counter-Measures task is called Jam here. The code still
+calls it `dodge` (`sim.js`, `plot.js`, `ai.js`, and the packed order
+format in `net.js`), so the online protocol didn't change.
 
 Turn-based. You pick a faction and command its squad, against the CPU
 or another person online (see Playing online). Each player is on their
@@ -99,8 +103,8 @@ mirror matches.
   and take more punishment. But they barely recover, so every hit they
   take sticks around.
 - **The Vell** have the smallest pool, and the best Aim by far, which
-  makes both their shots and their dodging count double. A Vell that's
-  seen and isn't dodging is in trouble. Their dodge is full only in the
+  makes both their shots and their jamming count double. A Vell that's
+  seen and isn't jamming is in trouble. Their jam is full only in the
   air, so they start the game flying: on the ground, the 3 points to take
   off are half a Vell's turn, and they lost the race to the victory
   hexes.
@@ -120,7 +124,7 @@ five tasks:
   pays each cell's walking cost; flying, half a point a cell (see Flight).
 - **Fire:** pick one enemy in line of sight and put any number of points
   into a shot at it.
-- **Dodge:** points put into staying low and moving unpredictably. They
+- **Jam:** points put into staying low and moving unpredictably. They
   make every shot at this trooper harder this turn.
 - **Overwatch:** points held back to shoot the first enemy that shows
   itself during movement (see A turn).
@@ -135,7 +139,7 @@ A trooper can do all five in one stage, as long as the points add up.
 - Points left unspent in the second stage are wasted.
 
 So a Vell (pool 6) that goes all-out in the first stage has nothing left
-to dodge or move with in the second, while an Orrin (pool 12) can spend 6
+to jam or move with in the second, while an Orrin (pool 12) can spend 6
 in each. This is the original's rule, and its designers' notes say it's
 there for exactly this reason: the Rame "have the advantage of being able
 to concentrate on attacking with a maximum strength of twenty-four in a
@@ -160,9 +164,9 @@ original's High Altitude isn't in yet.
   except over a lake, where it's 1.
 - **Take-off points count as movement** for the movement part of its
   defence (rule 8.0 counts changing height as moving).
-- **Dodge counts half** for Terrans and Orrin in any stage they spend
+- **Jam counts half** for Terrans and Orrin in any stage they spend
   some of in the air (rule 8.23): taking off, flying or landing. **The
-  Vell are the reverse:** their dodge counts half in any stage they spend
+  Vell are the reverse:** their jam counts half in any stage they spend
   some of on the ground (rule 23.2), and in full only for a stage spent
   wholly in the air. Halved is rounded down; at Aim 2 or 4 it's always
   exact. It counts for bomb scatter too.
@@ -181,7 +185,7 @@ attack  = fire points × Aim
 defence = cover            (the terrain value of the target's cell, at its height, when shot)
         + 1 per 10 cells of range, or part of 10
         + 1 per point the target plotted to spend moving, taking off included
-        + dodge points × Aim   (halved in the air, or for the Vell on the ground: see Flight)
+        + jam points × Aim   (halved in the air, or for the Vell on the ground: see Flight)
         + 1 if the target is dug in (see Assault)
 ```
 
@@ -210,7 +214,7 @@ defence = cover            (the terrain value of the target's cell, at its heigh
 For example, a Terran trooper puts 6 points into a shot (attack 12) at
 another standing in the open 4 cells away (defence 1 + 1). That's +10,
 so the +9 column: about 9 points on average, which is likely to put a
-fresh Terran (pool 9) down. If the target had put 2 points into dodging
+fresh Terran (pool 9) down. If the target had put 2 points into jamming
 (+4), it's +6: about 7.
 
 ### Line of sight
@@ -268,30 +272,30 @@ host's flag applies to both devices).
   whoever stands that way at that moment (where they started the stage
   for fire, where they are for overwatch, where they ended for bombs). A
   Vell can be in two at once (four in a diamond).
-- **Shared dodge against fire:** each member defends with the swarm's
-  dodge: every member's own dodge value (halved for one on the ground),
+- **Shared jam against fire:** each member defends with the swarm's
+  jam: every member's own jam value (halved for one on the ground),
   added up. In two swarms, the better one.
-- **Shared dodge against bombs:** if any member is in a blast's reach,
-  the swarm's dodge counts once toward the scatter (rule 10.14), members
+- **Shared jam against bombs:** if any member is in a blast's reach,
+  the swarm's jam counts once toward the scatter (rule 10.14), members
   outside the reach included, however many members are in it.
 - **Swarm shots:** two or three members of one swarm, each putting the
-  same points into a shot at the same target and none of them dodging,
+  same points into a shot at the same target and none of them jamming,
   make one shot of points x Aim x shooters (List: a swarm is "in effect a
   single soldier with a TPA of 18", up to 72 in one stage). Every one of
   them needs a line of sight to the target; range counts from the one
   leading it. If the group doesn't hold together when the stage is
   played, each fires its own shot as plotted.
 - The Vell deploy one to a cell, like everyone else.
-- Shared dodge needs nothing from the player. A swarm shot is plotted
+- Shared jam needs nothing from the player. A swarm shot is plotted
   from the fire popover (Controls). The CPU plans swarms at both levels
   (`swarmPlan`): it tries formations and swarm shots as whole-side plans
   against its plain plan, and in the first stage a formation keeps one
-  member's points back to dodge for the others in the second.
+  member's points back to jam for the others in the second.
 
 Measured with the CPU's swarm planner (DESIGN.md, Measurements 15 and
 17): swarms help the Vell a little against the Orrin, whose damage is
 fire, and cost them against the Terrans, whose damage is bombs, unless
-one member keeps its points to dodge for the others in the second stage.
+one member keeps its points to jam for the others in the second stage.
 
 ### Launched weapons
 
@@ -309,7 +313,7 @@ from direct fire, and lob bombs, which need no line of sight.
 - **Does it land where it was aimed?** Work out
   `Aim × points − (range rating + countermeasures)`, where the range
   rating is 1 per 5 cells (rounded up) and the countermeasures are the
-  dodge (points × Aim) of everyone, friend or enemy, within the blast
+  jam (points × Aim) of everyone, friend or enemy, within the blast
   radius of the target cell (rule 10.12). Zero or more and it lands.
   Below zero, roll a die on the original's scatter table (10.4):
 
@@ -348,7 +352,7 @@ from direct fire, and lob bombs, which need no line of sight.
 ### Preview
 
 When you plot a shot, the game shows the damage it would deal on average
-over the two dice ("~2.4 damage") if the target neither dodges nor moves.
+over the two dice ("~2.4 damage") if the target neither jams nor moves.
 You know the arithmetic; what you don't know is their orders.
 
 ## A turn
@@ -359,7 +363,7 @@ A game-turn is two stages, and each stage runs the whole sequence below.
 2. **Fire:** every shot is resolved from where everyone starts the turn,
    all at the same time. Shock is applied together afterwards, so a
    trooper that goes down this phase still fires. Defence uses the
-   target's plotted movement and dodge, because they're already on the
+   target's plotted movement and jam, because they're already on the
    move.
 3. **Move:** troopers move along their paths one cell per step, all at
    once.
@@ -465,34 +469,34 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
   dragged: a press that moves scrolls the map wherever it starts. A finger
   can wander about 14 px before a press becomes a scroll (8 px for a
   mouse). If the move needs points
-  you've put into dodge or overwatch, it takes them, dodge first. It never
+  you've put into jam or overwatch, it takes them, jam first. It never
   takes points from a shot or a bomb.
 - **Popovers** are icons and numbers, no sentences: each button's name
   is its tooltip and its accessible name. The icons are pixel art in
   `src/icons.js`.
 - **Shooting:** tap an enemy the trooper can see. A new shot starts
-  all-in: every point not in the move or a bomb, taking any in dodge or
+  all-in: every point not in the move or a bomb, taking any in jam or
   overwatch. The fire popover has a slider with a tick at every point,
-  then the expected loss to the target (see Preview) and the dodge that
+  then the expected loss to the target (see Preview) and the jam that
   would make it miss, and Cancel shot and Done. A shot that needs more
-  points than are free takes them from dodge, then overwatch.
+  points than are free takes them from jam, then overwatch.
 - **Everything else:** tap the selected trooper again for its popover:
   - Its one change of height: Take off on the ground, Land in the air,
     lit up once chosen (tap it again to undo). Changing height keeps the
     destination if it can be reached the new way, and takes any points
-    it needs from dodge, then overwatch.
-  - **Dodge** and **Overwatch** put every point the move, shot and bomb
+    it needs from jam, then overwatch.
+  - **Jam** and **Overwatch** put every point the move, shot and bomb
     leave over into that task, and none into the other; the button shows
     how many. Tap it again to take them back out.
   - **Bomb…**: tap the cell to aim at (or tap one of your troopers to
     change your mind). It puts in the fewest points that land the bomb if
-    nobody dodges near it, and the rest into dodge. The bomb popover
+    nobody jams near it, and the rest into jam. The bomb popover
     then has a slider (the minimum launch up to everything the trooper
-    has; more points beat range and dodge), the chance it lands, Re-aim,
+    has; more points beat range and jam), the chance it lands, Re-aim,
     Cancel bomb and Done, and the blast is shaded on the board. With a
     bomb plotted, the trooper's Bomb button opens the bomb popover.
   - Cancel move.
-- **Swarm shots:** each Vell is its own counter, and shares its dodge
+- **Swarm shots:** each Vell is its own counter, and shares its jam
   with any swarm it's in without being told. To pool a shot, aim a Vell
   in a swarm at an enemy, choose **Swarm shot…** in the fire popover
   (offered when a swarm mate can see the target too), then tap its
@@ -500,8 +504,8 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
   started with leads: range counts from it. The shot's points are split
   evenly between the shooters, rounding up (6 points between two is 3
   each, 5 is also 3 each), and the slider then sets each one's share,
-  as far as the poorest can go. Nobody in a swarm shot dodges, so their
-  Dodge buttons are off. A mate that can't see the target, or has no
+  as far as the poorest can go. Nobody in a swarm shot jams, so their
+  Jam buttons are off. A mate that can't see the target, or has no
   points to spare, can't join. Aiming a shooter at another enemy takes
   it out of the shot; Cancel shot takes a mate out, or, on the lead,
   cancels everyone's. The shooters are highlighted with the selection.
@@ -595,7 +599,7 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `holdToWin` | 2 | Victory hexes the attacker needs in Assault |
 | `turnLimit` | 12 | Turns before a scenario is decided |
 | `swarm` | 0 | Vell swarms on (1) or off (0); the browser game plays 1 unless the URL says `swarms=off` |
-| `swarmPool` | 1 | Tuning: with swarms on, 1 = swarm shots allowed; 0 = shared dodge only |
+| `swarmPool` | 1 | Tuning: with swarms on, 1 = swarm shots allowed; 0 = shared jam only |
 | `command` | 0 | Command Communication on (1) or off (0) |
 | `combat` | dice | Damage on the 1977 tables: `dice`, or `mean` (each column's average, rounded, with no stuns; for tests) |
 | `coverScale` | 1 | Tuning: multiplies every cover value |
@@ -603,12 +607,12 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `hexTerrain` | urban | Tuning: what victory hexes stand on (`urban`, `broken`, `forest`, `clear`) |
 | `width`, `height` | 17, 25 | Map size (the height is made odd) |
 | `terrain` | some | How much terrain: `open`, `some`, `dense` |
-| `dodgeAimCap` | 0 | Tuning: dodge counts at most this much per point (0 = full Aim) |
+| `dodgeAimCap` | 0 | Tuning: jam counts at most this much per point (0 = full Aim) |
 | `mirror` | 1 | Tuning: 1 = terrain is a mirror image; 0 = grown over the whole field (not fair: see DESIGN.md, Measurements 8) |
 | `mirrorHexes` | 1 | Tuning: 1 = Meeting victory hexes are a mirror image; 0 = three anywhere in the centre band |
 | `startAir` | 1 | The Vell deploy flying (1), or everyone on the ground (0); Assault defenders always start on the ground (DESIGN.md, Measurements 12) |
 | `airHold` | 0 | Tuning: who takes and holds a victory hex flying over it: 0 nobody, 1 any flyer, 2 the Vell only (no help to the Vell: DESIGN.md, Measurements 9) |
-| `airHalfTurn` | 0 | Tuning: 1 = a Terran or Orrin that spent any of a game-turn's first stage in the air dodges at half strength in the second too (rule 8.23 read per game-turn; the Vell keep the per-stage rule, 23.2). No effect on balance with the current CPU (DESIGN.md, Measurements 13) |
+| `airHalfTurn` | 0 | Tuning: 1 = a Terran or Orrin that spent any of a game-turn's first stage in the air jams at half strength in the second too (rule 8.23 read per game-turn; the Vell keep the per-stage rule, 23.2). No effect on balance with the current CPU (DESIGN.md, Measurements 13) |
 | `seed` | random | Same seed and same orders = same game |
 
 ## Later
@@ -802,7 +806,7 @@ None of this is in the first version, but it's the plan.
       levels spent a Vell's whole turn in stage 1 and left it standing
       with nothing in stage 2, where Hard opponents bombed it. The CPU now
       values points kept back by the bombs they'd make scatter, not only
-      the fire they'd dodge. Hard and Easy are within 2–5 points of each
+      the fire they'd jam. Hard and Easy are within 2–5 points of each
       other in every Vell pairing, but the Vell over Terrans on Standard
       is 68 / 72% and the Vell over Orrin on Lighter 36 / 40%.
     - **Standard with 8 Vell** (DESIGN.md, Measurements 15 and 16). With
@@ -823,7 +827,7 @@ None of this is in the first version, but it's the plan.
       10 Humans, 7 L'Chal Dah and 6 Rame the same. Lighter's 6 Terrans
       to 5 Vell is more Vell than that; Standard's 7 Orrin to 10
       Terrans is exactly it.
-  - **The CPU is now a big factor.** Teaching it that dodging and leaving
+  - **The CPU is now a big factor.** Teaching it that jamming and leaving
     the blast radius protect against bombs made it clearly better as the
     Terrans and the Orrin (beating the old CPU 148–52 and 133–65 in
     mirror matches) but no better as the Vell (94–100). Vell against
@@ -832,15 +836,15 @@ None of this is in the first version, but it's the plan.
     each faction, so CPU changes need checking against the old CPU
     before their balance effects are trusted.
   - **The CPU judges by the rules.** It used to rank cover, estimate
-    danger and value held-back dodge and overwatch with the draft
+    danger and value held-back jam and overwatch with the draft
     formula's numbers (cover 0–3, +1 defence per 2 cells of range, a
     third of the margin as shock), even in the browser game. It now
     calls the same functions the turn is resolved with (`coverValue`,
     `defenceOf`, `meanFireShock`), so later rule changes reach it too.
     Two details needed measuring rather than copying:
-    - Held-back dodge is valued against a likely shot (half the
+    - Held-back jam is valued against a likely shot (half the
       biggest), not the biggest: on the 1977 table a big Vell shot is
-      off the top column whatever the defence, and dodge looked
+      off the top column whatever the defence, and jam looked
       worthless. Valued against the biggest shot, the new CPU lost the
       Vell mirror to the old one 112–176.
     - Points kept back for the second stage are also valued by the bombs
@@ -872,8 +876,8 @@ None of this is in the first version, but it's the plan.
   - Most games still run to the turn limit and are settled by hexes
     held.
   - History, briefly: one-stage turns with a 6-point shot cap left the
-    Vell untouchable in cover, since nothing limited dodging; capping
-    dodge at ×2 or ×3 per point just moved the imbalance around; a
+    Vell untouchable in cover, since nothing limited jamming; capping
+    jam at ×2 or ×3 per point just moved the imbalance around; a
     per-turn spending cap flattened the factions; the original's large
     terrain values (urban 6) without launched weapons turned the game
     into a standoff the Orrin won on staying power. The CPU once

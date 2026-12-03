@@ -561,15 +561,15 @@ function renderPopover() {
     // Only the change of height it can make shows: land when flying, take off on the ground.
     const air = plot.endHeight(u, d), changed = air !== u.air;
     const canChange = changed || !!plot.setHeight(game, u, d, !u.air);
-    // what the move, shot and bomb leave over: with nothing, Dodge and Watch have nothing to do
-    const rest = plot.free(game, u, { ...d, dodge: 0, overwatch: 0 });
+    // what the move, shot, bomb and the other stance leave over: with nothing, Dodge and Watch have nothing to do
+    const rest = (/** @type {'dodge'|'overwatch'} */ k) => plot.free(game, u, { ...d, [k]: 0 });
     const bombing = (d.launch ?? 0) > 0;
     html = `<h3>${unitName(u)} ${tpPills(u, d, free)}</h3>
       <div class="acts">
         ${iconButton({ height: changed ? (u.air ? '1' : '0') : (u.air ? '0' : '1') }, u.air ? 'land' : 'takeoff', u.air ? 'Land' : 'Take off', { on: changed, off: !canChange })}
         <span class="gap"></span>
-        ${iconButton({ stance: 'dodge' }, 'jam', 'Jam', { on: d.dodge > 0, off: plot.inShot(d) || (!d.dodge && !rest), count: d.dodge })}
-        ${iconButton({ stance: 'overwatch' }, 'watch', 'Overwatch', { on: d.overwatch > 0, off: !d.overwatch && !rest, count: d.overwatch })}
+        ${iconButton({ stance: 'dodge' }, 'jam', 'Jam', { on: d.dodge > 0, off: plot.inShot(d) || (!d.dodge && rest('dodge') <= 0), count: d.dodge })}
+        ${iconButton({ stance: 'overwatch' }, 'watch', 'Overwatch', { on: d.overwatch > 0, off: !d.overwatch && rest('overwatch') <= 0, count: d.overwatch })}
         ${iconButton({ act: 'bomb' }, 'bomb', bombing ? 'Re-aim bomb' : 'Bomb…', { on: bombing, off: !bombing && !plot.bombAt(game, u, d, u.cell), count: d.launch ?? 0 })}
         ${iconButton({ act: 'nomove' }, 'clear', 'Cancel move', { off: !d.path.length })}
       </div>`;

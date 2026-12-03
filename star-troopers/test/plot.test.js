@@ -167,15 +167,23 @@ test('R8: setFire aims at a visible enemy, taking points from dodge, then overwa
   assert.equal(setFire(g, u, draft(), 2, 3), null);            // behind the mountain
 });
 
-test('R9: stance puts every point the move, shot and bomb leave over into dodge or overwatch, and takes it back out', () => {
+test('R9: stance puts every point left over into dodge or overwatch, then steps it down to none', () => {
   const g = make([{ side: 0, cell: C(6, 14) }, { side: 1, cell: C(6, 8) }]);
   const u = unitOf(g, 0);
   let d = stance(g, u, draft(), 'dodge');
   assert.deepEqual([d.dodge, d.overwatch], [6, 0]);
-  d = stance(g, u, d, 'overwatch');                 // all of it moves across
-  assert.deepEqual([d.dodge, d.overwatch], [0, 6]);
-  d = stance(g, u, d, 'overwatch');                 // asked again: off
-  assert.deepEqual([d.dodge, d.overwatch, free(g, u, d)], [0, 0, 6]);
+  const steps = [];
+  for (let i = 0; i < 7; i++) { d = stance(g, u, d, 'dodge'); steps.push(d.dodge); }
+  assert.deepEqual(steps, [5, 4, 3, 2, 1, 0, 6]);   // down a point a tap, then round again
+  d = stance(g, u, d, 'overwatch');                 // nothing left for overwatch: dodge keeps its points
+  assert.deepEqual([d.dodge, d.overwatch], [6, 0]);
+  d = stance(g, u, stance(g, u, stance(g, u, d, 'dodge'), 'dodge'), 'overwatch');
+  assert.deepEqual([d.dodge, d.overwatch, free(g, u, d)], [4, 2, 0]); // split between the two
+  d = stance(g, u, d, 'overwatch');
+  assert.deepEqual([d.dodge, d.overwatch, free(g, u, d)], [4, 1, 1]);
+  d = stance(g, u, d, 'dodge');                     // stepping down never touches the other
+  assert.deepEqual([d.dodge, d.overwatch, free(g, u, d)], [3, 1, 2]);
+  legal(g, u, d);
   // the shot keeps its points
   d = stance(g, u, /** @type {any} */ (setFire(g, u, draft(), 1, 4)), 'dodge');
   assert.deepEqual([d.fire, d.dodge], [4, 2]);

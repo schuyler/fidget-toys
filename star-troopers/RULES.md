@@ -508,9 +508,11 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
     lit up once chosen (tap it again to undo). Changing height keeps the
     destination if it can be reached the new way, and takes any points
     it needs from jam, then overwatch.
-  - **Jam** and **Overwatch** put every point the move, shot and bomb
-    leave over into that task, and none into the other; the button shows
-    how many. Tap it again to take them back out.
+  - **Jam** and **Overwatch** put every point the move, shot, bomb and
+    the other one leave over into that task; the button shows how many.
+    Each tap after that takes one point back out, down to none, and the
+    next tap fills it again. The other task keeps its points, so the two
+    can split what's left.
   - **Bomb…**: tap the cell to aim at (or tap one of your troopers to
     change your mind). It puts in the fewest points that land the bomb if
     nobody jams near it, and the rest into jam. The bomb popover

@@ -521,6 +521,10 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
     has; more points beat range and jam), the chance it lands, Re-aim,
     Cancel bomb and Done, and the blast is shaded on the board. With a
     bomb plotted, the trooper's Bomb button opens the bomb popover.
+  - **Hold**: orders to do nothing this stage, clearing any others (out
+    of a swarm shot as Cancel shot does). It counts as orders for Next,
+    and its points carry over to the second stage; tap it again to have
+    no orders.
   - Cancel orders: takes out the move and the shot (out of a swarm shot
     as Cancel shot does), leaving the height, jam, overwatch and bomb.
 - **Swarm shots:** each Vell is its own counter, and shares its jam
@@ -539,8 +543,10 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
 - **Committing:** the bar shows the selected trooper's points for this
   stage as pips, coloured by task, and in the first stage how many it will
   have in the second if it isn't hit. **Repeat all** gives every trooper
-  with no orders its ⟳ Last orders. **Commit** with troopers still
-  unplotted asks whether to do the same or leave them idle.
+  with no orders its ⟳ Last orders. While any trooper with points to
+  spend has no orders, the button reads **Next** and selects the next
+  one (wrapping round); once all have orders it reads **Commit**. A
+  trooper with no points to spend stands idle without being asked.
 - **Watching:** the stage plays back in order: fire (troopers in command
   first, as their own wave), bombs launching, take-offs, movement step by
   step with overwatch shots as they happen, landings, then bombs going

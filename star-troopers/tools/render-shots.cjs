@@ -43,6 +43,8 @@ import { createGame, cellAt } from './src/sim.js';
 import { worldFor } from './src/sprites.js';
 // Older checkouts (BASE) have no beatTimes: the volley scene then fires every shot at once, as they did.
 window.beatTimes = (await import('./src/playback.js')).beatTimes ?? null;
+window.sim = await import('./src/sim.js');
+window.backdrop = await import('./src/backdrop.js');
 /** A renderer on a game in a world, and helpers for building scenes. */
 window.setup = (world, flip) => {
   let seed = 1;
@@ -159,6 +161,43 @@ const SCENES = {
     R.effects.blast(cells, LAND, 20200);
     R.effects.hit(LAND, 20260);
     for (const ms of [100, 280, 360, 440, 600, 900, 1300]) { R.draw(scene({ pieces: ps() }), 20000 + ms); grab(`blast, ${ms} ms`); }
+    return frames;
+  },
+  /**
+   * Bomb craters (the craters parameter): a clear, a forest and a broken hex as they are, then each
+   * turned to a crater, plain and with the ground round it scorched. Cropped round the hex.
+   */
+  craters: (world, flip) => {
+    const { R, g, scene, grab, frames } = setup(world, flip);
+    const nbrs = (c) => [0, 1, 2, 3, 4, 5].map((d) => g.grid.nbr[c * 6 + d]).filter((x) => x >= 0);
+    // the hex of a type with the most neighbours of its own type, as near the middle of the board as there is one
+    // (near an edge the view can't centre on it)
+    const pick = (type) => {
+      for (const [r0, r1, k0, k1] of [[10, 14, 5, 11], [8, 16, 4, 12], [6, 18, 3, 13], [0, 99, 0, 99]]) {
+        let best = -1, score = -1;
+        for (let c = 0; c < g.grid.N; c++) {
+          const r = sim.rowOf(g.grid, c), k = sim.colOf(g.grid, c);
+          if (r < r0 || r > r1 || k < k0 || k > k1 || g.terrain[c] !== type) continue;
+          const s = nbrs(c).filter((n) => g.terrain[n] === type).length;
+          if (s > score) { score = s; best = c; }
+        }
+        if (best >= 0) return best;
+      }
+      throw new Error('no hex of type ' + type + ' in ' + world);
+    };
+    const cells = [['clear', sim.CLEAR], ['forest', sim.FOREST], ['broken', sim.BROKEN]].map(([name, t]) => [name, pick(t)]);
+    const shoot = (label) => {
+      for (const [name, c] of cells) { R.home(28, [c]); R.draw(scene(), 10000); grab(name + ': ' + label, c, 80); }
+    };
+    shoot('as is');
+    for (const [, c] of cells) g.terrain[c] = sim.CRATER;
+    for (const style of ['plain', 'scorch']) {
+      backdrop.setCraterStyle(style);
+      R.setGame(g, flip);
+      R.layout({ top: 0, bottom: 0 });
+      shoot('crater, ' + style);
+    }
+    backdrop.setCraterStyle('plain');
     return frames;
   },
   /** The victory sites unowned, held by side 0 and by side 1, through the beacon's four frames. */

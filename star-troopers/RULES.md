@@ -591,6 +591,77 @@ with the CPU under those rules (see Notes) and live in one table in
 `src/settings.js`. Standard's 7 Orrin to 10 Terrans is the original's
 equal-cost ratio. Assault and map size aren't offered yet.
 
+## Squad points (proposal)
+
+A way to build a squad from a budget, instead of picking Lighter or Standard.
+Nothing in the game reads it yet: the prices are `UNIT_COST` in
+`src/costs.js`, and `tools/roster.js` tests them. The idea is a handicap
+for online games (the weaker player gets a bigger budget) and a choice
+before deploying: regulars, heavies, androids.
+
+One faction per squad, and you buy roles within it. The scale is the Terran
+regular = 10.
+
+| | Regular | Android | Heavy |
+|---|---|---|---|
+| **Terrans** | 10 | 9 | 21 |
+| **Orrin** | 14 | not offered | not offered |
+| **Vell** | 12 | 10 | none |
+
+- **Budgets.** 60 buys what Lighter fields for the Terrans (6), and 100 what
+  Standard does: 10 Terrans, 7 Orrin (98) or 8 Vell (96).
+- **Leaders** are regulars, and their command isn't priced.
+- **The Orrin** field regulars only, by design. They already carry both
+  trades: a deep pool, and so little Recovery that an android loses next to
+  nothing (measured at 0.91 of a regular). Their android and heavy prices
+  are in `costs.js` for measuring, from the ruler only.
+- **The Vell have no heavy** (Rule 9.5). Their android can't swarm, so it
+  has to be cheaper than a regular to be worth buying: at 12 the regular
+  wins by a lot, at 11 it still wins, at 10 they break even.
+- **Handicaps.** In mirror matches one extra trooper is worth 18–40 points
+  of win rate, in every faction, and about 1.5 points for each 1% of a
+  squad's strength. So a budget gap of 5% is about 8 points, 10% about 15,
+  and past about 20% the game is lopsided. A gap is a difference of whole
+  budgets, so 1 point of 60 is about 2 or 3 points of win rate.
+
+### How the prices were found
+
+Pricing a role against a ladder of regular squads (`tools/heavy.js`) gave
+a Terran heavy 2.6 regulars and a Terran android 0.87, and those prices
+were wrong: at equal cost an all-regular Terran squad beat everything, and
+squads with three heavies won about 20%. A trooper's worth isn't a number;
+it depends on the squad around it. The prices here came from playing every
+roster a budget buys against every other (`tools/roster.js`) and moving
+the prices until no roster was dominant or hopeless. The search and the
+numbers are in DESIGN.md, Measurements 22.
+
+### Rough edges
+
+- **Heavies need a cap.** The last full check was at 20: squads with one
+  or two heavies ran a little strong (55–56%) and squads with four of six
+  were weak (35–36%), so the table says 21. Past about three in a squad
+  they fall off, and the ruler can't say how far.
+- **Bodies matter a lot.** At an android price of 7, squads grew to 11–13
+  troopers, and a body is worth about 1.5 points of win rate per 1% of the squad, so
+  a cap on squad size is needed whatever the prices. Plotting 12 troopers
+  twice a turn on a phone is the other reason for one.
+- **A remainder is a handicap.** Rosters here leave at most 5 points
+  unspent (2 for the Terrans at 100), and 7 Orrin leave 2 of 100.
+- **The CPU plays an android as a regular.** It doesn't value a hit that
+  never heals, so the prices are partly a measure of that.
+- **Mixed Vell squads** (a few regulars with androids) played worse than
+  all regulars or all androids at price 10. Part of it is headcount (all
+  androids is 10 bodies against 8), and the rest is open.
+- **Hard CPU, swarms on, Lighter and Standard sizes, "some" terrain.**
+  Human play may be different.
+
+### Open
+
+- Heavy price (21) and how many a squad may hold.
+- Whether the Vell offer androids at all, at a 17% discount.
+- Whether leaders should cost something.
+- Squad-size cap.
+
 ## Playing online
 
 **Play online** shows the settings that apply online, then makes a room

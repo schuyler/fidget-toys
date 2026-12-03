@@ -12,7 +12,7 @@ test('every faction has a regular price, and the Terran regular is the 10 the sc
 });
 
 test('a roster costs the sum of its troopers, and NaN if it has a role with no price', () => {
-  assert.equal(rosterCost('terrans', { regular: 3, android: 1, heavy: 1 }), 30 + 9 + 26);
+  assert.equal(rosterCost('terrans', { regular: 3, android: 1, heavy: 1 }), 30 + 9 + 21);
   assert.ok(Number.isNaN(rosterCost('vell', { regular: 2, android: 0, heavy: 1 })));
   assert.equal(rosterLabel({ regular: 4, android: 1, heavy: 1 }), '4R+1H+1A');
   assert.equal(rosterLabel({ regular: 6, android: 0, heavy: 0 }), '6R');

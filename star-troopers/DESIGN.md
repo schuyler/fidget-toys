@@ -1588,6 +1588,127 @@ little worse as it stands; whatever is chosen should be in before maps
 are chosen with it), and whether #160 lands before the pool is built (by
 these numbers it matters to the Terran mirror's pool only).
 
+### 22. Squad points: what an android and a heavy cost
+
+Prices for building a squad from a budget (RULES.md, Squad points; the
+prices are `UNIT_COST` in `src/costs.js`). Terran regular = 10. All on the
+browser's settings (Hard, swarms on, command on, the "some" terrain), 100
+games a pair unless it says otherwise, half from each side of the map.
+Androids are `android0`/`android1` (RULES.md, Androids), off by default.
+
+**The slope.** How much one trooper is worth, in mirror matches
+(`tools/forces.js`, 120 games a cell, sim defaults: command and swarms
+off, except the second Vell column). The bigger squad's win rate above 50:
+
+| Squads | Terrans | Orrin | Vell | Vell, swarms |
+|---|---|---|---|---|
+| 3 v 4 | +35 | +38 | | |
+| 4 v 5 | +34 | +35 | +40 | +35 |
+| 5 v 6 | +26 | +30 | +28 | +23 |
+| 6 v 7 | +24 | +27 | +24 | +23 |
+| 7 v 8 | | | +28 | +18 |
+
+About 1.5 points of win rate for each 1% of a squad's strength, the same in
+every faction within the noise (±9 a cell). Games get much shorter as the
+gap grows (about 8 turns equal, 3 turns at 3 v 7). Two extra troopers are
+worth 32–43 points, so the second adds much less than the first.
+
+**The ruler.** `tools/heavy.js` puts n − k regulars and k androids (or
+heavies) against the usual opposing squad, beside squads of n − 1 to n + 2
+regulars, and reads off where the special squad falls. 400 games a squad,
+Lighter. Each android in regulars of its faction, against Terrans, Orrin
+and Vell (k = 2, ±0.08):
+
+| | v Terrans | v Orrin | v Vell | Mean |
+|---|---|---|---|---|
+| Terrans | 0.86 | 0.80 | 0.96 | **0.87** |
+| Orrin | 0.91 | 0.86 | 0.95 | **0.91** |
+| Vell | 0.73 | 0.89 | 0.77 | **0.80** |
+
+And one heavy (k = 1, ±0.15): Terrans 2.38, 2.83 and 2.61 (mean **2.6**),
+Orrin 1.93, 1.85 and 1.41 (mean **1.7**). The original's unit cost chart
+prices a heavy section at about 2.5 times the squad average per head, and
+List's STV (standard plus Efficiency) at 1.14; the Terran number is near
+the chart. With more heavies (Terrans, k = 2, 3, 4) the squads won 92, 96
+and 98% against Terrans (the ruler's top, 8 regulars, 91%), so past the
+second they only give lower bounds (> 1.78 and > 1.61 each); the second
+heavy was worth about 2.0.
+
+**Why a heavy shoots so much better.** Rule 9.5 doubles Efficiency in the
+attack strength, and our `fireAim` does the same (overwatch included; a
+heavy's jam is plain, as in the original). The fire table climbs steeply
+to +9, so doubling attack is more than doubling damage where the target
+has defence (mean shock per shot, Terran regular against heavy):
+
+| Target's defence | 3 points, regular | 3 points, heavy | 6 points, regular | 6 points, heavy |
+|---|---|---|---|---|
+| 2 | 5.4 | 9.4 | 9.4 | 9.4 |
+| 6 | 0.0 | 7.1 | 7.1 | 9.4 |
+| 10 | 0.0 | 2.6 | 2.6 | 9.4 |
+| 12 | 0.0 | 0.0 | 0.0 | 9.4 |
+
+A heavy gets a regular's shot for half the points, and still hits through
+cover and jam that blank a regular. A Terran heavy dealt 21 shock a game in
+direct fire, a regular 4.7 and an Orrin regular 9.5.
+
+**The ruler was wrong.** `tools/roster.js` plays every roster a budget
+buys, at equal cost, against every other (rows are rosters; R regular, H
+heavy, A android). At the ruler's prices (android 9, heavy 26), mean
+share against the field:
+
+| 100 points | Mean | 60 points | Mean |
+|---|---|---|---|
+| 10R | 64 | 6R | 64 |
+| 5R+5A | 55 | 3R+3A | 54 |
+| 7R+1H | 52 | 3R+1H | 35 |
+| 2R+3H | 21 | 2R+1H+1A | 33 |
+
+All regulars was best and every extra android or heavy cost win rate, so
+the ruler's 2.6 and 0.87 overstated both. A trooper's worth depends on the
+squad around it, so a worth read off one squad doesn't carry to another. At android 7 and heavy 15 it flipped (10R fell to 21%, 2R+3H+5A rose
+to 72%). Searching the Terran prices at 60 points, over android 7, 8, 9
+and heavy 15, 18, 21, 24 (spread = best roster's mean minus worst's; flagged =
+rosters three standard errors from 50):
+
+| Android | Heavy 15 | 18 | 21 | 24 |
+|---|---|---|---|---|
+| 7 | 46 / 4 | 33 / 5 | 41 / 4 | 59 / 2 |
+| 8 | 28 / 5 | 31 / 3 | 30 / 3 | 50 / 3 |
+| **9** | 19 / 4 | **10 / 0** | **12 / 0** | 41 / 3 |
+
+At 100 points with android 9 and heavy 20, 12 of 14 rosters landed at
+48–56%. Squads of 4 heavies in 6 (2R+4H, 1R+4H+1A) were weak, at 35–36%, and
+8R+1H and 6R+2H ran a little strong (55–56%). So heavy 21 and a cap.
+
+**The Vell android.** An all-regular Vell squad against Vell rosters with
+androids swapped in, at equal bodies (android priced like a regular, 12;
+8 bodies each; mean share): 8R 71, 7R+1A 69, 6R+2A 58, 5R+3A 55, 4R+4A 46,
+3R+5A 41, 2R+6A 39, 1R+7A 38, 0R+8A 33. Each android costs about 5 points
+(no swarm, Recovery 0). At 11, 8R beat 0R+9A and 1R+8A (65 to 41–45). At
+10 an all-android squad of 10 matched 8 regulars (57 and 61) and the mixed
+rosters were weakest (41–46). With swarms off all-android was 73% and 8R 28%
+(the Vell regular's edge is the swarm). The break-even is about 10, a 17%
+discount. The jump from 9 bodies to 10 is worth most of the gap in the
+middle, but not obviously all of it.
+
+**The Terrans against 7 Orrin** (100 points, 60 games a roster, at the
+ruler's prices): every Terran roster lost (47% at best, for 8R+2A; 45% for
+10R), and the ones with two or three heavies lost badly (12–28%), as the
+forces table says.
+
+**Left for the owner.**
+
+- Heavy at 21 (the search says 18–21), and a cap on heavies per squad
+  (about three).
+- Whether the Vell offer androids at 10, or regulars only, as the Orrin do.
+- A cap on squad size, for plotting on a phone and because bodies are worth
+  so much (a roster of 13 troopers appeared at android 7).
+- Whether leaders should cost something.
+- The CPU doesn't know an android never heals. These prices are partly a
+  measure of that, and need checking against human play.
+- The ruler (`heavy.js role=`) stays for finding where a role falls on a
+  scale of regulars, but it can't price one: use `roster.js`.
+
 ## Names and ranks
 
 Presentation only; `src/names.js` holds the lists and nothing in the sim

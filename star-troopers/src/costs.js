@@ -16,21 +16,26 @@ import { FACTIONS } from './sim.js';
 /** @typedef {{ regular: number, android: number, heavy: number }} Roster  How many of each; regulars include the leaders. */
 
 /**
- * Squad points per trooper, by faction and role.
+ * Squad points per trooper, by faction and role. The Terran and Vell prices
+ * come from roster round-robins (`tools/roster.js`): every roster a budget
+ * buys, at equal cost, against every other, searching the prices until none
+ * dominates (DESIGN.md, Measurements 22).
  *
  * - Regular: the measured even-matchup ratios (FORCES): one Orrin is about
  *   1.43 Terrans and one Vell about 1.25.
- * - Android: its worth in regulars of its own faction, measured against all
- *   three opponents: Terrans 0.87, Orrin 0.91, Vell 0.80 (±0.08).
- * - Heavy: the same, Terrans 2.6 and Orrin 1.7 (±0.15), for one heavy in a
- *   squad. It falls with more of them (a second is worth about 2.0), and
- *   the squads past that outrun the ruler, so 26 is the first heavy's price.
- *   The Vell have none.
+ * - Terran android 9, heavy 21: the heavy's price is the first one's. A
+ *   squad past three heavies falls off (four of six lose), so heavies want
+ *   a cap. The ruler (`heavy.js`) gave 0.87 and 2.6 for these, and is not
+ *   to be trusted: a trooper's worth depends on the squad around it.
+ * - Vell android 10: the break-even against an all-regular squad (at 11 the
+ *   regulars win, at 12 by a lot). It can't swarm. The Vell have no heavy.
+ * - Orrin android and heavy: from the ruler only, never round-robined, and
+ *   not offered (see OFFERED).
  *
  * @type {Record<FactionKey, Partial<Record<Role, number>>>}
  */
 export const UNIT_COST = {
-  terrans: { regular: 10, android: 9, heavy: 26 },
+  terrans: { regular: 10, android: 9, heavy: 21 },
   orrin: { regular: 14, android: 13, heavy: 24 },
   vell: { regular: 12, android: 10 },
 };

@@ -16,6 +16,7 @@ room to play.
 The sources are transcribed in this repo (see [NOTICE.md](../NOTICE.md)):
 [STARFORCE-RULES.md](STARFORCE-RULES.md),
 [STARFORCE-NOTES.md](STARFORCE-NOTES.md),
+[STARFORCE-BEYOND-3000.md](STARFORCE-BEYOND-3000.md),
 [STARSOLDIER-RULES.md](STARSOLDIER-RULES.md),
 [STARSOLDIER-CHARTS.md](STARSOLDIER-CHARTS.md) and
 [../outleap/OUTREACH-RULES.md](../outleap/OUTREACH-RULES.md).
@@ -31,6 +32,8 @@ authors and SPI.
 | `S100` | Scenario 100, "The Outleap", and its Follow-Up (*MOVES* #21 and #22) |
 | `Tapes` | "The StarForce Tapes", a design discussion between Simonsen, John Boardman and Neil Shapiro |
 | `Fiction` | Shapiro's story of a Scenario Six game, "StarForce as Fiction" |
+| `Beyond` | "Beyond 3000", Phil Kosnett's extended history of the League from 2836 to 3518 (*MOVES* #21) |
+| `B3K 42.4` | A numbered case in one of Kosnett's scenarios (15 to 20, numbered 41.0 to 46.0) |
 | `SS 34.1` | A numbered case in the *StarSoldier* rules; `SS-C` is its charts |
 | `OR 18.3` | A numbered case in the *Outreach* rules |
 
@@ -62,11 +65,19 @@ about 2405 to 2505. A Pan-Sentient League emerges from the 2487 war.
 
 Then comes the exception. In 2775 an alien species that cannot tolerate other
 minds arrives and begins detonating stars with people on their planets. The
-League drives it back, again in 2785, and then ends it: the Xenophobes are
+League drives it back, again in 2785, and then, it thinks, ends it: the Xenophobes are
 confined to their home system under a standing net. In 2836 an enormous
 unidentified fleet arrives, and the League's ambush ends before it starts,
 on a thought that every Telesthetic in the volume receives at once: *How good
 to find companions at last!*
+
+The Rationale stops there. Kosnett's "Beyond 3000" carries on. The fleet is
+the Wanderers, a people who have spent twelve million years looking for
+company, and the League lets them stay. The Xenophobes come back once more
+in 2946 and are exterminated in 2947. The League's five peoples then spread
+out in two more waves of colonization, quarrel over tariffs and Gnostech
+rights, and in 3518 meet 893 civilizations who greet them with "Welcome
+back!" `Beyond`
 
 *Outreach* extrapolates the same trends at galactic scale (its title says
 3000 AD, and the text says nothing more about when). It is a different
@@ -163,7 +174,8 @@ Telesthetics who will operate it. Simonsen describes them as "persons" with
 "their own motivations and their own realities", and the relationship with
 their Telesthetic as more equal than Boardman's "Canine Corps" comparison.
 `Tapes`. The Rame have "pseudo-organic" Gnostechs.
-`Rationale`
+`Rationale`. Kosnett gives them a branch of the
+Guild and a grievance: in 3447 they strike (section 4). `Beyond`
 
 **TeleShips and StarForces.** The one standard ship, perfected by Shipmaster
 Henrik Nordlie and the Gnostech ARRON as one of the two developments behind
@@ -219,6 +231,12 @@ conversion bombs. Almost any planetary society can build a "conversion trigger" 
 make a star nova. The Telesthetics refuse to; the Xenophobes do. `Tapes`,
 `Rationale`
 
+**Tachyon ships and TeleTransports.** The RxPexy, who never developed the
+discontinuity window, built tachyon-drive StarShips instead: "remarkably
+inefficient", capable "of only very slow interstellar speeds", and no match for
+TeleShips. A TeleTransport is a colony ship that holds a million colonists in
+stasis, with their equipment. `Beyond`, `B3K 45.4`
+
 **Lites and LiteZulus.** A *Lite* is a light year; a hex on the Stellar
 Display is one Lite across. A position is a hex plus a *Zulu coordinate*,
 the "vertical" distance above or below the plane of Earth's equator. There
@@ -255,8 +273,18 @@ are 37,639 LiteZulus on the Display. Sol is 2020/0; Alpha Centauri is
 | after 2775 | The Combined Pan Sentient Star Wing drives the Xenophobes "back into their own Volume" | `Rationale` |
 | 2785 | The Second Incursion, ten years after the first | `SF 30.1`, `SS 38.0` |
 | after 2785 | The Expedition of Punishment and Retribution: 1.7 Standard Years | `Rationale` |
-| 2836 | The unidentified fleet and the thought of companionship | `Rationale` |
-| "3000 AD" | The title of *Outreach*. The text never says more about the date | `OR` title |
+| 2836 | The unidentified fleet and the thought of companionship. The fleet is the Wanderers, who rebuild 70 Ophiuchi and are allowed to stay | `Rationale`, `Beyond` |
+| 2900 | The Wanderers are admitted to the PSL as full members | `Beyond` |
+| 2946 | The Third Xenophobe Incursion. The Lid is destroyed. Sol and 70 Ophiuchi are destroyed again | `Beyond`, `B3K 41.1` |
+| 2947 | Operation Carthage: the last Xeno world is destroyed and "every living Xenophobe located and destroyed" | `Beyond`, `B3K 46.1` |
+| 2981 | The Fakerwar. The election of 2982 restores unity | `B3K 42.1` |
+| about 3000 | The Second Outleap: ten billion colonists over forty years. First contact with the RxPexy follows | `Beyond` |
+| 3010 | The RxPexy Dispute: the RxPexy lose and cede systems | `B3K 43.1` |
+| 3175 | The colonists of the Xeno Region secede as the Union of Sentients. The Treaty of Procyn ends the war | `Beyond`, `B3K 44.1` |
+| 3447 | The Gnostech Great Mutiny and the War of Obsolescence and Treachery | `Beyond`, `B3K 45.1` |
+| 3517 | The Third Outleap: 400 billion sentients, on the 1200th anniversary of the first window | `Beyond` |
+| 3518, day 71 | Contact at Mettingplace with the 893 races of the Understanding: "Welcome back!" | `Beyond` |
+| "3000 AD" | The title of *Outreach*. The text never says more about the date. Kosnett's Second Outleap begins about the same time; nothing connects the two *(speculation)* | `OR` title |
 
 ### The eras
 
@@ -322,7 +350,46 @@ Fist" meant to Blank every enemy Telesthetic caught in the cast. At nine
 seconds before the strike, "a warm, open-minded, peaceful thought was
 received by every PSL Telesthetic in the Wing and in every Star Gate in the
 Volume": "How good to find companions at last!" `Rationale`. That is where
-the Rationale stops. What happened next is not told.
+the Rationale stops there. Kosnett tells what happened next.
+
+**Beyond 3000 (2836 to 3518).** Phil Kosnett's extension runs from the 2836
+meeting to the Third Outleap. It is by a different hand from the Rationale
+and contradicts nothing in it. `Beyond`
+
+- *2836 to 2900.* The fleet is the Wanderers (see section 5). The League's
+  citizens, "remembering the depredations of the Xenophobes", demand that they
+  leave. The Wanderers plead to stay, rebuild 70 Ophiuchi (destroyed in the
+  First Incursion), and have the Guild threaten a sympathy strike. The
+  Transactors give way. By 2900 the Wanderers are full members.
+- *2946 and 2947.* The Xenophobes, "supposedly rendered impotent 150 years
+  previously", return from secret "Lifeboat Colonies" with new weapons, destroy
+  The Lid and drive the League's garrisons out of Xeno space. The Third
+  Incursion is "the most successful" and is "repulsed only with luck". The
+  League then finishes the job in Operation Carthage. The Wanderers rebuild the
+  destroyed systems, "including Sol and 70 Ophiuchi", "But they could not
+  rebuild the sentients killed". Total League casualties: 63.811 billion.
+- *2947 to 3000.* The Humans, L'Chal-Dah and Rame go back to quarreling: the
+  Wars of Antagonism, "jokingly referred to by editorial screeners as 'The
+  Tantrums'", which "proved nothing". The one dated war is the Fakerwar of
+  2981, fought with FakerForces to intimidate neutrals, chiefly the Wanderers.
+  The election of 2982 "brought new unity". `B3K 42.1`
+- *About 3000 to 3175.* A trillion sentients, growing 1.85% a year, crowd the
+  Primary Known Volume, and the Second Outleap sends ten billion out over forty
+  years, mostly into former Xenophobe space, which League Telesthetics learned
+  "intimately" in the Punishment Campaigns. Colonists who head elsewhere meet
+  the RxPexy. A dispute over territory ends in an RxPexy defeat. In 3175 the
+  Xeno Region secedes as the Union of Sentients, and the League makes peace in
+  the Treaty of Procyn.
+- *3447.* The Gnostechs strike, and the RxPexy attack with tachyon ships while
+  the League's Telesthetics are "helpless without their Gnostech partners". The
+  Gnostechs return to duty "after a few days of debate". `Beyond`, `B3K 45.1`
+- *3517 to 3518.* The Third Outleap, a plan by the L'Chal-Dah sociologist Ers
+  LChir-Den "developed jointly by the five PSL races", sends 400 billion
+  sentients, almost 20% of the League, into the Tertiary Known Volume, with "further
+  Leaps every few centuries" planned. Humans (terraforming) and Wanderers
+  (modifying "entire star systems") lead it. A Human StarForce reaches the
+  trinary system "Mettingplace", 296 Lites from Sol, and the League meets the
+  893 races of the Understanding, whose opening message is "Welcome back!"
 
 ## 5. Peoples
 
@@ -399,6 +466,8 @@ physiology, and super-bionic technology". `Rationale`. Home: 70 Ophiuchi
 - Their Killer Swarms, Rame in a hex who pool their attacks, and their
   Sacrifice Teams (which destroyed 34 Xenophobe Teleships and 28 gates) are
   their notable contributions to the Xenophobe wars. `SS 23.0`, `Rationale`
+- Their home system was destroyed in the First Incursion, rebuilt by the
+  Wanderers in 2836, and destroyed and rebuilt again in the Third. `Beyond`
 
 ### The Xenophobes
 
@@ -417,8 +486,71 @@ thought pattern is "so alien as to be largely undetectable". `SF 31.4`,
 - Nothing is said about what they look like, where they come from, or why.
   The text says "the Xenophobe military organization is not known."
   `SS 38.2`
-- The 2836 fleet is unidentified. Nothing in the sources connects it to the
-  Xenophobes, or says it came from anywhere.
+- The Rationale's 2836 fleet is not the Xenophobes. It is the Wanderers
+  (below).
+- Kosnett gives them an end. They return in 2946, and lose: in Operation
+  Carthage "the last Xeno world was destroyed and every living Xenophobe
+  located and destroyed." `Beyond`. Scenario 20 plays the last moment, as a
+  race to stop a Xeno transport fleet from shifting to a "secretly located"
+  haven where it could "breed more of their repulsive kind". `B3K 46.1`
+
+### The Wanderers (*eFann*)
+
+"The race known popularly as the Wanderers (*eFann*)", the 2836 fleet.
+"Endothermic, but quite non-humanoid." `Beyond`. The sources give no gloss for
+*eFann*.
+- They arrived in a "self-sufficient armada of multi-generation ships" after
+  "searching the galaxy for over twelve million Standard Years, in hope of
+  finding another sentient race with whom they could live in peace and
+  exchange information."
+- The League's citizens demanded that they leave. They were let stay after
+  they rebuilt 70 Ophiuchi and the Telesthetic Guild threatened to strike
+  in sympathy. By 2900 they were full members, though there were "barely ten
+  billion" of them.
+- They "cannibalized their fleet" and built a sealed home system, Wandering's
+  End (2223/+8), "around a pseudostar between Sol and Sigma Draconis". `Beyond`,
+  `B3K 41.4`
+- They can "modify entire star systems", and rebuilt every League system the
+  Xenophobes destroyed, twice. In 2946 they hesitated at first: they had
+  "never fought the Xenos nor known firsthand of their barbarity". `Beyond`,
+  `B3K 41.1`
+- The Human, L'Chal-Dah and Rame politicians of 2981 treated them as the
+  neutrals to be courted. `B3K 42.1`
+
+### The RxPexy
+
+"A race of photosynthetic seed-bearing sentients". WingToucher Harmony
+Schwartz, "first Human to see a RxPex, described it as 'a walking orange
+tree!'". Colonists of the Second Outleap met them, about 3000. `Beyond`
+- "Some RxPex were telesthetic" but "had never developed the discontinuity
+  window". The League taught them to use TeleShips. Their own ships were
+  tachyon-drive StarShips.
+- "Racial discrimination kept the RxPexy out of the PSL." They answered by
+  ordering League colonists out of their territory. The "new RxPexy Space
+  Force wanted a chance to show that RxPexy warriors could defeat any fauna
+  who opposed them". It lost, and ceded systems.
+- By 3447 they had joined the League as "reluctant junior partners". They
+  used the Gnostech Mutiny to attack Sol, Sigma Draconis and Wandering's End,
+  and "inflicted shockingly barbaric tortures" on the Gnostechs who kept
+  the boycott on their ships. `Beyond`
+- Where they live is not given. In the scenarios their systems are placed
+  at random. `B3K 43.2`
+
+### The Union of Sentients
+
+The colonists of the "Xeno Region", the former Xenophobe systems, declared
+independence in 3175. "The US proved a difficult foe." The war ended with the
+Treaty of Procyn (spelled as printed). By 3447 the US had joined the League
+"on Associate basis". `Beyond`
+
+### The Understanding
+
+"The 893 races of the Understanding", met at Mettingplace in 3518. Their
+first message was "brief, and friendly: 'Welcome back!'" The text says nothing
+else about them, or about what "back" means. `Beyond`
+
+By 3517 the League has "five PSL races": Humans, L'Chal-Dah, Rame,
+Wanderers and RxPexy. `Beyond`
 
 ### Others who appear
 
@@ -485,7 +617,17 @@ rare minerals and "special vegetable life (SV) suitable for bionic purposes".
   over in 2482. `SS 40.5`
 - **Triplet!** The world where seven billion died. `Rationale`
 - **The Xenophobe home system.** Sealed, and watched by *The Lid*. Its
-  position is not given. `Rationale`
+  position is not given. `Rationale`. The Lid is destroyed in 2946, and the
+  system and "all its occupants" are destroyed by conversion bombs in 2947.
+  `Beyond`, `B3K 46.1`
+- **The Lifeboat Colonies.** The secret Xenophobe colonies the Third Incursion
+  came from. Where they were is not given. `Beyond`
+- **Wandering's End.** The Wanderers' home system, at 2223/+8. `B3K 41.4`
+- **Mettingplace.** The trinary system where the League met the Understanding,
+  296 Lites from Sol. `Beyond`
+- **The Known Volumes.** The first wave of settlement fills the Primary Known
+  Volume, which is presumably the *StarForce* map *(inferred)*. The Second
+  Outleap opens the Secondary Known Volume, and the Third the Tertiary. `Beyond`
 
 ### The galaxy (*Outreach*)
 
@@ -527,6 +669,12 @@ way, which makes a natural pairing.
 | 2505 | War for the League (three-sided): the PSL lapses and returns | 28.0 | none |
 | 2775 | First Xenophobe Incursion | 29.0 | none |
 | 2785 | Second Incursion / Defeat of the Xenophobes | 30.0 | 38.0 |
+| 2946 | Third Xenophobe Incursion | `B3K` 41.0 | none |
+| 2947 | Operation Carthage (solitaire) | `B3K` 46.0 | none |
+| 2981 | The Fakerwar | `B3K` 42.0 | none |
+| 3010 | RxPexy Dispute | `B3K` 43.0 | none |
+| 3175 | US Revolution | `B3K` 44.0 | none |
+| 3447 | The War of Obsolescence and Treachery | `B3K` 45.0 | none |
 | undated | Protecting Settlers from the Local Fauna (Dinkblog) | none | 39.0 |
 
 Details worth keeping from the individual scenarios:
@@ -555,6 +703,25 @@ Details worth keeping from the individual scenarios:
   `SF 31.62`
 - **2785.** Eight Xenophobe StarForces on two gates against four PSL and
   eight. The PSL is weaker but "warier". `SF 30.0`
+- **2946.** Six Xenophobe StarForces on two hidden gates against two League
+  StarForces, plus six reinforcements, and four more once the first system
+  falls. A League home system is worth 50 Xeno points, against 20 in 2775, and
+  a Xeno gate 80 League points, against 25. `B3K 41.3`
+- **2947.** The League's four StarForces try to neutralize the Xeno gate and
+  "induce a nova", the Xenophobes' own weapon, before a transport shifts away.
+  The Xenophobes are "defeated and deranged" and respond by chit. `B3K 46.1`
+- **2981.** Three Human, L'Chal-Dah and Rame blocs, four StarForces each, race to
+  hold eight tertiary systems with FakerForces, or eight FakerForces at
+  Wandering's End. A FakerForce entering a system for the first time is
+  randomized on an 8 or 9: "the StarGate thought it was under attack and
+  counter-attacked". `B3K 42.3`, `B3K 42.4`
+- **3010 and 3175.** League versus the RxPexy, and in 3175 also the US, with
+  some systems placed at random. The 3175 campaign is "uninspired", and
+  RxPexy hostilities do not start until Game-Turn Four. `B3K 43.0`, `B3K 44.0`
+- **3447.** The League's StarForces and gates start inactive, for the strike.
+  A chit of 9 each turn ends it. RxPexy tachyon cruisers move two Lites a turn,
+  have no defense, and neutralize a gate for good by moving into its
+  LiteZulu. `B3K 45.4`
 - **A rescue mission.** After the first incursion a faulty conversion
   trigger destabilizes an inhabited star. The evacuation margin of eighteen
   months is cut to under ten days; 20 million people remain; twelve
@@ -695,7 +862,11 @@ inference.
   "infinitely far apart". `OR` Appendix
 - **Open question.** *Outreach* never says how much time separates it from
   *StarForce*, and never mentions *StarSoldier*. The Pan-Sentient League
-  appears as the ancestor of the player in scenario 3. `OR 18.3`
+  appears as the ancestor of the player in scenario 3. `OR 18.3`. Kosnett's
+  history ends in 3518 with the League still the political frame, three Known
+  Volumes and a trillion citizens, and contact at 296 Lites from Sol, less than
+  a quarter of the width of one *Outreach* hex. Nothing says whether that is the
+  same future. `Beyond`, `OR 3.1`
 
 ## 11. Voice
 
@@ -745,7 +916,21 @@ A note on names (my observation, not the sources'): "Lauren Silverwolf",
   known volume. Scenario 100 lets a player be a Xenophobe who "originated in
   the volume". `SF 31.2`, `S100 112.3`
 - **Scenario 100's span.** The title says 2400 to 2500; its introduction says
-  the Outleap runs 2341 to 2785. `S100`
+  the Outleap runs 2341 to 2785. `S100`. Kosnett uses "Outleap" for three waves
+  of colonization (2341, about 3000 and 3517), which may be why the word
+  covers so long a span *(inference)*.
+- **Who arrived in 2836.** The Rationale says an "enormous" fleet of
+  unidentified TeleShips; Kosnett names the Wanderers and an armada of
+  multi-generation ships. A solitaire scenario in this repo,
+  [*The Arrival of the Orions: 2836*](STARFORCE-SCENARIOS.md), calls them
+  "Orions", gives them five forces, and has them bent on destroying League home
+  systems "along Xenophobe lines" if a hidden chit says so. It is by Richard
+  Outerbridge, and I don't know where it first ran. Kosnett's account agrees
+  with the Rationale, and Outerbridge's does not.
+- **League casualties.** The Rationale gives 41.315 billion civilian deaths
+  in the First and Second Incursions. Kosnett gives "total PSL casualties" of
+  63.811 billion after the Third. If that is cumulative, the Third cost about
+  22.5 billion *(inference)*.
 - **Coordinates.** HR 8832 is 3223/+18 in the system list and +17 elsewhere in
   *StarForce*; Sigma Draconis is misprinted in the rescue mission. `SF 16.12`,
   `SF 38.2`
@@ -755,10 +940,15 @@ A note on names (my observation, not the sources'): "Lauren Silverwolf",
 
 ### Gaps
 
-- **The 2836 fleet.** Who they are, where from, and what happens next.
-- **The Xenophobes.** Appearance, origin, language, and motive.
+- **The Wanderers.** Appearance beyond "endothermic" and "non-humanoid",
+  what *eFann* means, and what they made of the League's first reaction.
+- **The Xenophobes.** Appearance, origin, language, and motive. Their end is
+  told. The text says every living Xenophobe was destroyed, while Scenario 20
+  plays a race to stop a transport fleet escaping, and doesn't say who won.
 - **What Telesthetics are.** A caste, a species trait, a trained class? The
-  sources treat the first 139 as a fact of the early period.
+  sources treat the first 139 as a fact of the early period. Kosnett makes
+  "some" RxPexy telesthetic, which suggests the trait is not limited to
+  human women *(inference)*.
 - **Men.** Whether any man has ever been a Telesthetic.
 - **Ranks.** "Wing-Toucher" and "Wing Toucher" are used with no explanation.
   Who commands a gate, as against a force, is not said.
@@ -774,8 +964,9 @@ A note on names (my observation, not the sources'): "Lauren Silverwolf",
   PHH-HL war.
 - **Which three systems Sol had colonized by 2405.** *StarSoldier* says
   "three"; the *StarForce* colony list gives more.
-- **The Beyond 3000 material.** Phil Kosnett's "Beyond 3000: An Extended
-  StarForce History" (*MOVES* #21) is cited and not reproduced here.
+- **The Understanding.** Who the 893 races are, where they are, and what
+  "Welcome back!" means.
+- **How *Outreach* follows from the League's future.** See section 10.
 
 ---
 
@@ -786,5 +977,6 @@ Simonsen, developed by John Michael Young with Thomas Walczyk, with technical
 assistance from John Boardman and George R. Heap. *Outreach*: Irad B. Hardy,
 with Simonsen and B. E. Hessel, revised in 2023 by Jonathan Warshay.
 *StarSoldier*: Tom Walczyk, with Simonsen and Hessel. "The StarForce Tapes":
-Simonsen, Boardman and Neil Shapiro; "StarForce as Fiction": Shapiro.
+Simonsen, Boardman and Neil Shapiro; "StarForce as Fiction": Shapiro; "Beyond
+3000": Phil Kosnett.
 Full credits and copyright lines are in [NOTICE.md](../NOTICE.md).

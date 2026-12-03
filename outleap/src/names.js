@@ -2,16 +2,20 @@
 // Names for the two civs, from the StarForce and Outreach settings (see
 // star-troopers/STARFORCE-SETTING.md). Presentation only: nothing in the
 // sim reads this, and the names change no rule. The first three are the
-// StarSoldier species Star Troopers plays; the other three are peoples
-// from Outreach's scenarios (18.1 and 18.4).
+// StarSoldier species Star Troopers plays; the next three are peoples from
+// Outreach's scenarios (18.1 and 18.4); Wanderers and RxPexy are from Kosnett's
+// "Beyond 3000" history of the Pan-Sentient League. Zoyem-A’harg is the owner's own.
 
 import { createRng } from './rng.js';
 
-export const CIV_NAMES = ['Terrans', 'Orrin', 'Vell', 'Cepheids', 'Rigelians', 'Wezeni'];
+export const CIV_NAMES = ['Terrans', 'Orrin', 'Vell', 'Cepheids', 'Rigelians', 'Wezeni', 'Wanderers', 'RxPexy',
+  'Zoyem-A’harg'];
 /** Each name as an adjective or for one of them ("Cepheid Homeworld"). Wezen is
- * inferred: Outreach spells the people both Wezens and Wezeni. */
+ * inferred: Outreach spells the people both Wezens and Wezeni. RxPexy is its
+ * own adjective in "Beyond 3000" ("RxPexy territory"). */
 export const SINGULAR = /** @type {Record<string, string>} */ ({
-  Terrans: 'Terran', Orrin: 'Orrin', Vell: 'Vell', Cepheids: 'Cepheid', Rigelians: 'Rigelian', Wezeni: 'Wezen',
+  Terrans: 'Terran', Orrin: 'Orrin', Vell: 'Vell', Cepheids: 'Cepheid', Rigelians: 'Rigelian', Wezeni: 'Wezen', Wanderers: 'Wanderer', RxPexy: 'RxPexy',
+  'Zoyem-A’harg': 'Zoyem-A’harg',
 });
 
 /**

@@ -52,10 +52,26 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   check(ay > vp.height / 2, `host's squad is in the lower half of the host's screen (y ${Math.round(ay)})`);
   check(by > vp.height / 2, `guest's squad is in the lower half of the guest's screen (y ${Math.round(by)})`);
 
-  /** Commit as the player would: the button, then "Leave idle" for anyone without orders. */
-  const commit = async (p) => {
-    await p.click('#btn-commit');
-    if (await p.locator('#confirm[open]').count()) await p.click('#confirm button[value="idle"]');
+  /**
+   * Commit as the player would: Next to each trooper still without orders,
+   * Hold from its popover, then Commit.
+   */
+  const commit = async (p, touch = false) => {
+    const press = (x, y) => (touch ? p.touchscreen.tap(x, y) : p.mouse.click(x, y));
+    for (let i = 0; i < 30 && (await p.textContent('#btn-commit')).trim() === 'Next'; i++) {
+      await (touch ? p.tap('#btn-commit') : p.click('#btn-commit'));
+      await p.waitForTimeout(250);
+      const s = await p.evaluate(() => starTroopersDebug());
+      const u = s.units.find((x) => x.id === s.selected);
+      const [x, y] = await p.evaluate((c) => starTroopersCell(c), u.cell);
+      await press(x, y);
+      await p.waitForTimeout(40);
+      await (touch ? p.tap('#popover button[data-act="hold"]') : p.click('#popover button[data-act="hold"]'));
+      await p.waitForTimeout(40);
+      await press(x, y); // close the popover
+      await p.waitForTimeout(40);
+    }
+    await (touch ? p.tap('#btn-commit') : p.click('#btn-commit'));
   };
   /** Wait for the next stage to be plottable (or the game over), skipping playback with taps. */
   const nextStage = async (p, stage) => {
@@ -91,6 +107,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   [a, b] = await Promise.all([nextStage(host, 2), nextStage(guest, 2)]);
   check(a.net.stage === 3 && b.net.stage === 3, `the host's clock ran out and the stage played (${a.net.stage}/${b.net.stage})`);
   check(a.hash === b.hash, 'the hashes match after a timed-out stage');
+  await host.evaluate(() => starTroopersDebugClock(30000)); // back to the usual clock: Next and Hold for a whole squad take longer than 1.5 s
 
   // 4. Play to the end, alternating who commits first.
   let stage = 3;

@@ -252,17 +252,17 @@ export function setPoints(game, u, d, key, value) {
 }
 
 /**
- * Put everything the move, shot and bomb leave over into dodge, or into
- * overwatch, and none into the other; asked again, take it back out. A
- * trooper in a swarm shot can't dodge.
+ * Step a trooper's dodge or overwatch: from none to every point the move,
+ * shot, bomb and the other stance leave over, then down one point a time
+ * back to none. The other stance keeps its points. A trooper in a swarm
+ * shot can't dodge.
  * @param {Game} game @param {Unit} u @param {Order} d @param {'dodge'|'overwatch'} key
  * @returns {Order}
  */
 export function stance(game, u, d, key) {
   if (key === 'dodge' && inShot(d)) return d;
-  if (d[key] > 0) return { ...d, [key]: 0 };
-  const base = { ...d, dodge: 0, overwatch: 0 };
-  return { ...base, [key]: free(game, u, base) };
+  if (d[key] > 0) return { ...d, [key]: d[key] - 1 };
+  return { ...d, [key]: Math.max(0, free(game, u, d)) };
 }
 
 /**
@@ -326,8 +326,8 @@ export function shotOf(drafts, id) {
   return { lead, ids: [lead, ...rest], target: l.target, points: l.fire };
 }
 
-/** A draft that does nothing at all (it can go). */
-function empty(/** @type {Unit} */ u, /** @type {Order} */ d) {
+/** A draft that does nothing at all: a hold, or one that can go. */
+export function empty(/** @type {Unit} */ u, /** @type {Order} */ d) {
   return !d.path.length && !d.fire && !d.dodge && !d.overwatch && !(d.launch ?? 0) && (d.air ?? u.air) === u.air;
 }
 

@@ -48,6 +48,27 @@ async function dragSlider(p, key, value) {
     return { p, ctx };
   };
   const dbg = (p) => p.evaluate(() => starTroopersDebug());
+  /**
+   * Commit as the player would: Next to each trooper still without orders,
+   * Hold from its popover, then Commit.
+   */
+  const commitAll = async (p, touch = false) => {
+    const press = (x, y) => (touch ? p.touchscreen.tap(x, y) : p.mouse.click(x, y));
+    for (let i = 0; i < 30 && (await p.textContent('#btn-commit')).trim() === 'Next'; i++) {
+      await (touch ? p.tap('#btn-commit') : p.click('#btn-commit'));
+      await p.waitForTimeout(250);
+      const s = await p.evaluate(() => starTroopersDebug());
+      const u = s.units.find((x) => x.id === s.selected);
+      const [x, y] = await p.evaluate((c) => starTroopersCell(c), u.cell);
+      await press(x, y);
+      await p.waitForTimeout(40);
+      await (touch ? p.tap('#popover button[data-act="hold"]') : p.click('#popover button[data-act="hold"]'));
+      await p.waitForTimeout(40);
+      await press(x, y); // close the popover
+      await p.waitForTimeout(40);
+    }
+    await (touch ? p.tap('#btn-commit') : p.click('#btn-commit'));
+  };
   const at = (p, cell) => p.evaluate((c) => starTroopersCell(c), cell);
   const onScreen = (vp, [x, y]) => x > 20 && x < vp.width - 20 && y > 60 && y < vp.height - 140;
 
@@ -325,7 +346,7 @@ async function dragSlider(p, key, value) {
                 cancelled = !(await dbg(p)).units.find((x) => x.id === u.id).done;
                 await p.mouse.click(best[0], best[1]);
                 await p.waitForTimeout(30);
-                // and so does Cancel move in its popover
+                // and so does Cancel orders in its popover
                 await p.mouse.click(here[0], here[1]);
                 await p.waitForTimeout(30);
                 const btn = await p.$('#popover button[data-act="nomove"]');
@@ -375,9 +396,8 @@ async function dragSlider(p, key, value) {
         }
       }
       if (shots && stages === 2) await p.screenshot({ path: `${shots}/plotted.png` });
-      await p.click('#btn-commit');
+      await commitAll(p);
       await p.waitForTimeout(50);
-      if (await p.$('#confirm[open]')) await p.click('#confirm button[value="idle"]');
       stages++;
       // watch the first stage play out; skip the rest with a tap
       if (stages === 1) {
@@ -402,7 +422,7 @@ async function dragSlider(p, key, value) {
     check(selectedOk > 0, `tapping a chip selects its unit and shows its move range (${selectedOk})`);
     check(moved > 0, `tapping a shaded cell plots a move (${moved})`);
     check(cancelled, 'tapping the destination again cancels the move');
-    check(cancelledPop, 'Cancel move in the popover cancels the move, then is disabled');
+    check(cancelledPop, 'Cancel orders in the popover cancels the move, then is disabled');
     check(popovers > 0 && dodged > 0, `tapping the selected trooper opens its popover; its Dodge button plots orders (${popovers}, ${dodged})`);
     check(fired > 0, `tapping a visible enemy opens the fire popover (${fired})`);
     check(s.phase === 'over' && s.winner >= 0, `the game reaches a result (phase ${s.phase}, winner ${s.winner}, ${stages} stages)`);
@@ -534,11 +554,9 @@ async function dragSlider(p, key, value) {
     s = await dbg(p);
     check(s.units.find((x) => x.id === u.id).done, `${tag}: tapping a cell plots the flyer's flight`);
     if (shots) await p.screenshot({ path: `${shots}/se-${tag}-flight.png` });
-    await p.tap('#btn-commit');
+    await commitAll(p, true);
     await p.waitForTimeout(80);
-    if (await p.$('#confirm[open]')) await p.tap('#confirm button[value="idle"]');
-    // The dialog's close event, which commits, comes a frame after the tap:
-    // wait for the stage to start before waiting for it to finish.
+    // Wait for the stage to start before waiting for it to finish.
     await p.waitForFunction(() => starTroopersDebug().phase !== 'plot', null, { timeout: 3000 }).catch(() => {});
     for (let i = 0; i < 100 && (await dbg(p)).phase !== 'plot'; i++) await p.waitForTimeout(100);
     s = await dbg(p);
@@ -554,9 +572,8 @@ async function dragSlider(p, key, value) {
       await p.waitForTimeout(60);
       check((await dbg(p)).units.find((x) => x.id === after.id).draftAir === false, `${tag}: Land plots a landing`);
       if (shots) await p.screenshot({ path: `${shots}/se-${tag}-land.png` });
-      await p.tap('#btn-commit');
+      await commitAll(p, true);
       await p.waitForTimeout(80);
-      if (await p.$('#confirm[open]')) await p.tap('#confirm button[value="idle"]');
       await p.waitForFunction(() => starTroopersDebug().phase !== 'plot', null, { timeout: 3000 }).catch(() => {});
       for (let i = 0; i < 100 && (await dbg(p)).phase !== 'plot' && (await dbg(p)).phase !== 'over'; i++) await p.waitForTimeout(100);
       const landed = (await dbg(p)).units.find((x) => x.id === after.id);
@@ -617,9 +634,8 @@ async function dragSlider(p, key, value) {
       }
       s = await dbg(p);
       check(s.units.find((u) => u.id === plan.B).done && s.units.find((u) => u.id === plan.C).done, 'both flights plotted');
-      await p.click('#btn-commit');
+      await commitAll(p);
       await p.waitForTimeout(80);
-      if (await p.$('#confirm[open]')) await p.click('#confirm button[value="idle"]');
       await p.waitForFunction(() => starTroopersDebug().phase !== 'plot', null, { timeout: 3000 }).catch(() => {});
       for (let i = 0; i < 150 && (await dbg(p)).phase !== 'plot'; i++) await p.waitForTimeout(100);
       s = await dbg(p);
@@ -669,9 +685,8 @@ async function dragSlider(p, key, value) {
         check(kept1 && kept2, 'the slider is not replaced while it is dragged');
         check(Number(await p.$eval('#popover .val', (e) => e.textContent)) === most, 'the number beside the slider follows it');
         await p.click('#popover button[data-act="done"]');
-        await p.click('#btn-commit');
+        await commitAll(p);
         await p.waitForTimeout(80);
-        if (await p.$('#confirm[open]')) await p.click('#confirm button[value="idle"]');
         await p.waitForFunction(() => starTroopersDebug().phase !== 'plot', null, { timeout: 3000 }).catch(() => {});
         check((await dbg(p)).phase !== 'plot', 'the swarm shot commits');
       }
@@ -690,9 +705,8 @@ async function dragSlider(p, key, value) {
     await p.click('#start-new');
     await p.waitForFunction(() => starTroopersDebug().phase === 'plot', null, { timeout: 5000 });
     const commit = async () => {
-      await p.click('#btn-commit');
+      await commitAll(p);
       await p.waitForTimeout(150);
-      if (await p.$('#confirm[open]')) await p.click('#confirm button[value="idle"]');
     };
     await commit();
     await p.waitForFunction(() => starTroopersDebug().phase === 'plot' && starTroopersDebug().stage === 2, null, { timeout: 30000 });
@@ -716,6 +730,72 @@ async function dragSlider(p, key, value) {
     await p.evaluate(() => localStorage.setItem('star-troopers-save-v1', '{"format":1,"params":{}}'));
     await p.reload();
     check(await p.isHidden('#start-continue'), 'a damaged save is not offered');
+    await ctx.close();
+  }
+
+  // Next steps through the troopers without orders, wrapping round; Commit once all have some.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 780 } });
+    const p = await ctx.newPage();
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.goto(`${BASE}?debug&seed=4242&drop=off`);
+    await p.click('#start-new');
+    await p.waitForFunction(() => starTroopersDebug().phase === 'plot', null, { timeout: 5000 });
+    let s = await dbg(p);
+    const ids = s.units.map((u) => u.id);
+    check(s.button === 'Next', `with no orders the button reads Next (${s.button})`);
+    await p.click('#btn-commit');
+    s = await dbg(p);
+    check(s.selected === ids[0] && s.phase === 'plot', 'Next selects the first trooper without orders');
+    // give the second one orders: Next passes it by
+    await p.click(`.unit-chip[data-id="${ids[1]}"]`);
+    const [x, y] = await at(p, s.units[1].cell);
+    await p.mouse.click(x, y);
+    await p.click('#popover button[data-stance="dodge"]');
+    await p.mouse.click(x, y);
+    await p.click(`.unit-chip[data-id="${ids[0]}"]`);
+    await p.click('#btn-commit');
+    check((await dbg(p)).selected === ids[2], 'Next skips a trooper with orders');
+    await p.click(`.unit-chip[data-id="${ids[ids.length - 1]}"]`);
+    await p.click('#btn-commit');
+    check((await dbg(p)).selected === ids[0], 'and wraps round to the first');
+    // orders for all but one: still Next, then Commit
+    for (let i = 0; i < 20 && (await dbg(p)).units.filter((u) => !u.done).length > 1; i++) {
+      await p.click('#btn-commit');
+      await p.waitForTimeout(200);
+      const t = await dbg(p);
+      const [ux, uy] = await at(p, t.units.find((u) => u.id === t.selected).cell);
+      await p.mouse.click(ux, uy);
+      await p.click('#popover button[data-stance="dodge"]');
+      await p.mouse.click(ux, uy);
+    }
+    check((await dbg(p)).button === 'Next', 'one trooper without orders: still Next');
+    // Hold gives orders to do nothing; tapped again, it takes them away
+    await p.click('#btn-commit');
+    s = await dbg(p);
+    const last = s.units.find((u) => u.id === s.selected);
+    const [hx, hy] = await at(p, last.cell);
+    await p.mouse.click(hx, hy);
+    await p.click('#popover button[data-act="hold"]');
+    s = await dbg(p);
+    check(s.units.find((u) => u.id === last.id).done && s.button === 'Commit'
+      && !!(await p.$('#popover button[data-act="hold"][aria-pressed="true"]')), 'Hold counts as orders, and the button reads Commit');
+    await p.click('#popover button[data-act="hold"]');
+    s = await dbg(p);
+    check(!s.units.find((u) => u.id === last.id).done && s.button === 'Next', 'Hold again takes the orders away');
+    await p.mouse.click(hx, hy);
+    await commitAll(p);
+    await p.waitForFunction(() => starTroopersDebug().phase !== 'plot', null, { timeout: 3000 }).catch(() => {});
+    check((await dbg(p)).phase !== 'plot', 'with orders for all, the button commits');
+    check(!(await p.$('#confirm')), 'there is no "without orders" dialog');
+    // Next straight after playback: the camera's glide home doesn't scroll the trooper away again
+    for (let i = 0; i < 300 && (await dbg(p)).phase !== 'plot'; i++) await p.waitForTimeout(50);
+    await p.click(`.unit-chip[data-id="${ids[ids.length - 1]}"]`);
+    await p.click('#btn-commit');
+    await p.waitForTimeout(500);
+    s = await dbg(p);
+    const [nx, ny] = await at(p, s.units.find((u) => u.id === s.selected).cell);
+    check(nx > 0 && nx < 390 && ny > 60 && ny < 640, `Next right after playback leaves the trooper in view (${Math.round(nx)}, ${Math.round(ny)})`);
     await ctx.close();
   }
 

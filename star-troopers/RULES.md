@@ -487,8 +487,9 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
   the trooper there. The route is the cheapest one, and among the
   cheapest, the one that spends the least time in enemy view. Sending a
   trooper on the ground somewhere only flying reaches makes it take off.
-  Tap the destination again, or Cancel move in the trooper's popover, to
-  cancel the move (the height it ends at stays as it was). Troopers aren't
+  Tap the destination again to cancel the move (the height it ends at
+  stays as it was), or Cancel orders in the trooper's popover to cancel
+  the move and the shot together. Troopers aren't
   dragged: a press that moves scrolls the map wherever it starts. A finger
   can wander about 14 px before a press becomes a scroll (8 px for a
   mouse). If the move needs points
@@ -508,9 +509,11 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
     lit up once chosen (tap it again to undo). Changing height keeps the
     destination if it can be reached the new way, and takes any points
     it needs from jam, then overwatch.
-  - **Jam** and **Overwatch** put every point the move, shot and bomb
-    leave over into that task, and none into the other; the button shows
-    how many. Tap it again to take them back out.
+  - **Jam** and **Overwatch** put every point the move, shot, bomb and
+    the other one leave over into that task; the button shows how many.
+    Each tap after that takes one point back out, down to none, and the
+    next tap fills it again. The other task keeps its points, so the two
+    can split what's left.
   - **Bomb…**: tap the cell to aim at (or tap one of your troopers to
     change your mind). It puts in the fewest points that land the bomb if
     nobody jams near it, and the rest into jam. The bomb popover
@@ -518,7 +521,12 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
     has; more points beat range and jam), the chance it lands, Re-aim,
     Cancel bomb and Done, and the blast is shaded on the board. With a
     bomb plotted, the trooper's Bomb button opens the bomb popover.
-  - Cancel move.
+  - **Hold**: orders to do nothing this stage, clearing any others (out
+    of a swarm shot as Cancel shot does). It counts as orders for Next,
+    and its points carry over to the second stage; tap it again to have
+    no orders.
+  - Cancel orders: takes out the move and the shot (out of a swarm shot
+    as Cancel shot does), leaving the height, jam, overwatch and bomb.
 - **Swarm shots:** each Vell is its own counter, and shares its jam
   with any swarm it's in without being told. To pool a shot, aim a Vell
   in a swarm at an enemy, choose **Swarm shot…** in the fire popover
@@ -535,8 +543,10 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
 - **Committing:** the bar shows the selected trooper's points for this
   stage as pips, coloured by task, and in the first stage how many it will
   have in the second if it isn't hit. **Repeat all** gives every trooper
-  with no orders its ⟳ Last orders. **Commit** with troopers still
-  unplotted asks whether to do the same or leave them idle.
+  with no orders its ⟳ Last orders. While any trooper with points to
+  spend has no orders, the button reads **Next** and selects the next
+  one (wrapping round); once all have orders it reads **Commit**. A
+  trooper with no points to spend stands idle without being asked.
 - **Watching:** the stage plays back in order: fire (troopers in command
   first, as their own wave), bombs launching, take-offs, movement step by
   step with overwatch shots as they happen, landings, then bombs going

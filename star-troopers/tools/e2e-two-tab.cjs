@@ -58,6 +58,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
    */
   const commit = async (p, touch = false) => {
     const press = (x, y) => (touch ? p.touchscreen.tap(x, y) : p.mouse.click(x, y));
+    await p.waitForTimeout(450); // the camera's glide back after playback would undo Next's scroll
     for (let i = 0; i < 30 && (await p.textContent('#btn-commit')).trim() === 'Next'; i++) {
       await (touch ? p.tap('#btn-commit') : p.click('#btn-commit'));
       await p.waitForTimeout(250);
@@ -107,6 +108,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   [a, b] = await Promise.all([nextStage(host, 2), nextStage(guest, 2)]);
   check(a.net.stage === 3 && b.net.stage === 3, `the host's clock ran out and the stage played (${a.net.stage}/${b.net.stage})`);
   check(a.hash === b.hash, 'the hashes match after a timed-out stage');
+  await host.evaluate(() => starTroopersDebugClock(30000)); // back to the usual clock: Next and Hold for a whole squad take longer than 1.5 s
 
   // 4. Play to the end, alternating who commits first.
   let stage = 3;

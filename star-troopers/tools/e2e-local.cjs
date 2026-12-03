@@ -54,6 +54,7 @@ async function dragSlider(p, key, value) {
    */
   const commitAll = async (p, touch = false) => {
     const press = (x, y) => (touch ? p.touchscreen.tap(x, y) : p.mouse.click(x, y));
+    await p.waitForTimeout(450); // the camera's glide back after playback would undo Next's scroll
     for (let i = 0; i < 30 && (await p.textContent('#btn-commit')).trim() === 'Next'; i++) {
       await (touch ? p.tap('#btn-commit') : p.click('#btn-commit'));
       await p.waitForTimeout(250);

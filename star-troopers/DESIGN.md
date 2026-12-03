@@ -162,7 +162,9 @@ current terrain unless marked "towns" (the first version's).
 
 Entries that say "swarms off" were made with the `swarms=off` switch, which
 is gone (#232): swarms are always on now. Measurements after that change
-are swarms on, and to repeat an old swarms-off one, pass `p=swarm:0`.
+are swarms on, and to repeat an old swarms-off one, pass `p=swarm:0`
+(`swarm=0` in `headless.js`, `forces.js` and `balance.js`, which played
+without swarms by default until the sim's default became 1).
 
 ### 1. Flying CPU against walking CPU
 

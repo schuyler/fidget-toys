@@ -63,6 +63,8 @@ function playGame({ params, level0, level1, first, seed, tunes, trySeat }) {
     finds: 0, pickups: 0, pickSide: [0, 0, 0], capC: 0, capS: 0, fights: [0, 0, 0],
     leads: 0, visited: 0, fourths: 0, fourthsBack: 0, towns: [0, 0], techs: 0, ms: 0,
     relics: [0, 0], score: [0, 0], fleets: [0, 0], techsBy: [0, 0],
+    // resources, sampled per civ-turn: the bank after income and upkeep (start) and what a turn left unspent (end)
+    econ: { turns: 0, start: 0, end: 0, endPeak: 0, idle3: 0, idle6: 0, income: 0, upkeep: 0, starved: 0 },
   };
   /** @type {Set<number>} */ const landed = new Set();
   let leader = 0;
@@ -71,9 +73,23 @@ function playGame({ params, level0, level1, first, seed, tunes, trySeat }) {
     const a = /** @type {any} */ (ais[game.current]).next(game);
     // loose relics by hex, so a pickup can be traced to the relic it took
     const loose = new Map(game.relics.flatMap((r, id) => (!r.held && r.cell >= 0 ? [[r.cell, id]] : [])));
+    const mover = game.current;
     const ev = act(game, a);
     if ('error' in ev) { console.error('refused', a, ev.error); act(game, { kind: 'end' }); continue; }
+    if (game.current !== mover && game.winner < 0) {
+      // the mover's turn just ended: what it left unspent
+      const left = game.civs[mover].rp;
+      o.econ.end += left;
+      o.econ.endPeak = Math.max(o.econ.endPeak, left);
+      if (left >= game.params.fleetCost) o.econ.idle3++;
+      if (left >= 2 * game.params.fleetCost) o.econ.idle6++;
+    }
     for (const e of ev) {
+      if (e.type === 'income') {
+        o.econ.turns++;
+        o.econ.start += game.civs[e.civ].rp;
+        o.econ.income += e.rp; o.econ.upkeep += e.upkeep; o.econ.starved += e.starved;
+      }
       if (e.type === 'jump') { o.jumps++; if (e.scatter) o.scatters++; if (e.lost) o.lost++; else landed.add(e.landed); }
       if (e.type === 'combat') {
         o.combats++;
@@ -166,7 +182,7 @@ if (!isMainThread) {
   const pct = (/** @type {number} */ x, /** @type {number} */ of) => (of ? Math.round((100 * x) / of) : 0);
   const per = (/** @type {number} */ x, /** @type {number} */ of) => (of ? +(x / of).toFixed(2) : 0);
   const sum = (/** @type {any[]} */ a, /** @type {(o: any) => number} */ f) => a.reduce((s, o) => s + f(o), 0);
-  const play = [], hunt = [];
+  const play = [], hunt = [], econ = [];
   for (const [k, r] of rowsOf.entries()) {
     const gs = /** @type {any[]} */ (results).filter((o) => o.row === k).sort((a, b) => a.seed - b.seed);
     const n = gs.length;
@@ -209,6 +225,15 @@ if (!isMainThread) {
       visited: pct(sum(gs, (o) => o.visited), n),
       raids: per(sum(gs, (o) => o.raids), n), attacks: per(sum(gs, (o) => o.attacks), n), taken: per(sum(gs, (o) => o.taken), n),
     });
+    const turns = sum(gs, (o) => o.econ.turns);
+    econ.push({
+      config: r.label,
+      income: per(sum(gs, (o) => o.econ.income), turns), upkeep: per(sum(gs, (o) => o.econ.upkeep), turns),
+      'starved/game': per(sum(gs, (o) => o.econ.starved), n),
+      'bank start': per(sum(gs, (o) => o.econ.start), turns), 'bank end': per(sum(gs, (o) => o.econ.end), turns),
+      'peak end': Math.max(0, ...gs.map((o) => o.econ.endPeak)),
+      'idle ≥1 fleet': pct(sum(gs, (o) => o.econ.idle3), turns), 'idle ≥2 fleets': pct(sum(gs, (o) => o.econ.idle6), turns),
+    });
   }
   console.table(play);
   console.log(`${games} games per row, ${threads} threads, ${((Date.now() - t0) / 1000).toFixed(0)} s.
@@ -224,4 +249,8 @@ capC, capS = relics captured from carriers / with a settlement; contested = pick
 side plus captures. leads = changes of the civ ahead in relics held. fourths = times a civ reached
 four held, back = % of those taken back before they won. visited = % of hexes landed on.
 raids by neutrals; attacks on neutral garrisons; neutrals taken.`);
+  console.table(econ);
+  console.log(`Per civ-turn unless marked. income/upkeep = resources gained and paid at the start of a turn; starved/game = fleets lost
+to upkeep per game (both civs). bank start = resources after income and upkeep; bank end = resources a turn left unspent;
+peak end = the largest of those in any game; idle >= 1 / 2 fleets = % of turns that ended holding the price of one / two fleets.`);
 }

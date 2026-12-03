@@ -22,6 +22,7 @@ an issue and I'll deal with it.
 |---|---|
 | [`star-troopers/STARFORCE-RULES.md`](star-troopers/STARFORCE-RULES.md) | Rules of play for *StarForce*, with Scenario 100 and its follow-up (from *MOVES*) and a list of magazine articles about the game |
 | [`star-troopers/STARFORCE-NOTES.md`](star-troopers/STARFORCE-NOTES.md) | "The StarForce Tapes" and "StarForce as Fiction", printed with the game |
+| [`star-troopers/STARFORCE-BEYOND-3000.md`](star-troopers/STARFORCE-BEYOND-3000.md) | "Beyond 3000: An Extended StarForce History and Additional Scenarios" (*MOVES* #21), Scenarios 15 to 20, and the *StarForce* errata page |
 | [`star-troopers/STARFORCE-SCENARIOS.md`](star-troopers/STARFORCE-SCENARIOS.md) | "Two Additional Scenarios for StarForce": *Interstellar Readiness Maneuvers* and *The Arrival of the Orions: 2836* |
 | [`star-troopers/STARFORCE-STRATEGY.md`](star-troopers/STARFORCE-STRATEGY.md) | "StarForce Scenario 10: A Strategy for Humans" (*MOVES* #33) |
 | [`star-troopers/STARSOLDIER-RULES.md`](star-troopers/STARSOLDIER-RULES.md) | Rules of play for *StarSoldier* |
@@ -46,6 +47,9 @@ Publications, Inc., New York.
 **"The StarForce Tapes" and "StarForce as Fiction."** The discussion is
 between Redmond Simonsen, John Boardman and Neil Shapiro; the story is by
 Neil Shapiro. Printed with SPI's *StarForce* material.
+
+**"Beyond 3000: An Extended StarForce History and Additional Scenarios."**
+By Phil Kosnett, from *MOVES* #21 (SPI). The byline is printed "Kosnet".
 
 **"StarForce Scenario 10: A Strategy for Humans."** By Tony Watson, with an
 introduction by Redmond Simonsen, from *MOVES* #33 (SPI).

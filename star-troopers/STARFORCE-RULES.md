@@ -2256,7 +2256,7 @@ The list below is a bibliography of articles about *StarForce* in game magazines
 - **Moves #21** — *The StarForce Tapes:* SPI Staff (Design Notes)
   - *StarForce as Fiction: An Account of Scenario Six in Story Form:* Neil Shapiro (Historical)
   - *StarForce Scenario 100: The Outleap, 2400-2500 A.D.:* Arnold Hendrick (Variant)
-  - *Beyond 3000: An Extended StarForce History and Additional Scenarios:* Phil Kosnett (Scenarios)
+  - *Beyond 3000: An Extended StarForce History and Additional Scenarios:* Phil Kosnett (Scenarios; see [STARFORCE-BEYOND-3000.md](STARFORCE-BEYOND-3000.md))
   - *Errata: StarForce*
 - **Moves #22** — *StarForce Scenario 100 Follow-Up:* Arnold Hendrick (Variant)
 - **Moves #32** — *StarSoldier: Doctrine, Tactics, and Capabilities:* Steve List (Tactical Analysis and Variant; see [STARSOLDIER-TACTICS.md](STARSOLDIER-TACTICS.md))

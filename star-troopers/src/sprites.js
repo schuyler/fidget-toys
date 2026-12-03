@@ -1,5 +1,5 @@
 // @ts-check
-// The board's pixel art: four worlds' palettes, and every sprite as rows of
+// The board's pixel art: five worlds' palettes, and every sprite as rows of
 // characters. Presentation only. Each sprite has its own legend from
 // characters to palette keys; '.' is transparent. The figures are drawn in
 // team colours A1–A4, swapped to E1–E4 for side 1, so one drawing serves

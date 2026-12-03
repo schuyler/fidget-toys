@@ -152,7 +152,7 @@ the headless tool. Settings the player sees are the five presets in
   `settings.test.js`). `render.js`, `main.js`, `index.html` and
   `style.css` are presentation. The board is pixel art (`DESIGN.md`, Art):
   `pixgeom.js` lays out 24-pixel hexes (`test/pixgeom.test.js`),
-  `sprites.js` holds the four worlds' palettes and every sprite as rows of
+  `sprites.js` holds the five worlds' palettes and every sprite as rows of
   characters, and `backdrop.js` draws the ground, terrain, buildings and
   grid once per game as palette keys. `render.js` draws at that native
   size and scales up by whole device pixels, so zoom moves in steps. The

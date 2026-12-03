@@ -1771,8 +1771,13 @@ homage, but they said "board game", and this isn't one.
   number of device pixels with smoothing off, so zoom moves in steps
   rather than smoothly (a pinch steps when it passes halfway). On a 3×
   phone the whole board fits at 2× and the opening view is 5×.
-- **Four worlds** (dusk, red planet, ice, moon) are the same sprites in
-  different palettes, picked from the seed. The moon also swaps what
+- **Five worlds** (dusk, red planet, ice, moon, earth) are the same sprites in
+  different palettes, picked from the seed. Earth is the green one: muted
+  grass, with forest darker and bluer than the ground so the two separate
+  by brightness (checked in grayscale), warm earth for broken ground and
+  craters, and warm gray rock. Red troopers lose contrast on it for
+  red-green colorblind players (checked with an approximate simulation),
+  which the figures' light outlines only partly make up for. The moon also swaps what
   stands on terrain: faceted crystals for forest, thinned out (a third of
   the spots left empty), one large crater to each broken hex instead of
   rocks, and its lakes are pale ice with dark cracks. It's art only; the

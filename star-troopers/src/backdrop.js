@@ -137,7 +137,7 @@ export function backdropKeys(game, L, world) {
     m[(y + 1) * W + x] && m[(y - up) * W + x] && m[y * W + x - side] && m[y * W + x + side];
   for (let y = 4; y < H - 2; y += 5) for (let x = ((y / 5) & 1) * 3 + 4; x < W - 4; x += 6) {
     const jx = x + Math.floor(hash(x * 7 + y, 81) * 3), jy = y + Math.floor(hash(x + y * 13, 82) * 3);
-    if (!fits(forest, jx, jy, 3, 3)) continue;
+    if (!fits(forest, jx, jy, 3, 3) || hash(jx * 29 + jy, 85) < feat.gaps) continue;
     const r = hash(jx * 31 + jy, 83), n = feat.forest[r < 0.45 ? 0 : r < 0.75 ? 1 : 2], s = SPRITES[n];
     feats.push([n, jx - (s.w >> 1), jy - s.h + 1, r > 0.5, hash(jx + jy * 7, 84) < 0.15]);
   }
@@ -157,7 +157,24 @@ export function backdropKeys(game, L, world) {
       y += hash(i, 111 + k) < 0.5 ? 1 : hash(i, 121 + k) < 0.6 ? 0 : -1;
     }
   }
-  for (let y = 6; y < H - 2; y += 6) for (let x = ((y / 6) & 1) * 4 + 4; x < W - 4; x += 8) {
+  const craters = feat.craters;
+  if (craters) { // one large crater to a broken hex, near its centre, in a random order so they overlap at random
+    const order = /** @type {number[]} */ ([]);
+    for (let i = 0; i < N; i++) if (T[i] === BROKEN) order.push(i);
+    order.sort((a, b) => hash(a, 300) - hash(b, 300));
+    for (const i of order) {
+      const r = hash(i, 304), s = SPRITES[craters[r < 0.45 ? 0 : r < 0.8 ? 1 : 2]];
+      const x0 = L.cx[i] - (s.w >> 1) + Math.round((hash(i, 301) - 0.5) * 6), y0 = L.cy[i] - (s.h >> 1) + Math.round((hash(i, 302) - 0.5) * 4);
+      for (let rr = 0; rr < s.h; rr++) for (let c = 0; c < s.w; c++) {
+        const ch = s.rows[rr][c], x = x0 + c, y = y0 + rr;
+        if (ch === '.' || x < 0 || y < 0 || x >= W || y >= H) continue;
+        const p = y * W + x, k = s.legend[ch], under = buf[p];
+        if (!under || under[0] === 'w' || (k[0] === 'g' && under[0] !== 'g')) continue; // off the ground, in water, or slope off bare ground
+        buf[p] = k;
+      }
+    }
+  }
+  if (!craters) for (let y = 6; y < H - 2; y += 6) for (let x = ((y / 6) & 1) * 4 + 4; x < W - 4; x += 8) {
     const jx = x + Math.floor(hash(x * 3 + y, 95) * 4), jy = y + Math.floor(hash(x + y * 7, 96) * 3);
     if (!fits(broken, jx, jy, 3, 4)) continue;
     const r = hash(jx * 13 + jy, 97);

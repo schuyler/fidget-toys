@@ -1636,8 +1636,10 @@ homage, but they said "board game", and this isn't one.
   phone the whole board fits at 2× and the opening view is 5×.
 - **Four worlds** (dusk, red planet, ice, moon) are the same sprites in
   different palettes, picked from the seed. The moon also swaps what
-  stands on terrain: crystals for forest, craters for broken ground, and
-  its lakes are ice. It's art only; the rules are the same everywhere.
+  stands on terrain: faceted crystals for forest, thinned out (a third of
+  the spots left empty), one large crater to each broken hex instead of
+  rocks, and its lakes are pale ice with dark cracks. It's art only; the
+  rules are the same everywhere.
 - **Terrain is bare:** no fill under forest, hills or broken ground, just
   the features packed densely, with the ground a shade darker under each
   patch so its edge can be found. Water is the exception.

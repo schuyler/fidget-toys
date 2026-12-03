@@ -16,7 +16,7 @@
 //   slack=5              most points a roster may leave unspent
 //   all=1                include roles the faction isn't offered (the Orrin's)
 //   price=terrans.heavy:30,vell.android:9   change prices to try them
-//   cpu=easy|hard, terrain=open|some|dense, swarms=off
+//   cpu=easy|hard, terrain=open|some|dense
 //   seed=N               first seed (default 150000)
 // e.g. node star-troopers/tools/roster.js 60 budget=100
 //      node star-troopers/tools/roster.js 60 a=terrans b=orrin budget=100
@@ -40,7 +40,7 @@ function play(/** @type {any} */ job) {
       [`android${side}`]: r.android,
     });
   }
-  const game = createGame({ ...paramsFor(s, seed, { swarms: settings.swarms !== 'off' }), ...over });
+  const game = createGame({ ...paramsFor(s, seed), ...over });
   const ais = [0, 1].map((side) => createAI(side, (seed * 31 + side * 7 + 1) >>> 0, { level: settings.cpu }));
   while (game.winner < 0) {
     const x = ais[0].plan(game), y = ais[1].plan(game);
@@ -102,7 +102,7 @@ if (!isMainThread) {
     return (100 * r.reduce((s, g) => s + (g.winner === 'a' ? 1 : g.winner === 'draw' ? 0.5 : 0), 0)) / r.length;
   };
 
-  console.log(`${fa}${same ? '' : ` v ${fb}`}, budget ${budget} (within ${slack}), ${per} games a pair, ${JSON.stringify({ cpu: settings.cpu, terrain, swarms: settings.swarms ?? 'on' })}`);
+  console.log(`${fa}${same ? '' : ` v ${fb}`}, budget ${budget} (within ${slack}), ${per} games a pair, ${JSON.stringify({ cpu: settings.cpu, terrain })}`);
   const labelOf = (/** @type {string} */ f, /** @type {any} */ r) => `${rosterLabel(r)} (${rosterCost(/** @type {any} */ (f), r, prices)})`;
   /** @type {Record<string, any>} */
   const matrix = {};

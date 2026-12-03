@@ -58,7 +58,7 @@ export function rotGame(/** @type {any} */ params) {
 }
 
 function playMap(/** @type {any} */ { settings, seed, faction, games, ai }) {
-  const params = paramsFor({ ...settings, you: faction, enemy: faction }, seed, { swarms: true });
+  const params = paramsFor({ ...settings, you: faction, enemy: faction }, seed);
   const out = { seed, faction, w0: 0, w1: 0, draws: 0, turns: 0 };
   for (let k = 0; k < games; k++) {
     const game = rotGame(params);

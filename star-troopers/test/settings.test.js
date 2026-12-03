@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitize, paramsFor, flagsFrom, DEFAULT_SETTINGS, CHOICES, FORCES, FLAGS } from '../src/settings.js';
+import { sanitize, paramsFor, DEFAULT_SETTINGS, CHOICES, FORCES } from '../src/settings.js';
 import { squadSizes, DEFAULTS } from '../src/sim.js';
 
 test('R2: every settings choice plays the 1977 rules (the defaults), with command, Meeting', () => {
@@ -35,15 +35,10 @@ test('R3: terrain maps onto the sim parameters', () => {
   for (const terrain of ['open', 'some', 'dense']) assert.equal(paramsFor({ ...DEFAULT_SETTINGS, terrain }, 1).terrain, terrain);
 });
 
-test('swarms are part of the game (#151): on unless the URL\'s feature flag says swarms=off', () => {
-  assert.deepEqual(FLAGS, { swarms: true });
+test('swarms are part of the game (#151, #232): always on, no setting and no switch', () => {
   assert.equal(paramsFor(DEFAULT_SETTINGS, 1).swarm, 1);
-  assert.equal(paramsFor(DEFAULT_SETTINGS, 1, { swarms: false }).swarm, 0);
-  const q = (s) => flagsFrom(new URLSearchParams(s));
-  assert.deepEqual(q(''), { swarms: true });
-  assert.deepEqual(q('?debug&swarms=off'), { swarms: false });
-  assert.deepEqual(q('?swarms=on'), { swarms: true });
-  assert.deepEqual(q('?swarms=no'), { swarms: true }, 'only "off" turns them off');
+  // The old tool switch is refused, not silently ignored.
+  assert.throws(() => paramsFor({ ...DEFAULT_SETTINGS, swarms: 'off' }, 1), /p=swarm:0/);
   // A stored setting from before is dropped, not obeyed.
   assert.equal('swarms' in sanitize({ swarms: 'off' }), false);
 });

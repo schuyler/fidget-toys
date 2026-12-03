@@ -17,7 +17,7 @@
 // to another. If it can't fit after 40 tries it stays put.
 //
 // Usage: node star-troopers/tools/jitter.js [maps] [gamesPerMap] j=0,1,2,4,8 [key=value ...]
-//   cpu=, forces=, terrain=, swarms=off, seed=N  as for fairness.js
+//   cpu=, forces=, terrain=, seed=N  as for fairness.js
 //   flip=1       then turn the whole map over top to bottom, so the sides swap
 //                halves (the troopers stay put: side 0 still starts at the bottom).
 //                If the lean is in the terrain, each map's result flips with it.
@@ -96,7 +96,7 @@ export function jitteredGame(/** @type {any} */ params, /** @type {number} */ j,
 
 function playMap(/** @type {any} */ job) {
   const { settings, seed, faction, games, j, flip } = job;
-  const params = paramsFor({ ...settings, you: faction, enemy: faction }, seed, { swarms: settings.swarms !== 'off' });
+  const params = paramsFor({ ...settings, you: faction, enemy: faction }, seed);
   const out = { seed, faction, w0: 0, w1: 0, draws: 0, turns: 0, moved: 0 };
   for (let k = 0; k < games; k++) {
     const { game, moved } = jitteredGame(params, j, seed, flip);
@@ -138,7 +138,7 @@ if (!isMainThread) {
     else /** @type {any} */ (settings)[k] = v;
   }
   const threads = Math.min(availableParallelism(), 8);
-  console.log(`settings: ${JSON.stringify({ cpu: settings.cpu, forces: settings.forces, swarms: settings.swarms ?? 'on', terrain: settings.terrain })}`);
+  console.log(`settings: ${JSON.stringify({ cpu: settings.cpu, forces: settings.forces, terrain: settings.terrain })}`);
   /** @type {Record<string, any>} */
   const rows = {};
   for (const j of js) {

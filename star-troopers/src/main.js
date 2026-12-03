@@ -10,7 +10,7 @@ import { createRenderer, COLORS, BASE_SIZE, HIT_MS, DROP_MS } from './render.js'
 import * as plot from './plot.js';
 import { iconHTML } from './icons.js';
 import { buildTimeline, stateAfter, bodiesAfter, beatTimes, DURATION, beatItems, clusterItems, beatPlan, GLIDE_MS } from './playback.js';
-import { sanitize, paramsFor, flagsFrom, DEFAULT_SETTINGS } from './settings.js';
+import { sanitize, paramsFor, DEFAULT_SETTINGS } from './settings.js';
 import { PROTOCOL, checkDeal, packOrders, unpackOrders } from './net.js';
 import { createOnline, STATUS_TEXT, ended } from '../../multiplayer/session.js';
 import { createSimultaneous, createClock, clockMs, STALL_GRACE_MS } from '../../multiplayer/turns.js';
@@ -40,8 +40,6 @@ const query = new URLSearchParams(location.search);
 let perf = null;
 if (query.has('perf')) import('../../shared/perf-panel.js').then((m) => { perf = m.createPerf(query); });
 const debug = query.has('debug');
-/** Feature flags from the URL (settings.js); online, the host's. */
-const flags = flagsFrom(query);
 /** Your side and the other: 0 and 1, except for the online guest. */
 let me = 0, them = 1;
 
@@ -127,7 +125,7 @@ let net = null;
  */
 function newGame(start = true, deal) {
   const seed = deal ? deal.seed : query.has('seed') ? Number(query.get('seed')) >>> 0 : (Math.random() * 2 ** 31) >>> 0;
-  const params = paramsFor(deal ? deal.settings : settings, seed, deal ? { swarms: deal.swarms } : flags);
+  const params = paramsFor(deal ? deal.settings : settings, seed);
   game = createGame(params);
   me = net ? net.session.seat : 0;
   them = 1 - me;
@@ -1473,7 +1471,7 @@ $('pause-rules').addEventListener('click', () => detour(pauseDialog, openRules))
 // committed for you, and troopers without orders stand idle.
 
 /** The host's deal for a new game. @returns {import('./net.js').Deal} */
-const deal = () => ({ seed: (Math.random() * 2 ** 31) >>> 0, settings: { ...settings }, swarms: flags.swarms });
+const deal = () => ({ seed: (Math.random() * 2 ** 31) >>> 0, settings: { ...settings } });
 
 const online = createOnline({
   game: 'star-troopers', protocol: PROTOCOL, lobby: /** @type {HTMLDialogElement} */ ($('lobby')), checkDeal, query, debug,

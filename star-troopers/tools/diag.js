@@ -5,7 +5,7 @@
 // faction.
 //
 // Usage: node star-troopers/tools/diag.js games f0 f1 lvl0 lvl1 [key=value ...]
-//   forces=lighter|standard, terrain=open|some|dense: browser settings; swarms=off: the feature flag
+//   forces=lighter|standard, terrain=open|some|dense: browser settings
 //   seed=N        first seed (default 120000)
 //   p=k:v,...     sim parameters over the browser settings (e.g. p=swarmPool:0)
 //   squads=vell:8,...  squad sizes by faction, over the forces setting's (as measure.js)
@@ -38,7 +38,7 @@ const blank = () => ({ games: 0, wins: 0, turns: 0, captures: 0,
 function play(/** @type {any} */ job) {
   const { seed, f0, f1, l0, l1, settings, over, ai0, ai1, log, squads } = job;
   const sizes = { ...(squads[f0] ? { squad0: squads[f0] } : {}), ...(squads[f1] ? { squad1: squads[f1] } : {}) };
-  const game = createGame({ ...paramsFor({ ...DEFAULT_SETTINGS, ...settings, you: f0, enemy: f1 }, seed, { swarms: settings.swarms !== 'off' }), ...sizes, ...over });
+  const game = createGame({ ...paramsFor({ ...DEFAULT_SETTINGS, ...settings, you: f0, enemy: f1 }, seed), ...sizes, ...over });
   const ais = [0, 1].map((side) => createAI(side, (seed * 31 + side * 7 + 1) >>> 0, { level: side ? l1 : l0, ...(side ? ai1 : ai0) }));
   const st = [blank(), blank()];
   const hexes = new Set(game.victory.map((v) => v.cell));
@@ -137,7 +137,7 @@ if (!isMainThread) {
   if (!n || !fb || !lb) { console.error('usage: node diag.js games f0 f1 lvl0 lvl1 [key=value ...]'); process.exit(1); }
   const kv = Object.fromEntries(args.slice(5).map((x) => x.split('=')));
   const parse = (/** @type {string|undefined} */ s) => Object.fromEntries((s ?? '').split(',').filter(Boolean).map((x) => { const [k, v] = x.split(':'); return [k, Number.isNaN(Number(v)) ? v : Number(v)]; }));
-  const settings = Object.fromEntries(['forces', 'swarms', 'terrain'].filter((k) => kv[k]).map((k) => [k, kv[k]]));
+  const settings = Object.fromEntries(['forces', 'terrain'].filter((k) => kv[k]).map((k) => [k, kv[k]]));
   const first = Number(kv.seed ?? 120000), over = parse(kv.p), aiA = parse(kv.aiA), aiB = parse(kv.aiB);
   const log = Number(kv.log ?? 0);
   const squads = Object.fromEntries((kv.squads ?? '').split(',').filter(Boolean).map((x) => { const [a, b] = x.split(':'); return [a, Number(b)]; }));

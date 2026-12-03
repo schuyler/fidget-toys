@@ -757,6 +757,7 @@ function updateUI() {
     sel.innerHTML = `<b class="who-${game.troopers[u.id].side}">${unitName(u)}</b>${game.params.command ? ` <span class="cmd ${game.troopers[u.id].leader ? 'lead' : inCommand(game, game.troopers[u.id]) ? 'on' : 'off'}" role="img" aria-label="${game.troopers[u.id].leader ? 'leader' : inCommand(game, game.troopers[u.id]) ? 'in command' : 'out of command'}">★</span>` : ''} ${pips(u)}`;
   }
   ($('btn-commit')).toggleAttribute('disabled', phase !== 'plot');
+  $('btn-commit').textContent = phase === 'plot' && unordered().length ? 'Next' : 'Commit';
   ($('btn-repeat-all')).toggleAttribute('disabled', phase !== 'plot' || !units.some((x) => !drafts.has(x.id) && last.has(x.id)));
   if (pop) renderPopover();
 }
@@ -830,36 +831,23 @@ function toast(/** @type {string} */ msg) {
 // ---------------------------------------------------------------------------
 // Commit
 
-const confirmDialog = /** @type {HTMLDialogElement} */ ($('confirm'));
+/** Troopers still waiting for orders: those without a draft that have points to spend. */
+function unordered() {
+  return units.filter((u) => !drafts.has(u.id) && plot.budget(game, u) > 0);
+}
 
+// Next: the next trooper without orders after the selected one, until every
+// one has some; then Commit. A trooper with no points to spend stands idle.
 $('btn-commit').addEventListener('click', () => {
   if (phase !== 'plot') return;
   plotTaps++;
-  const missing = units.filter((u) => !drafts.has(u.id));
-  if (missing.length) {
-    const repeatable = missing.filter((u) => last.has(u.id)).length;
-    $('confirm-title').textContent = `${missing.length} trooper${missing.length > 1 ? 's' : ''} without orders`;
-    /** @type {HTMLButtonElement} */ (confirmDialog.querySelector('button[value="repeat"]')).disabled = !repeatable;
-    confirmDialog.returnValue = '';
-    confirmDialog.showModal();
-    return;
-  }
-  commit();
-});
-confirmDialog.addEventListener('close', () => {
-  const v = confirmDialog.returnValue;
-  if (v) plotTaps++;
-  if (v === 'repeat') {
-    for (const u of units) {
-      if (drafts.has(u.id)) continue;
-      const l = last.get(u.id);
-      const d = l ? plot.repeatLast(game, u, l) : null;
-      if (d) drafts.set(u.id, d);
-    }
-    commit();
-  } else if (v === 'idle') {
-    commit();
-  }
+  const waiting = unordered();
+  if (!waiting.length) { commit(); return; }
+  const from = units.findIndex((u) => u.id === selected);
+  const next = waiting.find((u) => units.indexOf(u) > from) ?? waiting[0];
+  select(next.id);
+  renderer.reveal(next.cell);
+  updateUI();
 });
 
 function snapshot() {
@@ -893,7 +881,6 @@ function commit() {
     net.sync.commit(net.stage, packOrders(game, me, mine), now);
     net.committedAt = now;
     net.clock.stop();
-    if (confirmDialog.open) { confirmDialog.returnValue = ''; confirmDialog.close(); }
     phase = 'waiting';
     select(-1);
     tryResolve();
@@ -1487,7 +1474,7 @@ const online = createOnline({
       stage: 1, committedAt: 0, playEnd: performance.now(),
     };
     caption.hidden = true;
-    for (const dl of [confirmDialog, logDialog, pauseDialog, startDialog, settingsDialog, rulesDialog]) if (dl.open) dl.close();
+    for (const dl of [logDialog, pauseDialog, startDialog, settingsDialog, rulesDialog]) if (dl.open) dl.close();
     newGame(true, d);
     const mine = game.troopers.find((t) => t.side === me);
     toast(`You're ${me === 0 ? 'blue' : 'red'}: ${mine ? FACTIONS[mine.faction].name : ''}, from the bottom edge`);
@@ -1591,7 +1578,7 @@ function netEnded(st) {
   showClock('');
   caption.hidden = true;
   closePopover();
-  for (const dl of [confirmDialog, logDialog, pauseDialog]) if (dl.open) dl.close();
+  for (const dl of [logDialog, pauseDialog]) if (dl.open) dl.close();
   if (phase === 'plot' || phase === 'waiting' || phase === 'playback') phase = 'over';
   updateUI();
   $('over-title').textContent = st === 'left' ? 'They left' : st === 'desync' ? 'Out of step' : 'Can\'t go on';
@@ -1633,6 +1620,7 @@ if (debug) {
       stage: net?.stage ?? 0, clock: net ? net.clock.left(performance.now()) : null, clockMs: net?.clock.ms ?? 0,
       theirsIn: net ? net.sync.committed(net.stage, them) : false,
     } : null,
+    button: $('btn-commit').textContent,
     over: overDialog.open ? { title: $('over-title').textContent, button: $('over-new').textContent } : null,
   });
   /** @type {any} */ (window).starTroopersCell = (/** @type {number} */ c) => renderer.toScreen(c);

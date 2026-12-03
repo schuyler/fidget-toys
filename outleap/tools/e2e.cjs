@@ -109,13 +109,20 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     });
     check(unseen === 0, `${name}: your turn starts with all your settlements and stacks on screen (${unseen} off screen)`);
     check(await p.locator('#hud .ico.coin').count() === 2 && await p.locator('#hud .ico.flask').count() === 2, `${name}: the top bar shows the coin and flask for both sides`);
-    // it may have settled on arrival or lost fleets in space, so: not "four fleets at home, nothing else"
-    const cpuMoved = await p.evaluate(() => {
+    // The seed is random, and the CPU doesn't always leave home on its first turn: it may build a fleet
+    // and keep them all, or build and send one that is lost in space (four fleets home again, one spent).
+    // So look for any sign it acted: stacks away from home, a fleet count other than four, another
+    // settlement, a tech, or a fleet that has jumped (ready below fleets). Over 20000 seeds that
+    // always holds (and "moved out from home" alone failed on about one in eight).
+    const cpuActed = await p.evaluate(() => {
       const g = window.outleapDebug.game;
       const st = g.stacks.filter((s) => s.owner === 1);
-      return st.some((s) => s.cell !== g.civs[1].home) || st.reduce((n, s) => n + s.fleets, 0) < 4 || g.owner.some((o, i) => o === 1 && i !== g.civs[1].home);
+      return st.some((s) => s.cell !== g.civs[1].home || s.ready < s.fleets)
+        || st.reduce((n, s) => n + s.fleets, 0) !== 4
+        || g.owner.some((o, i) => o === 1 && i !== g.civs[1].home)
+        || g.civs[1].techs.length > 0;
     });
-    check(cpuMoved, `${name}: the CPU moved out from home`);
+    check(cpuActed, `${name}: the CPU took its turn (moved, built or settled)`);
     if (shots) await p.screenshot({ path: `${shots}/round2-${name}.png` });
     // settings and rules open
     await p.click('#btn-menu');

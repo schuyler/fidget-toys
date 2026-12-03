@@ -326,8 +326,8 @@ export function shotOf(drafts, id) {
   return { lead, ids: [lead, ...rest], target: l.target, points: l.fire };
 }
 
-/** A draft that does nothing at all (it can go). */
-function empty(/** @type {Unit} */ u, /** @type {Order} */ d) {
+/** A draft that does nothing at all: a hold, or one that can go. */
+export function empty(/** @type {Unit} */ u, /** @type {Order} */ d) {
   return !d.path.length && !d.fire && !d.dodge && !d.overwatch && !(d.launch ?? 0) && (d.air ?? u.air) === u.air;
 }
 

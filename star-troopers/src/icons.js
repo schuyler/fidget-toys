@@ -139,6 +139,22 @@ export const ICONS = /** @type {Record<string, string[]>} */ ({
     '...00MMM00...',
     '.....000.....',
   ],
+  // Hold: an open palm, for a trooper that does nothing this stage.
+  hold: [
+    '......0......',
+    '....00T00....',
+    '...0T0T0T00..',
+    '...0T0T0T0M0.',
+    '...0T0T0T0M0.',
+    '...0T0T0T0M0.',
+    '.0.0TTTTTMM0.',
+    '0T00TTTTTMM0.',
+    '.0TTTTTTTMM0.',
+    '..0TTTTTTMM0.',
+    '...0TTTTTM0..',
+    '...0TTTTTM0..',
+    '...00000000..',
+  ],
   // Cancel (a shot, a bomb).
   cancel: [
     '.0.......0.',

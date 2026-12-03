@@ -564,6 +564,7 @@ function renderPopover() {
     // what the move, shot, bomb and the other stance leave over: with nothing, Dodge and Watch have nothing to do
     const rest = (/** @type {'dodge'|'overwatch'} */ k) => plot.free(game, u, { ...d, [k]: 0 });
     const bombing = (d.launch ?? 0) > 0;
+    const holding = drafts.has(u.id) && plot.empty(u, d) && d.target < 0; // for the Hold button (label awaiting approval)
     html = `<h3>${unitName(u)} ${tpPills(u, d, free)}</h3>
       <div class="acts">
         ${iconButton({ height: changed ? (u.air ? '1' : '0') : (u.air ? '0' : '1') }, u.air ? 'land' : 'takeoff', u.air ? 'Land' : 'Take off', { on: changed, off: !canChange })}
@@ -670,6 +671,16 @@ popEl.addEventListener('click', (e) => {
       // the move and the shot (out of a swarm shot as Cancel shot would), leaving height, jam, overwatch and bombs
       if (d.target >= 0 || plot.inShot(d)) setDrafts(plot.cancelShot(game, drafts, u.id));
       if (draftOf(u).path.length) cancelMove(u);
+    }
+    if (act === 'hold') {
+      // Hold: orders to do nothing at all this stage; tapped again, no orders.
+      if (drafts.has(u.id) && plot.empty(u, d) && d.target < 0) drafts.delete(u.id);
+      else {
+        if (d.target >= 0 || plot.inShot(d)) setDrafts(plot.cancelShot(game, drafts, u.id));
+        drafts.set(u.id, idle());
+      }
+      refreshReach();
+      updateUI();
     }
     if (act === 'pool' && pop?.kind === 'fire') pop = { ...pop, pool: !pop.pool };
     if (act === 'nofire') {

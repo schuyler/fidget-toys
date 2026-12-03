@@ -604,6 +604,23 @@ export function preview(game, from, to, n) {
 }
 
 /**
+ * The preview's three ways a jump can go, as whole percentages that add up
+ * to 100: landing on target, scattering (the stack survives, possibly short
+ * of fleets) and being lost (the whole stack is destroyed).
+ * @param {Preview} pv
+ * @returns {{land: number, scatter: number, lost: number}}
+ */
+export function outcomeOdds(pv) {
+  const chances = [pv.hits * 6, 0, pv.loseChance]; // of 36
+  chances[1] = 36 - chances[0] - chances[2];
+  const pct = chances.map((c) => Math.floor((c * 100) / 36));
+  // hand the points lost to rounding to the largest remainders; on a tie the worse outcome gets it, so risk is never understated
+  const order = [0, 1, 2].sort((a, b) => ((chances[b] * 100) % 36) - ((chances[a] * 100) % 36) || b - a);
+  for (let left = 100 - pct[0] - pct[1] - pct[2], i = 0; left > 0; left--, i++) pct[order[i]]++;
+  return { land: pct[0], scatter: pct[1], lost: pct[2] };
+}
+
+/**
  * Where a stack ends up if it scatters k hexes in direction d from its target.
  * @param {Game} game @param {number} c @param {number} from @param {number} to
  * @param {number} d @param {number} k @param {number} n @param {boolean} over

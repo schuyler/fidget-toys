@@ -399,10 +399,12 @@ You're blue, and you have the whole screen.
     and they never promise a raised shot the guns won't fire. **(open:
     whether a press during reload needs showing, on the button rather
     than the water)**
-  - The rings take the guesswork out of range, but not the skill. They
-    show where the broadside lands on the enemy as she is now, and she
-    keeps sailing for the up to 2 seconds the balls take to arrive. So a
-    miss always means she moved, never that you misjudged the range.
+  - The rings take the guesswork out of range, but not the skill. Each
+    gun aims as it fires, so each ring is where that gun's ball comes down
+    if both ships hold their course through the 1.2 s ripple. But they
+    stop there: she keeps sailing for the up to 2 seconds each ball takes
+    to arrive. So a miss always means she moved (or someone turned),
+    never that you misjudged the range.
     That's the leading skill the slow balls are there for (see Scale).
   - So you never have to work out port and starboard when your ship is
     coming toward you. That's the mirror-image problem anyone who's
@@ -982,7 +984,7 @@ Each is a sketch, not a rule yet.
   Hard against hard, 100 games, 0.1 s then 0.4 s: every game finished;
   accuracy 71% then 63%; mean length 67 s then 73 s; blue/red/draw 46/46/8
   then 39/51/10 (inside the noise at that size). The CPU reads the
-  parameter, so it allows for the spread. The aim rings still draw all
-  four guns landing together at the instant of release; they don't show
-  how far a moving foe drifts during the ripple (an open question for the
-  owner, since it would change what the player sees).
+  parameter, so it allows for the spread. The aim rings do too (#211):
+  each gun's ring is aimed from where both ships will be when that gun
+  fires, if they hold their course, so against a moving foe the four
+  rings string out along her track instead of sitting in a row.

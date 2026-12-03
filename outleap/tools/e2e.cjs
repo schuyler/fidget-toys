@@ -61,8 +61,9 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(await probe() === beforeAim, `${name}: aiming doesn't move the map`);
     const aimed = await p.evaluate(() => window.outleapDebug.view.preview?.to ?? -1);
     check(aimed === target, `${name}: tapping a reachable hex aims there (${aimed} vs ${target})`);
-    const odds = await p.locator('#panel .odds').count() ? await p.textContent('#panel .odds') : '';
-    check(/^\d+%$/.test(odds), `${name}: the panel shows the odds (${odds})`);
+    const odds = await p.locator('#panel .odd').allTextContents();
+    check(odds.length === 3 && /^\d+%On target$/.test(odds[0]) && /^\d+%Scattered$/.test(odds[1]) && /^\d+%Lost$/.test(odds[2]), `${name}: the panel shows On target, Scattered and Lost (${odds.join(' · ')})`);
+    check(odds.reduce((n, o) => n + parseInt(o, 10), 0) === 100, `${name}: the three odds add up to 100`);
     if (shots) await p.screenshot({ path: `${shots}/aim-${name}.png` });
     // tapping the aimed hex again cancels the aim; nothing jumps and the map stays put
     // find a spot on the aimed hex that the panel isn't covering

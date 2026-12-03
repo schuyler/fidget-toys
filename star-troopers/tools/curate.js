@@ -24,16 +24,24 @@
 // outside 35-65% with both levels' games together.
 //
 // Usage: node star-troopers/tools/curate.js [key=value ...]
-//   out=pool.jsonl   results file (default star-troopers/tools/pool.jsonl)
+//   out=file.jsonl   results file (default star-troopers/tools/pool.jsonl)
 //   seed=N           first seed to try (default 100000)
 //   maps=N           stop after trying N new maps (default: no limit)
 //   keep=N           stop once the file holds N kept maps (default: no limit)
 //   threads=N        worker threads (default: every core)
-//   screen=40 confirm=200 screenBand=30 keepBand=40   the gates
-//   cells=h-tt,e-tt  only these cells (for trying it out), in this order
-//   forces=, terrain=   browser settings (default Lighter, some)
-//   p=key:v,...      sim parameters (default mirror:0); ai=opt:v,... CPU options for both sides
-//   check=1          replay the kept maps on fresh games instead; checkGames=100 a cell
+//   screen=N         games a cell in the screen gate (default 40; even)
+//   confirm=N        games a cell once confirmed, counting the screen's (default 200; even)
+//   screenBand=N     screen drops a cell outside N..100-N percent (default 30)
+//   keepBand=N       confirm drops a cell outside N..100-N percent (default 40)
+//   cells=h-tt,e-tt  only these cells (for trying it out), in this order. A cell is
+//                    level h|e (Hard, Easy), a dash, and the two factions' initials t|o|v
+//                    (Terrans, Orrin, Vell): h-tt, h-oo, e-vv mirror; h-to, e-tv, h-ov pair.
+//                    Default: all twelve, from the one that fails most often.
+//   forces=lighter|standard, terrain=open|some|dense   browser settings (default lighter, some)
+//   p=key:v,...      sim parameters: DEFAULTS in sim.js (default mirror:0; e.g. p=mirror:0,mirrorHexes:0)
+//   ai=opt:v,...     CPU options for both sides: createAI's in ai.js (e.g. ai=fly:0; ai=ties:1)
+//   check=1          replay the kept maps on fresh games instead
+//   checkGames=N     games a cell for check=1 (default 100; even)
 // e.g. node star-troopers/tools/curate.js keep=40
 //      node star-troopers/tools/curate.js check=1
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';

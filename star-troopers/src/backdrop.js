@@ -12,8 +12,13 @@
 // The victory sites aren't here: their beacons are animated, so the
 // renderer draws them every frame (siteKeys below).
 
-import { CLEAR, BROKEN, FOREST, MOUNTAIN, URBAN, LAKE } from './sim.js';
+import { CLEAR, BROKEN, FOREST, MOUNTAIN, URBAN, LAKE, CRATER } from './sim.js';
 import { SPRITES, DARKER, FEATURES } from './sprites.js';
+
+/** The large crater sprites, picked 45 : 35 : 20 (the moon's list in FEATURES is the same). */
+const CRATER_SPRITES = ['bigcr1', 'bigcr2', 'bigcr3'];
+/** The scorch round a bomb's crater: the ground darkened in scattered pixels that thin out toward the edge, this many pixels across and down. */
+const SCORCH = [14, 9];
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./pixgeom.js').PixLayout} PixLayout */
@@ -116,7 +121,7 @@ export function backdropKeys(game, L, world) {
   }
 
   // ---- Bare terrain: the ground a little darker under each patch ----
-  const rough = regionMask(L, (i) => T[i] === BROKEN || T[i] === MOUNTAIN);
+  const rough = regionMask(L, (i) => T[i] === BROKEN || T[i] === MOUNTAIN || T[i] === CRATER);
   const forest = regionMask(L, (i) => T[i] === FOREST);
   const mount = regionMask(L, (i) => T[i] === MOUNTAIN, 3);
   for (let p = 0; p < W * H; p++) if (rough[p] && buf[p] === 'g2') buf[p] = 'gs';
@@ -157,24 +162,36 @@ export function backdropKeys(game, L, world) {
       y += hash(i, 111 + k) < 0.5 ? 1 : hash(i, 121 + k) < 0.6 ? 0 : -1;
     }
   }
-  const craters = feat.craters;
-  if (craters) { // one large crater to a broken hex, near its centre, in a random order so they overlap at random
-    const order = /** @type {number[]} */ ([]);
-    for (let i = 0; i < N; i++) if (T[i] === BROKEN) order.push(i);
-    order.sort((a, b) => hash(a, 300) - hash(b, 300));
-    for (const i of order) {
-      const r = hash(i, 304), s = SPRITES[craters[r < 0.45 ? 0 : r < 0.8 ? 1 : 2]];
-      const x0 = L.cx[i] - (s.w >> 1) + Math.round((hash(i, 301) - 0.5) * 6), y0 = L.cy[i] - (s.h >> 1) + Math.round((hash(i, 302) - 0.5) * 4);
-      for (let rr = 0; rr < s.h; rr++) for (let c = 0; c < s.w; c++) {
-        const ch = s.rows[rr][c], x = x0 + c, y = y0 + rr;
-        if (ch === '.' || x < 0 || y < 0 || x >= W || y >= H) continue;
-        const p = y * W + x, k = s.legend[ch], under = buf[p];
-        if (!under || under[0] === 'w' || (k[0] === 'g' && under[0] !== 'g')) continue; // off the ground, in water, or slope off bare ground
-        buf[p] = k;
-      }
+  // Large craters: one to each crater cell (a bomb's, rule 10.36) in every
+  // world, and on the moon one to each broken hex too. Near the hex's centre,
+  // in a random order so neighbours overlap at random.
+  const craters = feat.craters ?? CRATER_SPRITES;
+  const order = /** @type {number[]} */ ([]);
+  for (let i = 0; i < N; i++) if (T[i] === CRATER || (feat.craters && T[i] === BROKEN)) order.push(i);
+  order.sort((a, b) => hash(a, 300) - hash(b, 300));
+  const [rx, ry] = SCORCH;
+  for (const i of order) { // a bomb's crater: the ground round it scorched
+    if (T[i] !== CRATER) continue;
+    for (let dy = -ry; dy <= ry; dy++) for (let dx = -rx; dx <= rx; dx++) {
+      const d2 = (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry);
+      if (d2 > 1) continue;
+      const p = (L.cy[i] + dy) * W + L.cx[i] + dx, k = buf[p];
+      if (!k || k[0] !== 'g' || !DARKER[k] || hash(p, 305) >= 0.75 * (1 - d2)) continue; // thinning out toward the edge
+      buf[p] = DARKER[k];
     }
   }
-  if (!craters) for (let y = 6; y < H - 2; y += 6) for (let x = ((y / 6) & 1) * 4 + 4; x < W - 4; x += 8) {
+  for (const i of order) {
+    const r = hash(i, 304), s = SPRITES[craters[r < 0.45 ? 0 : r < 0.8 ? 1 : 2]];
+    const x0 = L.cx[i] - (s.w >> 1) + Math.round((hash(i, 301) - 0.5) * 6), y0 = L.cy[i] - (s.h >> 1) + Math.round((hash(i, 302) - 0.5) * 4);
+    for (let rr = 0; rr < s.h; rr++) for (let c = 0; c < s.w; c++) {
+      const ch = s.rows[rr][c], x = x0 + c, y = y0 + rr;
+      if (ch === '.' || x < 0 || y < 0 || x >= W || y >= H) continue;
+      const p = y * W + x, k = s.legend[ch], under = buf[p];
+      if (!under || under[0] === 'w' || (k[0] === 'g' && under[0] !== 'g')) continue; // off the ground, in water, or slope off bare ground
+      buf[p] = k;
+    }
+  }
+  if (!feat.craters) for (let y = 6; y < H - 2; y += 6) for (let x = ((y / 6) & 1) * 4 + 4; x < W - 4; x += 8) {
     const jx = x + Math.floor(hash(x * 3 + y, 95) * 4), jy = y + Math.floor(hash(x + y * 7, 96) * 3);
     if (!fits(broken, jx, jy, 3, 4)) continue;
     const r = hash(jx * 13 + jy, 97);

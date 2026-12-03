@@ -54,7 +54,6 @@ async function dragSlider(p, key, value) {
    */
   const commitAll = async (p, touch = false) => {
     const press = (x, y) => (touch ? p.touchscreen.tap(x, y) : p.mouse.click(x, y));
-    await p.waitForTimeout(450); // the camera's glide back after playback would undo Next's scroll
     for (let i = 0; i < 30 && (await p.textContent('#btn-commit')).trim() === 'Next'; i++) {
       await (touch ? p.tap('#btn-commit') : p.click('#btn-commit'));
       await p.waitForTimeout(250);
@@ -789,6 +788,14 @@ async function dragSlider(p, key, value) {
     await p.waitForFunction(() => starTroopersDebug().phase !== 'plot', null, { timeout: 3000 }).catch(() => {});
     check((await dbg(p)).phase !== 'plot', 'with orders for all, the button commits');
     check(!(await p.$('#confirm')), 'there is no "without orders" dialog');
+    // Next straight after playback: the camera's glide home doesn't scroll the trooper away again
+    for (let i = 0; i < 300 && (await dbg(p)).phase !== 'plot'; i++) await p.waitForTimeout(50);
+    await p.click(`.unit-chip[data-id="${ids[ids.length - 1]}"]`);
+    await p.click('#btn-commit');
+    await p.waitForTimeout(500);
+    s = await dbg(p);
+    const [nx, ny] = await at(p, s.units.find((u) => u.id === s.selected).cell);
+    check(nx > 0 && nx < 390 && ny > 60 && ny < 640, `Next right after playback leaves the trooper in view (${Math.round(nx)}, ${Math.round(ny)})`);
     await ctx.close();
   }
 

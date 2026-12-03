@@ -251,8 +251,20 @@ export const WORLDS = /** @type {Record<string, Record<string, string>>} */ ({
     sm3: '#94949e',
   },
 });
+// A green, terrestrial world (a mockup): muted grass, with forest darker and bluer than the ground so the two
+// separate by brightness, warm earth for broken ground and craters, warm gray rock, natural water.
+WORLDS.earth = {
+  ...WORLDS.dusk,
+  out: '#0a1208', bg: '#070b06',
+  g1: '#2f4a26', g2: '#3f5e30', g3: '#5a7d42', g4: '#8aae62', gs: '#365428',
+  f1: '#0a2420', f2: '#0f3a30', f3: '#17543f', f4: '#2a7a52', f5: '#c8f08a',
+  b1: '#3e3024', b2: '#5e4a34', b3: '#8a7250', b4: '#b49a72',
+  m1: '#38342c', m2: '#5c574c', m3: '#8c8576', m4: '#c8c2b0',
+  w1: '#102a44', w2: '#1c4a70', w3: '#3a80a8', w4: '#a8e4f0',
+  sm1: '#363c34', sm2: '#5a6256', sm3: '#8e9688',
+};
 /** The worlds a game can be set on, picked from its seed. */
-export const WORLD_NAMES = ['dusk', 'mars', 'ice', 'moon'];
+export const WORLD_NAMES = ['dusk', 'mars', 'ice', 'moon', 'earth'];
 
 /** A world for a seed: both players share the seed online, so they see the same world. */
 export function worldFor(/** @type {number} */ seed) {
@@ -271,6 +283,7 @@ export function worldFor(/** @type {number} */ seed) {
 export const FEATURES = /** @type {Record<string, { forest: string[], broken: string[], pits: number, gaps: number, craters?: string[] }>} */ ({
   dusk: { forest: ['tree1', 'tree3', 'tree2'], broken: ['boulder1', 'boulder2', 'boulder3'], pits: 0.25, gaps: 0 },
   mars: { forest: ['tree1', 'tree3', 'tree2'], broken: ['boulder1', 'boulder2', 'boulder3'], pits: 0.25, gaps: 0 },
+  earth: { forest: ['tree1', 'tree3', 'tree2'], broken: ['boulder1', 'boulder2', 'boulder3'], pits: 0.25, gaps: 0 },
   ice: { forest: ['tree1', 'tree3', 'tree2'], broken: ['boulder1', 'boulder2', 'boulder3'], pits: 0.25, gaps: 0 },
   moon: { forest: ['crys1', 'crys3', 'crys2'], broken: [], pits: 0, gaps: 0.35, craters: ['bigcr1', 'bigcr2', 'bigcr3'] },
 });

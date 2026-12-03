@@ -65,6 +65,9 @@ peak that never ages (so a rare spike, like drawing a chunk of island, is still 
 It is for real phones, since headless Chromium draws in software. `shared/tools/e2e-perf.cjs` checks
 it in each toy (same server). `window.perfSummary(mode)` reads a mode's numbers from Playwright and
 `window.perfReset()` clears the peaks.
+Each toy's `favicon.png` and `apple-touch-icon.png` are drawn from the game's own art by
+`node shared/tools/favicons.cjs [sheet.png]` (`shared/tools/favicons.js`; same server); the
+site root reuses Dot Swarm's. Rerun it after changing art an icon is drawn from.
 `outleap/tools/e2e.cjs` plays Outleap turns and a whole game, and checks the panel, toasts and end screen.
 `star-troopers/tools/e2e-local.cjs` plays a whole Star Troopers game through
 taps and drags (same server, no relay). `star-troopers/tools/render-shots.cjs <dir>`

@@ -52,6 +52,7 @@ export const DEFAULTS = {
   beacons: 2,          // beacon pairs (one per arm each)
   dust: 4,             // dust lane pairs
   dustLength: 5,       // cells each dust lane runs along an arm's edge
+  voidReach: 2,        // void more than this many hexes from every arm, periphery or core hex is off the map
   safeRange: 2,        // + Reach
   sight: 5,            // a stack is lost if no settlement of yours is in sight (this + Reach) and line of sight
   startFleets: 4,
@@ -279,19 +280,14 @@ const hasAnyDust = (/** @type {Game} */ game, /** @type {number} */ i) => game.d
 // ---------------------------------------------------------------- setup
 
 /**
- * @param {Partial<Params>} [opts]
- * @returns {Game}
+ * A game with nothing placed yet, on the given grid.
+ * @param {Params} params @param {Grid} grid @param {Rng} rng @returns {Game}
  */
-export function createGame(opts = {}) {
-  const params = { ...DEFAULTS, ...opts };
-  if (!(params.galaxy in GALAXIES)) params.galaxy = 'medium';
-  const grid = createGrid(GALAXIES[params.galaxy].radius);
+function emptyGame(params, grid, rng) {
   const N = grid.N;
-  const rng = createRng(params.seed);
   /** @returns {Civ} */
   const civ = () => ({ rp: params.startRp, techs: [], offer: [], alive: true, known: new Uint8Array(N), home: -1 });
-  /** @type {Game} */
-  const game = {
+  return {
     params, grid, rng,
     terrain: new Uint8Array(N), potential: new Uint8Array(N), beacon: new Uint8Array(N), dust: new Uint8Array(N),
     owner: new Int8Array(N).fill(-1), value: new Uint8Array(N),
@@ -300,7 +296,59 @@ export function createGame(opts = {}) {
     turn: 0, current: 0, first: 0, winner: -1, winBy: '',
     epoch: 0, sightCache: [{ key: -1, map: new Uint8Array(N) }, { key: -1, map: new Uint8Array(N) }],
   };
+}
+
+/**
+ * Take the void more than voidReach hexes from every arm, periphery and
+ * core hex off the map, carrying the galaxy (terrain, potential, beacons,
+ * dust, homes) over to the smaller grid. Runs right after makeGalaxy,
+ * before anything else is placed. The rule looks only at terrain, which is
+ * the same turned half a turn, so the trimmed map is too.
+ * @param {Game} game
+ */
+function trimVoid(game) {
+  const g = game.grid, reach = game.params.voidReach;
+  const near = new Int16Array(g.N).fill(-1); // steps to the nearest hex that isn't void
+  /** @type {number[]} */ const queue = [];
+  for (let i = 0; i < g.N; i++) if (game.terrain[i] !== VOID) { near[i] = 0; queue.push(i); }
+  for (let k = 0; k < queue.length; k++) {
+    const c = /** @type {number} */ (queue[k]);
+    if (near[c] >= reach) continue;
+    for (let d = 0; d < 6; d++) {
+      const n = g.nbr[c * 6 + d];
+      if (n >= 0 && near[n] < 0) { near[n] = near[c] + 1; queue.push(n); }
+    }
+  }
+  const t = createGrid(g.R, (q, r) => near[axialToIndex(g, q, r)] >= 0);
+  if (t.N === g.N) return;
+  const old = { terrain: game.terrain, potential: game.potential, beacon: game.beacon, dust: game.dust };
+  const homes = game.civs.map((c) => c.home);
+  Object.assign(game, emptyGame(game.params, t, game.rng));
+  for (let i = 0; i < t.N; i++) {
+    const j = axialToIndex(g, t.q[i], t.r[i]);
+    game.terrain[i] = /** @type {number} */ (old.terrain[j]);
+    game.potential[i] = /** @type {number} */ (old.potential[j]);
+    game.beacon[i] = /** @type {number} */ (old.beacon[j]);
+    let dust = 0;
+    for (let d = 0; d < 6; d++) if (t.nbr[i * 6 + d] >= 0) dust |= /** @type {number} */ (old.dust[j]) & (1 << d);
+    game.dust[i] = dust;
+  }
+  homes.forEach((h, c) => { /** @type {Civ} */ (game.civs[c]).home = axialToIndex(t, g.q[h], g.r[h]); });
+}
+
+/**
+ * @param {Partial<Params>} [opts]
+ * @returns {Game}
+ */
+export function createGame(opts = {}) {
+  const params = { ...DEFAULTS, ...opts };
+  if (!(params.galaxy in GALAXIES)) params.galaxy = 'medium';
+  const rng = createRng(params.seed);
+  // lay the galaxy out on the whole hexagon, then drop the void far from it
+  const game = emptyGame(params, createGrid(GALAXIES[params.galaxy].radius), rng);
   makeGalaxy(game);
+  trimVoid(game);
+  const grid = game.grid;
   for (let c = 0; c < 2; c++) {
     const home = game.civs[c].home;
     game.potential[home] = params.homePotential;

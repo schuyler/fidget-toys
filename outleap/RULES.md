@@ -21,8 +21,8 @@ other (see Playing online). Built so that more civs can be added later
 ## The galaxy
 
 - A hex map shaped like a two-armed spiral galaxy, generated from the
-  game's seed. Small, medium and large galaxies have a radius of 10, 12
-  and 14 hexes.
+  game's seed. Small, medium and large galaxies reach up to 10, 12 and
+  14 hexes from the center. The map ends 2 hexes past the galaxy.
 - The layout is point-symmetric (turned 180° about the center), so
   neither civ has an advantage. Each civ starts at the outer end of one
   arm.

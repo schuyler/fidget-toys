@@ -719,6 +719,7 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `maxShot` | 0 | Tuning: most points in one shot (0 = no cap) |
 | `overwatchRange` | 6 | How far overwatch reaches |
 | `launched` | 1 | Launched weapons on (1) or off (0) |
+| `craters` | 0 | Prototype: 1 = a bomb leaves a crater where it explodes (rule 10.36), except on mountain, urban, lake or crater. A crater has a lake's terrain values, 2 on the ground and 1 flying, and doesn't block sight; the terrain it replaced no longer counts. Not in the browser game yet |
 | `minLaunch` | 3 | Fewest points a launch takes |
 | `takeoff` | 3 | Points to take off |
 | `surplusPct` | 120 | Attacker's value as a percentage of the defender's |

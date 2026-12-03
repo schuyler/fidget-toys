@@ -12,7 +12,7 @@ export const DIRS = /** @type {const} */ ([
 
 /**
  * @typedef {Object} Grid
- * @property {number} R  radius: cells up to R steps from the centre exist
+ * @property {number} R  radius: no cell is more than R steps from the centre
  * @property {number} N  number of cells
  * @property {Int16Array} q
  * @property {Int16Array} r
@@ -21,15 +21,19 @@ export const DIRS = /** @type {const} */ ([
  * @property {number} centre  index of the centre cell
  */
 
-/** @param {number} R @returns {Grid} */
-export function createGrid(R) {
+/**
+ * A hexagon of radius R, or the part of it that keep allows (the cells it
+ * leaves out are off the map: no index, and -1 as a neighbour).
+ * @param {number} R @param {(q: number, r: number) => boolean} [keep] @returns {Grid}
+ */
+export function createGrid(R, keep) {
   const S = 2 * R + 1;
   const lookup = new Int32Array(S * S).fill(-1);
   /** @type {number[]} */ const qs = [];
   /** @type {number[]} */ const rs = [];
   for (let r = -R; r <= R; r++) {
     for (let q = -R; q <= R; q++) {
-      if (Math.abs(q + r) > R) continue;
+      if (Math.abs(q + r) > R || (keep && !keep(q, r))) continue;
       lookup[(r + R) * S + (q + R)] = qs.length;
       qs.push(q);
       rs.push(r);

@@ -361,6 +361,32 @@ there roll for the glare. It blocks line of sight through it, and it
 stands between the two civs, so going from one side of the galaxy to the
 other means going around it or risking it.
 
+### The edge of the map
+
+The arms are laid out on a hexagon of radius 10, 12 or 14 and stop where
+they first reach its rim, so two opposite corners of the hexagon were
+open void, far from anything: 40, 24 and 35 hexes a game on small, medium
+and large (50 seeds each) were more than 2 hexes from any arm, periphery
+or core hex. Nothing could be hidden there and nothing was worth going
+there for, but it read as part of the board, and it put the edge of the
+map out of sight.
+
+Now the void ends 2 hexes past the galaxy (`voidReach` in `DEFAULTS`;
+`voidReach=99` gives the whole hexagon back). `trimVoid` lays the galaxy
+out on the full hexagon, then rebuilds the grid without the far void, so
+the map's edge follows the galaxy's. A trimmed hex is off the map like
+any other: a stack that scatters into one is lost in space. Range is
+still counted in straight-line hexes, so a jump can cross a notch where
+hexes were trimmed.
+
+Measured with `tools/headless.js 300 galaxy=small,medium,large
+voidReach=99,2` (same seeds, old map against new): every column moved
+by less than one standard error. Win split 46/54 → 49/51 (small),
+45/55 → 49/51 (medium), 49/51 → 50/50 (large), ±3; rounds 24.8 → 23.9,
+23.3 → 24.0, 25.9 → 25.9; scatter and lost in space unchanged (5–7% and
+0–1% of jumps). Relics are always within 2 hexes of land, so none of the
+places a relic can be hidden is trimmed.
+
 ### What goes away
 
 - The seven spawn hexes and the relics that start in and return to the

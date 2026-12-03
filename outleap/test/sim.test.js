@@ -12,14 +12,16 @@ import { createAI } from '../src/ai.js';
 
 /** The cell at axial (q, r) in a game's grid. */
 const at = (game, q, r) => axialToIndex(game.grid, q, r);
+/** The whole hexagon, no void trimmed: board() is laid out on this grid, so cells found here are the same hexes there. */
+const FULL = createGame({ voidReach: 99 });
 
 /**
  * A plain galaxy for rule tests: every hex outside the core is a known
- * arm-core hex of potential 3, no dust, no beacons, no stacks, no
+ * arm-core hex of potential 3 (the whole hexagon, none trimmed), no dust, no beacons, no stacks, no
  * settlements except the ones given. Civ 0 to move.
  */
 function board({ towns = [], stacks = [], params = {} } = {}) {
-  const game = createGame({ seed: 7, ...params });
+  const game = createGame({ seed: 7, voidReach: 99, ...params });
   const g = game.grid;
   for (let i = 0; i < g.N; i++) {
     const t = game.terrain[i];
@@ -83,6 +85,25 @@ test('rotating 180° is a symmetry of the grid', () => {
   }
 });
 
+test('the void reaches only voidReach hexes past the galaxy: the map ends there', () => {
+  for (const galaxy of Object.keys(GALAXIES)) {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const game = createGame({ galaxy, seed });
+      const g = game.grid, full = createGrid(g.R);
+      // steps from every hex of the whole hexagon to the nearest hex that isn't void
+      const land = [];
+      for (let i = 0; i < g.N; i++) if (game.terrain[i] !== VOID) land.push([g.q[i], g.r[i]]);
+      for (let i = 0; i < full.N; i++) {
+        const q = full.q[i], r = full.r[i];
+        const d = Math.min(...land.map(([lq, lr]) => (Math.abs(q - lq) + Math.abs(r - lr) + Math.abs(q + r - lq - lr)) / 2));
+        assert.equal(axialToIndex(g, q, r) >= 0, d <= DEFAULTS.voidReach, `${galaxy} ${seed}: (${q}, ${r}) is ${d} from the galaxy`);
+      }
+      assert.ok(g.N < full.N, `${galaxy} ${seed}: some void trimmed`);
+    }
+  }
+  assert.equal(createGame({ voidReach: 99 }).grid.N, createGrid(GALAXIES.medium.radius).N, 'a long reach keeps the whole hexagon');
+});
+
 test('every galaxy is the same for both civs, turned half a turn', () => {
   for (const galaxy of Object.keys(GALAXIES)) {
     for (const seed of [1, 2, 3]) {
@@ -120,7 +141,7 @@ test('a hex shows its potential only to a civ that has been there', () => {
 });
 
 test('a one-hex jump never scatters; longer ones need 2 + distance / 3', () => {
-  const a = at(createGame(), 0, 6);
+  const a = at(FULL, 0, 6);
   const game = board({ towns: [[a, 0, 3]], stacks: [[a, 0, 4]] });
   const one = preview(game, a, at(game, 1, 6));
   assert.equal(one.hits, 6);
@@ -136,7 +157,7 @@ test('a one-hex jump never scatters; longer ones need 2 + distance / 3', () => {
 });
 
 test('long jumps only from your own settlement', () => {
-  const a = at(createGame(), 0, 6);
+  const a = at(FULL, 0, 6);
   const game = board({ stacks: [[a, 0, 4]] });
   assert.match(preview(game, a, at(game, 5, 6)).error, /Too far/);
   game.owner[a] = 0; game.epoch++;
@@ -144,7 +165,7 @@ test('long jumps only from your own settlement', () => {
 });
 
 test('Focus, beacons and aiming at your own settlement all help', () => {
-  const a = at(createGame(), 0, 6), b = at(createGame(), 2, 6);
+  const a = at(FULL, 0, 6), b = at(FULL, 2, 6);
   const game = board({ towns: [[a, 0, 3]], stacks: [[a, 0, 4]] });
   assert.equal(preview(game, a, b).bonus, 0);
   game.beacon[b] = 1;
@@ -156,7 +177,7 @@ test('Focus, beacons and aiming at your own settlement all help', () => {
 });
 
 test('scatter: the preview lists every outcome, and the real jump lands on one of them', () => {
-  const a = at(createGame(), 0, 6), b = at(createGame(), 0, 8);
+  const a = at(FULL, 0, 6), b = at(FULL, 0, 8);
   const game = board({ towns: [[a, 0, 3]], stacks: [[a, 0, 4]] });
   const pv = preview(game, a, b);
   assert.equal(pv.hits, 5);
@@ -187,7 +208,7 @@ test('scattering into the core, off the map or out of sight loses the stack', ()
 });
 
 test('a jump aimed at your own settlement is never lost, though it can scatter', () => {
-  const a = at(createGame(), 0, 6), rim = at(createGame(), 0, 12);
+  const a = at(FULL, 0, 6), rim = at(FULL, 0, 12);
   const game = board({ towns: [[a, 0, 3], [rim, 0, 1]], stacks: [[a, 0, 9]] });
   const pv = preview(game, a, rim);
   assert.ok(pv.outcomes.length > 0);
@@ -196,7 +217,7 @@ test('a jump aimed at your own settlement is never lost, though it can scatter',
 });
 
 test('dust blocks jumps across it, except a one-hex hop or settlement to settlement', () => {
-  const a = at(createGame(), 0, 6), b = at(createGame(), 2, 6);
+  const a = at(FULL, 0, 6), b = at(FULL, 2, 6);
   const game = board({ stacks: [[a, 0, 4]] });
   const mid = at(game, 1, 6);
   const d = dirTo(game.grid, a, mid);
@@ -217,7 +238,7 @@ test('the core blocks sight through it, not into it', () => {
 });
 
 test('sight: a stack is safe only within sight range of a settlement', () => {
-  const a = at(createGame(), 0, 6);
+  const a = at(FULL, 0, 6);
   const game = board({ towns: [[a, 0, 3]] });
   assert.equal(inSight(game, 0, at(game, 0, 6 + DEFAULTS.sight)), true);
   assert.equal(inSight(game, 0, at(game, -6, 6 + DEFAULTS.sight)), false);
@@ -226,7 +247,7 @@ test('sight: a stack is safe only within sight range of a settlement', () => {
 });
 
 test('chaining: landing on target at your own settlement within safe range lets fleets jump again', () => {
-  const a = at(createGame(), 0, 6), b = at(createGame(), 2, 6), c = at(createGame(), 4, 6);
+  const a = at(FULL, 0, 6), b = at(FULL, 2, 6), c = at(FULL, 4, 6);
   const game = board({ towns: [[a, 0, 3], [b, 0, 1]], stacks: [[a, 0, 3]] });
   rig(game, [6]);
   jump(game, a, b);
@@ -237,14 +258,14 @@ test('chaining: landing on target at your own settlement within safe range lets 
 });
 
 test('relic carriers never chain', () => {
-  const a = at(createGame(), 0, 6), b = at(createGame(), 2, 6);
+  const a = at(FULL, 0, 6), b = at(FULL, 2, 6);
   const game = board({ towns: [[b, 0, 1]], stacks: [[a, 0, 2, 1]] });
   game.owner[a] = 0; game.epoch++;
   assert.equal(preview(game, a, b).chain, false);
 });
 
 test('combat is fought to the finish, and the defender gets +1 at home', () => {
-  const a = at(createGame(), 0, 6), b = at(createGame(), 1, 6);
+  const a = at(FULL, 0, 6), b = at(FULL, 1, 6);
   const game = board({ towns: [[b, 1, 2]], stacks: [[a, 0, 5], [b, 1, 2]] });
   const ev = jump(game, a, b);
   const fight = ev.find((e) => e.type === 'combat');
@@ -254,7 +275,7 @@ test('combat is fought to the finish, and the defender gets +1 at home', () => {
 });
 
 test('hits: strength × d6 / 10, at least 1', () => {
-  const a = at(createGame(), 0, 6), b = at(createGame(), 1, 6);
+  const a = at(FULL, 0, 6), b = at(FULL, 1, 6);
   const game = board({ stacks: [[a, 0, 10], [b, 1, 10]] });
   rig(game, [6, 1, 6, 1]); // attacker rolls 6s, defender 1s: 6 hits then 5; 1 hit each round
   const ev = jump(game, a, b);
@@ -265,8 +286,8 @@ test('hits: strength × d6 / 10, at least 1', () => {
 });
 
 test('taking a settlement: d6 + fleets + Force >= value + 4; it loses 1 value', () => {
-  const a = at(createGame(), 0, 6), b = at(createGame(), 1, 6);
-  const game = board({ towns: [[b, 1, 3], [at(createGame(), 0, -8), 1, 3]], stacks: [[a, 0, 2]] });
+  const a = at(FULL, 0, 6), b = at(FULL, 1, 6);
+  const game = board({ towns: [[b, 1, 3], [at(FULL, 0, -8), 1, 3]], stacks: [[a, 0, 2]] });
   rig(game, [4]); // 4 + 2 = 6 < 7
   const ev = jump(game, a, b);
   assert.equal(ev.find((e) => e.type === 'flip').ok, false);
@@ -283,8 +304,8 @@ test('taking a settlement: d6 + fleets + Force >= value + 4; it loses 1 value', 
 });
 
 test('taking a settlement can copy one of the loser\'s techs', () => {
-  const a = at(createGame(), 0, 6), b = at(createGame(), 1, 6);
-  const game = board({ towns: [[b, 1, 0], [at(createGame(), 0, -8), 1, 3]], stacks: [[a, 0, 2]] });
+  const a = at(FULL, 0, 6), b = at(FULL, 1, 6);
+  const game = board({ towns: [[b, 1, 0], [at(FULL, 0, -8), 1, 3]], stacks: [[a, 0, 2]] });
   game.civs[1].techs.push(20);
   rig(game, [6, 6]);
   const flip = jump(game, a, b).find((e) => e.type === 'flip');
@@ -293,8 +314,8 @@ test('taking a settlement can copy one of the loser\'s techs', () => {
 });
 
 test('losing your last settlement knocks you out', () => {
-  const a = at(createGame(), 0, 6), b = at(createGame(), 1, 6);
-  const game = board({ towns: [[a, 0, 3], [b, 1, 0]], stacks: [[a, 0, 4], [at(createGame(), 0, -8), 1, 2]] });
+  const a = at(FULL, 0, 6), b = at(FULL, 1, 6);
+  const game = board({ towns: [[a, 0, 3], [b, 1, 0]], stacks: [[a, 0, 4], [at(FULL, 0, -8), 1, 2]] });
   rig(game, [6, 6]);
   const ev = jump(game, a, b);
   assert.ok(ev.some((e) => e.type === 'eliminated' && e.civ === 1));
@@ -304,7 +325,7 @@ test('losing your last settlement knocks you out', () => {
 });
 
 test('fleets can found a settlement the turn they arrive, in a hex they have seen', () => {
-  const a = at(createGame(), 0, 6), b = at(createGame(), 1, 6);
+  const a = at(FULL, 0, 6), b = at(FULL, 1, 6);
   const game = board({ towns: [[a, 0, 3]], stacks: [[a, 0, 4]] });
   game.civs[0].known[b] = 0;
   jump(game, a, b, 2);
@@ -318,7 +339,7 @@ test('fleets can found a settlement the turn they arrive, in a hex they have see
 });
 
 test('grow, build and their limits', () => {
-  const a = at(createGame(), 0, 6);
+  const a = at(FULL, 0, 6);
   const game = board({ towns: [[a, 0, 1]], stacks: [[a, 0, 3]] });
   game.potential[a] = 2;
   game.civs[0].rp = 10;
@@ -337,7 +358,7 @@ test('grow, build and their limits', () => {
 });
 
 test('research: two techs on offer, cost 2 + techs / 3, less 1 if the rival knows it', () => {
-  const a = at(createGame(), 0, 6);
+  const a = at(FULL, 0, 6);
   const game = board({ towns: [[a, 0, 3]], stacks: [[a, 0, 9]] });
   const offer = [...game.civs[0].offer];
   assert.equal(offer.length, 2);
@@ -658,8 +679,8 @@ test('the state hash covers relics, carriers and who has found what', () => {
 });
 
 test('upkeep: fleets beyond the third in a hex cost 1 RP each, and starve if unpaid', () => {
-  const a = at(createGame(), 0, 6);
-  const game = board({ towns: [[a, 0, 2], [at(createGame(), 0, -8), 1, 1]], stacks: [[a, 0, 7]] });
+  const a = at(FULL, 0, 6);
+  const game = board({ towns: [[a, 0, 2], [at(FULL, 0, -8), 1, 1]], stacks: [[a, 0, 7]] });
   game.civs[0].rp = 0;
   endTurn(game);
   const ev = endTurn(game);
@@ -733,7 +754,7 @@ test('voids are worth nothing and can\'t be settled, but stacks can stand in the
     const game = createGame({ seed });
     for (let i = 0; i < game.grid.N; i++) if (game.terrain[i] === VOID) assert.equal(game.potential[i], 0);
   }
-  const a = at(createGame(), 0, 6), b = at(createGame(), 1, 6);
+  const a = at(FULL, 0, 6), b = at(FULL, 1, 6);
   const game = board({ towns: [[a, 0, 3]], stacks: [[a, 0, 4]] });
   game.terrain[b] = VOID; game.potential[b] = 0;
   const ev = jump(game, a, b, 2);
@@ -743,7 +764,7 @@ test('voids are worth nothing and can\'t be settled, but stacks can stand in the
 });
 
 test('a settlement founded this turn can\'t build, anchor chain or long jumps, or take a relic', () => {
-  const a = at(createGame(), 0, 6), b = at(createGame(), 2, 6), far = at(createGame(), 0, 12);
+  const a = at(FULL, 0, 6), b = at(FULL, 2, 6), far = at(FULL, 0, 12);
   const game = board({ towns: [[a, 0, 3]], stacks: [[a, 0, 4], [b, 0, 4]] });
   game.civs[0].rp = 10;
   assert.ok(Array.isArray(found(game, b)));
@@ -830,7 +851,7 @@ test('a stack holding its own settlement with a loose relic gets a delivery, not
 });
 
 test('a carrier waits at a settlement founded this turn, and delivers at the start of the next', () => {
-  const a = at(createGame(), 0, 6), b = at(createGame(), 1, 6);
+  const a = at(FULL, 0, 6), b = at(FULL, 1, 6);
   const game = board({ towns: [[a, 0, 3]], stacks: [[a, 0, 3, 1]] });
   jump(game, a, b);
   const ev = found(game, b);
@@ -844,12 +865,12 @@ test('a carrier waits at a settlement founded this turn, and delivers at the sta
 });
 
 test('a carrier can\'t found or research away its last fleets', () => {
-  const a = at(createGame(), 0, 6), b = at(createGame(), 1, 6);
+  const a = at(FULL, 0, 6), b = at(FULL, 1, 6);
   const game = board({ towns: [[a, 0, 3]], stacks: [[a, 0, 2, 1]] });
   jump(game, a, b);
   assert.match(found(game, b).error, /relic/);
   // research at a settlement founded this turn, with the fleets that are left
-  const c = at(createGame(), 0, 9);
+  const c = at(FULL, 0, 9);
   const g2 = board({ stacks: [[c, 0, 4, 1]] });
   assert.ok(Array.isArray(found(g2, c)));
   const cost = researchCost(g2, 0, g2.civs[0].offer[0]);
@@ -858,9 +879,9 @@ test('a carrier can\'t found or research away its last fleets', () => {
 });
 
 test('a settlement taken this turn isn\'t working until its new owner\'s next turn', () => {
-  const a = at(createGame(), 0, 6), b = at(createGame(), 1, 6), far = at(createGame(), 0, 12);
+  const a = at(FULL, 0, 6), b = at(FULL, 1, 6), far = at(FULL, 0, 12);
   // one fleet of ours already waits in b (besieging it), so b has a fleet that can still jump
-  const game = board({ towns: [[a, 0, 3], [b, 1, 2], [at(createGame(), 0, -8), 1, 1]], stacks: [[a, 0, 12], [b, 0, 1]] });
+  const game = board({ towns: [[a, 0, 3], [b, 1, 2], [at(FULL, 0, -8), 1, 1]], stacks: [[a, 0, 12], [b, 0, 1]] });
   game.civs[0].rp = 10;
   rig(game, [6, 1]); // take it, and no tech copied
   jump(game, a, b, 9);
@@ -874,8 +895,8 @@ test('a settlement taken this turn isn\'t working until its new owner\'s next tu
 });
 
 test('a carrier that takes a settlement delivers at the start of its next turn', () => {
-  const a = at(createGame(), 0, 6), b = at(createGame(), 1, 6);
-  const game = board({ towns: [[a, 0, 3], [b, 1, 1], [at(createGame(), 0, -8), 1, 1]], stacks: [[a, 0, 9, 1]] });
+  const a = at(FULL, 0, 6), b = at(FULL, 1, 6);
+  const game = board({ towns: [[a, 0, 3], [b, 1, 1], [at(FULL, 0, -8), 1, 1]], stacks: [[a, 0, 9, 1]] });
   rig(game, [6, 1]);
   const ev = jump(game, a, b);
   assert.equal(game.owner[b], 0, 'taken');
@@ -885,9 +906,9 @@ test('a carrier that takes a settlement delivers at the start of its next turn',
 });
 
 test('every fleet that ends its turn in the core rolls a d6 and is lost on a 1', () => {
-  const inner = at(createGame(), 0, 2), outer = at(createGame(), 0, 5), theirs = at(createGame(), 2, -2);
-  const moved = at(createGame(), 1, 1);
-  const game = board({ stacks: [[outer, 0, 3], [inner, 0, 4], [theirs, 1, 3], [at(createGame(), 1, 2), 0, 2]] });
+  const inner = at(FULL, 0, 2), outer = at(FULL, 0, 5), theirs = at(FULL, 2, -2);
+  const moved = at(FULL, 1, 1);
+  const game = board({ stacks: [[outer, 0, 3], [inner, 0, 4], [theirs, 1, 3], [at(FULL, 1, 2), 0, 2]] });
   jump(game, at(game, 1, 2), moved); // a one-hex hop deeper in: moving doesn't excuse it
   rig(game, [1, 6, 1, 6, 1, 1]);
   const ev = endTurn(game);
@@ -903,7 +924,7 @@ test('every fleet that ends its turn in the core rolls a d6 and is lost on a 1',
 });
 
 test('the core\'s glare can wipe out a carrier, which drops its relic there', () => {
-  const inner = at(createGame(), 0, 2);
+  const inner = at(FULL, 0, 2);
   const game = board({ stacks: [[inner, 0, 1, true]] });
   rig(game, [1]);
   const ev = endTurn(game);
@@ -915,7 +936,7 @@ test('the core\'s glare can wipe out a carrier, which drops its relic there', ()
 });
 
 test('a stack picks up one relic at a time and carries only one', () => {
-  const x = at(createGame(), 0, 5);
+  const x = at(FULL, 0, 5);
   const game = board({ stacks: [[x, 0, 3]] });
   relic(game, x, { seen: 1 });
   relic(game, x, { seen: 1 });
@@ -928,7 +949,7 @@ test('a stack picks up one relic at a time and carries only one', () => {
 });
 
 test('a jump can\'t bring two relics together, except to be delivered', () => {
-  const a = at(createGame(), 0, 5), b = at(createGame(), 0, 6);
+  const a = at(FULL, 0, 5), b = at(FULL, 0, 6);
   const game = board({ stacks: [[a, 0, 2, true], [b, 0, 2, true]] });
   assert.match(preview(game, a, b).error, /one relic/);
   game.owner[b] = 0; game.value[b] = 1; game.founded[b] = game.turn; game.epoch++;
@@ -938,7 +959,7 @@ test('a jump can\'t bring two relics together, except to be delivered', () => {
 });
 
 test('a carrier that scatters onto another of yours: the stack there keeps its relic, the arriving one drops', () => {
-  const town = at(createGame(), 0, 9), a = at(createGame(), 0, 6), t = at(createGame(), 3, 6);
+  const town = at(FULL, 0, 9), a = at(FULL, 0, 6), t = at(FULL, 3, 6);
   const game = board({ towns: [[town, 0, 3]], stacks: [[a, 0, 3, true]] });
   game.civs[0].techs.push(0); // Reach: safe range 3
   const pv = preview(game, a, t);

@@ -15,15 +15,15 @@ export const DRAW = 2;
  * Terrain types: the original's (rule 12.6). Every type can be entered,
  * walking or flying.
  */
-export const CLEAR = 0, BROKEN = 1, FOREST = 2, MOUNTAIN = 3, URBAN = 4, LAKE = 5;
-export const TERRAIN_NAMES = ['clear', 'broken', 'forest', 'mountain', 'urban', 'lake'];
+export const CLEAR = 0, BROKEN = 1, FOREST = 2, MOUNTAIN = 3, URBAN = 4, LAKE = 5, CRATER = 6;
+export const TERRAIN_NAMES = ['clear', 'broken', 'forest', 'mountain', 'urban', 'lake', 'crater'];
 /**
  * Terrain value on the ground (rule 12.6): the cell's defence, the cost of
  * walking into it (rule 8.11), and what a blast's strength is divided by.
  */
-export const TERRAIN_VALUE = [1, 2, 3, 6, 6, 2];
-/** Terrain value in the air, at Nap of Earth (rule 8.22): the same, except a lake is 1 (rule 12.42). */
-export const AIR_VALUE = [1, 2, 3, 6, 6, 1];
+export const TERRAIN_VALUE = [1, 2, 3, 6, 6, 2, 2];
+/** Terrain value in the air, at Nap of Earth (rule 8.22): the same, except a lake or crater is 1 (rule 12.42). */
+export const AIR_VALUE = [1, 2, 3, 6, 6, 1, 1];
 
 /** A cell's terrain value at a height. */
 export function terrainValue(/** @type {Game} */ game, /** @type {number} */ cell, air = false) {
@@ -92,6 +92,7 @@ export const DEFAULTS = {
   maxSpend: 0,              // tuning knob: most points one trooper spends in a game-turn, 0 = no cap
   overwatchRange: 6,
   launched: 1,              // launched weapons (guided bombs) on or off
+  craters: 0,               // tuning (prototype): 1 = a bomb leaves a crater where it explodes, except on mountain, urban, lake or crater (rule 10.36)
   minLaunch: 3,             // fewest points a launch takes (rule 10.1)
   takeoff: 3,               // points to take off (rules 8.13, 8.25); landing is free
   surplusPct: 120,
@@ -178,6 +179,7 @@ export const DEFAULTS = {
  * @property {{id: number, amount: number}[]} recovered
  * @property {{cell: number, from: number, to: number}[]} captures
  * @property {{from: number, aimed: number, landed: number, sd: number, die: number}[]} launches  landed -1 = off the map; die = the scatter roll, 1-6, or 0 if it needed none
+ * @property {number[]} craters   cells a blast turned into craters this stage (rule 10.36; only with the craters parameter)
  * @property {number[]} stunned   troopers stunned by a blast (no recovery this stage)
  * @property {number[]} takeoffs  troopers that left the ground as movement began (to fly a path)
  * @property {{id: number, air: boolean}[]} heights  heights changed as movement ended: landings, and take-offs in place
@@ -1054,7 +1056,7 @@ export function resolveTurn(game, orders) {
     }
   }
   /** @type {TurnEvents} */
-  const ev = { turn: game.turn, stage: game.stage, shots: [], steps: [], blocked: [], pinned: [], downs: [], recovered: [], captures: [], launches: [], stunned: [], takeoffs: [], heights: [] };
+  const ev = { turn: game.turn, stage: game.stage, shots: [], steps: [], blocked: [], pinned: [], downs: [], recovered: [], captures: [], launches: [], craters: [], stunned: [], takeoffs: [], heights: [] };
   for (const t of living(game)) {
     const o = ord[t.id];
     o.moveCost = orderMoveCost(game, t, o);
@@ -1267,6 +1269,17 @@ export function resolveTurn(game, orders) {
       }
     }
     applyShock(pending, -2);
+    // Craters form after every blast has landed, so the order of bombs in a
+    // stage never changes how another one spreads (rule 10.36).
+    if (p.craters) {
+      for (const l of ev.launches) {
+        if (l.landed < 0) continue;
+        const t = game.terrain[l.landed];
+        if (t === MOUNTAIN || t === URBAN || t === LAKE || t === CRATER) continue;
+        game.terrain[l.landed] = CRATER;
+        ev.craters.push(l.landed);
+      }
+    }
   }
 
   // 4. Recovery: troopers that weren't hit shake off some shock.

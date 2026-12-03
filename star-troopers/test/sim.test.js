@@ -1272,3 +1272,60 @@ test('Terrans mind the Vell\'s next shots less with a small squad, and only then
   assert.equal(run(V, 10, {}), run(V, 10, { caution: 1 }), 'ten Terrans: as before');
   assert.equal(run('orrin', 6, {}), run('orrin', 6, { caution: 1 }), 'against the Orrin: as before');
 });
+
+// ---- Androids (rule 22; tuning only, off by default) ----
+
+test('android0 / android1 put androids in a squad, never on leaders or heavy weapons; off by default', () => {
+  assert.ok(createGame({ squad: 5 }).troopers.every((t) => !t.android));
+  const game = createGame({ squad: 7, faction0: 'orrin', faction1: 'terrans', android0: 2, android1: 3, heavy0: 1, heavy1: 1 });
+  for (const side of [0, 1]) {
+    const androids = game.troopers.filter((t) => t.side === side && t.android);
+    assert.equal(androids.length, side ? 3 : 2);
+    assert.ok(androids.every((t) => !t.leader && !t.heavy && t.recovery === 0));
+    assert.ok(game.troopers.filter((t) => t.side === side && !t.android).every((t) => t.recovery === (side ? 3 : 1)));
+  }
+  // The Vell field them too, and androidRecovery sets what they recover.
+  const vell = createGame({ squad: 5, faction0: 'vell', faction1: 'vell', android0: 2, androidRecovery: 1 });
+  assert.equal(vell.troopers.filter((t) => t.android).length, 2);
+  assert.ok(vell.troopers.filter((t) => t.android).every((t) => t.side === 0 && t.recovery === 1));
+});
+
+test('an android keeps its shock, and gives no recovery event; a regular trooper beside it recovers', () => {
+  const game = board([
+    { side: 0, cell: C(2, 9), shock: 4, android: true },
+    { side: 0, cell: C(2, 10), shock: 4 },
+    { side: 1, cell: C(14, 1) },
+  ]);
+  const ev = resolveTurn(game, orders(game, {}));
+  assert.equal(game.troopers[0].shock, 4);
+  assert.equal(game.troopers[1].shock, 1);
+  assert.deepEqual(ev.recovered.map((r) => r.id), [1]);
+});
+
+test('androids never swarm, and break a swarm of three Vell', () => {
+  const { a, b, c } = TRI;
+  const mk = (android) => board([
+    ...[a, b, c].map((cell, i) => ({ side: 0, cell, faction: V, air: true, android: android === i })),
+    { side: 1, cell: C(14, 1) },
+  ], {}, SW);
+  let g = mk(-1);
+  assert.equal(swarmsOf(g, g.troopers[0]).length, 1);
+  g = mk(1);
+  assert.equal(swarmsOf(g, g.troopers[0]).length, 0);
+  assert.equal(swarmsOf(g, g.troopers[1]).length, 0);
+});
+
+test('with androids, games still finish and stay in sync from the same seed', () => {
+  for (const f of ['terrans', 'orrin', 'vell']) {
+    const run = () => {
+      const game = createGame({ seed: 5, squad: 5, faction0: f, faction1: f, android0: 2, android1: 2, swarm: 1 });
+      const ais = [createAI(0, 5), createAI(1, 14)];
+      while (game.winner < 0) {
+        const x = ais[0].plan(game), y = ais[1].plan(game);
+        resolveTurn(game, game.troopers.map((t) => (t.side ? y : x)[t.id]));
+      }
+      return stateHash(game);
+    };
+    assert.equal(run(), run());
+  }
+});

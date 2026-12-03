@@ -1,5 +1,5 @@
-// What one heavy-weapons trooper is worth, in regular troopers of its own
-// faction. For each matchup, side A plays five squads against the same
+// What one heavy-weapons trooper (or, with role=android, one android) is
+// worth, in regular troopers of its own faction. For each matchup, side A plays five squads against the same
 // side B: one trooper short, its usual size, one and two extra, and its
 // usual size with one of them heavy weapons. The first four are the ruler
 // (how much a trooper moves the win rate); where the heavy squad falls on
@@ -11,7 +11,9 @@
 // fire and bombs.
 //
 // Usage: node star-troopers/tools/heavy.js [gamesPerSquad] [key=value ...]
-//   a=terrans,orrin            factions that get the heavy trooper (default both)
+//   role=heavy|android        which special trooper to price (default heavy)
+//   k=2                        specials per squad (default 1); more of them is a sharper reading for a cheap one
+//   a=terrans,orrin            factions that get the special trooper (default both; all three for androids)
 //   b=terrans,orrin,vell       their opponents (default all three)
 //   cpu=easy|hard, forces=lighter|standard, terrain=open|some|dense (a comma list sweeps it), swarms=off
 //   seed=N                     first seed (default 120000)
@@ -26,10 +28,10 @@ import { paramsFor, DEFAULT_SETTINGS, FORCES } from '../src/settings.js';
 
 /** One game: A fields `size` troopers (`heavy` of them heavy weapons) against B's usual squad. */
 function play(/** @type {any} */ job) {
-  const { settings, seed, aSide, fa, fb, size, heavy, over } = job;
+  const { settings, seed, aSide, fa, fb, size, heavy, role, over } = job;
   const s = { ...settings, you: aSide === 0 ? fa : fb, enemy: aSide === 0 ? fb : fa };
   const game = createGame({ ...paramsFor(s, seed, { swarms: settings.swarms !== 'off' }), ...over,
-    [`squad${aSide}`]: size, [`heavy${aSide}`]: heavy });
+    [`squad${aSide}`]: size, [`${role}${aSide}`]: heavy });
   const ais = [0, 1].map((side) => createAI(side, (seed * 31 + side * 7 + 1) >>> 0, { level: settings.cpu }));
   // A's fire and bomb shock dealt, by heavy and regular troopers.
   const st = { hFire: 0, hOver: 0, hShots: 0, rFire: 0, rBomb: 0, rLaunch: 0, hDown: 0, rDown: 0 };
@@ -39,13 +41,13 @@ function play(/** @type {any} */ job) {
     for (const sh of ev.shots) {
       const f = game.troopers[sh.from];
       if (f.side !== aSide) continue;
-      if (f.heavy) { if (sh.kind === 'overwatch') st.hOver += sh.shock; else st.hFire += sh.shock; if (sh.kind !== 'blast') st.hShots++; }
+      if (f[role]) { if (sh.kind === 'overwatch') st.hOver += sh.shock; else st.hFire += sh.shock; if (sh.kind !== 'blast') st.hShots++; }
       else if (sh.kind === 'blast') st.rBomb += sh.shock;
       else st.rFire += sh.shock;
     }
     for (const L of ev.launches) if (game.troopers[L.from].side === aSide) st.rLaunch++;
   }
-  for (const t of game.troopers) if (t.side === aSide && t.down) { if (t.heavy) st.hDown++; else st.rDown++; }
+  for (const t of game.troopers) if (t.side === aSide && t.down) { if (t[role]) st.hDown++; else st.rDown++; }
   const winner = game.winner === DRAW ? 'draw' : game.winner === aSide ? 'a' : 'b';
   return { winner, turns: game.last?.turn ?? 0, st };
 }
@@ -55,7 +57,7 @@ if (!isMainThread) {
 } else {
   const args = process.argv.slice(2);
   const per = Number(args[0] ?? 200);
-  let as = ['terrans', 'orrin'], bs = ['terrans', 'orrin', 'vell'], first = 120000, terrains = [DEFAULT_SETTINGS.terrain];
+  let as = /** @type {string[] | null} */ (null), role = 'heavy', specials = 1, bs = ['terrans', 'orrin', 'vell'], first = 120000, terrains = [DEFAULT_SETTINGS.terrain];
   /** @type {Record<string, any>} */
   let over = {};
   /** @type {Record<string, any>} */
@@ -63,25 +65,30 @@ if (!isMainThread) {
   for (const kv of args.slice(1)) {
     const [k, v] = kv.split('=');
     if (k === 'a') as = v.split(',');
+    else if (k === 'role') role = v;
+    else if (k === 'k') specials = Number(v);
     else if (k === 'b') bs = v.split(',');
     else if (k === 'seed') first = Number(v);
     else if (k === 'terrain') terrains = v.split(',');
     else if (k === 'p') over = Object.fromEntries(v.split(',').map((x) => { const [m, n] = x.split(':'); return [m, Number.isNaN(Number(n)) ? n : Number(n)]; }));
     else settings[k] = v;
   }
+  if (role !== 'heavy' && role !== 'android') throw new Error(`role=${role}: heavy or android`);
+  const roleFactions = role === 'android' ? ['terrans', 'orrin', 'vell'] : ['terrans', 'orrin'];
+  const aList = as ?? roleFactions;
   const forces = FORCES[/** @type {keyof typeof FORCES} */ (settings.forces)];
   const SQUADS = (/** @type {number} */ n) => [
     { tag: `${n - 1}`, size: n - 1, heavy: 0 },
     { tag: `${n}`, size: n, heavy: 0 },
     { tag: `${n + 1}`, size: n + 1, heavy: 0 },
     { tag: `${n + 2}`, size: n + 2, heavy: 0 },
-    { tag: `${n - 1}+H`, size: n, heavy: 1 },
+    { tag: `${n - specials}+S`, size: n, heavy: specials },
   ];
   const jobs = [];
-  for (const terrain of terrains) for (const fa of as) for (const fb of bs) {
+  for (const terrain of terrains) for (const fa of aList) for (const fb of bs) {
     const n = /** @type {any} */ (forces)[fa];
     for (const q of SQUADS(n)) for (let g = 0; g < per; g++) {
-      jobs.push({ key: `${terrain}|${fa}|${fb}|${q.tag}`, settings: { ...settings, terrain }, seed: first + (g >> 1), aSide: g & 1, fa, fb, size: q.size, heavy: q.heavy, over });
+      jobs.push({ key: `${terrain}|${fa}|${fb}|${q.tag}`, settings: { ...settings, terrain }, seed: first + (g >> 1), aSide: g & 1, fa, fb, size: q.size, heavy: q.heavy, role, over });
     }
   }
   const threads = Math.min(availableParallelism(), 8);
@@ -102,11 +109,11 @@ if (!isMainThread) {
   console.log(`settings: ${JSON.stringify({ cpu: settings.cpu, forces: settings.forces, swarms: settings.swarms ?? 'on' })}${Object.keys(over).length ? `  p: ${JSON.stringify(over)}` : ''}  ${per} games a squad`);
   /** @type {Record<string, any>} */
   const rows = {}, acts = {};
-  for (const terrain of terrains) for (const fa of as) for (const fb of bs) {
+  for (const terrain of terrains) for (const fa of aList) for (const fb of bs) {
     const n = /** @type {any} */ (forces)[fa];
     const k = (/** @type {string} */ tag) => `${terrain}|${fa}|${fb}|${tag}`;
     const ruler = [n - 1, n, n + 1, n + 2].map((m) => share(k(`${m}`)));
-    const h = share(k(`${n - 1}+H`));
+    const h = share(k(`${n - specials}+S`));
     // Where h falls on the ruler, in troopers above n − 1, piecewise linear
     // between its points; past the last step it's extrapolated (marked >).
     let worth = NaN, past = false;
@@ -120,25 +127,28 @@ if (!isMainThread) {
       }
     }
     const label = `${terrain} ${fa} v ${fb}`;
+    // `worth` is in troopers above n − 1 regulars; the squad is n − specials regulars and `specials` of them,
+    // so each special is worth (worth + specials − 1) / specials regular troopers.
+    const each = (worth + specials - 1) / specials;
     rows[label] = { 'A n-1': Math.round(ruler[0]), 'A n': Math.round(ruler[1]), 'A n+1': Math.round(ruler[2]), 'A n+2': Math.round(ruler[3]),
-      'A n-1 +H': Math.round(h), 'H worth': Number.isFinite(worth) ? `${past ? '>' : ''}${worth.toFixed(2)}` : '?' };
-    const hs = by.get(k(`${n - 1}+H`)) ?? [];
+      [`A n-${specials} +${specials}S`]: Math.round(h), 'S worth': Number.isFinite(each) ? `${past ? '>' : ''}${each.toFixed(2)}` : '?' };
+    const hs = by.get(k(`${n - specials}+S`)) ?? [];
     const sum = (/** @type {string} */ f) => hs.reduce((s, g) => s + g.st[f], 0);
-    const regs = (n - 1) * hs.length;
+    const regs = (n - specials) * hs.length;
     acts[label] = {
-      'H fire/game': +(sum('hFire') / hs.length).toFixed(1),
-      'H overwatch/game': +(sum('hOver') / hs.length).toFixed(1),
-      'H shots/game': +(sum('hShots') / hs.length).toFixed(1),
+      'S fire/game': +(sum('hFire') / hs.length).toFixed(1),
+      'S overwatch/game': +(sum('hOver') / hs.length).toFixed(1),
+      'S shots/game': +(sum('hShots') / hs.length).toFixed(1),
       'reg fire/game': +(sum('rFire') / regs).toFixed(1),
       'reg bombs/game': +(sum('rBomb') / regs).toFixed(1),
       'reg launches/game': +(sum('rLaunch') / regs).toFixed(1),
-      'H down %': Math.round((100 * sum('hDown')) / hs.length),
+      'S down %': Math.round((100 * sum('hDown')) / hs.length),
       'reg down %': Math.round((100 * sum('rDown')) / regs),
     };
   }
-  console.log(`\nA's share of games (draws half), by A's squad (n is its usual size: ${as.map((f) => `${f} ${/** @type {any} */ (forces)[f]}`).join(', ')}); H worth = the heavy trooper in regular troopers`);
+  console.log(`\nA's share of games (draws half), by A's squad (n is its usual size: ${aList.map((f) => `${f} ${/** @type {any} */ (forces)[f]}`).join(', ')}); S worth = each ${role} trooper (S) in regular troopers`);
   console.table(rows);
-  console.log('\nWhat the heavy trooper (H) did, against one of A\'s regular troopers in the same games (shock dealt per game)');
+  console.log(`\nWhat the ${role} troopers (S) did, against one of A's regular troopers in the same games (shock dealt per game)`);
   console.table(acts);
   console.log(`One standard error on a share is about ${Math.round(50 / Math.sqrt(per))} points.`);
 }

@@ -415,9 +415,12 @@ neutrals raid.
     band's least bright and the rest up to its most dimmed (7+ shows
     seven and a "+"); past ten, "+ n"; a gold ◆ after a stack carrying
     a relic.
-- **Aiming** shows the chance of landing on target, colored green
-  (certain), gold (it may scatter) or red (the stack could be lost),
-  with Jump and Cancel.
+- **Aiming** shows the three ways the jump can go, each as a glyph and a
+  whole percentage, adding up to 100: **On target** (green, an arrow
+  dropping onto an oval), **Scattered** (gold, four arrows spreading out:
+  the stack survives, maybe short of fleets) and **Lost** (red, a heavy
+  cross: the whole stack is destroyed), with Jump and Cancel. The map badge
+  over the target still shows the on-target chance alone.
 - **On the map:** a relic you've found glows as a gold diamond where it
   lies; a stack carrying one shows a small diamond; a settlement holding
   relics has a gold ◆n badge. A neutral you've found is a grey ring with

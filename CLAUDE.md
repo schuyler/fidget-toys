@@ -134,7 +134,10 @@ the headless tool. Settings the player sees are the five presets in
   off by default, Measurements 21; the plan for
   unsymmetric maps is #185), and `tools/heavy.js` prices a heavy-weapons
   trooper (`heavy0`/`heavy1`, off by default; `role=android` prices an
-  android, `android0`/`android1`) in regular troopers;
+  android, `android0`/`android1`; `k=` fields several) in regular
+  troopers, and `tools/roster.js` plays every roster a squad-point budget
+  buys against every other (`src/costs.js` holds the prices, RULES.md,
+  Squad points) to find a dominant one;
   all run on the browser settings, over worker threads, and take `p=` for
   tuning parameters (e.g. `p=mirror:0`, `p=airHold:2`).
 - The same determinism rule: `src/sim.js` (and `hex.js`, `rng.js`) use
@@ -157,7 +160,8 @@ the headless tool. Settings the player sees are the five presets in
 - `// @ts-check` files: `sim.js`, `hex.js`, `rng.js`, `ai.js`, `plot.js`,
   `playback.js`, `settings.js`, `net.js`, `pixgeom.js`, `sprites.js`,
   `backdrop.js`, `names.js`, `icons.js` (the order popover's pixel icons,
-  in the interface's colors, `test/icons.test.js`).
+  in the interface's colors, `test/icons.test.js`), `costs.js` (squad-point
+  prices, `test/costs.test.js`).
 - Online, each side's orders go through `src/net.js` (packed, then
   checked with `checkOrder` on arrival) and both devices run
   `resolveTurn` on the same orders (`test/net.test.js`).

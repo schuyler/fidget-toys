@@ -1734,10 +1734,11 @@ forces table says.
 
 ### 23. The baselines with swarms on, and what swarms are worth
 
-Issue #232, after the sim's default became `swarm: 1`. Each run below was
-made twice on the same seeds, as the game plays and with swarms off
-(`p=swarm:0`; `swarm=0` in `forces.js`), so the difference is what swarms
-do and not anything else that changed since.
+Issue #232, after the sim's default became `swarm: 1`. The `measure.js`
+and `forces.js` runs and the Hard `fairness.js` runs were made twice on the
+same seeds, as the game plays and with swarms off (`p=swarm:0`; `swarm=0`
+in `forces.js`), so the difference is what swarms do and not anything else
+that changed since. The Easy `fairness.js` runs are swarms on only.
 
 **The browser baselines reproduce exactly.** `measure.js 400` on both seed
 blocks (110000; 300000), Hard and Easy, Lighter and Standard, gives the
@@ -1751,7 +1752,8 @@ in the game.
 
 **What swarms are worth** (`measure.js 400`, the Vell's share with swarms
 on minus with swarms off, in points, seed blocks 110000; 300000; each
-about ±5):
+share is about ±5, and the noise of the paired difference wasn't worked
+out; the mirror column is side 0's share, on / off):
 
 | | V v T | V v O | Vell mirror (side 0) |
 |---|---|---|---|
@@ -1766,12 +1768,24 @@ about ±5):
   15 and 16 (Vell over Orrin up 2 to 7). RULES.md had said swarms cost
   the Vell against the Terrans; on this CPU they don't.
 - Swarms don't change the walkers' pairings (Orrin v Terrans is the same
-  game either way), and the mirrors stay fair.
+  game either way), and the mirrors' shares stay fair.
+- **The Vell mirror plays differently, though.** On Hard Standard, swarms
+  on / off: draws 11 / 1 and 13 / 1 (of 400), games at the turn limit 15 /
+  6% and 22 / 9%, 6.8 / 5.2 and 7.2 / 5.3 turns. Hard Lighter: draws 8 / 2
+  and 5 / 3, 6.0 / 5.2 and 6.1 / 5.7 turns. On Easy it goes the other way:
+  more games end in a wipe-out (Standard 51 / 33% and 45 / 37%, Lighter
+  59 / 49% and 58 / 51%), in a few tenths of a turn less. The pairings
+  with the Vell run a little longer too (Hard Standard Orrin v Vell, 5.3
+  against 4.7 turns). A guess, not measured: Hard's swarms, each member
+  defending with the three's jam, are hard to kill in the air, and two
+  of them stand each other off.
 
 **Map lean** (`fairness.js 120 20 p=mirror:0`, Hard, swarms on / off):
 Vell mirror 17 / 20, Terrans v Vell 12 / 12 (Terrans won 55% / 57%), Orrin
-v Vell 14 / 14 (Orrin won 54% / 57%). Swarms take a little off the Vell
-mirror's lean and none off the pairings'.
+v Vell 14 / 14 (Orrin won 54% / 57%). Swarms seem to take a little off the
+Vell mirror's lean (spread vs chance 3.34 / 4.23, maps 80/20 or worse 20 /
+27%; `fairness.js` gives no noise figure for the lean) and none off the
+pairings'.
 
 **`forces.js`** (raw sim defaults, which aren't the browser's: command
 off, fixed seeds from 9000; 150 games each way, about ±6). Before this
@@ -1787,19 +1801,25 @@ on / off:
 | 6 Orrin v Vell | 98 / 98 | 68 / 73 | 29 / 43 |
 | 8 Orrin v Vell | 98 / 98 | 91 / 88 | 66 / 68 |
 
-- The one move well past the noise is 6 Orrin against 8 Vell, 43 to 29:
-  swarms matter most where there are many Vell, as there are on Standard.
-  6 Vell against 8 Terrans moves 8 the other way (46 to 38).
+- The one move well past the noise is 6 Orrin against 8 Vell, 43 to 29.
+  6 Vell against 8 Terrans moves 8 the other way (46 to 38), and the other
+  8-Vell cells move 4 or less, so this doesn't show swarms mattering more
+  with more Vell.
 - RULES.md's 1977-table force figures (6 / 8 / 8 at 53, 70, 55 and
-  4 / 6 / 6 at 38, 68, 54) were made with an older CPU: the swarms-off run
-  here already reads 75 and 43 for two of them. They're history twice
-  over, and the forces in play are the ones `measure.js` checks.
+  4 / 6 / 6 at 38, 68, 54) were made under earlier rules (before the Vell
+  started in the air, Measurements 12) and an earlier CPU. The comparable
+  cells here, swarms off: Vell v Terrans 75 (was 70) at 8 a side and 69
+  (68) at 6; Orrin v Vell 43 (55) for 6 against 8 and 34 (54) for 4
+  against 6. They're history twice over, and the forces in play are the
+  ones `measure.js` checks.
 
 **Mixed Vell squads** (Measurements 22: a few regulars with androids
 played worse than either alone). None of these runs field androids, so
-they don't test it. A guess, not measured: an android never swarms, so a
-mixed squad loses part of the 0 to 8 points above, and regulars spread
-among androids form fewer triangles. `roster.js` can't turn swarms off
+they don't test it. A guess, not measured: an android never swarms, and
+Measurements 22's rosters were the Vell mirror, where swarms were worth
+far more (at price 10, all-android 73% and 8 regulars 28% with swarms
+off, against 57 and 61 with them on), so a mixed squad with too few regulars to make triangles has
+neither the swarm nor the extra bodies. `roster.js` can't turn swarms off
 (it takes no `p=`), so checking it needs that first.
 
 ## Names and ranks

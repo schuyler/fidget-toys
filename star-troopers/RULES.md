@@ -296,9 +296,8 @@ game (#151, #232): there's no setting and no switch to turn them off.
   member's points back to jam for the others in the second.
 
 Measured with the CPU's swarm planner (DESIGN.md, Measurements 23):
-swarms help the Vell against the Orrin, whose damage is fire, by 0 to 8
-points, and make no measurable difference against the Terrans, whose
-damage is bombs.
+swarms help the Vell against the Orrin by about 4 points (0 to 8), and
+make no measurable difference against the Terrans.
 
 ### Launched weapons
 
@@ -916,7 +915,7 @@ None of this is in the first version, but it's the plan.
       even all round. The best found are 6 Orrin / 8 Terrans / 8 Vell
       (53, 70 and 55: Orrin over Terrans, Vell over Terrans, Orrin over
       Vell) and 4 / 6 / 6 (38, 68, 54), over 300 games a pairing, swarms
-      off and with an older CPU (DESIGN.md, Measurements 23).
+      off, under earlier rules and CPU (DESIGN.md, Measurements 23).
     - The 1977 tables are now the only rules.
   - **The forces, with the Vell starting in the air** (DESIGN.md,
     Measurements 12). After CPU work and a review of the opening race,

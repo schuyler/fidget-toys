@@ -130,6 +130,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   {
     const p = await open({ width: 800, height: 700 });
     check(!(await p.isDisabled('#btn-next')), 'Next is enabled at the start of the turn');
+    check(await p.evaluate(() => document.querySelector('#btn-next').classList.contains('primary') && !document.querySelector('#btn-end').classList.contains('primary')), 'Next is highlighted and End turn is not while moves remain');
     const seen = new Set();
     for (let i = 0; i < 30 && !(await p.isDisabled('#btn-next')); i++) {
       await p.click('#btn-next');
@@ -138,6 +139,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     }
     check(seen.size >= 1 && await p.isDisabled('#btn-next'), `Next greys out after visiting everything (${seen.size} cells)`);
     check(await p.evaluate(() => document.querySelector('#btn-end').classList.contains('pulse')), 'End turn pulses when all is handled');
+    check(await p.evaluate(() => document.querySelector('#btn-end').classList.contains('primary') && !document.querySelector('#btn-next').classList.contains('primary')), 'End turn is highlighted and Next is not when all is handled');
     await p.click('#btn-end');
     await p.waitForFunction(() => window.outleapDebug.game.current === 0 && !document.querySelector('#btn-end').disabled, null, { timeout: 15000 });
     check(!(await p.isDisabled('#btn-next')), 'Next is enabled again on the next turn');

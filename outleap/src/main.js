@@ -726,12 +726,17 @@ function refresh() {
   updateBar();
 }
 
-/** Next greys out and End turn pulses once everything open has been handled or visited. */
+/** While something is open, Next is the highlighted button; once everything open has been handled
+ *  or visited, Next greys out and End turn takes the highlight (and pulses). */
 function updateBar() {
   const endBtn = /** @type {HTMLButtonElement} */ ($('btn-end'));
+  const nextBtn = /** @type {HTMLButtonElement} */ ($('btn-next'));
   const none = endBtn.disabled || todo().length === 0;
+  nextBtn.disabled = none;
+  nextBtn.classList.toggle('primary', !none);
+  nextBtn.classList.toggle('pulse', !none);
+  endBtn.classList.toggle('primary', none);
   endBtn.classList.toggle('pulse', !endBtn.disabled && none);
-  /** @type {HTMLButtonElement} */ ($('btn-next')).disabled = none;
 }
 
 function openCompare() {

@@ -199,7 +199,7 @@ export const WORLDS = /** @type {Record<string, Record<string, string>>} */ ({
     g4: '#9a9aa4',
     gs: '#505058',
     f1: '#3c4048',
-    f2: '#7e848e',
+    f2: '#8494a8',
     f3: '#b8bec8',
     f4: '#e4e8ee',
     f5: '#ffffff',
@@ -212,8 +212,8 @@ export const WORLDS = /** @type {Record<string, Record<string, string>>} */ ({
     b3: '#7a7a84',
     b4: '#b8b8c2',
     w1: '#3a5a74',
-    w2: '#6a94b4',
-    w3: '#a8d4ec',
+    w2: '#a8d4ec',
+    w3: '#6a94b4',
     w4: '#eefaff',
     t1: '#3d4160',
     t2: '#7d84a4',
@@ -263,13 +263,16 @@ export function worldFor(/** @type {number} */ seed) {
 
 /**
  * What stands on forest and broken ground in each world. `pits` is the
- * share of broken-ground spots that get a small pit instead of a rock.
+ * share of broken-ground spots that get a small pit instead of a rock, and
+ * `gaps` the share of forest spots left empty. With `craters`, each broken
+ * hex gets one large crater (one of these, picked 45 : 35 : 20) instead
+ * of rocks and pits.
  */
-export const FEATURES = /** @type {Record<string, { forest: string[], broken: string[], pits: number }>} */ ({
-  dusk: { forest: ['tree1', 'tree3', 'tree2'], broken: ['boulder1', 'boulder2', 'boulder3'], pits: 0.25 },
-  mars: { forest: ['tree1', 'tree3', 'tree2'], broken: ['boulder1', 'boulder2', 'boulder3'], pits: 0.25 },
-  ice: { forest: ['tree1', 'tree3', 'tree2'], broken: ['boulder1', 'boulder2', 'boulder3'], pits: 0.25 },
-  moon: { forest: ['crys1', 'crys3', 'crys2'], broken: ['crater3', 'pit1', 'boulder2'], pits: 0 },
+export const FEATURES = /** @type {Record<string, { forest: string[], broken: string[], pits: number, gaps: number, craters?: string[] }>} */ ({
+  dusk: { forest: ['tree1', 'tree3', 'tree2'], broken: ['boulder1', 'boulder2', 'boulder3'], pits: 0.25, gaps: 0 },
+  mars: { forest: ['tree1', 'tree3', 'tree2'], broken: ['boulder1', 'boulder2', 'boulder3'], pits: 0.25, gaps: 0 },
+  ice: { forest: ['tree1', 'tree3', 'tree2'], broken: ['boulder1', 'boulder2', 'boulder3'], pits: 0.25, gaps: 0 },
+  moon: { forest: ['crys1', 'crys3', 'crys2'], broken: [], pits: 0, gaps: 0.35, craters: ['bigcr1', 'bigcr2', 'bigcr3'] },
 });
 
 /** One shade darker, for the grid, shadows and footprints. */
@@ -516,6 +519,54 @@ const ART = {
     '..033333330..',
     '....44444....',
   ] },
+  // The moon's large craters, one to a broken hex, lit from the upper left:
+  // the near rim's shadow on the floor, the far wall in sunlight, and an
+  // outer slope (h, s) that only paints bare ground.
+  bigcr1: { legend: { "0": 'out', "1": 'b1', "2": 'b2', "3": 'b3', "4": 'b4', h: 'g3', s: 'g1' }, rows: [
+    '..........h.......h.........',
+    '......hhhhhhhhhhhhhh........',
+    '....hhhhh444444444hhhhh.....',
+    '....hhh4444111114443h.......',
+    '.hhhh44411111111111333......',
+    '..hh4441111111111111332sss..',
+    '.hhh4411111111111111122sss..',
+    'hhh441111111112223311100sss.',
+    '.hh441111112222223334400ss.s',
+    'hhh441111222222233334400ss.s',
+    '.hhh3311122333333344400sss..',
+    '..hh3331233333334444000ssss.',
+    '.....33244444344444000sss...',
+    '......s2200444440000sss.....',
+    '.....ssss000000000ssss......',
+    '.......sssssssssssss.s......',
+    '........s..s................',
+  ] },
+  bigcr2: { legend: { "0": 'out', "1": 'b1', "2": 'b2', "3": 'b3', "4": 'b4', h: 'g3', s: 'g1' }, rows: [
+    '.........hhh..h......',
+    '...h.hhhhhhhhhhh.....',
+    '...hhh444444444h.....',
+    '..hh4411111111133....',
+    '.hh441111111111122ss.',
+    'hhh411111111111110sss',
+    '.hh411111222233440ss.',
+    '.hh411122222333440ss.',
+    'hhh331123333344400ss.',
+    '....3244433444400ss..',
+    '.....s200000000sss...',
+    '...s.sssssssssssss...',
+    '.........ssssss......',
+  ] },
+  bigcr3: { legend: { "0": 'out', "1": 'b1', "2": 'b2', "3": 'b3', "4": 'b4', h: 'g3', s: 'g1' }, rows: [
+    '....hhhhh....',
+    '.hhh44444hh..',
+    '.h411111113..',
+    'h41111111112s',
+    'h41112223340s',
+    'h41123233440s',
+    '..314334440s.',
+    '..ss00000sss.',
+    '...ssssss....',
+  ] },
   dome3: { legend: { "0": 'out', k: 't1', m: 't2', l: 't3', v: 'cy', y: 'am' }, rows: [
     '......000000......',
     '....00llllmm00....',
@@ -615,35 +666,47 @@ const ART = {
     'l......l',
     '.ll..ll.',
   ] },
-  crys1: { legend: { "0": 'out', 2: 'f2', 3: 'f3', 4: 'f4', 5: 'f5' }, rows: [
-    '..0..',
-    '.050.',
-    '.0450',
-    '04430',
-    '04330',
-    '04320',
-    '04320',
-    '02220',
-    '00000',
+  // The moon's crystals: a lit left face, a front face and a translucent
+  // right one, each with a lighter facet at the tip.
+  crys1: { legend: { "0": 'out', 1: 'f1', 2: 'f2', 3: 'f3', 4: 'f4', 5: 'f5' }, rows: [
+    '...0...',
+    '..040..',
+    '.05430.',
+    '0554330',
+    '0553330',
+    '0443220',
+    '0443220',
+    '0443220',
+    '0443220',
+    '0443220',
+    '0221110',
+    '.00000.',
   ] },
-  crys2: { legend: { "0": 'out', 2: 'f2', 3: 'f3', 4: 'f4', 5: 'f5' }, rows: [
-    '......0',
-    '.....050',
-    '.0...0450',
-    '050..04430',
-    '0450.04330',
-    '0443004320',
-    '0433004320',
-    '0222002220',
-    '0000000000',
+  crys2: { legend: { "0": 'out', 1: 'f1', 2: 'f2', 3: 'f3', 4: 'f4', 5: 'f5' }, rows: [
+    '......0........',
+    '.....040.......',
+    '....05430......',
+    '..00554330.....',
+    '.030553330.....',
+    '0540443220..0..',
+    '05434432200030.',
+    '05334432205430.',
+    '043244322053330',
+    '04324432204320.',
+    '02114432243320.',
+    '.0002211121110.',
+    '....000000000..',
   ] },
-  crys3: { legend: { "0": 'out', 2: 'f2', 3: 'f3', 4: 'f4', 5: 'f5' }, rows: [
-    '..0..',
-    '.050.',
-    '.0430',
-    '04320',
-    '02220',
-    '00000',
+  crys3: { legend: { "0": 'out', 1: 'f1', 2: 'f2', 3: 'f3', 4: 'f4', 5: 'f5' }, rows: [
+    '..00..',
+    '.0530.',
+    '054330',
+    '053330',
+    '043220',
+    '043220',
+    '043220',
+    '021110',
+    '.0000.',
   ] },
   // ---- Playback effects ----
   // A muzzle flash, two frames; its left-middle pixel sits just past the muzzle.

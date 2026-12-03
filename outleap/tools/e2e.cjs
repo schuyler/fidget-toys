@@ -109,13 +109,20 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     });
     check(unseen === 0, `${name}: your turn starts with all your settlements and stacks on screen (${unseen} off screen)`);
     check(await p.locator('#hud .ico.coin').count() === 2 && await p.locator('#hud .ico.flask').count() === 2, `${name}: the top bar shows the coin and flask for both sides`);
-    // it may have settled on arrival or lost fleets in space, so: not "four fleets at home, nothing else"
-    const cpuMoved = await p.evaluate(() => {
+    // The seed is random, and the CPU doesn't always leave home on its first turn: it may build a fleet
+    // and keep them all, or build and send one that is lost in space (four fleets home again, one spent).
+    // So look for any sign it acted: stacks away from home, a fleet count other than four, another
+    // settlement, a tech, or a fleet that has jumped (ready below fleets). Over 20000 seeds that
+    // always holds (and "moved out from home" alone failed on about one in eight).
+    const cpuActed = await p.evaluate(() => {
       const g = window.outleapDebug.game;
       const st = g.stacks.filter((s) => s.owner === 1);
-      return st.some((s) => s.cell !== g.civs[1].home) || st.reduce((n, s) => n + s.fleets, 0) < 4 || g.owner.some((o, i) => o === 1 && i !== g.civs[1].home);
+      return st.some((s) => s.cell !== g.civs[1].home || s.ready < s.fleets)
+        || st.reduce((n, s) => n + s.fleets, 0) !== 4
+        || g.owner.some((o, i) => o === 1 && i !== g.civs[1].home)
+        || g.civs[1].techs.length > 0;
     });
-    check(cpuMoved, `${name}: the CPU moved out from home`);
+    check(cpuActed, `${name}: the CPU took its turn (moved, built or settled)`);
     if (shots) await p.screenshot({ path: `${shots}/round2-${name}.png` });
     // settings and rules open
     await p.click('#btn-menu');
@@ -126,18 +133,27 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.close();
   }
 
-  // Next: visits everything open, then greys out while End turn pulses
+  // Next: visits everything open, then End turn pulses while Next stays available and wraps around
   {
     const p = await open({ width: 800, height: 700 });
     check(!(await p.isDisabled('#btn-next')), 'Next is enabled at the start of the turn');
+    check(await p.evaluate(() => document.querySelector('#btn-next').classList.contains('primary') && !document.querySelector('#btn-end').classList.contains('primary')), 'Next is highlighted and End turn is not while moves remain');
     const seen = new Set();
-    for (let i = 0; i < 30 && !(await p.isDisabled('#btn-next')); i++) {
+    const plain = () => p.evaluate(() => !document.querySelector('#btn-next').classList.contains('primary'));
+    const order = [];
+    for (let i = 0; i < 30 && !(await plain()); i++) {
       await p.click('#btn-next');
       await p.waitForTimeout(50);
-      seen.add(await p.evaluate(() => window.outleapDebug.view.selected));
+      const c = await p.evaluate(() => window.outleapDebug.view.selected);
+      seen.add(c);
+      order.push(c);
     }
-    check(seen.size >= 1 && await p.isDisabled('#btn-next'), `Next greys out after visiting everything (${seen.size} cells)`);
+    check(seen.size >= 1 && await plain() && !(await p.isDisabled('#btn-next')), `Next loses the highlight but stays enabled after visiting everything (${seen.size} cells)`);
+    // another lap: Next wraps back to the first cell it showed
+    for (let i = 0; i < seen.size; i++) { await p.click('#btn-next'); await p.waitForTimeout(50); }
+    check(await p.evaluate(() => window.outleapDebug.view.selected) === order[order.length - 1], 'Next cycles through the same cells again (wraps around)');
     check(await p.evaluate(() => document.querySelector('#btn-end').classList.contains('pulse')), 'End turn pulses when all is handled');
+    check(await p.evaluate(() => document.querySelector('#btn-end').classList.contains('primary') && !document.querySelector('#btn-next').classList.contains('primary')), 'End turn is highlighted and Next is not when all is handled');
     await p.click('#btn-end');
     await p.waitForFunction(() => window.outleapDebug.game.current === 0 && !document.querySelector('#btn-end').disabled, null, { timeout: 15000 });
     check(!(await p.isDisabled('#btn-next')), 'Next is enabled again on the next turn');

@@ -145,10 +145,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #panel .stepper { display: inline-flex; align-items: center; border: 1px solid var(--edge); border-radius: 9px; overflow: hidden; }
 #panel .stepper button { width: 34px; height: 34px; border: 0; background: var(--panel-2); font-size: 18px; }
 #panel .stepper span { min-width: 64px; text-align: center; font-weight: 600; }
-#panel .odds { font-size: 22px; font-weight: 700; }
-#panel .odds.good { color: #7ee2a8; }
-#panel .odds.risky { color: var(--gold); }
-#panel .odds.bad { color: var(--bad); }
+#panel .row.odds { justify-content: space-between; flex-wrap: nowrap; }
+#panel .odd { display: flex; flex-direction: column; gap: 2px; }
+#panel .odd .num { display: flex; align-items: center; gap: 7px; font-size: 22px; font-weight: 700; }
+#panel .odd.land .num { color: #7ee2a8; }
+#panel .odd.scatter .num { color: var(--gold); }
+#panel .odd.lost .num { color: var(--bad); }
+#panel .odd .glyph { width: 22px; height: 22px; flex: none; color: #fff; }
 #panel .techs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 #panel .tech {
   text-align: left;

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createGame, preview, jump, found, grow, build, research, endTurn, act, stateHash, buildOptions, researchCost,
-  lineOfSight, crossesDust, inSight, stackAt, band, level, seenBy, besieged, GALAXIES, DEFAULTS, DRAW,
+  lineOfSight, crossesDust, outcomeOdds, inSight, stackAt, band, level, seenBy, besieged, GALAXIES, DEFAULTS, DRAW,
   VOID, PERIPHERY, ARM, CORE, TERRAIN_NAMES, isCore, REACH, FOCUS, FORCE, INDUSTRY,
 } from '../src/sim.js';
 import { createGrid, rotate, axialToIndex, hexDist, ring, dirTo, within } from '../src/hex.js';
@@ -1122,4 +1122,26 @@ test('the CPU only uses neutrals it has found', () => {
     return JSON.stringify(out);
   };
   assert.equal(decide(true), decide(false));
+});
+
+test('the preview splits into on target, scattered and lost, adding up to 100', () => {
+  const a = at(createGame(), 0, 6);
+  const game = board({ towns: [[a, 0, 3]], stacks: [[a, 0, 4]] });
+  // a one-hex hop always lands
+  assert.deepEqual(outcomeOdds(preview(game, a, at(game, 1, 6))), { land: 100, scatter: 0, lost: 0 });
+  // 6 hexes over range: lost is exactly the preview's chance of losing the stack
+  const far = preview(game, a, at(game, 6, 6));
+  const odds = outcomeOdds(far);
+  assert.equal(odds.land + odds.scatter + odds.lost, 100);
+  assert.equal(odds.lost, Math.round((far.loseChance / 36) * 100));
+  // 6, 6 and 24 chances in 36 are 16.7, 16.7 and 66.7: three roundings sum to 101, so one gives, and ties go to the worse outcome
+  assert.deepEqual(outcomeOdds(/** @type {any} */ ({ hits: 1, loseChance: 24 })), { land: 16, scatter: 17, lost: 67 });
+  // every aim a stack can make in a plain galaxy adds up
+  for (let i = 0; i < game.grid.N; i++) {
+    const pv = preview(game, a, i);
+    if ('error' in pv) continue;
+    const o = outcomeOdds(pv);
+    assert.equal(o.land + o.scatter + o.lost, 100, `aim ${i}`);
+    assert.ok(o.land >= 0 && o.scatter >= 0 && o.lost >= 0);
+  }
 });

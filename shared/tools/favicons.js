@@ -71,7 +71,7 @@ export async function icons() {
       c.fillStyle = '#3d8bff';
       for (const [x, y, s] of [[10, 21, 5], [5, 14, 3.6], [17, 26, 3.6]]) { arrow(c, x, y, s, up); c.fill(); }
       c.fillStyle = '#ff4d5e';
-      for (const [x, y, s] of [[23, 11, 5], [27.5, 20, 3.6]]) { arrow(c, x, y, s, up + Math.PI); c.fill(); }
+      for (const [x, y, s] of [[22, 11, 5], [27, 18, 3.6], [15, 6, 3.6]]) { arrow(c, x, y, s, up + Math.PI); c.fill(); }
     },
 
     'wooden-ships': (c) => {

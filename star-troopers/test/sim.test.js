@@ -1171,8 +1171,8 @@ test('swarms: three Vell that all touch each other, at any heights; not a line, 
 
 test('swarms are on by default, as in the browser game, so every tool plays them (#232)', () => {
   const { a, b, c } = TRI;
-  assert.equal(DEFAULTS.swarm, 1);
   const g = board([{ side: 0, cell: a, faction: V, air: true }, { side: 0, cell: b, faction: V }, { side: 0, cell: c, faction: V, air: true }, { side: 1, cell: C(14, 1) }]);
+  assert.equal(g.params.swarm, 1);
   assert.deepEqual(swarmsOf(g, g.troopers[0]).map((sw) => sw.map((m) => m.id)), [[0, 1, 2]]);
 });
 

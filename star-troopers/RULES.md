@@ -722,7 +722,7 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `surplusPct` | 120 | Attacker's value as a percentage of the defender's |
 | `holdToWin` | 2 | Victory hexes the attacker needs in Assault |
 | `turnLimit` | 12 | Turns before a scenario is decided |
-| `swarm` | 1 | Vell swarms on (1) or off (0); the browser game always plays 1. Tuning only: `p=swarm:0` in the tools built on the browser settings (except `jitter.js` and `rotate.js`, which take no `p=`), `swarm=0` in `headless.js`, `forces.js` and `balance.js` |
+| `swarm` | 1 | Vell swarms on (1) or off (0); the browser game always plays 1. Tuning only: `p=swarm:0` in the tools built on the browser settings (except `jitter.js`, `rotate.js` and `roster.js`, which take no `p=` and can't turn swarms off), `swarm=0` in `headless.js`, `forces.js` and `balance.js` |
 | `swarmPool` | 1 | Tuning: with swarms on, 1 = swarm shots allowed; 0 = shared jam only |
 | `command` | 0 | Command Communication on (1) or off (0) |
 | `combat` | dice | Damage on the 1977 tables: `dice`, or `mean` (each column's average, rounded, with no stuns; for tests) |

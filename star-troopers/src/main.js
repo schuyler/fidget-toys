@@ -571,7 +571,7 @@ function renderPopover() {
         ${iconButton({ stance: 'dodge' }, 'jam', 'Jam', { on: d.dodge > 0, off: plot.inShot(d) || (!d.dodge && rest('dodge') <= 0), count: d.dodge })}
         ${iconButton({ stance: 'overwatch' }, 'watch', 'Overwatch', { on: d.overwatch > 0, off: !d.overwatch && rest('overwatch') <= 0, count: d.overwatch })}
         ${iconButton({ act: 'bomb' }, 'bomb', bombing ? 'Re-aim bomb' : 'Bomb…', { on: bombing, off: !bombing && !plot.bombAt(game, u, d, u.cell), count: d.launch ?? 0 })}
-        ${iconButton({ act: 'nomove' }, 'clear', 'Cancel move', { off: !d.path.length })}
+        ${iconButton({ act: 'nomove' }, 'clear', 'Cancel move', { off: !d.path.length && d.target < 0 && !plot.inShot(d) })}
       </div>`;
   } else if (pop.kind === 'fire') {
     const target = pop.target;
@@ -666,7 +666,11 @@ popEl.addEventListener('click', (e) => {
       if (pop?.kind === 'unit' && (d.launch ?? 0) > 0) { openPopover({ kind: 'bomb' }); updateUI(); return; }
       aiming = true; hoverCell = -1; closePopover(); toast('Tap a cell to target the bomb'); updateUI(); return;
     }
-    if (act === 'nomove') cancelMove(u);
+    if (act === 'nomove') {
+      // the move and the shot (out of a swarm shot as Cancel shot would), leaving height, jam, overwatch and bombs
+      if (d.target >= 0 || plot.inShot(d)) setDrafts(plot.cancelShot(game, drafts, u.id));
+      if (draftOf(u).path.length) cancelMove(u);
+    }
     if (act === 'pool' && pop?.kind === 'fire') pop = { ...pop, pool: !pop.pool };
     if (act === 'nofire') {
       if (plot.shotOf(drafts, u.id)) setDrafts(plot.cancelShot(game, drafts, u.id));

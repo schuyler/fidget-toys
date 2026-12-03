@@ -1747,8 +1747,8 @@ table in Measurements 18 to the point, every pairing and the mirrors.
 Measurements 21's baseline to the point: Hard 17 / 12 / 14 (Vell mirror,
 Terrans v Vell, Orrin v Vell; Terrans won 55%, Orrin 54%), Easy 10 / 9 / 10
 (52%, 52%). Those tools went through `paramsFor`, which already played
-swarms on, so nothing they measured was swarms off. #240 changed nothing
-in the game.
+swarms on, so nothing they measured was swarms off. #240 (which retired
+the `swarms=off` switch) changed nothing in the game.
 
 **What swarms are worth** (`measure.js 400`, the Vell's share with swarms
 on minus with swarms off, in points, seed blocks 110000; 300000; each
@@ -1774,9 +1774,10 @@ out; the mirror column is side 0's share, on / off):
   6% and 22 / 9%, 6.8 / 5.2 and 7.2 / 5.3 turns. Hard Lighter: draws 8 / 2
   and 5 / 3, 6.0 / 5.2 and 6.1 / 5.7 turns. On Easy it goes the other way:
   more games end in a wipe-out (Standard 51 / 33% and 45 / 37%, Lighter
-  59 / 49% and 58 / 51%), in a few tenths of a turn less. The pairings
-  with the Vell run a little longer too (Hard Standard Orrin v Vell, 5.3
-  against 4.7 turns). A guess, not measured: Hard's swarms, each member
+  59 / 49% and 58 / 51%), 0.3–0.4 of a turn sooner on Standard and in
+  about the same time on Lighter. The pairings with the Vell mostly run a
+  little longer (12 of the 16 cells, 2 the same, 2 shorter; Hard Standard
+  Orrin v Vell, 4.9 and 5.3 against 4.7 turns). A guess, not measured: Hard's swarms, each member
   defending with the three's jam, are hard to kill in the air, and two
   of them stand each other off.
 
@@ -1789,8 +1790,8 @@ pairings'.
 
 **`forces.js`** (raw sim defaults, which aren't the browser's: command
 off, fixed seeds from 9000; 150 games each way, about ±6). Before this
-change it played swarms off. The share of the first-named faction, swarms
-on / off:
+change it played swarms off. The first-named faction's share of decisive
+games, swarms on / off:
 
 | | 4 | 6 | 8 |
 |---|---|---|---|
@@ -1807,7 +1808,8 @@ on / off:
   with more Vell.
 - RULES.md's 1977-table force figures (6 / 8 / 8 at 53, 70, 55 and
   4 / 6 / 6 at 38, 68, 54) were made under earlier rules (before the Vell
-  started in the air, Measurements 12) and an earlier CPU. The comparable
+  started in the air, Measurements 12) and an earlier CPU, and before
+  the Vell had swarms (RULES.md says so in the same bullet). The comparable
   cells here, swarms off: Vell v Terrans 75 (was 70) at 8 a side and 69
   (68) at 6; Orrin v Vell 43 (55) for 6 against 8 and 34 (54) for 4
   against 6. They're history twice over, and the forces in play are the

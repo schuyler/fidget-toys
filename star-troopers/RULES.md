@@ -372,6 +372,23 @@ many in side 0's and side 1's squads, for measuring (`tools/heavy.js`).
   anyway.
 - Otherwise it's a trooper of its faction: same pool and Recovery.
 
+### Androids (parameter, off by default)
+
+After the original's rule 22. Not in the browser game: `android0` and
+`android1` put that many in side 0's and side 1's squads, for measuring
+(`tools/heavy.js role=android`).
+
+- An android has its faction's pool and Aim, and **Recovery 0**
+  (`androidRecovery`): every hit sticks. Otherwise it plays as a regular
+  trooper.
+- It is never a leader (rule 22.13) and never a heavy-weapons trooper, and
+  a Vell android never swarms (rule 22.14). A Vell android is still always
+  in command, like the rest of its faction **(open)**.
+- Each faction gives up a different amount: the Terrans lose their
+  Recovery 3, the Orrin one point, the Vell two and the swarm. What an
+  android is worth, in regular troopers, is measured per faction in
+  DESIGN.md **(open)**.
+
 ### Preview
 
 When you plot a shot, the game shows the damage it would deal on average
@@ -487,8 +504,9 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
   the trooper there. The route is the cheapest one, and among the
   cheapest, the one that spends the least time in enemy view. Sending a
   trooper on the ground somewhere only flying reaches makes it take off.
-  Tap the destination again, or Cancel move in the trooper's popover, to
-  cancel the move (the height it ends at stays as it was). Troopers aren't
+  Tap the destination again to cancel the move (the height it ends at
+  stays as it was), or Cancel orders in the trooper's popover to cancel
+  the move and the shot together. Troopers aren't
   dragged: a press that moves scrolls the map wherever it starts. A finger
   can wander about 14 px before a press becomes a scroll (8 px for a
   mouse). If the move needs points
@@ -508,9 +526,11 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
     lit up once chosen (tap it again to undo). Changing height keeps the
     destination if it can be reached the new way, and takes any points
     it needs from jam, then overwatch.
-  - **Jam** and **Overwatch** put every point the move, shot and bomb
-    leave over into that task, and none into the other; the button shows
-    how many. Tap it again to take them back out.
+  - **Jam** and **Overwatch** put every point the move, shot, bomb and
+    the other one leave over into that task; the button shows how many.
+    Each tap after that takes one point back out, down to none, and the
+    next tap fills it again. The other task keeps its points, so the two
+    can split what's left.
   - **Bomb…**: tap the cell to aim at (or tap one of your troopers to
     change your mind). It puts in the fewest points that land the bomb if
     nobody jams near it, and the rest into jam. The bomb popover
@@ -518,7 +538,12 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
     has; more points beat range and jam), the chance it lands, Re-aim,
     Cancel bomb and Done, and the blast is shaded on the board. With a
     bomb plotted, the trooper's Bomb button opens the bomb popover.
-  - Cancel move.
+  - **Hold**: orders to do nothing this stage, clearing any others (out
+    of a swarm shot as Cancel shot does). It counts as orders for Next,
+    and its points carry over to the second stage; tap it again to have
+    no orders.
+  - Cancel orders: takes out the move and the shot (out of a swarm shot
+    as Cancel shot does), leaving the height, jam, overwatch and bomb.
 - **Swarm shots:** each Vell is its own counter, and shares its jam
   with any swarm it's in without being told. To pool a shot, aim a Vell
   in a swarm at an enemy, choose **Swarm shot…** in the fire popover
@@ -535,8 +560,10 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
 - **Committing:** the bar shows the selected trooper's points for this
   stage as pips, coloured by task, and in the first stage how many it will
   have in the second if it isn't hit. **Repeat all** gives every trooper
-  with no orders its ⟳ Last orders. **Commit** with troopers still
-  unplotted asks whether to do the same or leave them idle.
+  with no orders its ⟳ Last orders. While any trooper with points to
+  spend has no orders, the button reads **Next** and selects the next
+  one (wrapping round); once all have orders it reads **Commit**. A
+  trooper with no points to spend stands idle without being asked.
 - **Watching:** the stage plays back in order: fire (troopers in command
   first, as their own wave), bombs launching, take-offs, movement step by
   step with overwatch shots as they happen, landings, then bombs going
@@ -573,6 +600,82 @@ For playtesting, it plays Meeting with Command on (`command=1`). The forces are 
 with the CPU under those rules (see Notes) and live in one table in
 `src/settings.js`. Standard's 7 Orrin to 10 Terrans is the original's
 equal-cost ratio. Assault and map size aren't offered yet.
+
+## Squad points (proposal)
+
+A way to build a squad from a budget, instead of picking Lighter or Standard.
+Nothing in the game reads it yet: the prices are `UNIT_COST` in
+`src/costs.js`, and `tools/roster.js` tests them. The idea is a handicap
+for online games (the weaker player gets a bigger budget) and a choice
+before deploying: regulars, heavies, androids.
+
+One faction per squad, and you buy roles within it. The scale is the Terran
+regular = 10.
+
+| | Regular | Android | Heavy |
+|---|---|---|---|
+| **Terrans** | 10 | 9 | 21 |
+| **Orrin** | 14 | not offered | not offered |
+| **Vell** | 12 | 10 | none |
+
+- **Budgets.** 60 buys what Lighter fields for the Terrans (6), and 100 what
+  Standard does: 10 Terrans, 7 Orrin (98) or 8 Vell (96).
+- **Leaders** are regulars, and their command isn't priced.
+- **The Orrin** field regulars only, by design. They already carry both
+  trades: a deep pool, and so little Recovery that an android loses next to
+  nothing (measured at 0.91 of a regular). Their android and heavy prices
+  are in `costs.js` for measuring, from the ruler only.
+- **The Vell have no heavy** (Rule 9.5). Their android can't swarm, so it
+  has to be cheaper than a regular to be worth buying: at 12 the regular
+  wins by a lot, at 11 it still wins, at 10 they break even.
+- **Handicaps.** In mirror matches one extra trooper is worth 18–40 points
+  of win rate, in every faction, and about 1.5 points for each 1% of a
+  squad's strength. So a budget gap of 5% is about 8 points, 10% about 15,
+  and past about 20% the game is lopsided. A gap is a difference of whole
+  budgets, so 1 point of 60 is about 2 or 3 points of win rate.
+
+### How the prices were found
+
+Pricing a role against a ladder of regular squads (`tools/heavy.js`) gave
+a Terran heavy 2.6 regulars and a Terran android 0.87, and those prices
+were wrong: at equal cost an all-regular Terran squad beat everything, and
+squads with three heavies won about 20%. A trooper's worth isn't a number;
+it depends on the squad around it. The prices here came from playing every
+roster a budget buys against every other (`tools/roster.js`) and moving
+the prices until no roster was dominant or hopeless. The search and the
+numbers are in DESIGN.md, Measurements 22.
+
+### Rough edges
+
+- **Heavies need a cap.** The last full check was at 20: squads with one
+  or two heavies ran a little strong (55–56%) and squads with four of six
+  were weak (35–36%), so the table says 21. Past about three in a squad
+  they fall off, and the ruler can't say how far.
+- **Bodies matter a lot.** At an android price of 7, squads grew to 11–13
+  troopers, and a body is worth about 1.5 points of win rate per 1% of the squad, so
+  a cap on squad size is needed whatever the prices. Plotting 12 troopers
+  twice a turn on a phone is the other reason for one.
+- **A remainder is a handicap.** Rosters here leave at most 5 points
+  unspent (2 for the Terrans at 100), and 7 Orrin leave 2 of 100.
+- **The roles favor the Terrans against the Orrin.** The prices make the
+  Terran rosters even with each other, but against 7 Orrin the best
+  Terran roster (with heavies and androids) won 57–65% and ten regulars
+  45%. A Terran who picks after seeing the Orrin squad has an edge the
+  Orrin don't.
+- **The CPU plays an android as a regular.** It doesn't value a hit that
+  never heals, so the prices are partly a measure of that.
+- **Mixed Vell squads** (a few regulars with androids) played worse than
+  all regulars or all androids at price 10. Part of it is headcount (all
+  androids is 10 bodies against 8), and the rest is open.
+- **Hard CPU, swarms on, Lighter and Standard sizes, "some" terrain.**
+  Human play may be different.
+
+### Open
+
+- Heavy price (21) and how many a squad may hold.
+- Whether the Vell offer androids at all, at a 17% discount.
+- Whether leaders should cost something.
+- Squad-size cap.
 
 ## Playing online
 
@@ -639,6 +742,8 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `airHold` | 0 | Tuning: who takes and holds a victory hex flying over it: 0 nobody, 1 any flyer, 2 the Vell only (no help to the Vell: DESIGN.md, Measurements 9) |
 | `airHalfTurn` | 0 | Tuning: 1 = a Terran or Orrin that spent any of a game-turn's first stage in the air jams at half strength in the second too (rule 8.23 read per game-turn; the Vell keep the per-stage rule, 23.2). No effect on balance with the current CPU (DESIGN.md, Measurements 13) |
 | `heavy0`, `heavy1` | 0, 0 | Heavy-weapons troopers in side 0's and side 1's squads (Terrans and Orrin only; see Heavy weapons) |
+| `android0`, `android1` | 0, 0 | Androids in side 0's and side 1's squads, any faction: the faction's pool and Aim, no Recovery, never leaders or heavy weapons, never in a swarm (see Androids) |
+| `androidRecovery` | 0 | Tuning: an android's Recovery (the original's self-repairing androids: 1) |
 | `seed` | random | Same seed and same orders = same game |
 
 ## Later
@@ -965,7 +1070,8 @@ None of this is in the first version, but it's the plan.
     Overwatch is the only fire during movement, and a hit pins.
   - Heavy-weapons troopers only as a parameter, off by default, and
     without bombs instead of without Restricted Fire (see Heavy
-    weapons). No androids or support platforms.
+    weapons). Androids only as a parameter (see Androids). No support
+    platforms.
   - Victory hexes held at a deadline, instead of the original's
     victory points for casualties inflicted.
   - Orbital support, when it arrives, belongs to the attacker's role

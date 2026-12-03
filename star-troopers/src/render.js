@@ -335,8 +335,12 @@ export function createRenderer(canvas) {
     clamp();
   }
 
-  /** Scroll so a cell is in view (centred if it's off screen or near an edge). */
+  /**
+   * Scroll so a cell is in view (centred if it's off screen or near an
+   * edge). The player asked for it, so any glide under way stops.
+   */
   function reveal(/** @type {number} */ cell) {
+    glider = null;
     const [x, y] = toScreen(cell);
     const m = HW * scale() * 1.5;
     if (x < m || x > cw - m || y < area.top + m || y > ch - area.bottom - m) {

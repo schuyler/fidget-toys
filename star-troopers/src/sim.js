@@ -85,6 +85,9 @@ export const DEFAULTS = {
   squad1: 0,                // tuning: side 1's squad size, overriding squad (0 = use squad)
   heavy0: 0,                // tuning: heavy-weapons troopers in side 0's squad (Terrans and Orrin only; not leaders)
   heavy1: 0,                // tuning: the same for side 1
+  android0: 0,              // tuning: androids in side 0's squad (any faction; never leaders or heavy weapons)
+  android1: 0,              // tuning: the same for side 1
+  androidRecovery: 0,       // tuning: an android's Recovery (the original's: 0; its self-repairing androids: 1)
   coverScale: 1,            // tuning knob: multiplies every cover value
   stages: 2,                // stages per game-turn: 2 as in the original's Standard Game, or 1
   stageCap: 6,              // most points a trooper spends in one stage (two-stage turns)
@@ -131,6 +134,7 @@ export const DEFAULTS = {
  * @property {boolean} dugIn    Assault defenders until they leave their zone
  * @property {boolean} leader   a leader: always in command, and keeps nearby troopers in command
  * @property {boolean} heavy    heavy weapons: shoots at double Aim, never launches (rule 9.5; our rule: no bombs)
+ * @property {boolean} [android]  an android (rule 22): its faction's pool and Aim, but `androidRecovery` (0) to recover, and never in a swarm
  * @property {number} spent    points already spent this game-turn (in its first stage)
  * @property {boolean} [flew]  spent some of this game-turn's first stage in the air (set only with airHalfTurn)
  */
@@ -210,7 +214,7 @@ export const DEFAULTS = {
  * Explicit layout, for tests and hand-made maps. Terrain defaults to open.
  * @typedef {Object} Layout
  * @property {[number, number][]} [terrain]   [cell, type] pairs
- * @property {{side: number, cell: number, faction?: FactionKey, shock?: number, dugIn?: boolean, leader?: boolean, heavy?: boolean, air?: boolean}[]} troopers
+ * @property {{side: number, cell: number, faction?: FactionKey, shock?: number, dugIn?: boolean, leader?: boolean, heavy?: boolean, android?: boolean, air?: boolean}[]} troopers
  * @property {Victory[]} [victory]
  */
 
@@ -248,6 +252,7 @@ export function createGame(overrides = {}, layout) {
       tr.dugIn = t.dugIn ?? false;
       tr.leader = t.leader ?? false;
       tr.heavy = t.heavy ?? false;
+      if (t.android) makeAndroid(game, tr);
       tr.air = t.air ?? false;
     }
     game.victory = (layout.victory ?? []).map((v) => ({ ...v }));
@@ -275,6 +280,12 @@ function addTrooper(game, side, faction, cell) {
   };
   game.troopers.push(t);
   return t;
+}
+
+/** Turn a trooper into an android (rule 22): same pool and Aim, but it recovers `androidRecovery` (0 by default). */
+function makeAndroid(/** @type {Game} */ game, /** @type {Trooper} */ t) {
+  t.android = true;
+  t.recovery = game.params.androidRecovery;
 }
 
 /** Is a cell in a side's deployment zone (the three rows along its edge)? */
@@ -349,6 +360,10 @@ function generate(game) {
       const h = Math.min(rest.length, side ? params.heavy1 : params.heavy0);
       for (let j = 0; j < h; j++) rest[Math.floor(((2 * j + 1) * rest.length) / (2 * h))].heavy = true;
     }
+    // Androids, spread across what's left: never leaders (rule 22.13) and never heavy weapons.
+    const plain = squad.filter((t) => !t.leader && !t.heavy);
+    const a = Math.min(plain.length, side ? params.android1 : params.android0);
+    for (let j = 0; j < a; j++) makeAndroid(game, plain[Math.floor(((2 * j + 1) * plain.length) / (2 * a))]);
   }
 }
 
@@ -583,7 +598,7 @@ export function canShare(game, group) {
 
 /** Can this trooper be in a swarm at all? */
 export function swarms(/** @type {Game} */ game, /** @type {Trooper} */ t) {
-  return !!game.params.swarm && !t.down && !!FACTIONS[t.faction].alwaysInCommand;
+  return !!game.params.swarm && !t.down && !t.android && !!FACTIONS[t.faction].alwaysInCommand;
 }
 
 /**
@@ -1286,6 +1301,7 @@ export function resolveTurn(game, orders) {
   for (const t of living(game)) {
     if ((hit[t.id] && !p.recoverWhenHit) || t.shock === 0) continue;
     const amount = Math.min(t.shock, t.recovery);
+    if (amount === 0) continue; // an android: nothing to show
     t.shock -= amount;
     ev.recovered.push({ id: t.id, amount });
   }

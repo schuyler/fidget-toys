@@ -268,9 +268,7 @@ cancel one.
 
 After the Rame's Killer Swarm (rule 23.1), our way (#100). Nobody
 stacks: one trooper to a cell, Vell included. Swarms are part of the
-game (#151): there's no setting, and only a feature flag in the URL,
-`?swarms=off`, turns them off, for measuring and debugging (online, the
-host's flag applies to both devices).
+game (#151, #232): there's no setting and no switch to turn them off.
 
 - **A swarm is three Vell whose cells all touch each other** (a
   triangle), at any heights. Nobody else swarms. It isn't a unit: it's
@@ -685,8 +683,7 @@ player opens the link or types the code under **Join with code**. Games
 go through the relay in [`multiplayer/`](../multiplayer/README.md).
 
 - The host plays side 0 (blue) and their settings apply: both factions,
-  forces, terrain and the turn clock, and the swarms flag
-  (`?swarms=off`) if they used it. The guest plays the
+  forces, terrain and the turn clock. The guest plays the
   Enemy faction as side 1 (red), with the board turned round so their
   own edge is at the bottom too.
 - Each stage, your orders travel the moment you commit them, and the
@@ -725,7 +722,7 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `surplusPct` | 120 | Attacker's value as a percentage of the defender's |
 | `holdToWin` | 2 | Victory hexes the attacker needs in Assault |
 | `turnLimit` | 12 | Turns before a scenario is decided |
-| `swarm` | 0 | Vell swarms on (1) or off (0); the browser game plays 1 unless the URL says `swarms=off` |
+| `swarm` | 0 | Vell swarms on (1) or off (0); the browser game always plays 1 |
 | `swarmPool` | 1 | Tuning: with swarms on, 1 = swarm shots allowed; 0 = shared jam only |
 | `command` | 0 | Command Communication on (1) or off (0) |
 | `combat` | dice | Damage on the 1977 tables: `dice`, or `mean` (each column's average, rounded, with no stuns; for tests) |

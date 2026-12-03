@@ -112,7 +112,7 @@ const predict = (/** @type {number[]} */ b, /** @type {number[]} */ x) => b[0] +
 /** Each map's side-0 win rate and side-0-minus-side-1 features. */
 function measure(/** @type {any} */ d) {
   return d.maps.filter((/** @type {any} */ m) => !only || m.faction === only).map((/** @type {any} */ m) => {
-    const params = { ...paramsFor({ ...d.settings, you: m.faction, enemy: m.faction }, m.seed, { swarms: d.settings.swarms !== 'off' }), ...d.over };
+    const params = { ...paramsFor({ ...d.settings, you: m.faction, enemy: m.faction }, m.seed), ...d.over };
     // results from jitter.js: rebuild the jittered map, not the plain one
     const game = d.jitter != null ? jitteredGame(params, d.jitter, m.seed, !!d.flip).game : createGame(params);
     const f0 = features(game, 0), f1 = features(game, 1);

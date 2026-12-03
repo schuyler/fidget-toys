@@ -160,6 +160,10 @@ All on the browser settings (`paramsFor`: Meeting, command on, Lighter
 forces unless it says otherwise), 2 stages a turn, the 1977 dice, on the
 current terrain unless marked "towns" (the first version's).
 
+Entries that say "swarms off" were made with the `swarms=off` switch, which
+is gone (#232): swarms are always on now. Measurements after that change
+are swarms on, and to repeat an old swarms-off one, pass `p=swarm:0`.
+
 ### 1. Flying CPU against walking CPU
 
 The CPU with `fly: false` is the previous CPU as a walker on the new rules

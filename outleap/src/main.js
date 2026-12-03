@@ -570,10 +570,11 @@ function doJump() {
   if (landed >= 0) renderer.centerOn(landed, { ifOffscreen: true });
 }
 
+/** Cycles through every cell with something to do (visited or not), wrapping around. */
 function nextOpen() {
-  const left = todo();
-  if (!left.length) return;
-  select(left.find((c) => c > view.selected) ?? left[0]);
+  const open = openCells();
+  if (!open.length) return;
+  select(open.find((c) => c > view.selected) ?? open[0]);
 }
 
 // ------------------------------------------------------------------ panel
@@ -726,15 +727,15 @@ function refresh() {
   updateBar();
 }
 
-/** While something is open, Next is the highlighted button; once everything open has been handled
- *  or visited, Next greys out and End turn takes the highlight (and pulses). */
+/** Next works (and cycles) while anything could still have a move. It is the highlighted button while
+ *  something is unvisited (it doesn't pulse); once everything open has been handled or visited, End turn takes the
+ *  highlight (and pulses) and Next stays available, plain, for another lap. */
 function updateBar() {
   const endBtn = /** @type {HTMLButtonElement} */ ($('btn-end'));
   const nextBtn = /** @type {HTMLButtonElement} */ ($('btn-next'));
   const none = endBtn.disabled || todo().length === 0;
-  nextBtn.disabled = none;
+  nextBtn.disabled = endBtn.disabled || openCells().length === 0;
   nextBtn.classList.toggle('primary', !none);
-  nextBtn.classList.toggle('pulse', !none);
   endBtn.classList.toggle('primary', none);
   endBtn.classList.toggle('pulse', !endBtn.disabled && none);
 }

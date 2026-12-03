@@ -126,18 +126,25 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.close();
   }
 
-  // Next: visits everything open, then greys out while End turn pulses
+  // Next: visits everything open, then End turn pulses while Next stays available and wraps around
   {
     const p = await open({ width: 800, height: 700 });
     check(!(await p.isDisabled('#btn-next')), 'Next is enabled at the start of the turn');
     check(await p.evaluate(() => document.querySelector('#btn-next').classList.contains('primary') && !document.querySelector('#btn-end').classList.contains('primary')), 'Next is highlighted and End turn is not while moves remain');
     const seen = new Set();
-    for (let i = 0; i < 30 && !(await p.isDisabled('#btn-next')); i++) {
+    const plain = () => p.evaluate(() => !document.querySelector('#btn-next').classList.contains('primary'));
+    const order = [];
+    for (let i = 0; i < 30 && !(await plain()); i++) {
       await p.click('#btn-next');
       await p.waitForTimeout(50);
-      seen.add(await p.evaluate(() => window.outleapDebug.view.selected));
+      const c = await p.evaluate(() => window.outleapDebug.view.selected);
+      seen.add(c);
+      order.push(c);
     }
-    check(seen.size >= 1 && await p.isDisabled('#btn-next'), `Next greys out after visiting everything (${seen.size} cells)`);
+    check(seen.size >= 1 && await plain() && !(await p.isDisabled('#btn-next')), `Next loses the highlight but stays enabled after visiting everything (${seen.size} cells)`);
+    // another lap: Next wraps back to the first cell it showed
+    for (let i = 0; i < seen.size; i++) { await p.click('#btn-next'); await p.waitForTimeout(50); }
+    check(await p.evaluate(() => window.outleapDebug.view.selected) === order[order.length - 1], 'Next cycles through the same cells again (wraps around)');
     check(await p.evaluate(() => document.querySelector('#btn-end').classList.contains('pulse')), 'End turn pulses when all is handled');
     check(await p.evaluate(() => document.querySelector('#btn-end').classList.contains('primary') && !document.querySelector('#btn-next').classList.contains('primary')), 'End turn is highlighted and Next is not when all is handled');
     await p.click('#btn-end');

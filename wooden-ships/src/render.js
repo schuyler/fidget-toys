@@ -1436,9 +1436,10 @@ export function createRenderer(canvas, assets) {
 
   /**
    * While you hold a fire button and the guns are rising: where that
-   * broadside would land if you let go now, against the enemy as she is now.
-   * A faint ring per gun, as wide as the spread, sliding out as the guns
-   * rise; and (unless ?arc=0) a dashed grey arc from the guns, drawn the same
+   * broadside would land if you let go now. The guns fire one ripple gap
+   * apart and each aims as it fires, so each gun's ring comes from where both
+   * ships will be by then if they hold their course. A faint ring per gun,
+   * as wide as the spread, sliding out as the guns rise; and (unless ?arc=0) a dashed grey arc from the guns, drawn the same
    * way as the balls, to show the shape they'll fly. Nothing during the level
    * window or while she's loading (her charge stays 0 until she's loaded);
    * past the window it fades in over AIM_FADE seconds.
@@ -1451,6 +1452,7 @@ export function createRenderer(canvas, assets) {
     const dt = p.timeScale / p.tickRate, per = p.muzzleSpeed / p.tickRate;
     const full = fullHold(p), level = levelTicks(p);
     const fade = Math.max(1, AIM_FADE * p.tickRate);
+    const gap = Math.max(1, Math.round(p.ripple * p.tickRate)); // ticks between guns, as the sim fires them
     for (let bi = 0; bi < ship.batteries.length; bi++) {
       const b = ship.batteries[bi];
       aimShown[bi] = 0;
@@ -1471,10 +1473,23 @@ export function createRenderer(canvas, assets) {
       /** @type {{x: number, y: number}[]} */
       const lands = [];
       for (let k = 0; k < n; k++) {
-        const a = aimGun(g, ship, bi, k);
+        // Gun k fires k ripple gaps after release (and a release fires on the
+        // next tick, after the ships move) and aims then, so aim it from where
+        // both ships will be by that time, each holding course (as the CPU's
+        // predictHits does). Everything is moved relative to this ship, so
+        // nothing breaks where the sea wraps round.
+        const ahead = (k * gap + 1) * dt;
+        const at = (/** @type {import('./sim.js').Ship} */ s) => ({
+          ...s,
+          x: ship.x + wrapDelta(s.x - ship.x, g.seaW) + s.vx * ahead,
+          y: ship.y + wrapDelta(s.y - ship.y, g.seaH) + s.vy * ahead,
+        });
+        const meThen = at(ship);
+        const then = { ...g, ships: g.ships.map((s) => (s === ship ? meThen : at(s))) };
+        const a = aimGun(then, meThen, bi, k);
         const x = a.x + (a.dx * per + ship.vx * dt) * life, y = a.y + (a.dy * per + ship.vy * dt) * life;
         lands.push({ x, y });
-        ax += a.x / n; ay += a.y / n;
+        ax += (a.x - ship.vx * ahead) / n; ay += (a.y - ship.vy * ahead) / n; // the arc starts from the guns as they are now
         lx += (a.x + wrapDelta(x - a.x, g.seaW)) / n; ly += (a.y + wrapDelta(y - a.y, g.seaH)) / n;
       }
       ctx.save();

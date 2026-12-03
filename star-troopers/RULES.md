@@ -295,10 +295,9 @@ game (#151, #232): there's no setting and no switch to turn them off.
   against its plain plan, and in the first stage a formation keeps one
   member's points back to jam for the others in the second.
 
-Measured with the CPU's swarm planner (DESIGN.md, Measurements 15 and
-17): swarms help the Vell a little against the Orrin, whose damage is
-fire, and cost them against the Terrans, whose damage is bombs, unless
-one member keeps its points to jam for the others in the second stage.
+Measured with the CPU's swarm planner (DESIGN.md, Measurements 23):
+swarms help the Vell against the Orrin by about 4 points (0 to 8), and
+make no measurable difference against the Terrans.
 
 ### Launched weapons
 
@@ -722,7 +721,7 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `surplusPct` | 120 | Attacker's value as a percentage of the defender's |
 | `holdToWin` | 2 | Victory hexes the attacker needs in Assault |
 | `turnLimit` | 12 | Turns before a scenario is decided |
-| `swarm` | 0 | Vell swarms on (1) or off (0); the browser game always plays 1 |
+| `swarm` | 1 | Vell swarms on (1) or off (0); the browser game always plays 1. Tuning only: `p=swarm:0` in the tools built on the browser settings (except `jitter.js`, `rotate.js` and `roster.js`, which take no `p=` and can't turn swarms off), `swarm=0` in `headless.js`, `forces.js` and `balance.js` |
 | `swarmPool` | 1 | Tuning: with swarms on, 1 = swarm shots allowed; 0 = shared jam only |
 | `command` | 0 | Command Communication on (1) or off (0) |
 | `combat` | dice | Damage on the 1977 tables: `dice`, or `mean` (each column's average, rounded, with no stuns; for tests) |
@@ -915,7 +914,8 @@ None of this is in the first version, but it's the plan.
       than the other two ratios predict, so no whole-number table is
       even all round. The best found are 6 Orrin / 8 Terrans / 8 Vell
       (53, 70 and 55: Orrin over Terrans, Vell over Terrans, Orrin over
-      Vell) and 4 / 6 / 6 (38, 68, 54), over 300 games a pairing.
+      Vell) and 4 / 6 / 6 (38, 68, 54), over 300 games a pairing, swarms
+      off, under earlier rules and CPU (DESIGN.md, Measurements 23).
     - The 1977 tables are now the only rules.
   - **The forces, with the Vell starting in the air** (DESIGN.md,
     Measurements 12). After CPU work and a review of the opening race,

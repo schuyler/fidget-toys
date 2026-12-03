@@ -564,7 +564,7 @@ function renderPopover() {
     // what the move, shot, bomb and the other stance leave over: with nothing, Dodge and Watch have nothing to do
     const rest = (/** @type {'dodge'|'overwatch'} */ k) => plot.free(game, u, { ...d, [k]: 0 });
     const bombing = (d.launch ?? 0) > 0;
-    const holding = drafts.has(u.id) && plot.empty(u, d) && d.target < 0; // for the Hold button (label awaiting approval)
+    const holding = drafts.has(u.id) && plot.empty(u, d) && d.target < 0;
     html = `<h3>${unitName(u)} ${tpPills(u, d, free)}</h3>
       <div class="acts">
         ${iconButton({ height: changed ? (u.air ? '1' : '0') : (u.air ? '0' : '1') }, u.air ? 'land' : 'takeoff', u.air ? 'Land' : 'Take off', { on: changed, off: !canChange })}
@@ -572,6 +572,7 @@ function renderPopover() {
         ${iconButton({ stance: 'dodge' }, 'jam', 'Jam', { on: d.dodge > 0, off: plot.inShot(d) || (!d.dodge && rest('dodge') <= 0), count: d.dodge })}
         ${iconButton({ stance: 'overwatch' }, 'watch', 'Overwatch', { on: d.overwatch > 0, off: !d.overwatch && rest('overwatch') <= 0, count: d.overwatch })}
         ${iconButton({ act: 'bomb' }, 'bomb', bombing ? 'Re-aim bomb' : 'Bomb…', { on: bombing, off: !bombing && !plot.bombAt(game, u, d, u.cell), count: d.launch ?? 0 })}
+        ${iconButton({ act: 'hold' }, 'hold', 'Hold', { on: holding })}
         ${iconButton({ act: 'nomove' }, 'clear', 'Cancel orders', { off: !d.path.length && d.target < 0 && !plot.inShot(d) })}
       </div>`;
   } else if (pop.kind === 'fire') {

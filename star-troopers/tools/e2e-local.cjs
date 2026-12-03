@@ -50,7 +50,7 @@ async function dragSlider(p, key, value) {
   const dbg = (p) => p.evaluate(() => starTroopersDebug());
   /**
    * Commit as the player would: Next to each trooper still without orders,
-   * Jam (or Overwatch, in a swarm shot) from its popover, then Commit.
+   * Hold from its popover, then Commit.
    */
   const commitAll = async (p, touch = false) => {
     const press = (x, y) => (touch ? p.touchscreen.tap(x, y) : p.mouse.click(x, y));
@@ -62,8 +62,7 @@ async function dragSlider(p, key, value) {
       const [x, y] = await p.evaluate((c) => starTroopersCell(c), u.cell);
       await press(x, y);
       await p.waitForTimeout(40);
-      const btn = await p.$('#popover button[data-stance="dodge"]:not([disabled])') ?? await p.$('#popover button[data-stance="overwatch"]:not([disabled])');
-      if (btn) await (touch ? btn.tap() : btn.click());
+      await (touch ? p.tap('#popover button[data-act="hold"]') : p.click('#popover button[data-act="hold"]'));
       await p.waitForTimeout(40);
       await press(x, y); // close the popover
       await p.waitForTimeout(40);
@@ -771,6 +770,20 @@ async function dragSlider(p, key, value) {
       await p.mouse.click(ux, uy);
     }
     check((await dbg(p)).button === 'Next', 'one trooper without orders: still Next');
+    // Hold gives orders to do nothing; tapped again, it takes them away
+    await p.click('#btn-commit');
+    s = await dbg(p);
+    const last = s.units.find((u) => u.id === s.selected);
+    const [hx, hy] = await at(p, last.cell);
+    await p.mouse.click(hx, hy);
+    await p.click('#popover button[data-act="hold"]');
+    s = await dbg(p);
+    check(s.units.find((u) => u.id === last.id).done && s.button === 'Commit'
+      && !!(await p.$('#popover button[data-act="hold"][aria-pressed="true"]')), 'Hold counts as orders, and the button reads Commit');
+    await p.click('#popover button[data-act="hold"]');
+    s = await dbg(p);
+    check(!s.units.find((u) => u.id === last.id).done && s.button === 'Next', 'Hold again takes the orders away');
+    await p.mouse.click(hx, hy);
     await commitAll(p);
     await p.waitForFunction(() => starTroopersDebug().phase !== 'plot', null, { timeout: 3000 }).catch(() => {});
     check((await dbg(p)).phase !== 'plot', 'with orders for all, the button commits');

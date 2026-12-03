@@ -54,7 +54,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 
   /**
    * Commit as the player would: Next to each trooper still without orders,
-   * Jam (or Overwatch, in a swarm shot) from its popover, then Commit.
+   * Hold from its popover, then Commit.
    */
   const commit = async (p, touch = false) => {
     const press = (x, y) => (touch ? p.touchscreen.tap(x, y) : p.mouse.click(x, y));
@@ -66,8 +66,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
       const [x, y] = await p.evaluate((c) => starTroopersCell(c), u.cell);
       await press(x, y);
       await p.waitForTimeout(40);
-      const btn = await p.$('#popover button[data-stance="dodge"]:not([disabled])') ?? await p.$('#popover button[data-stance="overwatch"]:not([disabled])');
-      if (btn) await (touch ? btn.tap() : btn.click());
+      await (touch ? p.tap('#popover button[data-act="hold"]') : p.click('#popover button[data-act="hold"]'));
       await p.waitForTimeout(40);
       await press(x, y); // close the popover
       await p.waitForTimeout(40);

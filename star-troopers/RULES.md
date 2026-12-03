@@ -647,6 +647,11 @@ numbers are in DESIGN.md, Measurements 22.
   twice a turn on a phone is the other reason for one.
 - **A remainder is a handicap.** Rosters here leave at most 5 points
   unspent (2 for the Terrans at 100), and 7 Orrin leave 2 of 100.
+- **The roles favor the Terrans against the Orrin.** The prices make the
+  Terran rosters even with each other, but against 7 Orrin the best
+  Terran roster (with heavies and androids) won 57–65% and ten regulars
+  45%. A Terran who picks after seeing the Orrin squad has an edge the
+  Orrin don't.
 - **The CPU plays an android as a regular.** It doesn't value a hit that
   never heals, so the prices are partly a measure of that.
 - **Mixed Vell squads** (a few regulars with androids) played worse than

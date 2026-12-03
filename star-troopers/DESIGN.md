@@ -1680,6 +1680,18 @@ At 100 points with android 9 and heavy 20, 12 of 14 rosters landed at
 48–56%. Squads of 4 heavies in 6 (2R+4H, 1R+4H+1A) were weak, at 35–36%, and
 8R+1H and 6R+2H ran a little strong (55–56%). So heavy 21 and a cap.
 
+The committed prices (android 9, heavy 21), checked at both budgets: nothing
+flagged. At 100 points ten rosters averaged 47–54% (10R 50, the best
+7R+1H+1A at 54); at 60 seven averaged 44–56% (6R 56, 3R+1H+1A 55,
+1R+1H+3A 44). Four heavies no longer fit a budget of 100 with a regular
+beside them (4 × 21 = 84, plus a regular and a leader's share), and three
+don't fit 60. Against 7 Orrin at 100 (60 games a roster, ±6), the Terran
+rosters ran from 45% (10R) to 65% (7R+1H+1A), and the ones with two or three
+heavies and androids from 57 to 62%. So the prices make the Terran
+rosters even with each other, not with the Orrin: a Terran who picks a roster
+after seeing an Orrin squad has an edge the Orrin don't, about 10–20 points
+at the best roster.
+
 **The Vell android.** An all-regular Vell squad against Vell rosters with
 androids swapped in, at equal bodies (android priced like a regular, 12;
 8 bodies each; mean share): 8R 71, 7R+1A 69, 6R+2A 58, 5R+3A 55, 4R+4A 46,
@@ -1704,6 +1716,10 @@ forces table says.
 - A cap on squad size, for plotting on a phone and because bodies are worth
   so much (a roster of 13 troopers appeared at android 7).
 - Whether leaders should cost something.
+- The Terrans' roles beat the Orrin's regulars by 10–20 points at the best
+  roster. Either offer the Orrin their heavy (24 from the ruler, never
+  round-robined), or price the Terran roles from the Orrin matchup, or
+  accept it as the Terrans' reward for choosing.
 - The CPU doesn't know an android never heals. These prices are partly a
   measure of that, and need checking against human play.
 - The ruler (`heavy.js role=`) stays for finding where a role falls on a

@@ -372,6 +372,23 @@ many in side 0's and side 1's squads, for measuring (`tools/heavy.js`).
   anyway.
 - Otherwise it's a trooper of its faction: same pool and Recovery.
 
+### Androids (parameter, off by default)
+
+After the original's rule 22. Not in the browser game: `android0` and
+`android1` put that many in side 0's and side 1's squads, for measuring
+(`tools/heavy.js role=android`).
+
+- An android has its faction's pool and Aim, and **Recovery 0**
+  (`androidRecovery`): every hit sticks. Otherwise it plays as a regular
+  trooper.
+- It is never a leader (rule 22.13) and never a heavy-weapons trooper, and
+  a Vell android never swarms (rule 22.14). A Vell android is still always
+  in command, like the rest of its faction **(open)**.
+- Each faction gives up a different amount: the Terrans lose their
+  Recovery 3, the Orrin one point, the Vell two and the swarm. What an
+  android is worth, in regular troopers, is measured per faction in
+  DESIGN.md **(open)**.
+
 ### Preview
 
 When you plot a shot, the game shows the damage it would deal on average
@@ -638,6 +655,8 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `airHold` | 0 | Tuning: who takes and holds a victory hex flying over it: 0 nobody, 1 any flyer, 2 the Vell only (no help to the Vell: DESIGN.md, Measurements 9) |
 | `airHalfTurn` | 0 | Tuning: 1 = a Terran or Orrin that spent any of a game-turn's first stage in the air jams at half strength in the second too (rule 8.23 read per game-turn; the Vell keep the per-stage rule, 23.2). No effect on balance with the current CPU (DESIGN.md, Measurements 13) |
 | `heavy0`, `heavy1` | 0, 0 | Heavy-weapons troopers in side 0's and side 1's squads (Terrans and Orrin only; see Heavy weapons) |
+| `android0`, `android1` | 0, 0 | Androids in side 0's and side 1's squads, any faction: the faction's pool and Aim, no Recovery, never leaders or heavy weapons, never in a swarm (see Androids) |
+| `androidRecovery` | 0 | Tuning: an android's Recovery (the original's self-repairing androids: 1) |
 | `seed` | random | Same seed and same orders = same game |
 
 ## Later
@@ -964,7 +983,8 @@ None of this is in the first version, but it's the plan.
     Overwatch is the only fire during movement, and a hit pins.
   - Heavy-weapons troopers only as a parameter, off by default, and
     without bombs instead of without Restricted Fire (see Heavy
-    weapons). No androids or support platforms.
+    weapons). Androids only as a parameter (see Androids). No support
+    platforms.
   - Victory hexes held at a deadline, instead of the original's
     victory points for casualties inflicted.
   - Orbital support, when it arrives, belongs to the attacker's role

@@ -173,9 +173,8 @@ There's no tech tree and no prerequisites. Relics give no tech bonus.
 - The two civs also get names, drawn from the game's seed (`src/names.js`):
   Terrans, Orrin and Vell, the *StarSoldier* peoples that Star Troopers
   plays, the Cepheids, Rigelians and Wezeni from *Outreach*'s scenarios, and
-  the Wanderers and RxPexy, and the Pan-Sentient League and Union of
-  Sentients, from the League's later history (*Beyond 3000*), and Zoyem-A’harg, which
-  is the owner's own. They change no rule.
+  the Wanderers and RxPexy from the League's later history (*Beyond 3000*),
+  and Zoyem-A’harg, which is the owner's own. They change no rule.
 
 ## The core
 

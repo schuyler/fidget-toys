@@ -488,7 +488,7 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
   cheapest, the one that spends the least time in enemy view. Sending a
   trooper on the ground somewhere only flying reaches makes it take off.
   Tap the destination again to cancel the move (the height it ends at
-  stays as it was), or Cancel move in the trooper's popover to cancel
+  stays as it was), or Cancel orders in the trooper's popover to cancel
   the move and the shot together. Troopers aren't
   dragged: a press that moves scrolls the map wherever it starts. A finger
   can wander about 14 px before a press becomes a scroll (8 px for a
@@ -521,7 +521,7 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
     has; more points beat range and jam), the chance it lands, Re-aim,
     Cancel bomb and Done, and the blast is shaded on the board. With a
     bomb plotted, the trooper's Bomb button opens the bomb popover.
-  - Cancel move: takes out the move and the shot (out of a swarm shot
+  - Cancel orders: takes out the move and the shot (out of a swarm shot
     as Cancel shot does), leaving the height, jam, overwatch and bomb.
 - **Swarm shots:** each Vell is its own counter, and shares its jam
   with any swarm it's in without being told. To pool a shot, aim a Vell

@@ -325,7 +325,7 @@ async function dragSlider(p, key, value) {
                 cancelled = !(await dbg(p)).units.find((x) => x.id === u.id).done;
                 await p.mouse.click(best[0], best[1]);
                 await p.waitForTimeout(30);
-                // and so does Cancel move in its popover
+                // and so does Cancel orders in its popover
                 await p.mouse.click(here[0], here[1]);
                 await p.waitForTimeout(30);
                 const btn = await p.$('#popover button[data-act="nomove"]');
@@ -402,7 +402,7 @@ async function dragSlider(p, key, value) {
     check(selectedOk > 0, `tapping a chip selects its unit and shows its move range (${selectedOk})`);
     check(moved > 0, `tapping a shaded cell plots a move (${moved})`);
     check(cancelled, 'tapping the destination again cancels the move');
-    check(cancelledPop, 'Cancel move in the popover cancels the move, then is disabled');
+    check(cancelledPop, 'Cancel orders in the popover cancels the move, then is disabled');
     check(popovers > 0 && dodged > 0, `tapping the selected trooper opens its popover; its Dodge button plots orders (${popovers}, ${dodged})`);
     check(fired > 0, `tapping a visible enemy opens the fire popover (${fired})`);
     check(s.phase === 'over' && s.winner >= 0, `the game reaches a result (phase ${s.phase}, winner ${s.winner}, ${stages} stages)`);

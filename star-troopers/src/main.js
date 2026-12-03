@@ -571,7 +571,7 @@ function renderPopover() {
         ${iconButton({ stance: 'dodge' }, 'jam', 'Jam', { on: d.dodge > 0, off: plot.inShot(d) || (!d.dodge && rest('dodge') <= 0), count: d.dodge })}
         ${iconButton({ stance: 'overwatch' }, 'watch', 'Overwatch', { on: d.overwatch > 0, off: !d.overwatch && rest('overwatch') <= 0, count: d.overwatch })}
         ${iconButton({ act: 'bomb' }, 'bomb', bombing ? 'Re-aim bomb' : 'Bomb…', { on: bombing, off: !bombing && !plot.bombAt(game, u, d, u.cell), count: d.launch ?? 0 })}
-        ${iconButton({ act: 'nomove' }, 'clear', 'Cancel move', { off: !d.path.length && d.target < 0 && !plot.inShot(d) })}
+        ${iconButton({ act: 'nomove' }, 'clear', 'Cancel orders', { off: !d.path.length && d.target < 0 && !plot.inShot(d) })}
       </div>`;
   } else if (pop.kind === 'fire') {
     const target = pop.target;

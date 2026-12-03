@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createGame, resolveTurn, checkOrder, squadSizes, los, preview, stateHash, idle, spendable, blastCells,
   fireLoss, meanFireShock, blastLoss, landChance, defenceOf, FIRE_CRT, LW_CRT, inCommand, canShare, swarmsOf, blastCM,
-  cellAt, startRow, VICTORY_BAND, VICTORY_SPACING, CLEAR, BROKEN, FOREST, MOUNTAIN, URBAN, LAKE, DRAW, DEFAULTS,
+  cellAt, startRow, VICTORY_BAND, VICTORY_SPACING, CLEAR, BROKEN, FOREST, MOUNTAIN, URBAN, LAKE, CRATER, DRAW, DEFAULTS,
   pathCost, moveCost, flyCost, halfDodge, dodgeValue, coverValue, TERRAIN_MIX, TERRAIN_NAMES, orderMoveCost, fireAim,
 } from '../src/sim.js';
 import { createGrid, reflect, axialToIndex, linePairs, rowOf, hexDist } from '../src/hex.js';
@@ -496,6 +496,47 @@ test('bombs go off after movement, so a target that moves away escapes', () => {
   const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }]);
   resolveTurn(game, orders(game, { 0: { launch: 5, launchAt: C(6, 9) }, 1: { path: [C(6, 8), C(6, 7), C(6, 6)] } }));
   assert.equal(game.troopers[1].shock, 0);
+});
+
+test('craters (off by default): a bomb leaves one on clear, broken and forest ground, but not on mountain, town or lake', () => {
+  const bomb = (at, terrain, params = {}) => {
+    const game = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: at }], { terrain: terrain ? [[at, terrain]] : [] }, params);
+    const ev = resolveTurn(game, orders(game, { 0: { launch: 5, launchAt: at } }));
+    return { game, ev, at };
+  };
+  const off = bomb(C(6, 9), CLEAR);
+  assert.equal(off.game.terrain[off.at], CLEAR);
+  assert.deepEqual(off.ev.craters, []);
+  for (const t of [CLEAR, BROKEN, FOREST]) {
+    const { game, ev, at } = bomb(C(6, 9), t, { craters: 1 });
+    assert.equal(game.terrain[at], CRATER, TERRAIN_NAMES[t]);
+    assert.deepEqual(ev.craters, [at]);
+  }
+  for (const t of [MOUNTAIN, URBAN, LAKE]) {
+    const { game, ev, at } = bomb(C(6, 9), t, { craters: 1 });
+    assert.equal(game.terrain[at], t, TERRAIN_NAMES[t]);
+    assert.deepEqual(ev.craters, []);
+  }
+});
+
+test('a crater has a lake\'s terrain values, and the hit that makes it is worked out on the old ground', () => {
+  const { game, at } = (() => {
+    const g = board([{ side: 0, cell: C(2, 9) }, { side: 1, cell: C(6, 9) }], {}, { craters: 1 });
+    resolveTurn(g, orders(g, { 0: { launch: 5, launchAt: C(6, 9) } }));
+    return { game: g, at: C(6, 9) };
+  })();
+  assert.equal(game.troopers[1].shock, 8);                       // 30 to 1 on clear ground, as with no craters
+  assert.equal(coverValue(game, at), 2);                         // now 2 on the ground
+  assert.equal(coverValue(game, at, true), 1);                   // and 1 flying
+  assert.equal(pathCost(game, C(5, 9), [at]), 2);                // walking in costs 2
+  assert.ok(los(game, C(2, 9), C(9, 9)));                        // and it doesn't block sight
+});
+
+test('a bomb on a crater leaves it, one crater however many bombs land there', () => {
+  const game = board([{ side: 0, cell: C(2, 9) }, { side: 0, cell: C(2, 10) }, { side: 1, cell: C(6, 9) }], {}, { craters: 1 });
+  const ev = resolveTurn(game, orders(game, { 0: { launch: 5, launchAt: C(6, 9) }, 1: { launch: 5, launchAt: C(6, 9) } }));
+  assert.equal(ev.launches.length, 2);
+  assert.deepEqual(ev.craters, [C(6, 9)]);
 });
 
 test('launch orders are checked, and a blast counts as being hit (no recovery)', () => {

@@ -165,7 +165,7 @@ const SCENES = {
   },
   /**
    * Bomb craters (the craters parameter): a clear, a forest and a broken hex as they are, then each
-   * turned to a crater, plain and with the ground round it scorched. Cropped round the hex.
+   * turned to a crater. Cropped round the hex.
    */
   craters: (world, flip) => {
     const { R, g, scene, grab, frames } = setup(world, flip);
@@ -191,13 +191,9 @@ const SCENES = {
     };
     shoot('as is');
     for (const [, c] of cells) g.terrain[c] = sim.CRATER;
-    for (const style of ['plain', 'scorch', 'light', 'speckle']) {
-      backdrop.setCraterStyle(style);
-      R.setGame(g, flip);
-      R.layout({ top: 0, bottom: 0 });
-      shoot('crater, ' + style);
-    }
-    backdrop.setCraterStyle('plain');
+    R.setGame(g, flip);
+    R.layout({ top: 0, bottom: 0 });
+    shoot('crater');
     return frames;
   },
   /** The victory sites unowned, held by side 0 and by side 1, through the beacon's four frames. */

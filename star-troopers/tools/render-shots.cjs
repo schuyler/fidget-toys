@@ -196,6 +196,15 @@ const SCENES = {
     shoot('crater');
     return frames;
   },
+  /** The whole board with both squads on it, as the opening shows it. */
+  board: (world, flip) => {
+    const { R, g, piece, scene, grab, frames } = setup(world, flip);
+    R.overview();
+    const ps = g.troopers.map((t) => piece(t.cell, { id: t.id, side: t.side, faction: t.faction, pool: t.pool, leader: t.leader, air: t.air ? 1 : 0 }));
+    R.draw(scene({ pieces: ps }), 10000);
+    grab('the whole board');
+    return frames;
+  },
   /** The victory sites unowned, held by side 0 and by side 1, through the beacon's four frames. */
   beacons: (world, flip) => {
     const { R, g, scene, grab, frames } = setup(world, flip);

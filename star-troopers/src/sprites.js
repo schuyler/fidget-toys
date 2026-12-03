@@ -256,7 +256,7 @@ export const WORLDS = /** @type {Record<string, Record<string, string>>} */ ({
 WORLDS.earth = {
   ...WORLDS.dusk,
   out: '#0a1208', bg: '#070b06',
-  g1: '#2f4a26', g2: '#3f5e30', g3: '#5a7d42', g4: '#8aae62', gs: '#365428',
+  g1: '#2f4a26', g2: '#3f5e30', g3: '#5a7d42', g4: '#8aae62', gs: '#3b592c',
   f1: '#0a2420', f2: '#0f3a30', f3: '#17543f', f4: '#2a7a52', f5: '#c8f08a',
   b1: '#3e3024', b2: '#5e4a34', b3: '#8a7250', b4: '#b49a72',
   m1: '#38342c', m2: '#5c574c', m3: '#8c8576', m4: '#c8c2b0',

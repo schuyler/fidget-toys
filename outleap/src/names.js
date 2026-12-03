@@ -14,10 +14,10 @@ export const CIV_NAMES = ['Terrans', 'Orrin', 'Vell', 'Cepheids', 'Rigelians', '
 /** Each name as an adjective or for one of them ("Cepheid Homeworld"). Wezen is
  * inferred: Outreach spells the people both Wezens and Wezeni. RxPexy is its
  * own adjective in "Beyond 3000" ("RxPexy territory"). The polities shorten:
- * "Union Settlement", "Pan-Sentient System". */
+ * "Union Settlement", "PSL System" (Pan-Sentient League). */
 export const SINGULAR = /** @type {Record<string, string>} */ ({
   Terrans: 'Terran', Orrin: 'Orrin', Vell: 'Vell', Cepheids: 'Cepheid', Rigelians: 'Rigelian', Wezeni: 'Wezen', Wanderers: 'Wanderer', RxPexy: 'RxPexy',
-  'Pan-Sentient League': 'Pan-Sentient', 'Union of Sentients': 'Union',
+  'Pan-Sentient League': 'PSL', 'Union of Sentients': 'Union',
   'Zoyem-A’harg': 'Zoyem-A’harg',
 });
 

@@ -191,7 +191,7 @@ const SCENES = {
     };
     shoot('as is');
     for (const [, c] of cells) g.terrain[c] = sim.CRATER;
-    for (const style of ['plain', 'scorch']) {
+    for (const style of ['plain', 'scorch', 'light', 'speckle']) {
       backdrop.setCraterStyle(style);
       R.setGame(g, flip);
       R.layout({ top: 0, bottom: 0 });

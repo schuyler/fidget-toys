@@ -17,7 +17,13 @@ import { SPRITES, DARKER, FEATURES } from './sprites.js';
 
 /** The large crater sprites, picked 45 : 35 : 20 (the moon's list in FEATURES is the same). */
 const CRATER_SPRITES = ['bigcr1', 'bigcr2', 'bigcr3'];
-/** Temporary, for comparing looks: 'plain', or 'scorch' (a bomb's crater darkens the ground round it). */
+/**
+ * Temporary, for comparing looks: how a bomb's crater darkens the ground round it. Radii in pixels (across, down)
+ * and how the darkening is laid: solid, every other pixel, or scattered and thinning toward the edge.
+ * @type {Record<string, [number, number, 'solid'|'checker'|'speckle']>}
+ */
+const SCORCH = { scorch: [17, 10, 'solid'], light: [13, 8, 'checker'], speckle: [14, 9, 'speckle'] };
+/** Temporary: 'plain', or a key of SCORCH. */
 let craterStyle = 'plain';
 export function setCraterStyle(/** @type {string} */ style) { craterStyle = style; }
 
@@ -170,12 +176,18 @@ export function backdropKeys(game, L, world) {
   const order = /** @type {number[]} */ ([]);
   for (let i = 0; i < N; i++) if (T[i] === CRATER || (feat.craters && T[i] === BROKEN)) order.push(i);
   order.sort((a, b) => hash(a, 300) - hash(b, 300));
-  if (craterStyle === 'scorch') for (const i of order) { // a bomb's crater: the ground round it darkened, as under a building
+  const scorch = SCORCH[craterStyle];
+  if (scorch) for (const i of order) { // a bomb's crater: the ground round it darkened, as under a building
     if (T[i] !== CRATER) continue;
-    for (let dy = -10; dy <= 10; dy++) for (let dx = -17; dx <= 17; dx++) {
-      if ((dx * dx) / 289 + (dy * dy) / 100 > 1) continue;
-      const p = (L.cy[i] + dy) * W + L.cx[i] + dx, k = buf[p];
-      if (k && k[0] === 'g' && DARKER[k]) buf[p] = DARKER[k];
+    const [rx, ry, mode] = scorch;
+    for (let dy = -ry; dy <= ry; dy++) for (let dx = -rx; dx <= rx; dx++) {
+      const d2 = (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry);
+      if (d2 > 1) continue;
+      const x = L.cx[i] + dx, y = L.cy[i] + dy, p = y * W + x, k = buf[p];
+      if (!k || k[0] !== 'g' || !DARKER[k]) continue;
+      if (mode === 'checker' && ((x + y) & 1) !== 0) continue; // every other pixel
+      if (mode === 'speckle' && hash(p, 305) >= 0.75 * (1 - d2)) continue; // thinning out toward the edge
+      buf[p] = DARKER[k];
     }
   }
   for (const i of order) {

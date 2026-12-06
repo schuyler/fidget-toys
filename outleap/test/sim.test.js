@@ -1146,7 +1146,7 @@ test('the CPU only uses neutrals it has found', () => {
 });
 
 test('the preview splits into on target, scattered and lost, adding up to 100', () => {
-  const a = at(createGame(), 0, 6);
+  const a = at(FULL, 0, 6);
   const game = board({ towns: [[a, 0, 3]], stacks: [[a, 0, 4]] });
   // a one-hex hop always lands
   assert.deepEqual(outcomeOdds(preview(game, a, at(game, 1, 6))), { land: 100, scatter: 0, lost: 0 });

@@ -4,7 +4,9 @@ Designs that have been talked about but not built. Some come from
 playtests, some from working on the code. None of them is a rule until it
 moves into [RULES.md](RULES.md). Bigger plans for the game (a campaign,
 boarding, running aground) are in RULES.md's last
-sections; this file is for the smaller interface and gameplay ideas.
+sections; this file is for the smaller interface and gameplay ideas, and
+for designs worked out further than those sketches (share hits and
+boarding, below).
 
 ## The look: expressive, not technical
 
@@ -821,6 +823,140 @@ first step.
   rocks are a tactic or just scenery. So far, avoiding rocks only helps
   the CPU: one that avoids them beat one that doesn't 613 to 530 in
   1,200 games.
+
+## Share hits: a crowded deck loses more
+
+Now every hit kills 1 crew. The idea: a hit kills a share of her crew
+instead, `hitShare` (⅛), rounded up, so a ball into a full deck kills
+more than one into a thinned one. A ship of 24 loses 3 to her first hit;
+below 8 crew every hit kills 1, as now. She strikes after about 14 hits
+instead of 24.
+
+It does what the one-track crew rule was chosen for (a short-handed ship
+fights as well as a full one, so a lead can be overturned), and does it
+more strongly: in an even exchange of hits, the bigger crew loses more
+men than it kills, so a lead wears away at range. It also sets up
+boarding (below): a leader whose lead is wearing away has a reason to
+close and finish it.
+
+Why not also count hits on rigging and masts, the other half of real
+damage? Because damage that slows a ship or silences guns snowballs (see
+Notes in RULES.md). And ships of the period seldom sank: guns killed men,
+and a fight ended when one side struck or was boarded.
+
+How often the smaller crew wins at range, 200 hard-vs-hard games each
+(a scratch copy of `sim.js`, the crews set after `createGame`, which
+ship is short swapped every game, charged shots off):
+
+| A hit kills | 9 v 12 | 6 v 12 | 12 v 18 | 24 v 24: length, draws |
+|---|---|---|---|---|
+| 1 crew (now) | 30% | 9% | 11% | 71 s, 10% |
+| ⅛ of her crew, rounded up | 34% | 20% | 35% | 50 s, 6% |
+| ⅙ of her crew, rounded up | 34% | 26% | 35% | 46 s, 13% |
+
+Still to find out: the headless runs across every setting (islands,
+gusty wind, the Crew per gun presets), whether ⅛ is the right share, how
+the crew meters show a hit that takes 3, and whether the How to play card
+needs a line. **(open)**
+
+- **Guns she can man (tried, not recommended yet).** Fire only
+  min(4, crew ÷ 3) guns a broadside, so losses silence guns. Expected to
+  bring the snowball back and balance share hits; in CPU games it
+  didn't, and shrank leads further:
+
+  | Hits | Guns | 9 v 12 | 6 v 12 | 12 v 18 | 24 v 24: length, draws |
+  |---|---|---|---|---|---|
+  | 1 crew | manned | 36% | 12% | 20% | 79 s, 0% |
+  | ⅛ share | manned | 45% | 29% | 39% | 56 s, 1% |
+
+  Part of why: it cuts both ships once they're under 12 crew, and a
+  shorter broadside hit more often (9 v 12: the short-handed ship's hits
+  per ball went from 61% to 66%). Whether that's a shorter ripple
+  spreading the balls less or the CPU's aim suiting a shorter broadside
+  isn't known; if it's the CPU, people would see something else.
+  Splitting the crew between both broadsides (crew ÷ 6 a side) made
+  fights much longer (97 s at 24 v 24) and is out. It nearly ends draws
+  and is good history, so it's worth a second look once share hits are
+  settled. **(open)**
+
+## Boarding: the leader's finisher
+
+A worked-out version of the Boarding sketch in RULES.md
+(Embellishments), which had grappled crews wearing each other down
+second by second. This one is a frantic duel. It assumes share hits
+(above): with them, a ship that's ahead wants to board to finish the
+fight before her lead wears away, and a ship that's behind wants to keep
+the range open. That's also what boarding was for historically: guns
+thinned the enemy's crew, then boarders took the ship, as *Shannon* took
+*Chesapeake* in 1813, within about fifteen minutes of the first shot. A
+captured ship was prize money; a sunk one was nothing.
+
+- **Alongside.** Within `boardRange` (30 m) beam to beam, heading within
+  `boardAngle` (25°) of each other the same way, closing slower than
+  `boardClosing` (3 kts). While they are, a boarding button shows on both
+  screens and either player can press it. These numbers are guesses to
+  measure: first, how often CPUs end up alongside at all, and how long
+  it lasts. **(open: where the button goes; your thumb is on the wheel
+  just then)**
+- **Grappled.** The ships lock together, sails let fly, and drift as one
+  on windage. The sea still matters: the pair can drift onto a rock
+  (crew lost as usual, which can end it) or into a hulk. Balls already
+  in the air still land. The fire buttons don't work. The draw clock
+  stops.
+- **The duel.** Each round one sailor is drawn from each crew (seeded
+  RNG; which one is only for the art) and each player picks one of three
+  moves, each beating one other and losing to the third.
+  - The round ends as soon as both have picked, or after `duelTime`
+    (1 s). Frantic, not tactical: the limit is there to keep a boarding
+    short and to punish slowness.
+  - The winner keeps her sailor; the loser's dies (1 crew) and she draws
+    another.
+  - The same move from both: whoever picked first wins. Picks within
+    `duelTie` (0.1 s) are a true tie: nobody dies. **(open: the two
+    devices may run a tick or two apart online, which would tilt "first"
+    to one seat; `duelTie` keeps that from deciding a round)**
+  - Picking nothing in time loses the round. Neither picking is a true
+    tie.
+  - The result shows for `duelShow` (0.5 s).
+  - The move names are in-game text, still to be proposed. They must
+    read as a cycle at a glance: "lunge" and "thrust" are the same thing
+    in fencing.
+- **Cannon.** Under the moves, one button for the side facing the enemy.
+  It starts from that battery's reload at the moment of boarding (so
+  boarding a ship that's just fired pays) and reloads in the usual
+  `reload` (5 s). A shot is her broadside at point blank: one ball per
+  gun, every one hitting, each killing a share of the crew it lands in,
+  as at range.
+- **The end.** When one crew is gone she strikes and the game ends as
+  usual. Online, she stays as a hulk. No prize yet.
+- **The CPU** boards when it's ahead and alongside, and keeps the range
+  open when it's behind **(open: the exact rule)**. In the duel it waits
+  a short, varied time before picking: easy picks at random, hard reads
+  the player's habits and picks a little faster. Random picking can't
+  be beaten; people aren't random, so a CPU that learns their habits
+  wins more.
+- **Why it suits the leader.** A model of boarding (random picks, rounds
+  of about 1 s, both reloads at a random point when boarding starts),
+  against fighting on at range, with ⅛ share hits; how often the smaller
+  crew wins:
+
+  | | 9 v 12 | 6 v 12 | 12 v 18 |
+  |---|---|---|---|
+  | At range (CPU games) | 34% | 20% | 35% |
+  | Boarding | 37% | 15% | 11% |
+
+  The duel's one sailor a round favours the bigger crew, where share
+  hits at range don't. The boarding numbers jump about with the rounding
+  on four balls in a row; trust the direction more than the figures. A
+  boarding lasts about 5–8 s.
+- **If share hits don't go in.** With 1 crew a hit, every cannon rule
+  that kills a set number favours the bigger crew more in boarding than
+  at range (9 v 12: 30% at range, 14% boarding with guns she can man,
+  14% with a fixed 4, 26% with the duel alone), so boarding would be
+  something no one behind should try. A cannon that kills a third of the
+  enemy's crew, rounded up, matched or beat the range (30%, 12%, 22%) and
+  made boarding the trailing ship's gamble instead. That's the fallback
+  design. **(open)**
 
 ## Not decided
 

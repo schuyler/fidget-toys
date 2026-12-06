@@ -317,8 +317,7 @@ Getting upwind of your rival lets you steal their wind. **(open)**
     seconds back to 80% of her speed), but at 60% a glancing blow slides
     her past instead of leaving her grinding against it.
 - **Collision:** ships that touch bounce apart and lose most of their
-  speed (each keeps a fifth of her velocity, plus a push apart). Neither loses crew. Boarding comes
-  later (see Embellishments).
+  speed (each keeps a fifth of her velocity, plus a push apart). Neither loses crew.
 
 ## Winning
 
@@ -650,15 +649,6 @@ Each is a sketch, not a rule yet.
   its full range, so you can't trade broadsides with it. You have to
   run past it or come in from outside its arc. **(open: whether a
   silenced battery comes back after a while)**
-- **Boarding.** Ships that touch below a set closing speed grapple
-  instead of bouncing. They stay locked together, and neither can fire
-  into the other. Each second, both sides lose crew in proportion to
-  the other side's crew, until one side has none and strikes. Because
-  crew is also hit points, softening a ship with broadsides first and
-  then boarding comes naturally: you're judging when they're weak
-  enough to grapple. The winner takes the ship as a prize. Either ship
-  can cut free (a button) while the fight is still on. **(open: whether a third ship can fire into a
-  grappled pair, hitting both)**
 - **Running aground.** In the MVP, shallows only slow you and touching
   an island bounces you off. With grounding, a ship that enters a
   shallows tile faster than a set speed, or touches a beach, goes

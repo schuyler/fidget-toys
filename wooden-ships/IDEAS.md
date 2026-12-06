@@ -3,7 +3,7 @@
 Designs that have been talked about but not built. Some come from
 playtests, some from working on the code. None of them is a rule until it
 moves into [RULES.md](RULES.md). Bigger plans for the game (a campaign,
-boarding, running aground) are in RULES.md's last
+running aground) are in RULES.md's last
 sections; this file is for the smaller interface and gameplay ideas, and
 for designs worked out further than those sketches (share hits and
 boarding, below).
@@ -772,8 +772,8 @@ first step.
 - **Other collisions cost no crew** (fixed): islands and ships touching
   each other only cost way. The same formula could make ramming, or
   running onto a beach at speed, cost crew too. That's a rule change for
-  RULES.md first (and boarding, in Embellishments, wants slow contacts
-  between ships to stay harmless).
+  RULES.md first (and boarding, below, wants slow contacts between
+  ships to stay harmless).
 
 ### Obstacles
 
@@ -881,9 +881,7 @@ needs a line. **(open)**
 
 ## Boarding: the leader's finisher
 
-A worked-out version of the Boarding sketch in RULES.md
-(Embellishments), which had grappled crews wearing each other down
-second by second. This one is a frantic duel. It assumes share hits
+Nothing here is built. This is a frantic duel. It assumes share hits
 (above): with them, a ship that's ahead wants to board to finish the
 fight before her lead wears away, and a ship that's behind wants to keep
 the range open. That's also what boarding was for historically: guns
@@ -957,6 +955,17 @@ captured ship was prize money; a sunk one was nothing.
   enemy's crew, rounded up, matched or beat the range (30%, 12%, 22%) and
   made boarding the trailing ship's gamble instead. That's the fallback
   design. **(open)**
+- **The earlier sketch** (moved from RULES.md, Embellishments). Ships
+  that touch below a set closing speed grapple instead of bouncing. They
+  stay locked together, and neither can fire into the other. Each
+  second, both sides lose crew in proportion to the other side's crew,
+  until one side has none and strikes. Because crew is also hit points,
+  softening a ship with broadsides first and then boarding comes
+  naturally: you're judging when they're weak enough to grapple. The
+  winner takes the ship as a prize. Either ship can cut free (a button)
+  while the fight is still on. Two of its questions carry over to the
+  duel: whether either ship can cut free, and whether a third ship can
+  fire into a grappled pair, hitting both. **(open)**
 
 ## Not decided
 

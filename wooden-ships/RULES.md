@@ -186,11 +186,11 @@ Getting upwind of your rival lets you steal their wind. **(open)**
   An arc beside each button shows its reload.
 - **Charged shots.** The longer you hold a fire button, the farther that
   broadside flies.
-  - **Behind a flag for now.** The browser game has them only with
-    `?charge=1` in the URL, while the controls are reworked. Without it,
-    the page starts the game with `tapRange` = `gunRange`, and a fire
+  - **A setting, off by default.** Ranged shots (Off, On) in the
+    browser game turn them on, and the dashed arc with them
+    (`?arc=0` still hides the arc). Off, the page starts the game with `tapRange` = `gunRange`, and a fire
     button fires the moment it's pressed, flat to full range, as before
-    charged shots. Online, the host's URL decides and the start message
+    charged shots. Online, the host's setting decides and the start message
     carries it (`charged`), so both devices play the same rules. The
     sim's `DEFAULTS` still have them on, so the tests and the headless
     tool cover them; `tapRange=300` there gives the game players get.
@@ -379,7 +379,7 @@ You're blue, and you have the whole screen.
   wheel. The left button
   fires whichever broadside is facing your left right now. Each button
   shows a small arrow pointing the way its guns point.
-  - With `?charge=1` (see Charged shots; without it, pressing fires at
+  - With Ranged shots on (see Charged shots; off, pressing fires at
     once, and none of this sub-list applies): **hold to fire farther**; a tap (anything
     under a quarter of a second) is a level 150 m shot. Letting go fires the side you pressed, even if the
     buttons have swapped sides meanwhile, and even if your finger has
@@ -419,7 +419,7 @@ You're blue, and you have the whole screen.
 - On a keyboard: → (or D) is always starboard rudder (clockwise) and ←
   (or A) port, as on the wheel; Z (or Q) and X
   (or E) are the left and right buttons (held to fire farther, with
-  `?charge=1`).
+  Ranged shots on).
 - The camera keeps your own ship above the controls along the bottom.
 - **Reduce Motion.** With the system's Reduce Motion setting on (iOS,
   Android, macOS and Windows all have one), a hit or a hard rock strike
@@ -505,6 +505,7 @@ You're blue, and you have the whole screen.
 | Wind | Steady, Shifty (default), Gusty |
 | Wind shadow | Off, On |
 | Crew per gun | 2, 3 (default), 5 |
+| Ranged shots | Off (default), On |
 
 *Steady* never shifts. *Gusty* shifts twice as often, by up to 45° and
 6 kts.
@@ -670,8 +671,8 @@ Each is a sketch, not a rule yet.
   draw more water and ground on shallows a light ship can cross, which
   would give a small ship somewhere to run)**
 
-- **Charged shots** are built, behind `?charge=1` until the controls
-  are reworked: see Gunnery and Controls. Still to do from
+- **Charged shots** are built, as the Ranged shots setting (off by
+  default) until the controls are reworked: see Gunnery and Controls. Still to do from
   the sketch: the other player seeing your guns rise, as a cue to turn
   away (the sim knows, as a battery's `aiming`, but nothing shows on
   her screen yet), and chain shot carried to the rigging.

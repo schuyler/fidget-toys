@@ -26,15 +26,16 @@ const CHOICES = {
   wind: { steady: 'steady', shifty: 'shifty', gusty: 'gusty' },
   shadow: { off: false, on: true },
   crew: { '2': 2, '3': 3, '5': 5 },
+  ranged: { off: false, on: true },
 };
 const SETTINGS_KEY = 'wooden-ships-settings-v1';
-const defaultSettings = { mode: 'cpu-easy', islands: 'some', wind: 'shifty', shadow: 'on', crew: '3' };
+const defaultSettings = { mode: 'cpu-easy', islands: 'some', wind: 'shifty', shadow: 'on', crew: '3', ranged: 'off' };
 /** @param {any} raw */
 function sanitize(raw) {
   const out = { ...defaultSettings };
   if (!raw || typeof raw !== 'object') return out;
   if (CHOICES.mode.includes(raw.mode)) out.mode = raw.mode;
-  for (const k of /** @type {const} */ (['islands', 'wind', 'shadow', 'crew'])) {
+  for (const k of /** @type {const} */ (['islands', 'wind', 'shadow', 'crew', 'ranged'])) {
     if (typeof raw[k] === 'string' && raw[k] in CHOICES[k]) out[k] = raw[k];
   }
   return out;
@@ -50,13 +51,6 @@ const query = new URLSearchParams(location.search);
 let perf = null;
 if (query.has('perf')) import('../../shared/perf-panel.js').then((m) => { perf = m.createPerf(query); });
 const debug = query.has('debug');
-/**
- * ?charge=1: charged shots (hold a fire button to fire farther). Off, every
- * shot is a flat full-range one fired the moment the button is pressed.
- * Hidden while the controls are reworked. Online the host's page decides,
- * and the guest plays what the host sends.
- */
-const chargeFlag = query.get('charge') === '1';
 /** ?arc=0: no dashed arc from your guns to the splashdown marker while you charge (for a playtest without it). */
 const showArc = query.get('arc') !== '0';
 /** ?debug: state hash after each of the last 300 ticks, so browser tests can compare two devices at the same tick. */
@@ -106,7 +100,8 @@ const you = () => (net ? net.local : BLUE);
 /**
  * The game's settings, as createGame takes them. A network guest gets
  * exactly the host's, from the start message.
- * charged: charged shots on (?charge=1 on the host's page).
+ * charged: ranged shots on (the Ranged shots setting): hold a fire button to fire farther, with the arc. Off, every
+ * shot is a flat full-range one fired the moment the button is pressed.
  * @typedef {{ seed: number, islands: string, wind: string, shadow: boolean, crewPerGun: number, charged: boolean }} Deal
  */
 
@@ -118,7 +113,7 @@ function deal() {
     wind: settings.wind,
     shadow: CHOICES.shadow[/** @type {'on'|'off'} */ (settings.shadow)],
     crewPerGun: CHOICES.crew[/** @type {'2'|'3'|'5'} */ (settings.crew)],
-    charged: chargeFlag,
+    charged: CHOICES.ranged[/** @type {'on'|'off'} */ (settings.ranged)],
   };
 }
 
@@ -220,7 +215,7 @@ function issue(input) {
   else applyInput(game, you(), input);
 }
 
-/** Whether this game has charged shots (see ?charge=1): read from the game, so an online guest follows the host. */
+/** Whether this game has charged shots (the Ranged shots setting): read from the game, so an online guest follows the host. */
 const charging = () => game.params.tapRange < game.params.gunRange;
 
 /**
@@ -409,7 +404,7 @@ function frame(/** @type {number} */ now) {
     wheel: phase === 'menu' ? null : { turn: live ? r * WHEEL_LOCK : 0, held: !!wheelGrip },
     overlay: overlay(),
     timeScale: game.params.timeScale,
-    arc: showArc,
+    arc: showArc && charging(),
   });
   perf?.end(phase);
   placeOverSettings(now);

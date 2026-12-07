@@ -43,9 +43,6 @@ export const DEFAULT_SETTINGS = { you: 'terrans', enemy: 'orrin', cpu: 'easy', f
  * @typedef {{ mirrored: boolean }} Flags
  */
 
-/** @type {Flags} */
-export const FLAGS = { mirrored: false };
-
 /**
  * Flags from a URL's query (or anything with `get`).
  * @param {{ get(k: string): string | null }} query

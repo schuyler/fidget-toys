@@ -1902,7 +1902,7 @@ what follows is our own reading of the setting:
 
 ## After this
 
-**A better pool** (#185). The game deals 66 measured maps (23). Terrain
+**A better pool** (#185). The game deals 66 measured maps (24). Terrain
 grown at random over the whole field leans 13–19 points (8, 19, 20), no
 simple feature of a map predicts it, and a map's lean depends on the
 factions playing it; the pool still leans 4–13 on fresh games, mostly

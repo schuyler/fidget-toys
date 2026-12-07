@@ -16,6 +16,7 @@ import { poolSeed } from './pool.js';
 import { createOnline, STATUS_TEXT, ended } from '../../multiplayer/session.js';
 import { createSimultaneous, createClock, clockMs, STALL_GRACE_MS } from '../../multiplayer/turns.js';
 import { createNetPanel } from '../../multiplayer/netpanel.js';
+import { wireHome, escapeOpensMenu } from '../../shared/home.js';
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').Order} Order */
@@ -1464,6 +1465,8 @@ $('btn-menu').addEventListener('click', () => {
   pauseDialog.showModal();
 });
 $('pause-leave').addEventListener('click', () => { pauseDialog.close(); online.leave(); });
+wireHome(() => online.session?.close());
+escapeOpensMenu($('btn-menu'));
 $('pause-resume').addEventListener('click', () => pauseDialog.close());
 $('pause-new').addEventListener('click', () => { pauseDialog.close(); newGame(); });
 $('pause-settings').addEventListener('click', () => detour(pauseDialog, () => openSettings('cpu')));

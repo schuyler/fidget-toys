@@ -27,7 +27,7 @@ function el(tag, attrs = {}, text) {
 
 /**
  * @param {HTMLDialogElement} dialog  empty; the lobby owns its contents
- * @param {{ onJoin(code: string): void, onBack(): void }} o
+ * @param {{ onJoin(code: string): void, onBack(): void, onHome(): void }} o
  */
 export function createLobby(dialog, o) {
   dialog.addEventListener('cancel', (e) => { e.preventDefault(); o.onBack(); });
@@ -39,6 +39,12 @@ export function createLobby(dialog, o) {
   const back = () => {
     const b = el('button', { class: 'pill', 'data-lobby': 'back' }, 'Back');
     b.addEventListener('click', () => o.onBack());
+    return b;
+  };
+
+  const home = () => {
+    const b = el('button', { class: 'pill', 'data-lobby': 'home' }, 'Home');
+    b.addEventListener('click', () => o.onHome());
     return b;
   };
 
@@ -54,7 +60,7 @@ export function createLobby(dialog, o) {
         } catch { /* share sheet dismissed, or no clipboard (plain http) */ }
       });
       const pills = el('div', { class: 'pills' });
-      pills.append(share, back());
+      pills.append(share, back(), home());
       show([
         el('h1', {}, 'Your room'),
         el('p', { 'data-lobby': 'code', style: 'font-size: 44px; font-weight: 800; letter-spacing: 6px; margin: 0 0 8px' }, code),
@@ -80,7 +86,7 @@ export function createLobby(dialog, o) {
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
       join.addEventListener('click', submit);
       const pills = el('div', { class: 'pills' });
-      pills.append(join, back());
+      pills.append(join, back(), home());
       show([el('h1', {}, 'Join a game'), input, pills]);
       input.focus();
     },

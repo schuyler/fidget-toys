@@ -255,6 +255,7 @@ export function createOnline(o) {
   const lobby = createLobby(o.lobby, {
     onJoin(code) { lobby.close(); begin(code, 'guest'); },
     onBack: () => leave(true),
+    onHome: () => { leave(false); location.href = '../'; },
   });
 
   return {

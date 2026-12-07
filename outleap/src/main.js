@@ -14,6 +14,7 @@ import { PROTOCOL, checkDeal, checkAction } from './net.js';
 import { createOnline, STATUS_TEXT, ended } from '../../multiplayer/session.js';
 import { createAlternating, createClock, clockMs, CLOCK_CHOICES, STALL_GRACE_MS } from '../../multiplayer/turns.js';
 import { createNetPanel } from '../../multiplayer/netpanel.js';
+import { wireHome, escapeOpensMenu } from '../../shared/home.js';
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').GameEvent} GameEvent */
@@ -871,10 +872,15 @@ canvas.addEventListener('wheel', (e) => {
   renderer.zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015));
 }, { passive: false });
 
+// Escape deselects first; with nothing selected it opens the menu.
+escapeOpensMenu($('btn-menu'), () => {
+  if (view.selected < 0 && !view.preview) return true;
+  deselect();
+  return false;
+});
 window.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]')) return;
-  if (e.key === 'Escape') deselect();
-  else if (e.key === 'Enter' && view.preview) doJump();
+  if (e.key === 'Enter' && view.preview) doJump();
   else if (e.key === 'n') nextOpen();
 });
 
@@ -933,6 +939,7 @@ $('btn-menu').addEventListener('click', () => {
 });
 $('pause-leave').addEventListener('click', () => { dlg('pause').close(); online.leave(); });
 $('btn-leave').addEventListener('click', () => online.leave());
+wireHome(() => online.session?.close());
 $('pause-resume').addEventListener('click', () => dlg('pause').close());
 $('pause-new').addEventListener('click', () => { dlg('pause').close(); newGame(); });
 $('pause-settings').addEventListener('click', openSettings);

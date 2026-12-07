@@ -10,6 +10,7 @@
 import { createGame, tick, isOver, scramVerdict, byTheBook, TICK } from './shift.js';
 import { readouts, margin, DEFAULTS } from './sim.js';
 import { setSeg } from './seg7.js';
+import { wireHome } from '../../shared/home.js';
 
 const HOUR = 3600;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -572,7 +573,8 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'ArrowDown') moveRods(ROD_STEP);
   else if (k === 'ArrowLeft') movePressure(-0.5);
   else if (k === 'ArrowRight') movePressure(0.5);
-  else if (k === 'p' || k === 'P' || k === 'Escape') { if (running) pause(); else resume(); }
+  else if (k === 'p' || k === 'P') { if (running) pause(); else resume(); }
+  else if (k === 'Escape') openMenu();
   // AZ-5 from the keyboard, still two deliberate steps: Space lifts (or closes)
   // the cover, Enter presses the button, which arms ARM_DELAY ms after the cover
   // lifts. Held keys don't repeat. Taken here, before a
@@ -584,6 +586,21 @@ window.addEventListener('keydown', (e) => {
 }, { capture: true });
 
 $('btn-pause').addEventListener('click', () => (running ? pause() : resume()));
+
+// The menu (☰, or Escape) stops the reactor while it is open and resumes it on
+// closing, as How to play does. Escape inside it closes it, which resumes.
+const pauseDialog = /** @type {HTMLDialogElement} */ ($('pause'));
+let resumeAfterMenu = false;
+function openMenu() {
+  if (anyDialogOpen()) return;
+  resumeAfterMenu = running;
+  pause();
+  pauseDialog.showModal();
+}
+$('btn-menu').addEventListener('click', openMenu);
+$('pause-resume').addEventListener('click', () => pauseDialog.close());
+pauseDialog.addEventListener('close', () => { if (resumeAfterMenu && !anyDialogOpen()) resume(); resumeAfterMenu = false; });
+wireHome();
 const rules = /** @type {HTMLDialogElement} */ ($('rules'));
 // How to play is pages (as the other toys); it always opens on the first.
 const pages = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('#rules .page')]);
@@ -602,7 +619,10 @@ const openRules = () => { showPage(0); rules.showModal(); };
 let resumeAfterRules = false;
 $('btn-rules').addEventListener('click', () => { resumeAfterRules = running; pause(); openRules(); });
 $('start-rules').addEventListener('click', () => { resumeAfterRules = false; openRules(); });
-rules.addEventListener('close', () => { if (resumeAfterRules) resume(); });
+// From the menu, How to play and Settings open over it; the shift stays stopped
+// until the menu closes.
+$('pause-rules').addEventListener('click', () => { pauseDialog.close(); resumeAfterRules = resumeAfterMenu; resumeAfterMenu = false; openRules(); });
+rules.addEventListener('close', () => { if (resumeAfterRules) resume(); resumeAfterRules = false; });
 $('start-go').addEventListener('click', start);
 
 // Settings open over the start or end screen and take effect from the next
@@ -625,6 +645,8 @@ settingsForm.addEventListener('submit', (e) => {
   if (!started) newGame(seed);
 });
 $('start-settings').addEventListener('click', openSettings);
+$('pause-settings').addEventListener('click', () => { pauseDialog.close(); resumeAfterRules = resumeAfterMenu; resumeAfterMenu = false; openSettings(); });
+settingsDialog.addEventListener('close', () => { if (resumeAfterRules) resume(); resumeAfterRules = false; });
 $('end-settings').addEventListener('click', openSettings);
 $('end-same').addEventListener('click', () => { newGame(seed); start(); });
 $('end-new').addEventListener('click', () => { newGame(1 + Math.floor(Math.random() * 999999)); start(); });

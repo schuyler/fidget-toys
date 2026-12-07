@@ -14,6 +14,7 @@ const open = (p, id) => p.evaluate((i) => document.getElementById(i).open, id);
     { g: 'wooden-ships', start: '#start-new', menus: ['start', 'pause'] },
     { g: 'outleap', start: '#start-new', menus: ['start', 'pause'] },
     { g: 'star-troopers', start: '#start-new', menus: ['start', 'pause'] },
+    { g: 'rbmk', start: '#start-go', menus: ['start', 'pause'] },
   ];
   for (const { g, start, menus } of games) {
     const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 } });

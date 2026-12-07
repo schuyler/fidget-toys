@@ -11,7 +11,7 @@
 </head>
 <body>
   <header>
-    <a class="home" href="../" title="All toys">☰</a>
+    <button id="btn-menu" class="home" type="button" title="Menu" aria-label="Menu">☰</button>
     <h1>Prompt Critical</h1>
     <button id="btn-pause" type="button">Pause</button>
     <button id="btn-rules" type="button" aria-label="How to play"><span class="wide">How to play</span><span class="narrow">?</span></button>
@@ -131,6 +131,7 @@
     <menu>
       <button id="start-rules" type="button">How to play</button>
       <button id="start-settings" type="button">Settings</button>
+      <button type="button" data-home>Home</button>
       <button id="start-go" type="button" class="primary" autofocus>Start shift</button>
     </menu>
   </dialog>
@@ -216,12 +217,23 @@
     </form>
   </dialog>
 
+  <dialog id="pause" class="menu">
+    <h2>Paused</h2>
+    <menu>
+      <button id="pause-rules" type="button">How to play</button>
+      <button id="pause-settings" type="button">Settings</button>
+      <button type="button" data-home>Home</button>
+      <button id="pause-resume" type="button" class="primary" autofocus>Resume</button>
+    </menu>
+  </dialog>
+
   <dialog id="end" class="menu">
     <h2 id="end-title">Shift over</h2>
     <p id="end-why"></p>
     <dl id="end-stats"></dl>
     <menu>
       <button id="end-settings" type="button">Settings</button>
+      <button type="button" data-home>Home</button>
       <button id="end-same" type="button">Same shift again</button>
       <button id="end-new" type="button" class="primary">New shift</button>
     </menu>

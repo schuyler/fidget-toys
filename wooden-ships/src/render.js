@@ -1078,8 +1078,9 @@ export function createRenderer(canvas, assets) {
     viewHeading += d * (1 - Math.exp(-dt * UP_EASE));
     viewHeading -= Math.round(viewHeading / (2 * Math.PI)) * 2 * Math.PI;
     turn = -Math.PI / 2 - viewHeading;
-    // How far below the middle of the screen she sits (screen pixels).
-    const below = Math.max(0.1, Math.min(0.3, (controlsTop() - 50) / ch - 0.5)) * ch;
+    // How far below the middle of the screen she sits (screen pixels): a tenth
+    // of the height, which clears the controls on any screen.
+    const below = 0.1 * ch;
     camX = me.x + Math.cos(viewHeading) * below / scale;
     camY = me.y + Math.sin(viewHeading) * below / scale;
     camReady = true;

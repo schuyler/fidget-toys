@@ -1,5 +1,5 @@
 // Plays an online Wooden Ships game between two tabs and checks that both
-// devices compute the same game: each steers and fires only its own ship (a held, charged shot too, with ?charge=1 on the host only),
+// devices compute the same game: each steers and fires only its own ship (a held, charged shot too, with Ranged shots on for the host only),
 // a pause on one makes the other wait, and the state hashes match.
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1)
@@ -33,8 +33,9 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   }
   const room = 'W' + Math.floor(Math.random() * 1000);
   const q = `&debug&relay=${encodeURIComponent(RELAY)}`;
-  // Charged shots are on only in the host's URL: the guest plays what the host deals.
-  await host.goto(`${BASE}?room=${room}&host${q}&delay=5&charge=1`);
+  // Ranged shots are on only in the host's settings: the guest plays what the host deals.
+  await ctxA.addInitScript(() => { if (location.search.includes('host')) localStorage.setItem('wooden-ships-settings-v1', JSON.stringify({ ranged: 'on' })); });
+  await host.goto(`${BASE}?room=${room}&host${q}&delay=5`);
   await host.waitForFunction(() => typeof woodenShipsDebug === 'function');
   await guest.goto(`${BASE}?room=${room}${q}`);
   const dbg = (p) => p.evaluate(() => woodenShipsDebug());

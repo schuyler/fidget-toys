@@ -9,6 +9,12 @@
 // deals (picks the seed and settings) and sends them in `start`; after that
 // the game's own messages travel wrapped as { k: 'g', g: gameNo, m }.
 //
+// Rematches: either seat asks ({ k: 'rematch', g }); the other accepts (the
+// guest with { k: 'rematch-yes', g }, the host by asking back, which is
+// just starting it) or declines ({ k: 'rematch-no', g }). Both asking at
+// once counts as agreeing. The host still deals, so start() and the game
+// number stay the authority; `onRematch('agreed')` tells the host to deal.
+//
 // createSession does no DOM work and takes its transport from the caller,
 // so it runs under node:test. createOnline (below) adds the lobby dialog
 // and picks the transport from the page's ?relay=.
@@ -22,6 +28,13 @@ import { createLobby, hostCode, cleanCode } from './lobby.js';
 /**
  * @typedef {'lobby'|'playing'|'version'|'desync'|'left'|'full'|'unreachable'|'lost'} Status
  */
+
+/**
+ * What changed about a rematch: the other player asked, they declined, or both
+ * want one (host only: deal it with start()).
+ * @typedef {'asked'|'declined'|'agreed'} RematchEvent
+ */
+/** Where a rematch stands for this device: nothing asked, this device asked (or accepted) and waits, or the other asked. @typedef {'none'|'asked'|'asking'} RematchState */
 
 /** How long a guest waits before being told no one is hosting that code (it keeps waiting). */
 export const NO_HOST_MS = 5000;
@@ -54,6 +67,7 @@ export const ended = (s) => s !== 'lobby' && s !== 'playing';
  *   onStart: (deal: Deal, gameNo: number) => void,
  *   onMessage: (msg: any) => void,
  *   onStatus?: (status: Status) => void,
+ *   onRematch?: (event: RematchEvent) => void,
  *   now?: () => number,
  * }} o
  */
@@ -65,6 +79,8 @@ export function createSession(o) {
   let status = 'lobby';
   let gameNo = 0;
   let closed = false;
+  /** @type {RematchState} */
+  let rematch = 'none';
   const joinedAt = now();
   /** @type {ReturnType<typeof setTimeout> | null} */
   let helloTimer = null;
@@ -95,14 +111,33 @@ export function createSession(o) {
       gameNo = msg.g;
       stopHello();
       status = 'playing';
+      rematch = 'none';
       o.onStatus?.('playing');
       o.onStart(deal, gameNo);
+    } else if (msg.k === 'rematch' && msg.g === gameNo && status === 'playing') {
+      if (rematch === 'asked') {
+        // Both asked at once: that is agreement.
+        if (role === 'host') agree(); else transport.send({ k: 'rematch-yes', g: gameNo });
+      } else if (rematch === 'none') {
+        rematch = 'asking';
+        o.onRematch?.('asked');
+      }
+    } else if (msg.k === 'rematch-yes' && msg.g === gameNo && status === 'playing') {
+      if (role === 'host' && rematch === 'asked') agree();
+    } else if (msg.k === 'rematch-no' && msg.g === gameNo && status === 'playing') {
+      if (rematch === 'asked') { rematch = 'none'; o.onRematch?.('declined'); }
     } else if (msg.k === 'desync' && msg.g === gameNo && status === 'playing') {
       setStatus('desync'); // the other device found the games differ, and has stopped
     } else if (msg.k === 'g' && msg.g === gameNo && status === 'playing') {
       o.onMessage(msg.m);
     }
   });
+
+  /** Host: both seats want a rematch, so the game deals it. */
+  function agree() {
+    rematch = 'none';
+    o.onRematch?.('agreed');
+  }
 
   transport.onEvent((e) => {
     if (closed || ended(status)) return;
@@ -142,10 +177,32 @@ export function createSession(o) {
       if (closed || ended(status)) return gameNo;
       gameNo++;
       status = 'playing';
+      rematch = 'none';
       transport.send({ k: 'start', g: gameNo, v: protocol, deal });
       o.onStatus?.('playing');
       o.onStart(deal, gameNo);
       return gameNo;
+    },
+    get rematch() { return rematch; },
+    /**
+     * Ask for a rematch, or accept the other player's ask. The host accepting
+     * deals at once; the guest accepting tells the host, who deals.
+     */
+    askRematch() {
+      if (closed || status !== 'playing') return;
+      if (rematch === 'none') {
+        rematch = 'asked';
+        transport.send({ k: 'rematch', g: gameNo });
+      } else if (rematch === 'asking') {
+        if (role === 'host') agree();
+        else { rematch = 'asked'; transport.send({ k: 'rematch-yes', g: gameNo }); }
+      }
+    },
+    /** Decline the other player's ask. */
+    declineRematch() {
+      if (closed || status !== 'playing' || rematch !== 'asking') return;
+      rematch = 'none';
+      transport.send({ k: 'rematch-no', g: gameNo });
     },
     /** Send a game message to the other seat, tagged with this game's number. @param {object} m */
     send(m) {
@@ -206,6 +263,7 @@ export function openTransport(game, room, seat, relayParam, opts = {}) {
  *   onStart: (deal: Deal, session: Session<Deal>) => void,
  *   onMessage: (msg: any, session: Session<Deal>) => void,
  *   onStatus: (status: Status, session: Session<Deal>) => void,
+ *   onRematch?: (event: 'asked'|'declined', session: Session<Deal>) => void,
  *   onBack: () => void,
  *   query?: URLSearchParams,
  *   debug?: boolean,
@@ -233,6 +291,11 @@ export function createOnline(o) {
       transport, role, protocol: o.protocol, checkDeal: o.checkDeal,
       onReady() { if (session === s) { lobby.close(); o.onReady(s); } },
       onStart(deal) { if (session === s) { lobby.close(); o.onStart(deal, s); } },
+      onRematch(ev) {
+        if (session !== s) return;
+        if (ev === 'agreed') o.onReady(s); // the host deals the rematch, as it dealt the first game
+        else o.onRematch?.(ev, s);
+      },
       onMessage(m) { if (session === s) o.onMessage(m, s); },
       onStatus(st) {
         if (session !== s) return;

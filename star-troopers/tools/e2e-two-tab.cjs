@@ -15,11 +15,13 @@ const { chromium } = require('playwright');
 
 const BASE = process.env.BASE ?? 'http://127.0.0.1:8765/star-troopers/';
 const RELAY = process.env.RELAY ?? 'bc';
+const MIRRORED = process.env.MIRRORED === '1'; // the host plays with ?mirrored=1
 
 let failures = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failures++; };
 
 (async () => {
+  const { POOL } = await import('../src/pool.js');
   const browser = await chromium.launch();
   const errors = [];
   const vp = { width: 390, height: 780 };
@@ -35,7 +37,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   const until = (p, fn, arg, timeout = 8000) => p.waitForFunction(fn, arg, { timeout });
   const room = 'S' + Math.floor(Math.random() * 1000);
   const q = `&debug&relay=${encodeURIComponent(RELAY)}`;
-  await host.goto(`${BASE}?room=${room}&host${q}`);
+  await host.goto(`${BASE}?room=${room}&host${q}${MIRRORED ? '&mirrored=1' : ''}`);
   await host.waitForFunction(() => typeof starTroopersDebug === 'function');
   await guest.goto(`${BASE}?room=${room}${q}`);
 
@@ -43,6 +45,9 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   let [a, b] = await Promise.all([dbg(host), dbg(guest)]);
   check(a.me === 0 && b.me === 1, `host plays side 0, guest side 1 (${a.me}/${b.me})`);
   check(a.seed === b.seed && a.hash === b.hash, 'both start from the host\'s deal');
+  const want = MIRRORED ? 1 : 0;
+  check(a.mirror === want && b.mirror === want, `the host's mirrored flag decides the map on both (${a.mirror}/${b.mirror}, wanted ${want})`);
+  if (!MIRRORED) check(POOL.includes(a.seed), `the host dealt a pool map (seed ${a.seed})`);
   check(a.net.clockMs === 30000 && b.net.clockMs === 30000, `the default 30 s clock travels in the deal (${a.net.clockMs}/${b.net.clockMs})`);
   check(a.net.clock === null && b.net.clock === null, 'no clock runs before anyone commits');
 
@@ -126,11 +131,10 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   check(a.over.button === 'Rematch' && b.over.button === 'Leave', `end screen: host ${a.over.button}, guest ${b.over.button}`);
 
   // 5. Rematch.
-  const seed1 = a.seed;
   await host.click('#over-new');
   await Promise.all([host, guest].map((p) => until(p, () => starTroopersDebug().net?.gameNo === 2 && starTroopersDebug().phase === 'plot')));
   [a, b] = await Promise.all([dbg(host), dbg(guest)]);
-  check(a.seed === b.seed && a.seed !== seed1 && a.hash === b.hash, 'a rematch deals a fresh game to both');
+  check(a.seed === b.seed && a.hash === b.hash && a.mirror === want && b.mirror === want, 'a rematch deals a new game to both, on the same kind of map');
   check(!a.over && !b.over, 'the end screen closes on both');
 
   // 6. Leaving (only the relay reports it: BroadcastChannel has no peer-left).

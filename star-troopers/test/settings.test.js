@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitize, paramsFor, DEFAULT_SETTINGS, CHOICES, FORCES } from '../src/settings.js';
+import { sanitize, paramsFor, flagsFrom, DEFAULT_SETTINGS, CHOICES, FORCES } from '../src/settings.js';
 import { squadSizes, DEFAULTS } from '../src/sim.js';
 
 test('R2: every settings choice plays the 1977 rules (the defaults), with command, Meeting', () => {
@@ -41,6 +41,15 @@ test('swarms are part of the game (#151, #232): always on, no setting and no swi
   assert.throws(() => paramsFor({ ...DEFAULT_SETTINGS, swarms: 'off' }, 1), /p=swarm:0/);
   // A stored setting from before is dropped, not obeyed.
   assert.equal('swarms' in sanitize({ swarms: 'off' }), false);
+});
+
+test('the mirrored flag is on only for mirrored=1, and is a flag, not a setting', () => {
+  const q = (s) => flagsFrom(new URLSearchParams(s));
+  assert.equal(q('?mirrored=1').mirrored, true);
+  assert.deepEqual(q(''), { mirrored: false });
+  assert.equal(q('?mirrored=0').mirrored, false, 'only "1" turns it on');
+  assert.equal(q('?mirrored').mirrored, false);
+  assert.equal('mirrored' in sanitize({ mirrored: 1 }), false, 'a flag is not a setting');
 });
 
 test('R3: stored settings are sanitized: junk and partial values fall back to the defaults', () => {

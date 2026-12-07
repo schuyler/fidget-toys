@@ -37,6 +37,22 @@ export const CHOICES = {
 export const DEFAULT_SETTINGS = { you: 'terrans', enemy: 'orrin', cpu: 'easy', forces: 'lighter', terrain: 'some', clock: '30' };
 
 /**
+ * Feature flags: `mirrored`, mirror-image maps instead of the curated
+ * pool's (RULES.md, Map), off unless the URL says `mirrored=1`. Online,
+ * the host's flag goes with the deal.
+ * @typedef {{ mirrored: boolean }} Flags
+ */
+
+/**
+ * Flags from a URL's query (or anything with `get`).
+ * @param {{ get(k: string): string | null }} query
+ * @returns {Flags}
+ */
+export function flagsFrom(query) {
+  return { mirrored: query.get('mirrored') === '1' };
+}
+
+/**
  * Settings from storage (or a form), with anything unknown replaced by the
  * default.
  * @param {any} raw

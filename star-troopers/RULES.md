@@ -61,14 +61,19 @@ what it borrows and what it changes.
   relay station, something worth holding. Holding one means holding the
   best cover around, and walking into one costs 6, so flying in and
   landing is often cheaper.
-- Maps are mirror images top to bottom, reflected across the centre
-  row. (Not rotated 180°: on this grid a rotated map has no cell at its
-  centre.) Assault maps use the same mirrored terrain, but have a
-  defender's half and an attacker's half.
+- A game deals one of 66 curated maps: unmirrored terrain, each kept
+  because side 0 won 40–60% of CPU-against-CPU games in every pairing at
+  both levels. On fresh games the pool is fairer than random maps, not
+  fair (DESIGN.md, Measurements 24). The pool is the same for every setting. A
+  feature flag in the URL, `?mirrored=1`, deals mirror-image maps instead
+  (random each game), for measuring and debugging; online, the host's
+  flag applies to both devices. Mirror-image maps are reflected top to
+  bottom across the center row. (Not rotated 180°: on this grid a rotated
+  map has no cell at its center.) Assault maps use the same mirrored
+  terrain, but have a defender's half and an attacker's half.
 - Each squad starts one row in from its own edge, inside a deployment
   zone of the three rows nearest that edge. Troopers are placed
-  automatically, mirrored where the map is. **(open: let the player
-  place them)**
+  automatically. **(open: let the player place them)**
 
 ## Troopers
 
@@ -444,10 +449,12 @@ A game-turn is two stages, and each stage runs the whole sequence below.
 
 ### Meeting
 
-Equal squads, symmetric map. Three victory hexes, starting neutral,
-placed at random each game so the map stays a mirror image:
+Equal squads. Three victory hexes, starting neutral, placed at random as
+a mirror image, so neither side is favored by where they are. They come
+from the map's seed: fixed for each pool map, new every game with
+`?mirrored=1`.
 
-- Usually (three games in four) one on the centre row and a mirror
+- Usually (three maps in four) one on the center row and a mirror
   pair: one hex 2 or 3 rows towards you, the other the same distance
   towards the enemy, in the same column.
 - Otherwise all three on the centre row.
@@ -682,7 +689,8 @@ player opens the link or types the code under **Join with code**. Games
 go through the relay in [`multiplayer/`](../multiplayer/README.md).
 
 - The host plays side 0 (blue) and their settings apply: both factions,
-  forces, terrain and the turn clock. The guest plays the
+  forces, terrain and the turn clock, and the mirrored-maps flag
+  (`?mirrored=1`) if they used it. The guest plays the
   Enemy faction as side 1 (red), with the board turned round so their
   own edge is at the bottom too.
 - Each stage, your orders travel the moment you commit them, and the
@@ -732,7 +740,7 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `width`, `height` | 17, 25 | Map size (the height is made odd) |
 | `terrain` | some | How much terrain: `open`, `some`, `dense` |
 | `dodgeAimCap` | 0 | Tuning: jam counts at most this much per point (0 = full Aim) |
-| `mirror` | 1 | Tuning: 1 = terrain is a mirror image; 0 = grown over the whole field (not fair: see DESIGN.md, Measurements 8) |
+| `mirror` | 1 | Tuning: 1 = terrain is a mirror image; 0 = grown over the whole field (not fair unless the map is curated: DESIGN.md, Measurements 8 and 24). The browser game plays 0 unless the URL says `mirrored=1` |
 | `mirrorHexes` | 1 | Tuning: 1 = Meeting victory hexes are a mirror image; 0 = three anywhere in the centre band |
 | `startAir` | 1 | The Vell deploy flying (1), or everyone on the ground (0); Assault defenders always start on the ground (DESIGN.md, Measurements 12) |
 | `airHold` | 0 | Tuning: who takes and holds a victory hex flying over it: 0 nobody, 1 any flyer, 2 the Vell only (no help to the Vell: DESIGN.md, Measurements 9) |
@@ -817,10 +825,11 @@ None of this is in the first version, but it's the plan.
     many times lean about 6 on fresh games, in mirror matches.
     Measured again with the Easy CPU and across factions
     (Measurements 20): Easy leans less than Hard, a map's lean depends
-    on the factions playing it, and the plan for unsymmetric maps is
-    #185.
-  - So fairness here comes from symmetry. Variety comes from the
-    terrain, which is new every game, and from where the hexes go.
+    on the factions playing it, and that led to the curated pool
+    (Measurements 24).
+  - So the hexes' fairness comes from symmetry. The terrain's comes from
+    curation: each pool map's hexes are fixed by its seed. With
+    `?mirrored=1` the terrain is mirrored too, and new every game.
   - With the current layouts, measured on the browser settings (200
     games per pairing, half from each side), fewer games end with one
     side holding all three (21–42%, was 29–63%) and more in

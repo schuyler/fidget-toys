@@ -21,7 +21,8 @@ the reasoning and the measurements. Rule numbers are the 1977 rulebook's.
   someone. Rules per height would only be thrown away by the shared-cells
   change, which comes next (saved on `claude/star-troopers-shared-cells`,
   with its own notes in that branch's `RULES.md`).
-- **Mirrored maps** (top to bottom) for Meeting, for now.
+- **Curated unmirrored maps** for Meeting (Measurements 24); mirror-image
+  maps (top to bottom) behind `?mirrored=1`.
 - **No faction rebalancing in this change.** The forces table (`FORCES`
   in `settings.js`) gets re-measured with `tools/forces.js` afterwards.
 - **The original's terrain types,** replacing ours: ruins became broken
@@ -83,7 +84,8 @@ Things the plan didn't settle, and what was chosen:
 - **Swarms share a cell only at one height,** so a flying Vell can't drop
   into a walking one's cell, and the two stay separate units.
 - **Lakes:** one map in four has none, one in four a single lake on the
-  centre row (its own mirror image), and half a mirrored pair. Lakes are
+  center row (its own mirror image), and half a mirrored pair. Unmirrored
+  maps have the same odds: none, one big lake anywhere, or two. Lakes are
   grown bigger to make up the mix.
 - **The generator** grows each clump from a seed cell, choosing among the
   cells next to it weighted by the square of how many clump cells each
@@ -1824,6 +1826,60 @@ off, against 57 and 61 with them on), so a mixed squad with too few regulars to 
 neither the swarm nor the extra bodies. `roster.js` can't turn swarms off
 (it takes no `p=`), so checking it needs that first.
 
+### 24. The curated map pool the game deals
+
+The game deals one of 66 unmirrored maps (`src/pool.js`, RULES.md, Map).
+They are the maps `tools/curate.js` kept in #185's search, less nine that
+a fresh replay showed skewed. `?mirrored=1` deals random
+mirror-image maps.
+
+**What was measured.** `curate.js` grew unmirrored maps (`mirror:0`, every
+other parameter at its default, so the victory hexes stay mirrored) and
+played each in all six pairings on Hard and Easy, 200 games a cell, keeping
+the 75 where side 0 won 40–60% in every cell. All of it at lighter forces,
+terrain `some`, swarms on. Nothing was measured at standard forces or at
+open or dense terrain. Forces don't change a map, so standard forces play
+the measured maps with squads nobody measured; open and dense terrain grow
+a different map from the same seed, one nobody measured. The pool is the
+same for every setting anyway.
+
+**It is fairer than random maps, not fair.** `curate.js check=1` replayed
+the 75 on 100 fresh games a cell (numbered clear of the gates' games):
+
+| | Lean (points), 75 maps |
+|---|---|
+| Hard mirrors, Terrans / Orrin / Vell | 13 / 11 / 12 |
+| Easy mirrors, Terrans / Orrin / Vell | 11 / 8 / 6 |
+| Pairings, Hard | 8–10 |
+| Pairings, Easy | 4–7 |
+
+Most cells miss #185's bar of 7. Part of that is selection: a map kept on
+the games that picked it regresses on fresh ones. Cell for cell it is
+still better than maps as grown (the baseline in 21): the Terran mirror on Hard leans
+13 against 21, the Orrin and Vell mirrors 11 and 12 against 17, and Easy's
+pairings 4–7 against 9–14. Thirty-five of the 450 map-and-pairing shares
+(both levels together) fell outside 35–65%. Nine maps are left out
+(`EXCLUDE` in `tools/make-pool.js`): six with a share beyond 75% or below
+25% in some pairing (102766, 104126, 102744, 102817, 104694, 102859), and
+three near that (103762 at 75%, 104094 at 73%, 103800 at 30%).
+
+**One map, one game.** The sim's dice and the CPU's seed come from the map
+seed, so the same pool map with the same orders replays the same game.
+With 66 maps that shows. A second number in the deal and the save would
+fix it; not done.
+
+**Keeping it true.** The pool is measured against this generator, these
+rules and these CPUs. Change any of them and measure again into a new
+results file, because `curate.js` skips every seed already in its `out`:
+`node star-troopers/tools/curate.js out=new.jsonl keep=N`, then `... out=new.jsonl
+check=1`, then replace `EXCLUDE` in `tools/make-pool.js` with the seeds that
+check shows skewed (a new search numbers its maps from the same seed, so
+the old list means nothing) and run `node star-troopers/tools/make-pool.js
+new.jsonl` to rewrite `src/pool.js`. If only a CPU changed, `check=1` on
+the existing results file re-measures the kept maps (the pool and the nine
+left out) without a search. The results file, `tools/pool.jsonl` (9,204
+maps from the first search), is not in the repo.
+
 ## Names and ranks
 
 Presentation only; `src/names.js` holds the lists and nothing in the sim
@@ -1847,12 +1903,12 @@ what follows is our own reading of the setting:
 
 ## After this
 
-**Unsymmetric maps from a measured pool** (#185). Terrain grown at
-random over the whole field leans 13–19 points (8, 19, 20), no simple
-feature of a map predicts it, and a map's lean depends on the factions
-playing it. The route is pregenerated maps, each played many times for
-each pairing on both CPUs and kept if fair, after settling what the Hard
-CPU and the Terrans' caution add to the measurement (20). Then the Vell CPU (12: what's left of the balance is how it plays them),
+**A better pool** (#185). The game deals 66 measured maps (24). Terrain
+grown at random over the whole field leans 13–19 points (8, 19, 20), no
+simple feature of a map predicts it, and a map's lean depends on the
+factions playing it; the pool still leans 4–13 on fresh games, mostly
+over #185's bar. A second round on the pool's maps, or a bigger search
+with a stricter keep band, would tighten it. Then the Vell CPU (12: what's left of the balance is how it plays them),
 and swarms the original's way (#100), then shared cells (rebased, with the
 standoff it found on shared victory hexes fixed), then High Altitude and
 craters. The review against the 1977 Rules of Play turned up more:

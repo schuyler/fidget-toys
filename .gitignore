@@ -1,5 +1,6 @@
 node_modules/
 .wrangler/
 .claude/plans/
+star-troopers/tools/pool.jsonl
 .DS_Store
 **/upstream/

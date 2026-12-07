@@ -1036,7 +1036,7 @@ export function createRenderer(canvas, assets) {
     const g = game;
     const me = poses[you], ship = g.ships[you];
     const vw = cw / scale, vh = ch / scale;
-    if (upNow()) { shipUpCamera(me, dt); return; }
+    if (upNow()) { shipUpCamera(me, ship.type.length, dt); return; }
     turn = view.flip ? Math.PI : 0;
     let tx = me.x, ty = me.y;
     const foeIdx = g.ships.findIndex((s) => s.side !== ship.side);
@@ -1066,11 +1066,11 @@ export function createRenderer(canvas, assets) {
 
   /**
    * The ship-up view: the sea turns so viewHeading points up the screen, and
-   * your ship stays in one spot, low in the middle, clear of the controls,
+   * your ship stays in one spot, a ship's length above the middle,
    * with the sea ahead of her filling the rest. viewHeading eases after her
-   * heading. @param {{x: number, y: number, heading: number}} me @param {number} dt
+   * heading. @param {{x: number, y: number, heading: number}} me @param {number} length her length, metres @param {number} dt
    */
-  function shipUpCamera(me, dt) {
+  function shipUpCamera(me, length, dt) {
     const g = /** @type {Game} */ (game);
     const h = toRad(me.heading);
     if (!camReady) viewHeading = h;
@@ -1078,11 +1078,10 @@ export function createRenderer(canvas, assets) {
     viewHeading += d * (1 - Math.exp(-dt * UP_EASE));
     viewHeading -= Math.round(viewHeading / (2 * Math.PI)) * 2 * Math.PI;
     turn = -Math.PI / 2 - viewHeading;
-    // How far below the middle of the screen she sits (screen pixels): a tenth
-    // of the height, which clears the controls on any screen.
-    const below = 0.1 * ch;
-    camX = me.x + Math.cos(viewHeading) * below / scale;
-    camY = me.y + Math.sin(viewHeading) * below / scale;
+    // She sits a ship's length above the middle of the screen, so the camera
+    // is a length astern of her (metres).
+    camX = me.x - Math.cos(viewHeading) * length;
+    camY = me.y - Math.sin(viewHeading) * length;
     camReady = true;
     camX -= Math.floor(camX / g.seaW) * g.seaW;
     camY -= Math.floor(camY / g.seaH) * g.seaH;

@@ -1066,7 +1066,7 @@ export function createRenderer(canvas, assets) {
 
   /**
    * The ship-up view: the sea turns so viewHeading points up the screen, and
-   * your ship stays in one spot, a ship's length above the middle,
+   * your ship stays in one spot, a ship's length below the middle,
    * with the sea ahead of her filling the rest. viewHeading eases after her
    * heading. @param {{x: number, y: number, heading: number}} me @param {number} length her length, metres @param {number} dt
    */
@@ -1078,10 +1078,10 @@ export function createRenderer(canvas, assets) {
     viewHeading += d * (1 - Math.exp(-dt * UP_EASE));
     viewHeading -= Math.round(viewHeading / (2 * Math.PI)) * 2 * Math.PI;
     turn = -Math.PI / 2 - viewHeading;
-    // She sits a ship's length above the middle of the screen, so the camera
-    // is a length astern of her (metres).
-    camX = me.x - Math.cos(viewHeading) * length;
-    camY = me.y - Math.sin(viewHeading) * length;
+    // She sits a ship's length below the middle of the screen, so the camera
+    // is a length ahead of her (metres).
+    camX = me.x + Math.cos(viewHeading) * length;
+    camY = me.y + Math.sin(viewHeading) * length;
     camReady = true;
     camX -= Math.floor(camX / g.seaW) * g.seaW;
     camY -= Math.floor(camY / g.seaH) * g.seaH;

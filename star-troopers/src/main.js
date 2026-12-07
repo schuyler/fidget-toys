@@ -12,6 +12,7 @@ import { iconHTML } from './icons.js';
 import { buildTimeline, stateAfter, bodiesAfter, beatTimes, DURATION, beatItems, clusterItems, beatPlan, GLIDE_MS } from './playback.js';
 import { sanitize, paramsFor, flagsFrom, DEFAULT_SETTINGS } from './settings.js';
 import { PROTOCOL, checkDeal, packOrders, unpackOrders } from './net.js';
+import { poolSeed } from './pool.js';
 import { createOnline, STATUS_TEXT, ended } from '../../multiplayer/session.js';
 import { createSimultaneous, createClock, clockMs, STALL_GRACE_MS } from '../../multiplayer/turns.js';
 import { createNetPanel } from '../../multiplayer/netpanel.js';
@@ -121,13 +122,17 @@ let net = null;
 // ---------------------------------------------------------------------------
 // Game setup
 
+/** A new game's seed: a curated pool map's, or any number for the mirrored maps (`?mirrored=1`). */
+const freshSeed = () => (flags.mirrored ? (Math.random() * 2 ** 31) >>> 0 : poolSeed());
+
 /**
  * @param {boolean} [start] go straight to plotting (else the board sits behind a menu)
- * @param {import('./net.js').Deal} [deal] online: the host's seed and settings
+ * @param {import('./net.js').Deal} [deal] online: the host's seed, settings and flags
  */
 function newGame(start = true, deal) {
-  const seed = deal ? deal.seed : query.has('seed') ? Number(query.get('seed')) >>> 0 : (Math.random() * 2 ** 31) >>> 0;
-  const params = paramsFor(deal ? deal.settings : settings, seed, deal ? { swarms: deal.swarms } : flags);
+  const seed = deal ? deal.seed : query.has('seed') ? Number(query.get('seed')) >>> 0 : freshSeed();
+  const f = deal ? { swarms: deal.swarms, mirrored: deal.mirrored } : flags;
+  const params = { ...paramsFor(deal ? deal.settings : settings, seed, f), mirror: f.mirrored ? 1 : 0 };
   game = createGame(params);
   me = net ? net.session.seat : 0;
   them = 1 - me;
@@ -1473,7 +1478,7 @@ $('pause-rules').addEventListener('click', () => detour(pauseDialog, openRules))
 // committed for you, and troopers without orders stand idle.
 
 /** The host's deal for a new game. @returns {import('./net.js').Deal} */
-const deal = () => ({ seed: (Math.random() * 2 ** 31) >>> 0, settings: { ...settings }, swarms: flags.swarms });
+const deal = () => ({ seed: freshSeed(), settings: { ...settings }, swarms: flags.swarms, mirrored: flags.mirrored });
 
 const online = createOnline({
   game: 'star-troopers', protocol: PROTOCOL, lobby: /** @type {HTMLDialogElement} */ ($('lobby')), checkDeal, query, debug,
@@ -1626,7 +1631,7 @@ if (debug) {
     enemies: living(game, them).map((t) => ({ id: t.id, cell: t.cell, visible: selVisible.has(t.id) })),
     reach: selReach ? [...selReach].map((c, i) => (c >= 0 ? i : -1)).filter((i) => i >= 0) : [],
     reachAlt: selReachAlt ? [...selReachAlt].map((c, i) => (c >= 0 ? i : -1)).filter((i) => i >= 0) : [],
-    size: renderer.size, stats, me, hash: stateHash(game), seed: game.params.seed, W: game.grid.W, H: game.grid.H,
+    size: renderer.size, stats, me, hash: stateHash(game), seed: game.params.seed, mirror: game.params.mirror, W: game.grid.W, H: game.grid.H,
     net: online.session ? {
       role: online.session.role, status: online.session.status, gameNo: online.session.gameNo,
       stage: net?.stage ?? 0, clock: net ? net.clock.left(performance.now()) : null, clockMs: net?.clock.ms ?? 0,

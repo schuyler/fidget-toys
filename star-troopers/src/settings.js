@@ -39,12 +39,14 @@ export const DEFAULT_SETTINGS = { you: 'terrans', enemy: 'orrin', cpu: 'easy', f
 
 /**
  * Feature flags: `swarms`, Vell swarms (RULES.md, Swarms), on unless the
- * URL says `swarms=off`. Online, the host's flags go with the deal.
- * @typedef {{ swarms: boolean }} Flags
+ * URL says `swarms=off`; `mirrored`, mirror-image maps instead of the
+ * curated pool's (RULES.md, Map), off unless the URL says `mirrored=1`.
+ * Online, the host's flags go with the deal.
+ * @typedef {{ swarms: boolean, mirrored: boolean }} Flags
  */
 
 /** @type {Flags} */
-export const FLAGS = { swarms: true };
+export const FLAGS = { swarms: true, mirrored: false };
 
 /**
  * Flags from a URL's query (or anything with `get`).
@@ -52,7 +54,7 @@ export const FLAGS = { swarms: true };
  * @returns {Flags}
  */
 export function flagsFrom(query) {
-  return { swarms: query.get('swarms') !== 'off' };
+  return { swarms: query.get('swarms') !== 'off', mirrored: query.get('mirrored') === '1' };
 }
 
 /**

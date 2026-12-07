@@ -594,12 +594,31 @@ async function dragSlider(p, key, value) {
     await ctx.close();
   }
 
+  // 5b. Maps: a game is on a curated pool map, unmirrored, unless the URL says mirrored=1.
+  {
+    const { POOL } = await import('../src/pool.js');
+    const stateOf = async (query) => {
+      const { p, ctx } = await open({ width: 390, height: 780 }, query);
+      const s = await dbg(p);
+      await ctx.close();
+      return s;
+    };
+    let s = await stateOf('');
+    check(s.mirror === 0 && POOL.includes(s.seed), `a plain game is on a pool map, unmirrored (seed ${s.seed}, mirror ${s.mirror})`);
+    s = await stateOf('&seed=12345');
+    check(s.mirror === 0 && s.seed === 12345, `?seed=N is that seed, unmirrored (${s.seed}, mirror ${s.mirror})`);
+    s = await stateOf('&mirrored=1&seed=12345');
+    check(s.mirror === 1 && s.seed === 12345, `?mirrored=1&seed=N is that seed, mirrored (${s.seed}, mirror ${s.mirror})`);
+    s = await stateOf('&mirrored=1');
+    check(s.mirror === 1, `?mirrored=1 alone plays a mirrored map (mirror ${s.mirror})`);
+  }
+
   // 6. A swarm shot (RULES.md, Swarms): two Vell fly in beside a third to make a
   // triangle, and next stage the first aims at an enemy all three can see,
   // chooses Swarm shot and taps the other two in.
   {
     const vp = { width: 390, height: 780 };
-    const { p, ctx } = await open(vp, '&seed=3');
+    const { p, ctx } = await open(vp, '&mirrored=1&seed=3');   // a mirrored map: the plan below is worked out on it
     await p.click('#start-settings');
     await p.click('label:has(input[name="you"][value="vell"])');
     await p.click('#settings button[value="apply"]');

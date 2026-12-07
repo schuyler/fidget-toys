@@ -68,6 +68,7 @@ it in each toy (same server). `window.perfSummary(mode)` reads a mode's numbers 
 Each toy's `favicon.png` and `apple-touch-icon.png` are drawn from the game's own art by
 `node shared/tools/favicons.cjs [sheet.png]` (`shared/tools/favicons.js`; same server); the
 site root reuses Dot Swarm's. Rerun it after changing art an icon is drawn from.
+`shared/tools/e2e-home.cjs` checks Escape and the Home button in the four online games, lobbies included (same server).
 `outleap/tools/e2e.cjs` plays Outleap turns and a whole game, and checks the panel, toasts and end screen.
 `star-troopers/tools/e2e-local.cjs` plays a whole Star Troopers game through
 taps and drags (same server, no relay). `star-troopers/tools/render-shots.cjs <dir>`

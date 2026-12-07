@@ -12,6 +12,23 @@ export function roomCode() {
   return s;
 }
 
+const ROOM_KEY = 'fidget-toys-room';
+
+/** The last room code this device hosted or joined, in any game ('' if none, or storage is unavailable). */
+export function lastRoom() {
+  try { return cleanCode(localStorage.getItem(ROOM_KEY) ?? ''); } catch { return ''; }
+}
+
+/** Remember a room code for next time. */
+export function rememberRoom(/** @type {string} */ code) {
+  try { localStorage.setItem(ROOM_KEY, code); } catch { /* private mode: no memory */ }
+}
+
+/** A code to host with: the last one this device used, else a new one. */
+export function hostCode() {
+  return lastRoom() || roomCode();
+}
+
 /** Room codes as typed: upper case, letters and digits only, at most 8. */
 export const cleanCode = (/** @type {string} */ s) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 
@@ -27,7 +44,7 @@ function el(tag, attrs = {}, text) {
 
 /**
  * @param {HTMLDialogElement} dialog  empty; the lobby owns its contents
- * @param {{ onJoin(code: string): void, onBack(): void }} o
+ * @param {{ onJoin(code: string): void, onBack(): void, onHome(): void }} o
  */
 export function createLobby(dialog, o) {
   dialog.addEventListener('cancel', (e) => { e.preventDefault(); o.onBack(); });
@@ -42,9 +59,16 @@ export function createLobby(dialog, o) {
     return b;
   };
 
+  const home = () => {
+    const b = el('button', { class: 'pill', 'data-lobby': 'home' }, 'Home');
+    b.addEventListener('click', () => o.onHome());
+    return b;
+  };
+
   return {
     /** @param {string} code @param {string} link */
     openHosting(code, link) {
+      rememberRoom(code);
       const canShare = typeof navigator.share === 'function';
       const share = el('button', { class: 'pill primary', 'data-lobby': 'share' }, canShare ? 'Share link' : 'Copy link');
       share.addEventListener('click', async () => {
@@ -54,7 +78,7 @@ export function createLobby(dialog, o) {
         } catch { /* share sheet dismissed, or no clipboard (plain http) */ }
       });
       const pills = el('div', { class: 'pills' });
-      pills.append(share, back());
+      pills.append(share, back(), home());
       show([
         el('h1', {}, 'Your room'),
         el('p', { 'data-lobby': 'code', style: 'font-size: 44px; font-weight: 800; letter-spacing: 6px; margin: 0 0 8px' }, code),
@@ -71,8 +95,9 @@ export function createLobby(dialog, o) {
         style: 'font-size: 24px; letter-spacing: 4px; text-align: center; margin: 0 0 12px',
       }));
       const join = /** @type {HTMLButtonElement} */ (el('button', { class: 'pill primary', 'data-lobby': 'join' }, 'Join'));
-      join.disabled = true;
-      const submit = () => { const c = cleanCode(input.value); if (c) o.onJoin(c); };
+      input.value = lastRoom();
+      join.disabled = !input.value;
+      const submit = () => { const c = cleanCode(input.value); if (c) { rememberRoom(c); o.onJoin(c); } };
       input.addEventListener('input', () => {
         input.value = cleanCode(input.value);
         join.disabled = !input.value;
@@ -80,7 +105,7 @@ export function createLobby(dialog, o) {
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
       join.addEventListener('click', submit);
       const pills = el('div', { class: 'pills' });
-      pills.append(join, back());
+      pills.append(join, back(), home());
       show([el('h1', {}, 'Join a game'), input, pills]);
       input.focus();
     },

@@ -9,8 +9,9 @@ import { createLockstep } from './lockstep.js';
 import { PROTOCOL } from './net.js';
 import { broadcastTransport } from '../../multiplayer/broadcast.js';
 import { relayTransport, DEFAULT_RELAY, SEAT_TAKEN } from '../../multiplayer/relay.js';
-import { createLobby, roomCode, cleanCode } from '../../multiplayer/lobby.js';
+import { createLobby, hostCode, cleanCode } from '../../multiplayer/lobby.js';
 import { createNetPanel } from '../../multiplayer/netpanel.js';
+import { wireHome, goHome, escapeOpensMenu } from '../../shared/home.js';
 
 // iOS Safari ignores the viewport's user-scalable=no, so a pinch that starts
 // on a panel or button (anywhere outside the canvas, which handles its own
@@ -91,6 +92,7 @@ const rotated = () => !net && screenPortrait() !== gamePortrait;
  *   transport: import('./net.js').Transport,
  *   ls: ReturnType<typeof createLockstep> | null,
  *   gameNo: number, waitingSince: number, joinedAt: number,
+ *   rematch: 'none'|'asked'|'asking',
  *   status: 'lobby'|'playing'|'version'|'desync'|'left'|'full'|'unreachable'|'lost',
  * }}
  */
@@ -246,7 +248,7 @@ canvas.addEventListener('pointerdown', (e) => {
     if (performance.now() - overAt < 900) return;
     if (!net) newGame();
     else if (NET_ERRORS[net.status]) leaveToMenu();
-    else if (net.role === 'host' && net.status === 'playing') hostStart(); // rematch
+    else if (net.status === 'playing') askRematch();
     return;
   }
   if (paused) {
@@ -437,7 +439,9 @@ function overlay() {
   }
   if (paused) return { lines: ['PAUSED'], sub: 'tap to resume' };
   if (phase === 'over') {
-    const again = !net ? 'tap to play again' : net.role === 'host' ? 'tap for a rematch' : 'waiting for the host to start a rematch';
+    const again = !net ? 'tap to play again'
+      : net.rematch === 'asked' ? 'waiting for your opponent'
+      : net.rematch === 'asking' ? 'your opponent wants a rematch · tap to accept' : 'tap for a rematch';
     return {
       lines: [game.winner === me() ? 'VICTORY!' : 'DEFEAT!'],
       color: COLORS.players[game.winner],
@@ -578,6 +582,7 @@ $('btn-menu').addEventListener('click', () => {
   $('pause-new').hidden = !!net;
   $('pause-settings').hidden = !!net;
   $('pause-leave').hidden = !net;
+  $('pause-decline').hidden = !(net && phase === 'over' && net.rematch === 'asking');
   syncMute();
   pauseDialog.showModal();
 });
@@ -589,6 +594,9 @@ $('pause-resume').addEventListener('click', resume);
 $('pause-back').addEventListener('click', () => pauseDialog.close());
 pauseDialog.addEventListener('cancel', (e) => { e.preventDefault(); resume(); });
 $('pause-leave').addEventListener('click', () => leaveToMenu());
+$('pause-decline').addEventListener('click', () => { declineRematch(); pauseDialog.close(); });
+wireHome(() => net?.transport.close());
+escapeOpensMenu($('btn-menu'));
 $('pause-new').addEventListener('click', () => { pauseDialog.close(); newGame(); });
 $('pause-settings').addEventListener('click', () => detour(pauseDialog, openSettings));
 $('pause-rules').addEventListener('click', () => detour(pauseDialog, () => rulesDialog.showModal()));
@@ -624,7 +632,7 @@ function startNet(room, role) {
   const transport = relayParam === 'bc'
     ? broadcastTransport('dot-swarm', room, seat)
     : relayTransport(relayParam || DEFAULT_RELAY, 'dot-swarm', room, seat, { ping: debug });
-  const session = { role, local: seat, room, transport, ls: null, gameNo: 0, waitingSince: 0, joinedAt: performance.now(), status: 'lobby' };
+  const session = { role, local: seat, room, transport, ls: null, gameNo: 0, rematch: 'none', waitingSince: 0, joinedAt: performance.now(), status: 'lobby' };
   net = session;
   transport.onMessage(onNetMessage);
   transport.onEvent(onNetEvent);
@@ -675,12 +683,13 @@ const lobby = createLobby(/** @type {HTMLDialogElement} */ ($('lobby')), {
     startNet(code, 'guest');
   },
   onBack: leaveToMenu,
+  onHome: () => goHome(() => net?.transport.close()),
 });
 
 $('start-online').addEventListener('click', () => {
   audio.unlock();
   startDialog.close();
-  const code = roomCode();
+  const code = hostCode();
   startNet(code, 'host');
   lobby.openHosting(code, linkFor(code));
 });
@@ -702,12 +711,48 @@ function onNetMessage(msg) {
     if (msg.v !== PROTOCOL) { net.status = 'version'; return; }
     if (msg.g <= net.gameNo) return; // already playing that one
     net.gameNo = msg.g;
+    net.rematch = 'none';
     const { seed, width, height, tickRate, neutralSpawns, extraSpawnRate, maxTargets, terrain } = msg;
     newGame(true, { seed, width, height, tickRate, neutralSpawns, extraSpawnRate, maxTargets, terrain });
     attachLockstep();
+  } else if (msg.k === 'rematch' && msg.g === net.gameNo && net.status === 'playing') {
+    if (net.rematch === 'asked') { // both asked at once: that is agreement
+      if (net.role === 'host') hostStart(); else net.transport.send({ k: 'rematch-yes', g: net.gameNo });
+    } else if (net.rematch === 'none') net.rematch = 'asking';
+  } else if (msg.k === 'rematch-yes' && msg.g === net.gameNo && net.status === 'playing') {
+    if (net.role === 'host' && net.rematch === 'asked') hostStart();
+  } else if (msg.k === 'rematch-no' && msg.g === net.gameNo && net.status === 'playing') {
+    if (net.rematch === 'asked') { net.rematch = 'none'; toast('Your opponent declined.'); }
   } else if ((msg.k === 'in' || msg.k === 'h') && msg.g === net.gameNo && net.ls) {
     net.ls.receive(msg);
   }
+}
+
+/** The end screen was tapped online: ask for a rematch, or accept one. The host deals either way. */
+function askRematch() {
+  if (!net || net.status !== 'playing') return;
+  if (net.rematch === 'none') {
+    net.rematch = 'asked';
+    net.transport.send({ k: 'rematch', g: net.gameNo });
+  } else if (net.rematch === 'asking') {
+    if (net.role === 'host') hostStart();
+    else { net.rematch = 'asked'; net.transport.send({ k: 'rematch-yes', g: net.gameNo }); }
+  }
+}
+
+/** Decline the other player's ask. */
+function declineRematch() {
+  if (!net || net.status !== 'playing' || net.rematch !== 'asking') return;
+  net.rematch = 'none';
+  net.transport.send({ k: 'rematch-no', g: net.gameNo });
+}
+
+/** @param {string} text */
+function toast(text) {
+  const d = document.createElement('div');
+  d.textContent = text;
+  $('toast').replaceChildren(d);
+  setTimeout(() => d.remove(), 3200);
 }
 
 /** Host: deal a fresh game (also used for rematches) and tell the guest. */
@@ -715,6 +760,7 @@ function hostStart() {
   if (!net) return;
   lobby.close();
   net.gameNo++;
+  net.rematch = 'none';
   newGame(true); // the host's settings and screen pick the board
   const p = game.params;
   net.transport.send({
@@ -756,6 +802,6 @@ if (debug) {
   /** For browser tests online: change this device's game alone (a swarm's first target), so the two devices disagree. */
   /** @type {any} */ (window).dotSwarmDebugDesync = () => { const t = game.targets[0]; if (t) t[0] = (t[0] ?? 0) + 1; };
   /** End the CPU game now, won by `winner` (0 blue, 1 red): the end screen without playing it out. */
-  /** @type {any} */ (window).dotSwarmDebugEnd = (/** @type {number} */ winner) => { if (!net) game.winner = winner; };
+  /** @type {any} */ (window).dotSwarmDebugEnd = (/** @type {number} */ winner) => { game.winner = winner; }; // online, call it on both devices
 }
 requestAnimationFrame(frame);

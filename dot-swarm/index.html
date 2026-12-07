@@ -17,6 +17,8 @@
   <button id="btn-menu" title="Menu" aria-label="Menu">☰</button>
   <button id="over-settings" class="pill" hidden>Settings</button>
 
+  <div id="toast" aria-live="polite"></div>
+
   <dialog id="start" class="menu">
     <h1>Dot Swarm</h1>
     <p class="tagline">Your dots follow your target. Attack spawn points to capture them and generate more dots. Head-on attacks lock dots in stalemate; only flanking attacks succeed.</p>
@@ -26,6 +28,7 @@
       <button id="start-join" class="pill">Join with code</button>
       <button id="start-settings" class="pill">Settings</button>
       <button id="start-rules" class="pill">Rules</button>
+      <button class="pill" data-home>Home</button>
     </div>
   </dialog>
 
@@ -34,11 +37,13 @@
     <div class="pills">
       <button id="pause-resume" class="pill primary" autofocus>Resume</button>
       <button id="pause-back" class="pill primary" hidden>Back</button>
+      <button id="pause-decline" class="pill" hidden>Decline</button>
       <button id="pause-new" class="pill">New game</button>
       <button id="pause-settings" class="pill">Settings</button>
       <button id="pause-rules" class="pill">Rules</button>
       <button id="pause-sound" class="pill">Sound: on</button>
       <button id="pause-leave" class="pill">Leave game</button>
+      <button class="pill" data-home>Home</button>
     </div>
   </dialog>
 

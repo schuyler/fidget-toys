@@ -14,6 +14,7 @@ import { PROTOCOL, checkDeal, checkAction } from './net.js';
 import { createOnline, STATUS_TEXT, ended } from '../../multiplayer/session.js';
 import { createAlternating, createClock, clockMs, CLOCK_CHOICES, STALL_GRACE_MS } from '../../multiplayer/turns.js';
 import { createNetPanel } from '../../multiplayer/netpanel.js';
+import { wireHome, escapeOpensMenu } from '../../shared/home.js';
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').GameEvent} GameEvent */
@@ -361,6 +362,12 @@ const online = createOnline({
     pumpRemote();
   },
   onStatus(st) { if (ended(st)) netEnded(st); },
+  onRematch(ev) {
+    if (ev === 'declined') toast('Your opponent declined.');
+    // Asked while looking at the galaxy: bring the end screen back.
+    else if (game.winner >= 0 && !dlg('over').open) dlg('over').showModal();
+    setOverButtons();
+  },
   onBack: backToMenu,
 });
 
@@ -394,11 +401,14 @@ function netEnded(st) {
   if (!dlg('over').open) dlg('over').showModal();
 }
 
-/** The end screen's main button: New game, or online Rematch (host), Leave (guest) or Menu (session over). */
+/** The end screen's main button: New game, or online Rematch (Waiting… once asked, Accept when the other player asked) or Menu (session over). */
 function setOverButtons() {
   const s = online.session;
-  $('over-new').textContent = !s ? 'New game' : ended(s.status) ? 'Menu' : s.role === 'host' ? 'Rematch' : 'Leave';
-  $('over-hint').textContent = s && !ended(s.status) && s.role === 'guest' ? 'The host can start a rematch.' : '';
+  const live = !!s && !ended(s.status);
+  const b = /** @type {HTMLButtonElement} */ ($('over-new'));
+  b.textContent = !s ? 'New game' : !live ? 'Menu' : s.rematch === 'asked' ? 'Waiting…' : s.rematch === 'asking' ? 'Accept' : 'Rematch';
+  b.disabled = live && s.rematch === 'asked';
+  $('over-decline').hidden = !(live && s.rematch === 'asking');
 }
 
 let clockShown = '';
@@ -871,10 +881,15 @@ canvas.addEventListener('wheel', (e) => {
   renderer.zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015));
 }, { passive: false });
 
+// Escape deselects first; with nothing selected it opens the menu.
+escapeOpensMenu($('btn-menu'), () => {
+  if (view.selected < 0 && !view.preview) return true;
+  deselect();
+  return false;
+});
 window.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]')) return;
-  if (e.key === 'Escape') deselect();
-  else if (e.key === 'Enter' && view.preview) doJump();
+  if (e.key === 'Enter' && view.preview) doJump();
   else if (e.key === 'n') nextOpen();
 });
 
@@ -933,16 +948,18 @@ $('btn-menu').addEventListener('click', () => {
 });
 $('pause-leave').addEventListener('click', () => { dlg('pause').close(); online.leave(); });
 $('btn-leave').addEventListener('click', () => online.leave());
+wireHome(() => online.session?.close());
 $('pause-resume').addEventListener('click', () => dlg('pause').close());
 $('pause-new').addEventListener('click', () => { dlg('pause').close(); newGame(); });
 $('pause-settings').addEventListener('click', openSettings);
 $('pause-rules').addEventListener('click', openRules);
 $('over-new').addEventListener('click', () => {
   const s = online.session;
-  if (!s) { dlg('over').close(); newGame(); }
-  else if (ended(s.status) || s.role === 'guest') online.leave();
-  else s.start(deal()); // rematch
+  if (!s) newGame();
+  else if (ended(s.status)) online.leave();
+  else { s.askRematch(); setOverButtons(); } // asks, or accepts when the other player asked; the host deals
 });
+$('over-decline').addEventListener('click', () => { online.session?.declineRematch(); setOverButtons(); });
 $('over-look').addEventListener('click', () => { dlg('over').close(); renderer.overview(); });
 dlg('start').addEventListener('cancel', (e) => e.preventDefault());
 

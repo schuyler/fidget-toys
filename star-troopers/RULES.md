@@ -705,7 +705,7 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
   little leverage.
 - If the other side goes quiet for their clock plus 30 seconds (a phone
   asleep in a pocket stops sending), you're offered **Leave**.
-- Rematches go through the host.
+- Either player can ask for a rematch; the other accepts or declines. The host's settings rule and the host deals it.
 - **Honor system.** Their committed orders sit on your device until the
   stage plays, and the dice come from the host's dice seed, so anyone who
   opens the browser's developer tools could peek at both. Fine among

@@ -162,3 +162,102 @@ test('noHost after a while with no answer', () => {
   assert.equal(guest.noHost(), true);
   guest.close();
 });
+
+/** sessions() whose host deals a rematch when both want one, and which logs rematch events. */
+function rematchSessions() {
+  const net = pair();
+  const log = { host: [], guest: [] };
+  const host = createSession({
+    transport: net.ts[0], role: 'host', protocol: 1, checkDeal,
+    onReady: () => host.start({ seed: 42 }),
+    onStart: (d, g) => log.host.push(['start', g]),
+    onMessage: () => {},
+    onRematch: (e) => { log.host.push(['rematch', e]); if (e === 'agreed') host.start({ seed: 7 }); },
+  });
+  const guest = createSession({
+    transport: net.ts[1], role: 'guest', protocol: 1, checkDeal,
+    onStart: (d, g) => log.guest.push(['start', d.seed, g]),
+    onMessage: () => {},
+    onRematch: (e) => log.guest.push(['rematch', e]),
+  });
+  net.flush();
+  return { net, host, guest, log };
+}
+
+test('rematch: the guest asks, the host accepts and deals game 2', () => {
+  const { net, host, guest, log } = rematchSessions();
+  guest.askRematch();
+  assert.equal(guest.rematch, 'asked');
+  net.flush();
+  assert.equal(host.rematch, 'asking');
+  assert.deepEqual(log.host.filter((x) => x[0] === 'rematch'), [['rematch', 'asked']]);
+  host.askRematch(); // accepting
+  net.flush();
+  assert.equal(host.gameNo, 2);
+  assert.equal(guest.gameNo, 2);
+  assert.deepEqual(log.guest.at(-1), ['start', 7, 2]);
+  assert.equal(host.rematch, 'none');
+  assert.equal(guest.rematch, 'none');
+});
+
+test('rematch: the host asks, the guest accepts, the host deals', () => {
+  const { net, host, guest, log } = rematchSessions();
+  host.askRematch();
+  net.flush();
+  assert.equal(guest.rematch, 'asking');
+  assert.deepEqual(log.guest.filter((x) => x[0] === 'rematch'), [['rematch', 'asked']]);
+  assert.equal(host.gameNo, 1); // nothing dealt until the guest says yes
+  guest.askRematch();
+  net.flush();
+  assert.equal(host.gameNo, 2);
+  assert.equal(guest.gameNo, 2);
+});
+
+test('rematch: a decline reaches the asker, who may ask again', () => {
+  const { net, host, guest, log } = rematchSessions();
+  guest.askRematch();
+  net.flush();
+  host.declineRematch();
+  net.flush();
+  assert.deepEqual(log.guest.filter((x) => x[0] === 'rematch'), [['rematch', 'declined']]);
+  assert.equal(guest.rematch, 'none');
+  assert.equal(host.rematch, 'none');
+  assert.equal(host.gameNo, 1);
+  guest.askRematch();
+  net.flush();
+  assert.equal(host.rematch, 'asking');
+});
+
+test('rematch: both asking at once is agreement', () => {
+  const { net, host, guest } = rematchSessions();
+  host.askRematch();
+  guest.askRematch();
+  net.flush();
+  assert.equal(host.gameNo, 2);
+  assert.equal(guest.gameNo, 2);
+  assert.equal(host.rematch, 'none');
+  assert.equal(guest.rematch, 'none');
+});
+
+test('rematch: a request from an old game, or after the other left, does nothing', () => {
+  const { net, host, guest, log } = rematchSessions();
+  net.ts[0].cb({ k: 'rematch', g: 9 }); // not this game's number
+  assert.equal(host.rematch, 'none');
+  net.ts[0].ev({ type: 'peer-left', seat: 1 });
+  net.ts[0].cb({ k: 'rematch', g: 1 });
+  assert.equal(host.status, 'left');
+  assert.equal(host.rematch, 'none');
+  guest.askRematch();
+  host.askRematch(); // ended: sends nothing
+  assert.equal(log.host.filter((x) => x[0] === 'rematch').length, 0);
+});
+
+test('rematch: asking twice, or declining with nothing asked, changes nothing', () => {
+  const { net, host, guest } = rematchSessions();
+  guest.askRematch();
+  guest.askRematch();
+  guest.declineRematch();
+  net.flush();
+  assert.equal(guest.rematch, 'asked');
+  assert.equal(host.rematch, 'asking');
+});

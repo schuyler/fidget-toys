@@ -16,6 +16,7 @@ import { poolSeed } from './pool.js';
 import { createOnline, STATUS_TEXT, ended } from '../../multiplayer/session.js';
 import { createSimultaneous, createClock, clockMs, STALL_GRACE_MS } from '../../multiplayer/turns.js';
 import { createNetPanel } from '../../multiplayer/netpanel.js';
+import { wireHome, escapeOpensMenu } from '../../shared/home.js';
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').Order} Order */
@@ -1331,20 +1332,23 @@ function winReason() {
   return net ? 'Time\'s up: they hold more bases.' : 'Time\'s up: the CPU holds more bases.';
 }
 function hideOver() { if (overDialog.open) overDialog.close(); }
-/** The end screen's main button: New game, or online Rematch (host), Leave (guest) or Menu (session over). */
+/** The end screen's main button: New game, or online Rematch (Waiting… once asked, Accept when the other player asked) or Menu (session over). */
 function setOverButtons() {
   const s = online.session;
-  const b = $('over-new');
-  b.textContent = !s ? 'New game' : ended(s.status) ? 'Menu' : s.role === 'host' ? 'Rematch' : 'Leave';
-  $('over-hint').textContent = s && !ended(s.status) && s.role === 'guest' ? 'The host can start a rematch.' : '';
+  const live = !!s && !ended(s.status);
+  const b = /** @type {HTMLButtonElement} */ ($('over-new'));
+  b.textContent = !s ? 'New game' : !live ? 'Menu' : s.rematch === 'asked' ? 'Waiting…' : s.rematch === 'asking' ? 'Accept' : 'Rematch';
+  b.disabled = live && s.rematch === 'asked';
+  $('over-decline').hidden = !(live && s.rematch === 'asking');
   $('over-log').hidden = !show;
 }
 $('over-new').addEventListener('click', () => {
   const s = online.session;
   if (!s) newGame();
-  else if (ended(s.status) || s.role === 'guest') online.leave();
-  else s.start(deal()); // rematch
+  else if (ended(s.status)) online.leave();
+  else { s.askRematch(); setOverButtons(); } // asks, or accepts when the other player asked; the host deals
 });
+$('over-decline').addEventListener('click', () => { online.session?.declineRematch(); setOverButtons(); });
 $('over-log').addEventListener('click', () => { hideOver(); renderLog(); logDialog.returnValue = ''; logDialog.showModal(); });
 $('over-board').addEventListener('click', () => hideOver());
 
@@ -1464,6 +1468,8 @@ $('btn-menu').addEventListener('click', () => {
   pauseDialog.showModal();
 });
 $('pause-leave').addEventListener('click', () => { pauseDialog.close(); online.leave(); });
+wireHome(() => online.session?.close());
+escapeOpensMenu($('btn-menu'));
 $('pause-resume').addEventListener('click', () => pauseDialog.close());
 $('pause-new').addEventListener('click', () => { pauseDialog.close(); newGame(); });
 $('pause-settings').addEventListener('click', () => detour(pauseDialog, () => openSettings('cpu')));
@@ -1500,6 +1506,12 @@ const online = createOnline({
   },
   onMessage(m) { onNetMessage(m); },
   onStatus(st) { if (ended(st)) netEnded(st); },
+  onRematch(ev) {
+    if (ev === 'declined') toast('Your opponent declined.');
+    // Asked while looking at the board or the log: bring the end screen back.
+    else if (game.winner >= 0 && !overDialog.open && !logDialog.open) overDialog.showModal();
+    setOverButtons();
+  },
   onBack: backToMenu,
 });
 

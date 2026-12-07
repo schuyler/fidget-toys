@@ -7,8 +7,9 @@ import { createAudio } from './audio.js';
 import { createLockstep, PROTOCOL, DELAY } from './net.js';
 import { broadcastTransport } from '../../multiplayer/broadcast.js';
 import { relayTransport, DEFAULT_RELAY, SEAT_TAKEN } from '../../multiplayer/relay.js';
-import { createLobby, roomCode, cleanCode } from '../../multiplayer/lobby.js';
+import { createLobby, hostCode, cleanCode } from '../../multiplayer/lobby.js';
 import { createNetPanel } from '../../multiplayer/netpanel.js';
+import { wireHome, goHome, escapeOpensMenu } from '../../shared/home.js';
 
 // iOS Safari ignores the viewport's user-scalable=no, so a pinch that starts
 // on a panel or button (anywhere outside the canvas, which handles its own
@@ -725,6 +726,8 @@ $('pause-back').addEventListener('click', () => pauseDialog.close());
 pauseDialog.addEventListener('cancel', (e) => { e.preventDefault(); resume(); });
 $('pause-new').addEventListener('click', () => { pauseDialog.close(); newGame(); });
 $('pause-leave').addEventListener('click', () => leaveToMenu());
+wireHome(() => net?.transport.close());
+escapeOpensMenu($('btn-menu'));
 $('pause-settings').addEventListener('click', () => detour(pauseDialog, openSettings));
 $('pause-rules').addEventListener('click', () => detour(pauseDialog, openRules));
 muteBtn.addEventListener('click', () => { audio.setMuted(!audio.muted); syncMute(); });
@@ -815,12 +818,13 @@ const lobby = createLobby(/** @type {HTMLDialogElement} */ ($('lobby')), {
     startNet(code, 'guest');
   },
   onBack: leaveToMenu,
+  onHome: () => goHome(() => net?.transport.close()),
 });
 
 $('start-online').addEventListener('click', () => {
   audio.unlock();
   startDialog.close();
-  const code = roomCode();
+  const code = hostCode();
   startNet(code, 'host');
   lobby.openHosting(code, linkFor(code));
 });

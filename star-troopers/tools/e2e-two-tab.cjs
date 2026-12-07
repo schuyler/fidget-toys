@@ -3,7 +3,7 @@
 // nothing plays until both are in, the turn clock starts once the other side
 // has committed (and commits for you when it runs out), the guest's board
 // is turned round, the state hashes match every stage, and the host can
-// start a rematch.
+// either player can ask for one.
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1)
 // and Playwright (preinstalled in Claude Code cloud sessions).
@@ -128,10 +128,23 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   check(a.winner >= 0 && a.winner === b.winner, `the game ends the same on both (winner ${a.winner}/${b.winner}, stage ${stage})`);
   await Promise.all([host, guest].map((p) => until(p, () => !!starTroopersDebug().over)));
   [a, b] = await Promise.all([dbg(host), dbg(guest)]);
-  check(a.over.button === 'Rematch' && b.over.button === 'Leave', `end screen: host ${a.over.button}, guest ${b.over.button}`);
+  check(a.over.button === 'Rematch' && b.over.button === 'Rematch', `end screen: ${a.over.button} / ${b.over.button}`);
+
+  // A declined rematch: the guest asks, the host sees Accept and Decline and declines.
+  await guest.click('#over-new');
+  await until(host, () => starTroopersDebug().over?.button === 'Accept');
+  check(await host.isVisible('#over-decline') && (await dbg(guest)).over.button === 'Waiting…', 'the asker waits; the other player can accept or decline');
+  await host.click('#over-decline');
+  await until(guest, () => starTroopersDebug().over?.button === 'Rematch');
+  check((await guest.textContent('#toast')).includes('Your opponent declined.'), 'the asker is told');
+  check(!(await host.isVisible('#over-decline')) && (await dbg(host)).over.button === 'Rematch', 'both are back to Rematch');
+
+  // The host asks and the guest accepts: the host deals.
+  await host.click('#over-new');
+  await until(guest, () => starTroopersDebug().over?.button === 'Accept');
+  await guest.click('#over-new');
 
   // 5. Rematch.
-  await host.click('#over-new');
   await Promise.all([host, guest].map((p) => until(p, () => starTroopersDebug().net?.gameNo === 2 && starTroopersDebug().phase === 'plot')));
   [a, b] = await Promise.all([dbg(host), dbg(guest)]);
   check(a.seed === b.seed && a.hash === b.hash && a.mirror === want && b.mirror === want, 'a rematch deals a new game to both, on the same kind of map');

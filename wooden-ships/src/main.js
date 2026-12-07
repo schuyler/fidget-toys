@@ -54,6 +54,12 @@ if (query.has('perf')) import('../../shared/perf-panel.js').then((m) => { perf =
 const debug = query.has('debug');
 /** ?arc=0: no dashed arc from your guns to the splashdown marker while you charge (for a playtest without it). */
 const showArc = query.get('arc') !== '0';
+/**
+ * ?up=1 (experiment, #271): your ship stays bow-up on screen and the sea
+ * turns round her, so port is always the left button. Reduce Motion keeps
+ * the usual view.
+ */
+const upFlag = query.get('up') === '1';
 /** ?debug: state hash after each of the last 300 ticks, so browser tests can compare two devices at the same tick. */
 const hashAt = new Map();
 /** How far the wheel turns, either way, for full rudder (a quarter turn). */
@@ -149,7 +155,7 @@ function resetPlay(start) {
     net.ls = null; // the old game's lockstep is done; attachLockstep() makes the next
     net.ready = [false, false];
   }
-  renderer.setView({ flip: !!net && net.local === RED, local: you() });
+  renderer.setView({ flip: !!net && net.local === RED, local: you(), up: upFlag });
   renderer.setGame(game);
   gameSerial++;
   acc = 0;
@@ -194,6 +200,7 @@ let lastRudder = 0;
 
 /** @param {boolean} [force] */
 function updateFacing(force = false) {
+  if (renderer.view().up) { leftIsStarboard = false; return; } // bow up: port is on the left
   const s = isin(game.ships[you()].heading) * (renderer.view().flip ? -1 : 1); // > 0: heading down the screen
   if (force) leftIsStarboard = s > 0;
   else if (s > SWAP) leftIsStarboard = true;
@@ -453,7 +460,8 @@ function gunSound(f) {
   const me = game.ships[you()];
   const dx = wrapDelta(f.x - me.x, game.seaW), dy = wrapDelta(f.y - me.y, game.seaH);
   const d = Math.sqrt(dx * dx + dy * dy);
-  const sx = renderer.view().flip ? -dx : dx; // left or right on your screen
+  const t = renderer.view().turn;
+  const sx = Math.cos(t) * dx - Math.sin(t) * dy; // left or right on your screen
   audio.gun(d, Math.max(-0.7, Math.min(0.7, sx / (d + 150))));
 }
 

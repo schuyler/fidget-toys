@@ -7,7 +7,7 @@ import { createAudio } from './audio.js';
 import { createLockstep, PROTOCOL, DELAY } from './net.js';
 import { broadcastTransport } from '../../multiplayer/broadcast.js';
 import { relayTransport, DEFAULT_RELAY, SEAT_TAKEN } from '../../multiplayer/relay.js';
-import { createLobby, roomCode, cleanCode } from '../../multiplayer/lobby.js';
+import { createLobby, hostCode, cleanCode } from '../../multiplayer/lobby.js';
 import { createNetPanel } from '../../multiplayer/netpanel.js';
 import { wireHome, goHome, escapeOpensMenu } from '../../shared/home.js';
 
@@ -824,7 +824,7 @@ const lobby = createLobby(/** @type {HTMLDialogElement} */ ($('lobby')), {
 $('start-online').addEventListener('click', () => {
   audio.unlock();
   startDialog.close();
-  const code = roomCode();
+  const code = hostCode();
   startNet(code, 'host');
   lobby.openHosting(code, linkFor(code));
 });

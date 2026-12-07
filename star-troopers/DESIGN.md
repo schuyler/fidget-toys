@@ -1863,10 +1863,10 @@ pairings 4–7 against 9–14. Thirty-five of the 450 map-and-pairing shares
 25% in some pairing (102766, 104126, 102744, 102817, 104694, 102859), and
 three near that (103762 at 75%, 104094 at 73%, 103800 at 30%).
 
-**One map, one game.** The sim's dice and the CPU's seed come from the map
-seed, so the same pool map with the same orders replays the same game.
-With 66 maps that shows. A second number in the deal and the save would
-fix it; not done.
+**One map, many games.** Each browser game deals a dice seed apart from the map
+seed (`dice` in the params, the deal and the save), and in the browser
+the CPU's seed comes from it, so the same pool map plays out differently
+each time. The map itself comes from the map seed alone.
 
 **Keeping it true.** The pool is measured against this generator, these
 rules and these CPUs. Change any of them and measure again into a new

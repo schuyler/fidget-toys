@@ -8,12 +8,12 @@ import { checkOrder, idle } from './sim.js';
 import { sanitize } from './settings.js';
 
 /** Bump when anything that affects the game or the messages changes. */
-export const PROTOCOL = 6;
+export const PROTOCOL = 7;
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').Order} Order */
 /** @typedef {import('./settings.js').Settings} Settings */
-/** The host's seed, settings and mirrored-maps flag (both devices play with the host's). @typedef {{ seed: number, settings: Settings, mirrored: boolean }} Deal */
+/** The host's map seed, dice seed, settings and mirrored-maps flag (both devices play with the host's). @typedef {{ seed: number, dice: number, settings: Settings, mirrored: boolean }} Deal */
 /** Orders on the wire: trooper id → order, for one side's living troopers that have any. @typedef {Record<string, Order>} Packed */
 
 /**
@@ -22,13 +22,14 @@ export const PROTOCOL = 6;
  * @param {any} raw @returns {Deal | null}
  */
 export function checkDeal(raw) {
-  if (!raw || typeof raw !== 'object' || !Number.isInteger(raw.seed) || raw.seed < 0 || raw.seed > 0xffffffff) return null;
+  const uint32 = (/** @type {any} */ x) => Number.isInteger(x) && x >= 0 && x <= 0xffffffff;
+  if (!raw || typeof raw !== 'object' || !uint32(raw.seed) || !uint32(raw.dice)) return null;
   if (typeof raw.mirrored !== 'boolean') return null;
   const settings = sanitize(raw.settings);
   for (const k of /** @type {(keyof Settings)[]} */ (Object.keys(settings))) {
     if (raw.settings[k] !== settings[k]) return null;
   }
-  return { seed: raw.seed, settings, mirrored: raw.mirrored };
+  return { seed: raw.seed, dice: raw.dice, settings, mirrored: raw.mirrored };
 }
 
 /**

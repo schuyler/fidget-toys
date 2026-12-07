@@ -618,7 +618,7 @@ async function dragSlider(p, key, value) {
   // chooses Swarm shot and taps the other two in.
   {
     const vp = { width: 390, height: 780 };
-    const { p, ctx } = await open(vp, '&mirrored=1&seed=3');   // a mirrored map: the plan below is worked out on it
+    const { p, ctx } = await open(vp, '&mirrored=1&seed=3&dice=3');   // a mirrored map, its dice and the CPU's play: the plan below is worked out on them
     await p.click('#start-settings');
     await p.click('label:has(input[name="you"][value="vell"])');
     await p.click('#settings button[value="apply"]');

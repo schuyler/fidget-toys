@@ -9,7 +9,7 @@ import { createSimultaneous } from '../../multiplayer/turns.js';
 const wire = (m) => JSON.parse(JSON.stringify(m));
 
 test('checkDeal takes a well-formed deal and refuses anything else', () => {
-  const deal = { seed: 123, settings: { ...DEFAULT_SETTINGS, you: 'vell', clock: 'off' }, mirrored: false };
+  const deal = { seed: 123, dice: 0xfffffffe, settings: { ...DEFAULT_SETTINGS, you: 'vell', clock: 'off' }, mirrored: false };
   assert.deepEqual(checkDeal(wire(deal)), deal);
   assert.deepEqual(checkDeal(wire({ ...deal, swarms: false })), deal, 'a leftover swarms field is ignored: swarms are always on');
   assert.deepEqual(checkDeal(wire({ ...deal, mirrored: true })), { ...deal, mirrored: true });
@@ -20,6 +20,9 @@ test('checkDeal takes a well-formed deal and refuses anything else', () => {
   assert.equal(checkDeal({ seed: 1.5, settings: DEFAULT_SETTINGS }), null);
   assert.equal(checkDeal({ seed: 1, settings: { ...DEFAULT_SETTINGS, you: 'xeno' } }), null);
   assert.equal(checkDeal({ seed: 1, settings: { you: 'vell' } }), null, 'missing settings are refused, not defaulted');
+  assert.equal(checkDeal(wire({ ...deal, dice: undefined })), null, 'the dice seed always goes with the deal');
+  for (const bad of [-1, 1.5, 0x100000000, '7']) assert.equal(checkDeal(wire({ ...deal, dice: bad })), null, `dice ${bad}`);
+  assert.deepEqual(checkDeal(wire({ ...deal, dice: 0 })), { ...deal, dice: 0 });
 });
 
 test('two devices play a whole game from packed orders and agree every stage', () => {

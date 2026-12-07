@@ -115,6 +115,7 @@ export const DEFAULTS = {
   swarmPool: 1,             // tuning, with swarms on: 1 = swarm shots allowed (rule 23.12, our way); 0 = shared dodge only
   airHalfTurn: 0,           // tuning: 1 = a Terran or Orrin that flew in the first stage dodges at half strength all game-turn (rule 8.23, read per game-turn); 0 = per stage
   seed: 1,
+  dice: -1,                 // the dice seed, rolled from once the map is built; -1 = the dice go on from the map seed
 };
 
 /** @typedef {typeof DEFAULTS} Params */
@@ -259,6 +260,7 @@ export function createGame(overrides = {}, layout) {
   } else {
     generate(game);
   }
+  if (params.dice >= 0) game.rng = createRng(params.dice);
   return game;
 }
 

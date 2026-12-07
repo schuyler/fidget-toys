@@ -123,19 +123,22 @@ let net = null;
 
 /** A new game's seed: a curated pool map's, or any number for the mirrored maps (`?mirrored=1`). */
 const freshSeed = () => (flags.mirrored ? (Math.random() * 2 ** 31) >>> 0 : poolSeed());
+/** A new game's dice seed, which also seeds the CPU, so one map plays differently each time. */
+const freshDice = () => (Math.random() * 2 ** 32) >>> 0;
 
 /**
  * @param {boolean} [start] go straight to plotting (else the board sits behind a menu)
- * @param {import('./net.js').Deal} [deal] online: the host's seed, settings and mirrored flag
+ * @param {import('./net.js').Deal} [deal] online: the host's map seed, dice seed, settings and mirrored flag
  */
 function newGame(start = true, deal) {
   const seed = deal ? deal.seed : query.has('seed') ? Number(query.get('seed')) >>> 0 : freshSeed();
+  const dice = deal ? deal.dice : query.has('dice') ? Number(query.get('dice')) >>> 0 : freshDice();
   const mirrored = deal ? deal.mirrored : flags.mirrored;
-  const params = { ...paramsFor(deal ? deal.settings : settings, seed), mirror: mirrored ? 1 : 0 };
+  const params = { ...paramsFor(deal ? deal.settings : settings, seed), mirror: mirrored ? 1 : 0, dice };
   game = createGame(params);
   me = net ? net.session.seat : 0;
   them = 1 - me;
-  const cpuSeed = (seed ^ 0x5bd1e995) >>> 0, level = settings.cpu === 'hard' ? 'hard' : 'easy';
+  const cpuSeed = (dice ^ 0x5bd1e995) >>> 0, level = settings.cpu === 'hard' ? 'hard' : 'easy';
   cpu = createAI(them, cpuSeed, { level });
   bodies = [];
   stats = { plots: 0, ms: 0, taps: 0 };
@@ -1467,17 +1470,17 @@ $('pause-settings').addEventListener('click', () => detour(pauseDialog, () => op
 $('pause-rules').addEventListener('click', () => detour(pauseDialog, openRules));
 
 // ---------------------------------------------------------------------------
-// Network play. The host (side 0, blue, at the bottom) deals: a seed and
-// its settings. The guest (side 1) sees the board turned round, so its own
-// edge is at the bottom too. Each stage both sides commit orders, which
-// travel as soon as they're locked in and sit unseen on the other device
-// (on the honour system: see multiplayer/turns.js) until both are in.
-// Once the other side has committed and your playback has finished, your
-// turn clock runs; when it runs out, your orders as they stand are
-// committed for you, and troopers without orders stand idle.
+// Network play. The host (side 0, blue, at the bottom) deals: a map seed,
+// a dice seed and its settings. The guest (side 1) sees the board turned
+// round, so its own edge is at the bottom too. Each stage both sides
+// commit orders, which travel as soon as they're locked in and sit unseen
+// on the other device (on the honor system: see multiplayer/turns.js)
+// until both are in. Once the other side has committed and your playback
+// has finished, your turn clock runs; when it runs out, your orders as they
+// stand are committed for you, and troopers without orders stand idle.
 
 /** The host's deal for a new game. @returns {import('./net.js').Deal} */
-const deal = () => ({ seed: freshSeed(), settings: { ...settings }, mirrored: flags.mirrored });
+const deal = () => ({ seed: freshSeed(), dice: freshDice(), settings: { ...settings }, mirrored: flags.mirrored });
 
 const online = createOnline({
   game: 'star-troopers', protocol: PROTOCOL, lobby: /** @type {HTMLDialogElement} */ ($('lobby')), checkDeal, query, debug,

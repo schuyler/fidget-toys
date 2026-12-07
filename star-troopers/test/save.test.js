@@ -11,9 +11,9 @@ const memory = () => {
 };
 
 /** Play `stages` stages the way the browser does against the CPU: side 0 plays `human`, the CPU (side 1) plans. Returns the save and the live game. */
-function play(settings, seed, stages, human = (g) => g.troopers.map((t) => (t.side === 0 ? idle() : null))) {
-  const params = paramsFor(settings, seed);
-  const cpuSeed = (seed ^ 0x5bd1e995) >>> 0;
+function play(settings, seed, stages, human = (g) => g.troopers.map((t) => (t.side === 0 ? idle() : null)), dice = -1) {
+  const params = { ...paramsFor(settings, seed), dice };
+  const cpuSeed = ((dice < 0 ? seed : dice) ^ 0x5bd1e995) >>> 0;
   const level = settings.cpu;
   const game = createGame(params);
   const cpu = createAI(1, cpuSeed, { level });
@@ -75,6 +75,15 @@ test('a save from before any stage restores to a fresh game', () => {
   assert.ok(r);
   assert.equal(r.game.turn, 1);
   assert.equal(stateHash(r.game), stateHash(createGame(save.params)));
+});
+
+test('#281: a save keeps its dice seed', () => {
+  const human = (g) => g.troopers.map((t) => (t.side === 0 ? idle() : null));
+  const { save, game } = play({ ...DEFAULT_SETTINGS }, 31, 3, human, 8);
+  assert.equal(stateHash(restore(JSON.parse(JSON.stringify(save))).game), stateHash(game));
+  const fresh = play({ ...DEFAULT_SETTINGS }, 31, 0, human, 8).save;
+  const otherDice = play({ ...DEFAULT_SETTINGS }, 31, 0, human, 9).save;
+  assert.notEqual(restore(fresh).game.rng.state(), restore(otherDice).game.rng.state());
 });
 
 test('step is how a stage is played, so the interface can keep what it draws', () => {

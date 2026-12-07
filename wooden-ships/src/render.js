@@ -1064,9 +1064,10 @@ export function createRenderer(canvas, assets) {
     if (flipped()) ty = Math.max(me.y - vh * 0.3, Math.min(me.y + vh * below, ty));
     else ty = Math.max(me.y - vh * below, Math.min(me.y + vh * 0.3, ty));
     if (shipUp()) {
-      // She stays where she is on screen, a little below the middle (clear
-      // of the controls), and the camera sits ahead of her.
-      const d = (ch * below) / scale;
+      // She stays where she is on screen, 10% of the height below the
+      // middle (never lower than the controls allow), and the camera sits
+      // ahead of her.
+      const d = (ch * Math.min(0.1, below)) / scale;
       const s = Math.sin(rotNow), c = Math.cos(rotNow);
       camX = me.x - s * d; camY = me.y - c * d;
       camX -= Math.floor(camX / g.seaW) * g.seaW;

@@ -97,6 +97,13 @@ header .home { color: var(--dim); text-decoration: none; font-size: 20px; }
 /* While slow motion holds time back, the clock pulses, slowly. */
 #clock.slow { animation: clock-slow 2.4s ease-in-out infinite; }
 @keyframes clock-slow { 50% { opacity: 0.3; } }
+/* Going into slow motion the clock blinks amber three times; coming out, green. */
+#clock.flash-amber { animation: clock-flash 0.3s ease-in-out 3; }
+#clock.flash-green { animation: clock-flash 0.3s ease-in-out 3; color: #5fe07a; --seg-glow: rgb(95 224 122 / 0.6); }
+@keyframes clock-flash { 50% { opacity: 0.1; } }
+@media (prefers-reduced-motion: reduce) {
+  #clock.flash-amber, #clock.flash-green { animation: none; }
+}
 .order-box { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 #order { font-size: 20px; }
 .ticker { display: none; }

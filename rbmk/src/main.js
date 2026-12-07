@@ -190,13 +190,25 @@ const AMBER = { doubling: 30, steam: 0.06, pressure: 1.5, temp: 200 };
 /** @type {[number, number][]} */
 let ratingHist = [];
 
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let clockFlashTimer;
+
 function draw() {
   const s = game.reactor, sh = game.shift, r = readouts(s), o = sh.order;
 
   // The order, the clock and where we are in the order.
   setSeg($('clock'), hhmm(r.clock));
-  // Slow motion (sim.js slows time near the edge): the clock pulses slowly.
-  $('clock').classList.toggle('slow', r.slow < 0.99);
+  // Slow motion (sim.js slows time near the edge): the clock pulses slowly, and
+  // flashes amber three times going in, green three times coming out.
+  const clockEl = $('clock'), slowNow = r.slow < 0.99;
+  if (slowNow !== clockEl.classList.contains('slow')) {
+    clockEl.classList.remove('flash-amber', 'flash-green');
+    void clockEl.getBoundingClientRect(); // restart the animation if one was running
+    clockEl.classList.add(slowNow ? 'flash-amber' : 'flash-green');
+    clearTimeout(clockFlashTimer);
+    clockFlashTimer = setTimeout(() => clockEl.classList.remove('flash-amber', 'flash-green'), 950);
+  }
+  clockEl.classList.toggle('slow', slowNow);
   setSeg($('order'), String(o.target).padStart(4));
   $('order-tol').textContent = `±${o.tol}`;
   const span = o.end - o.start;

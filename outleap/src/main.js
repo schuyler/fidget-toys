@@ -2,7 +2,7 @@
 // together.
 
 import {
-  createGame, act, preview, buildOptions, researchCost, stackAt, enemyAt, neutralAt, besieged, band, level, safeRange, relicsHeld,
+  createGame, act, preview, outcomeOdds, buildOptions, researchCost, stackAt, enemyAt, neutralAt, besieged, band, level, safeRange, relicsHeld,
   TERRAIN_NAMES, TECH_NAMES, TECH_TYPES, TECH_EFFECTS, techType, isCore, stateHash, DRAW, VOID, ARM, PERIPHERY, NEUTRAL,
 } from './sim.js';
 import { visible, foundNeutrals, knewNeutral, shown, heldCounts, fourths } from './knows.js';
@@ -103,6 +103,15 @@ const ICONS = {
   coin: '<svg class="ico coin" viewBox="0 0 16 16" aria-label="resources" role="img"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
   fleet: '<svg class="ico fleet" viewBox="0 0 16 16" aria-label="fleets" role="img"><path d="M8 0.6 14.6 15.4 8 11.8 1.4 15.4Z" fill="currentColor"/></svg>',
   flask: '<svg class="ico flask" viewBox="0 0 16 16" aria-label="Techs" role="img"><path d="M6 2h4M6.5 2v4.5L2.8 13a1 1 0 0 0 .9 1.5h8.6a1 1 0 0 0 .9-1.5L9.5 6.5V2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><path d="M4.6 10.5h6.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+};
+
+// The three ways a jump can go, as glyphs for the aiming row: an arrow dropping onto a target,
+// four arrows spreading out, a heavy cross. Drawn white; the numbers beside them carry the color.
+const GLYPH = (/** @type {string} */ vb, /** @type {string} */ inner) => `<svg class="glyph" viewBox="${vb}" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+const ODDS_GLYPHS = {
+  land: GLYPH('0 0.4 24 24', '<g stroke-width="2.8"><path d="M17.6 17A9.5 3.2 0 1 1 6.4 17"/><path d="M12 2v12.6"/><path d="M7.8 12l4.2 4.6 4.2-4.6"/></g>'),
+  scatter: GLYPH('0 0 20 20', '<g stroke-width="1.8"><path d="M10 7.6V2M7.8 4 10 1.8 12.2 4M10 12.4V18M7.8 16 10 18.2 12.2 16M7.6 10H2M4 7.8 1.8 10 4 12.2M12.4 10H18M16 7.8 18.2 10 16 12.2"/></g>'),
+  lost: GLYPH('0 0 20 20', '<path d="M4 4 16 16M16 4 4 16" stroke-width="3.4"/>'),
 };
 
 for (const el of document.querySelectorAll('[data-icon]')) el.innerHTML = ICONS[/** @type {'coin'|'flask'} */ (/** @type {HTMLElement} */ (el).dataset.icon)];
@@ -561,10 +570,11 @@ function doJump() {
   if (landed >= 0) renderer.centerOn(landed, { ifOffscreen: true });
 }
 
+/** Cycles through every cell with something to do (visited or not), wrapping around. */
 function nextOpen() {
-  const left = todo();
-  if (!left.length) return;
-  select(left.find((c) => c > view.selected) ?? left[0]);
+  const open = openCells();
+  if (!open.length) return;
+  select(open.find((c) => c > view.selected) ?? open[0]);
 }
 
 // ------------------------------------------------------------------ panel
@@ -650,10 +660,10 @@ function renderPanel() {
       }
       const pv = view.preview;
       if (pv) {
-        const pct = Math.round((pv.hits / 6) * 100);
-        const lose = Math.round((pv.loseChance / 36) * 100);
-        const cls = lose > 0 ? 'bad' : pct === 100 ? 'good' : 'risky';
-        parts.push(`<hr><div class="row"><span class="odds ${cls}">${pct}%</span></div>`);
+        const odds = outcomeOdds(pv);
+        const cell = (/** @type {'land'|'scatter'|'lost'} */ k, /** @type {string} */ label) =>
+          `<span class="odd ${k}"><span class="num">${ODDS_GLYPHS[k]}${odds[k]}%</span><span class="why">${label}</span></span>`;
+        parts.push(`<hr><div class="row odds">${cell('land', 'On target')}${cell('scatter', 'Scattered')}${cell('lost', 'Lost')}</div>`);
         parts.push(`<div class="row"><button class="act go" data-act="jump">Jump ${pv.n} fleet${pv.n > 1 ? 's' : ''}</button><button class="act" data-act="unaim">Cancel</button></div>`);
       }
     }
@@ -717,12 +727,17 @@ function refresh() {
   updateBar();
 }
 
-/** Next greys out and End turn pulses once everything open has been handled or visited. */
+/** Next works (and cycles) while anything could still have a move. It is the highlighted button while
+ *  something is unvisited (it doesn't pulse); once everything open has been handled or visited, End turn takes the
+ *  highlight (and pulses) and Next stays available, plain, for another lap. */
 function updateBar() {
   const endBtn = /** @type {HTMLButtonElement} */ ($('btn-end'));
+  const nextBtn = /** @type {HTMLButtonElement} */ ($('btn-next'));
   const none = endBtn.disabled || todo().length === 0;
+  nextBtn.disabled = endBtn.disabled || openCells().length === 0;
+  nextBtn.classList.toggle('primary', !none);
+  endBtn.classList.toggle('primary', none);
   endBtn.classList.toggle('pulse', !endBtn.disabled && none);
-  /** @type {HTMLButtonElement} */ ($('btn-next')).disabled = none;
 }
 
 function openCompare() {

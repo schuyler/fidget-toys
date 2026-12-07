@@ -9,14 +9,12 @@ import { createSimultaneous } from '../../multiplayer/turns.js';
 const wire = (m) => JSON.parse(JSON.stringify(m));
 
 test('checkDeal takes a well-formed deal and refuses anything else', () => {
-  const deal = { seed: 123, settings: { ...DEFAULT_SETTINGS, you: 'vell', clock: 'off' }, swarms: true, mirrored: false };
+  const deal = { seed: 123, settings: { ...DEFAULT_SETTINGS, you: 'vell', clock: 'off' }, mirrored: false };
   assert.deepEqual(checkDeal(wire(deal)), deal);
-  assert.deepEqual(checkDeal(wire({ ...deal, swarms: false })), { ...deal, swarms: false });
+  assert.deepEqual(checkDeal(wire({ ...deal, swarms: false })), deal, 'a leftover swarms field is ignored: swarms are always on');
   assert.deepEqual(checkDeal(wire({ ...deal, mirrored: true })), { ...deal, mirrored: true });
-  assert.equal(checkDeal({ seed: 1, settings: DEFAULT_SETTINGS, mirrored: false }), null, 'the swarms flag always goes with the deal');
-  assert.equal(checkDeal({ seed: 1, settings: DEFAULT_SETTINGS, swarms: true }), null, 'so does the mirrored flag');
-  assert.equal(checkDeal({ seed: 1, settings: DEFAULT_SETTINGS, swarms: 'off', mirrored: false }), null);
-  assert.equal(checkDeal({ seed: 1, settings: DEFAULT_SETTINGS, swarms: true, mirrored: 1 }), null);
+  assert.equal(checkDeal({ seed: 1, settings: DEFAULT_SETTINGS }), null, 'the mirrored flag always goes with the deal');
+  assert.equal(checkDeal({ seed: 1, settings: DEFAULT_SETTINGS, mirrored: 1 }), null);
   assert.equal(checkDeal(null), null);
   assert.equal(checkDeal({ seed: -1, settings: DEFAULT_SETTINGS }), null);
   assert.equal(checkDeal({ seed: 1.5, settings: DEFAULT_SETTINGS }), null);

@@ -230,6 +230,20 @@ const PAW_MARKS = 110, PAW_WIDTH = 80;
  * below the screen would make raised things look sunken.
  */
 const SHADOW_DIR = { x: 0.6, y: 0.8 };
+/**
+ * Sail trim, by the apparent wind's angle off the bow. The yard braces round
+ * from square (dead aft) to its stop, BRACE_MAX, by BRACE_FULL off the wind:
+ * a square rig's yards fetch up against the shrouds at about 40°.
+ */
+const BRACE_MAX = 40 * Math.PI / 180, BRACE_FULL = 65 * Math.PI / 180;
+/**
+ * Luffing, so you can see why a ship pointing too high slows and stops: the
+ * sail starts to shiver at LUFF_START off the wind (drive is already weak
+ * there, and nil inside 45°) and flogs hard by LUFF_FULL. Inside ABACK_START
+ * the wind gets onto the front of the sail and it's taken aback, bellying
+ * aft against the mast by head to wind.
+ */
+const LUFF_START = 65 * Math.PI / 180, LUFF_FULL = 15 * Math.PI / 180, ABACK_START = 30 * Math.PI / 180;
 /** How far shadows fall, in metres: a hull's, and a sail's, which is higher. */
 const HULL_SHADOW = 1.6, SAIL_SHADOW = 5;
 /** How far a cannonball's shadow falls from it, in metres. */
@@ -1273,19 +1287,33 @@ export function createRenderer(canvas, assets) {
     /** the hull sprite's rectangle, in the frame turned so the sprite's bow points down the sheet */
     const hullRect = /** @type {const} */ ([-20 * wpx, -54 * px, 40 * wpx, 108 * px]);
 
-    // Sail, braced to the apparent wind: square to the keel running before
-    // it, braced round (lee yardarm aft) as the wind comes forward.
-    const w = windAt(game);
+    // Sail, braced to the apparent wind the sim's ship feels (halved in a
+    // wind shadow): square to the keel running before it, braced round (lee
+    // yardarm aft) as the wind comes forward, up to the yards' stop.
+    const w0 = windAt(game);
+    const wk = ship.shadowed ? game.params.shadowFactor : 1;
+    const w = { x: w0.x * wk, y: w0.y * wk };
     const ax = w.x - ship.vx, ay = w.y - ship.vy;
     const c = icos(ship.heading), s = isin(ship.heading);
     const fromFwd = -(ax * c + ay * s), fromStbd = -(-ax * s + ay * c);
     const off = Math.atan2(Math.abs(fromStbd), fromFwd); // 0 head to wind … π dead aft
-    let brace = ship.struck ? 0.15 : Math.min(1.05, (Math.PI - off) / 2);
+    const clamp01 = (/** @type {number} */ v) => Math.max(0, Math.min(1, v));
+    let brace = ship.struck ? 0.15 : BRACE_MAX * clamp01((Math.PI - off) / (Math.PI - BRACE_FULL));
     // flogging after a wind shift: the yard shakes and the canvas empties
     // and fills, dying away; each ship out of step with the other
     const fl = ship.struck ? 0 : flog / FLOG_TIME;
     const phase = ship.side * 2.1;
     brace += Math.sin(time * 26 + phase) * 0.22 * fl;
+    // Pointing too high, she luffs: a light shiver at first (lu), then hard
+    // flogging (lu²) as she comes head to wind, and inside ABACK_START the
+    // sail is taken aback, its belly (fill) swinging through flat to aft.
+    const lu = ship.struck ? 0 : clamp01((LUFF_START - off) / (LUFF_START - LUFF_FULL));
+    const aback = ship.struck ? 0 : clamp01((ABACK_START - off) / ABACK_START);
+    brace += (Math.sin(time * 31 + phase) * 0.03 * lu + Math.sin(time * 11 + phase) * 0.14 * lu * lu);
+    let fill = 1 - 1.7 * aback - 0.12 * lu * (0.5 + 0.5 * Math.sin(time * 37 + phase)) + 0.35 * lu * lu * Math.sin(time * 13 + phase);
+    // edge on, a sail from above is still its yard and a sliver of canvas
+    if (Math.abs(fill) < 0.15) fill = fill < 0 ? -0.15 : 0.15;
+    fill = Math.max(-1, Math.min(1, fill));
     // In another ship's wind shadow her sail hangs slack and luffs gently,
     // easing in and out, so you see your wind being stolen on your own ship.
     const target = ship.shadowed && !ship.struck ? 1 : 0;
@@ -1294,7 +1322,7 @@ export function createRenderer(canvas, assets) {
     slackShown.set(ship, sl);
     brace += Math.sin(time * 5 + phase) * 0.05 * sl;
     const slack = 1 - sl * (0.3 + 0.08 * Math.sin(time * 9 + phase));
-    const belly = Math.min(slack, 1 - 0.45 * fl * (0.5 + 0.5 * Math.sin(time * 37 + phase)));
+    const belly = Math.min(slack, 1 - 0.45 * fl * (0.5 + 0.5 * Math.sin(time * 37 + phase))) * Math.abs(fill);
     const sign = fromStbd >= 0 ? -1 : 1;
     const mast = -L * 0.12;
     const sail = ship.struck ? 'sailLarge (1)' : ship.side === 0 ? 'sailLarge (5)' : 'sailLarge (3)';
@@ -1304,6 +1332,7 @@ export function createRenderer(canvas, assets) {
       ctx.translate(mast * scale, 0);
       ctx.rotate(sign * brace);
       ctx.rotate(-Math.PI / 2);
+      if (fill < 0) ctx.scale(1, -1); // aback: bellying aft, its back to us
     };
 
     // Shadows, cast away from the sun on screen. In this frame (+x the bow)
@@ -1436,9 +1465,10 @@ export function createRenderer(canvas, assets) {
 
   /**
    * While you hold a fire button and the guns are rising: where that
-   * broadside would land if you let go now, against the enemy as she is now.
-   * A faint ring per gun, as wide as the spread, sliding out as the guns
-   * rise; and (unless ?arc=0) a dashed grey arc from the guns, drawn the same
+   * broadside would land if you let go now. The guns fire one ripple gap
+   * apart and each aims as it fires, so each gun's ring comes from where both
+   * ships will be by then if they hold their course. A faint ring per gun,
+   * as wide as the spread, sliding out as the guns rise; and (unless ?arc=0) a dashed grey arc from the guns, drawn the same
    * way as the balls, to show the shape they'll fly. Nothing during the level
    * window or while she's loading (her charge stays 0 until she's loaded);
    * past the window it fades in over AIM_FADE seconds.
@@ -1451,6 +1481,7 @@ export function createRenderer(canvas, assets) {
     const dt = p.timeScale / p.tickRate, per = p.muzzleSpeed / p.tickRate;
     const full = fullHold(p), level = levelTicks(p);
     const fade = Math.max(1, AIM_FADE * p.tickRate);
+    const gap = Math.max(1, Math.round(p.ripple * p.tickRate)); // ticks between guns, as the sim fires them
     for (let bi = 0; bi < ship.batteries.length; bi++) {
       const b = ship.batteries[bi];
       aimShown[bi] = 0;
@@ -1471,10 +1502,23 @@ export function createRenderer(canvas, assets) {
       /** @type {{x: number, y: number}[]} */
       const lands = [];
       for (let k = 0; k < n; k++) {
-        const a = aimGun(g, ship, bi, k);
+        // Gun k fires k ripple gaps after release (and a release fires on the
+        // next tick, after the ships move) and aims then, so aim it from where
+        // both ships will be by that time, each holding course (as the CPU's
+        // predictHits does). Everything is moved relative to this ship, so
+        // nothing breaks where the sea wraps round.
+        const ahead = (k * gap + 1) * dt;
+        const at = (/** @type {import('./sim.js').Ship} */ s) => ({
+          ...s,
+          x: ship.x + wrapDelta(s.x - ship.x, g.seaW) + s.vx * ahead,
+          y: ship.y + wrapDelta(s.y - ship.y, g.seaH) + s.vy * ahead,
+        });
+        const meThen = at(ship);
+        const then = { ...g, ships: g.ships.map((s) => (s === ship ? meThen : at(s))) };
+        const a = aimGun(then, meThen, bi, k);
         const x = a.x + (a.dx * per + ship.vx * dt) * life, y = a.y + (a.dy * per + ship.vy * dt) * life;
         lands.push({ x, y });
-        ax += a.x / n; ay += a.y / n;
+        ax += (a.x - ship.vx * ahead) / n; ay += (a.y - ship.vy * ahead) / n; // the arc starts from the guns as they are now
         lx += (a.x + wrapDelta(x - a.x, g.seaW)) / n; ly += (a.y + wrapDelta(y - a.y, g.seaH)) / n;
       }
       ctx.save();

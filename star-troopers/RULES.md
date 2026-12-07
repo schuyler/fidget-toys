@@ -64,7 +64,7 @@ what it borrows and what it changes.
 - A game deals one of 66 curated maps: unmirrored terrain, each kept
   because side 0 won 40–60% of CPU-against-CPU games in every pairing at
   both levels. On fresh games the pool is fairer than random maps, not
-  fair (DESIGN.md, Measurements 23). The pool is the same for every setting. A
+  fair (DESIGN.md, Measurements 24). The pool is the same for every setting. A
   feature flag in the URL, `?mirrored=1`, deals mirror-image maps instead
   (random each game), for measuring and debugging; online, the host's
   flag applies to both devices. Mirror-image maps are reflected top to
@@ -273,9 +273,7 @@ cancel one.
 
 After the Rame's Killer Swarm (rule 23.1), our way (#100). Nobody
 stacks: one trooper to a cell, Vell included. Swarms are part of the
-game (#151): there's no setting, and only a feature flag in the URL,
-`?swarms=off`, turns them off, for measuring and debugging (online, the
-host's flag applies to both devices).
+game (#151, #232): there's no setting and no switch to turn them off.
 
 - **A swarm is three Vell whose cells all touch each other** (a
   triangle), at any heights. Nobody else swarms. It isn't a unit: it's
@@ -302,10 +300,9 @@ host's flag applies to both devices).
   against its plain plan, and in the first stage a formation keeps one
   member's points back to jam for the others in the second.
 
-Measured with the CPU's swarm planner (DESIGN.md, Measurements 15 and
-17): swarms help the Vell a little against the Orrin, whose damage is
-fire, and cost them against the Terrans, whose damage is bombs, unless
-one member keeps its points to jam for the others in the second stage.
+Measured with the CPU's swarm planner (DESIGN.md, Measurements 23):
+swarms help the Vell against the Orrin by about 4 points (0 to 8), and
+make no measurable difference against the Terrans.
 
 ### Launched weapons
 
@@ -692,8 +689,8 @@ player opens the link or types the code under **Join with code**. Games
 go through the relay in [`multiplayer/`](../multiplayer/README.md).
 
 - The host plays side 0 (blue) and their settings apply: both factions,
-  forces, terrain and the turn clock, and the swarms and mirrored-maps
-  flags (`?swarms=off`, `?mirrored=1`) if they used them. The guest plays the
+  forces, terrain and the turn clock, and the mirrored-maps flag
+  (`?mirrored=1`) if they used it. The guest plays the
   Enemy faction as side 1 (red), with the board turned round so their
   own edge is at the bottom too.
 - Each stage, your orders travel the moment you commit them, and the
@@ -732,7 +729,7 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `surplusPct` | 120 | Attacker's value as a percentage of the defender's |
 | `holdToWin` | 2 | Victory hexes the attacker needs in Assault |
 | `turnLimit` | 12 | Turns before a scenario is decided |
-| `swarm` | 0 | Vell swarms on (1) or off (0); the browser game plays 1 unless the URL says `swarms=off` |
+| `swarm` | 1 | Vell swarms on (1) or off (0); the browser game always plays 1. Tuning only: `p=swarm:0` in the tools built on the browser settings (except `jitter.js`, `rotate.js` and `roster.js`, which take no `p=` and can't turn swarms off), `swarm=0` in `headless.js`, `forces.js` and `balance.js` |
 | `swarmPool` | 1 | Tuning: with swarms on, 1 = swarm shots allowed; 0 = shared jam only |
 | `command` | 0 | Command Communication on (1) or off (0) |
 | `combat` | dice | Damage on the 1977 tables: `dice`, or `mean` (each column's average, rounded, with no stuns; for tests) |
@@ -743,7 +740,7 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `width`, `height` | 17, 25 | Map size (the height is made odd) |
 | `terrain` | some | How much terrain: `open`, `some`, `dense` |
 | `dodgeAimCap` | 0 | Tuning: jam counts at most this much per point (0 = full Aim) |
-| `mirror` | 1 | Tuning: 1 = terrain is a mirror image; 0 = grown over the whole field (not fair unless the map is curated: DESIGN.md, Measurements 8 and 23). The browser game plays 0 unless the URL says `mirrored=1` |
+| `mirror` | 1 | Tuning: 1 = terrain is a mirror image; 0 = grown over the whole field (not fair unless the map is curated: DESIGN.md, Measurements 8 and 24). The browser game plays 0 unless the URL says `mirrored=1` |
 | `mirrorHexes` | 1 | Tuning: 1 = Meeting victory hexes are a mirror image; 0 = three anywhere in the centre band |
 | `startAir` | 1 | The Vell deploy flying (1), or everyone on the ground (0); Assault defenders always start on the ground (DESIGN.md, Measurements 12) |
 | `airHold` | 0 | Tuning: who takes and holds a victory hex flying over it: 0 nobody, 1 any flyer, 2 the Vell only (no help to the Vell: DESIGN.md, Measurements 9) |
@@ -829,7 +826,7 @@ None of this is in the first version, but it's the plan.
     Measured again with the Easy CPU and across factions
     (Measurements 20): Easy leans less than Hard, a map's lean depends
     on the factions playing it, and that led to the curated pool
-    (Measurements 23).
+    (Measurements 24).
   - So the hexes' fairness comes from symmetry. The terrain's comes from
     curation: each pool map's hexes are fixed by its seed. With
     `?mirrored=1` the terrain is mirrored too, and new every game.
@@ -926,7 +923,8 @@ None of this is in the first version, but it's the plan.
       than the other two ratios predict, so no whole-number table is
       even all round. The best found are 6 Orrin / 8 Terrans / 8 Vell
       (53, 70 and 55: Orrin over Terrans, Vell over Terrans, Orrin over
-      Vell) and 4 / 6 / 6 (38, 68, 54), over 300 games a pairing.
+      Vell) and 4 / 6 / 6 (38, 68, 54), over 300 games a pairing, swarms
+      off, under earlier rules and CPU (DESIGN.md, Measurements 23).
     - The 1977 tables are now the only rules.
   - **The forces, with the Vell starting in the air** (DESIGN.md,
     Measurements 12). After CPU work and a review of the opening race,

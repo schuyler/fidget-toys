@@ -9,7 +9,7 @@
 // (game.rng, after the map is made) and the two CPUs.
 //
 // Usage: node star-troopers/tools/fairness.js [maps] [gamesPerMap] [key=value ...]
-//   cpu=easy|hard, forces=lighter|standard, terrain=open|some|dense: browser settings; swarms=off: the feature flag
+//   cpu=easy|hard, forces=lighter|standard, terrain=open|some|dense: browser settings
 //   faction=terrans|orrin|vell   one faction for every map (default: the three in turn)
 //   pairing=terrans,orrin        two factions instead of a mirror match: every map is played both
 //                                ways round (gamesPerMap each way), so the factions' own balance
@@ -45,7 +45,7 @@ function playMap(/** @type {any} */ job) {
   for (let o = 0; o < ways.length; o++) {
     for (let k = round * games; k < (round + 1) * games; k++) {
       const kk = k + o * 1000; // the second way round gets its own dice and CPUs
-      const game = createGame({ ...paramsFor({ ...settings, you: ways[o][0], enemy: ways[o][1] }, seed, { swarms: settings.swarms !== 'off' }), ...over });
+      const game = createGame({ ...paramsFor({ ...settings, you: ways[o][0], enemy: ways[o][1] }, seed), ...over });
       game.rng = createRng((seed * 7919 + kk * 104729 + 1) >>> 0);
       const ais = [0, 1].map((side) => createAI(side, (seed * 31 + kk * 977 + side * 7 + 1) >>> 0, { level: settings.cpu, ...ai, ...(byFaction[ways[o][side]] ?? {}) }));
       while (game.winner < 0) {
@@ -124,7 +124,7 @@ if (!isMainThread) {
   })))).flat();
 
   if (out) (await import('node:fs')).writeFileSync(out, JSON.stringify({ settings, ai, byFaction, over, games: perMap, pairing, maps: results }));
-  console.log(`settings: ${JSON.stringify({ cpu: settings.cpu, forces: settings.forces, swarms: settings.swarms ?? 'on', terrain: settings.terrain })}`
+  console.log(`settings: ${JSON.stringify({ cpu: settings.cpu, forces: settings.forces, terrain: settings.terrain })}`
     + `${Object.keys(ai).length ? ` ai: ${JSON.stringify(ai)}` : ''}${Object.keys(byFaction).length ? ` by faction: ${JSON.stringify(byFaction)}` : ''}${Object.keys(over).length ? ` p: ${JSON.stringify(over)}` : ''}`);
   /** @type {Record<string, any>} */
   const rows = {};

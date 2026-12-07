@@ -4,7 +4,7 @@
 // browser settings, half the games from each side, split over worker threads.
 //
 // Usage: node star-troopers/tools/measure.js [gamesPerPairing] [key=value ...]
-//   cpu=easy|hard, forces=lighter|standard, terrain=open|some|dense: browser settings; swarms=off: the feature flag
+//   cpu=easy|hard, forces=lighter|standard, terrain=open|some|dense: browser settings
 //   seed=N   first seed (default 70000)
 //   ai=opt:v,...   CPU options for both sides (createAI's opts), e.g. ai=fly:0
 //   terrans=opt:v,... orrin=... vell=...   CPU options for whichever side plays that faction, over ai=
@@ -31,7 +31,7 @@ const blankFaction = () => ({ stages: 0, air: 0, landings: 0, landHex: 0, landTo
 function play(/** @type {any} */ job) {
   const { settings, seed, f0, f1, ai, over, byFaction, squads } = job;
   const sizes = { ...(squads[f0] ? { squad0: squads[f0] } : {}), ...(squads[f1] ? { squad1: squads[f1] } : {}) };
-  const game = createGame({ ...paramsFor({ ...settings, you: f0, enemy: f1 }, seed, { swarms: settings.swarms !== 'off' }), ...sizes, ...over });
+  const game = createGame({ ...paramsFor({ ...settings, you: f0, enemy: f1 }, seed), ...sizes, ...over });
   const ais = [0, 1].map((side) => createAI(side, (seed * 31 + side * 7 + 1) >>> 0, { level: settings.cpu, ...ai, ...(byFaction[side ? f1 : f0] ?? {}) }));
   const fac = Object.fromEntries(FACTIONS.map((f) => [f, blankFaction()]));
   const range = BUCKETS.map(() => ({ shots: 0, attack: 0, defence: 0, miss: 0, shock: 0 }));
@@ -139,7 +139,7 @@ if (!isMainThread) {
     w.on('error', reject);
   })))).flat();
 
-  console.log(`settings: ${JSON.stringify({ cpu: settings.cpu, forces: settings.forces, swarms: settings.swarms ?? 'on', terrain: settings.terrain })}${Object.keys(ai).length ? ` ai: ${JSON.stringify(ai)}` : ''}${Object.keys(over).length ? ` p: ${JSON.stringify(over)}` : ''}${Object.keys(byFaction).length ? ` by faction: ${JSON.stringify(byFaction)}` : ''}${Object.keys(squads).length ? ` squads: ${JSON.stringify(squads)}` : ''}`);
+  console.log(`settings: ${JSON.stringify({ cpu: settings.cpu, forces: settings.forces, terrain: settings.terrain })}${Object.keys(ai).length ? ` ai: ${JSON.stringify(ai)}` : ''}${Object.keys(over).length ? ` p: ${JSON.stringify(over)}` : ''}${Object.keys(byFaction).length ? ` by faction: ${JSON.stringify(byFaction)}` : ''}${Object.keys(squads).length ? ` squads: ${JSON.stringify(squads)}` : ''}`);
   // 1. Balance and game length.
   /** @type {Record<string, any>} */
   const bal = {};

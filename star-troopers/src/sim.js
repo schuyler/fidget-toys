@@ -103,7 +103,7 @@ export const DEFAULTS = {
   turnLimit: 12,
   hexTerrain: 'urban',      // tuning: what victory hexes stand on: 'urban' | 'broken' | 'forest' | 'clear'
   combat: 'dice',           // damage on the 1977 tables: 'dice' (two dice) or 'mean' (each column's average, rounded; for tests)
-  swarm: 0,                 // Killer Swarm (rule 23.1, our way, #100): 1 = three mutually adjacent Vell share dodge and can pool a shot
+  swarm: 1,                 // Killer Swarm (rule 23.1, our way, #100): 1 = three mutually adjacent Vell share dodge and can pool a shot; 0 = no swarms (tuning only: the browser always plays 1)
   command: 0,               // Command Communication (rule 16): 1 = troopers in command fire and launch first
   dodgeAimCap: 0,           // tuning knob: dodge counts at most this much per point (0 = full Aim)
   recoverWhenHit: 0,        // tuning knob: 1 = troopers recover even when hit (the original: only if not hit)

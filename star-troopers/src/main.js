@@ -36,13 +36,12 @@ let settings = { ...DEFAULT_SETTINGS };
 try { settings = sanitize(JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null')); } catch { /* storage unavailable */ }
 
 const query = new URLSearchParams(location.search);
+const flags = flagsFrom(query);
 /** ?perf: frame timings, loaded only when asked for (shared/perf-panel.js); null until then and without the flag. */
 /** @type {{ begin: (now: number) => void, end: (mode: string) => void } | null} */
 let perf = null;
 if (query.has('perf')) import('../../shared/perf-panel.js').then((m) => { perf = m.createPerf(query); });
 const debug = query.has('debug');
-/** Feature flags from the URL (settings.js); online, the host's. */
-const flags = flagsFrom(query);
 /** Your side and the other: 0 and 1, except for the online guest. */
 let me = 0, them = 1;
 
@@ -127,12 +126,12 @@ const freshSeed = () => (flags.mirrored ? (Math.random() * 2 ** 31) >>> 0 : pool
 
 /**
  * @param {boolean} [start] go straight to plotting (else the board sits behind a menu)
- * @param {import('./net.js').Deal} [deal] online: the host's seed, settings and flags
+ * @param {import('./net.js').Deal} [deal] online: the host's seed, settings and mirrored flag
  */
 function newGame(start = true, deal) {
   const seed = deal ? deal.seed : query.has('seed') ? Number(query.get('seed')) >>> 0 : freshSeed();
-  const f = deal ? { swarms: deal.swarms, mirrored: deal.mirrored } : flags;
-  const params = { ...paramsFor(deal ? deal.settings : settings, seed, f), mirror: f.mirrored ? 1 : 0 };
+  const mirrored = deal ? deal.mirrored : flags.mirrored;
+  const params = { ...paramsFor(deal ? deal.settings : settings, seed), mirror: mirrored ? 1 : 0 };
   game = createGame(params);
   me = net ? net.session.seat : 0;
   them = 1 - me;
@@ -1478,7 +1477,7 @@ $('pause-rules').addEventListener('click', () => detour(pauseDialog, openRules))
 // committed for you, and troopers without orders stand idle.
 
 /** The host's deal for a new game. @returns {import('./net.js').Deal} */
-const deal = () => ({ seed: freshSeed(), settings: { ...settings }, swarms: flags.swarms, mirrored: flags.mirrored });
+const deal = () => ({ seed: freshSeed(), settings: { ...settings }, mirrored: flags.mirrored });
 
 const online = createOnline({
   game: 'star-troopers', protocol: PROTOCOL, lobby: /** @type {HTMLDialogElement} */ ($('lobby')), checkDeal, query, debug,

@@ -1169,6 +1169,13 @@ test('swarms: three Vell that all touch each other, at any heights; not a line, 
   assert.equal(swarmsOf(terrans, terrans.troopers[0]).length, 0);
 });
 
+test('swarms are on by default, as in the browser game, so every tool plays them (#232)', () => {
+  const { a, b, c } = TRI;
+  const g = board([{ side: 0, cell: a, faction: V, air: true }, { side: 0, cell: b, faction: V }, { side: 0, cell: c, faction: V, air: true }, { side: 1, cell: C(14, 1) }]);
+  assert.equal(g.params.swarm, 1);
+  assert.deepEqual(swarmsOf(g, g.troopers[0]).map((sw) => sw.map((m) => m.id)), [[0, 1, 2]]);
+});
+
 test('swarms: each member defends against fire with the whole swarm\'s dodge, each member\'s at its own height', () => {
   const { a, b, c, d, line } = TRI;
   const mk = (cells) => board([
@@ -1201,7 +1208,7 @@ test('swarms: a bomb counts the swarm\'s dodge once, members outside the blast i
   const dv = (m) => [4, 8, 12][m.id] ?? 0;
   assert.equal(blastCM(g, [x], dv), 24);       // forest keeps the blast out of b and c, but the swarm counts
   assert.equal(blastCM(g, [x, y, z], dv), 24); // once, not three times
-  const off = board([{ side: 0, cell: a, faction: V, air: true }, { side: 0, cell: b, faction: V, air: true }, { side: 0, cell: c, faction: V, air: true }, { side: 1, cell: C(14, 1) }]);
+  const off = board([{ side: 0, cell: a, faction: V, air: true }, { side: 0, cell: b, faction: V, air: true }, { side: 0, cell: c, faction: V, air: true }, { side: 1, cell: C(14, 1) }], {}, { swarm: 0 });
   assert.equal(blastCM(off, [off.troopers[0]], dv), 4);
   // And in a turn: a Terran bomb at a, with b and c dodging.
   const game = board([

@@ -1,5 +1,5 @@
 // @ts-check
-// The board's pixel art: four worlds' palettes, and every sprite as rows of
+// The board's pixel art: five worlds' palettes, and every sprite as rows of
 // characters. Presentation only. Each sprite has its own legend from
 // characters to palette keys; '.' is transparent. The figures are drawn in
 // team colours A1–A4, swapped to E1–E4 for side 1, so one drawing serves
@@ -251,8 +251,20 @@ export const WORLDS = /** @type {Record<string, Record<string, string>>} */ ({
     sm3: '#94949e',
   },
 });
+// A green, terrestrial world (a mockup): muted grass, with forest darker and bluer than the ground so the two
+// separate by brightness, warm earth for broken ground and craters, warm gray rock, natural water.
+WORLDS.earth = {
+  ...WORLDS.dusk,
+  out: '#0a1208', bg: '#070b06',
+  g1: '#2f4a26', g2: '#3f5e30', g3: '#5a7d42', g4: '#8aae62', gs: '#3b592c',
+  f1: '#0a2420', f2: '#0f3a30', f3: '#17543f', f4: '#2a7a52', f5: '#c8f08a',
+  b1: '#3e3024', b2: '#5e4a34', b3: '#8a7250', b4: '#b49a72',
+  m1: '#38342c', m2: '#5c574c', m3: '#8c8576', m4: '#c8c2b0',
+  w1: '#102a44', w2: '#1c4a70', w3: '#3a80a8', w4: '#a8e4f0',
+  sm1: '#363c34', sm2: '#5a6256', sm3: '#8e9688',
+};
 /** The worlds a game can be set on, picked from its seed. */
-export const WORLD_NAMES = ['dusk', 'mars', 'ice', 'moon'];
+export const WORLD_NAMES = ['dusk', 'mars', 'ice', 'moon', 'earth'];
 
 /** A world for a seed: both players share the seed online, so they see the same world. */
 export function worldFor(/** @type {number} */ seed) {
@@ -271,6 +283,7 @@ export function worldFor(/** @type {number} */ seed) {
 export const FEATURES = /** @type {Record<string, { forest: string[], broken: string[], pits: number, gaps: number, craters?: string[] }>} */ ({
   dusk: { forest: ['tree1', 'tree3', 'tree2'], broken: ['boulder1', 'boulder2', 'boulder3'], pits: 0.25, gaps: 0 },
   mars: { forest: ['tree1', 'tree3', 'tree2'], broken: ['boulder1', 'boulder2', 'boulder3'], pits: 0.25, gaps: 0 },
+  earth: { forest: ['tree1', 'tree3', 'tree2'], broken: ['boulder1', 'boulder2', 'boulder3'], pits: 0.25, gaps: 0 },
   ice: { forest: ['tree1', 'tree3', 'tree2'], broken: ['boulder1', 'boulder2', 'boulder3'], pits: 0.25, gaps: 0 },
   moon: { forest: ['crys1', 'crys3', 'crys2'], broken: [], pits: 0, gaps: 0.35, craters: ['bigcr1', 'bigcr2', 'bigcr3'] },
 });
@@ -543,18 +556,18 @@ const ART = {
   ] },
   bigcr2: { legend: { "0": 'out', "1": 'b1', "2": 'b2', "3": 'b3', "4": 'b4', h: 'g3', s: 'g1' }, rows: [
     '.........hhh..h......',
-    '...h.hhhhhhhhhhh.....',
-    '...hhh444444444h.....',
-    '..hh4411111111133....',
-    '.hh441111111111122ss.',
+    '.....hhhhhhhhhhh.....',
+    '.....hh4444444hh.....',
+    '...hh44111111133.....',
+    '..hh4411111111122ss..',
     'hhh411111111111110sss',
     '.hh411111222233440ss.',
     '.hh411122222333440ss.',
-    'hhh331123333344400ss.',
-    '....3244433444400ss..',
-    '.....s200000000sss...',
-    '...s.sssssssssssss...',
-    '.........ssssss......',
+    '..hh3311233333440ss..',
+    '.....32444334400sss..',
+    '.....ss2000000sss....',
+    '.......sssssssss.....',
+    '.........sssss.......',
   ] },
   bigcr3: { legend: { "0": 'out', "1": 'b1', "2": 'b2', "3": 'b3', "4": 'b4', h: 'g3', s: 'g1' }, rows: [
     '....hhhhh....',

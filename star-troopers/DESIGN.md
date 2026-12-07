@@ -21,7 +21,7 @@ the reasoning and the measurements. Rule numbers are the 1977 rulebook's.
   someone. Rules per height would only be thrown away by the shared-cells
   change, which comes next (saved on `claude/star-troopers-shared-cells`,
   with its own notes in that branch's `RULES.md`).
-- **Curated unmirrored maps** for Meeting (Measurements 23); mirror-image
+- **Curated unmirrored maps** for Meeting (Measurements 24); mirror-image
   maps (top to bottom) behind `?mirrored=1`.
 - **No faction rebalancing in this change.** The forces table (`FORCES`
   in `settings.js`) gets re-measured with `tools/forces.js` afterwards.
@@ -161,6 +161,13 @@ a base (a building) on each victory hex wherever it falls.
 All on the browser settings (`paramsFor`: Meeting, command on, Lighter
 forces unless it says otherwise), 2 stages a turn, the 1977 dice, on the
 current terrain unless marked "towns" (the first version's).
+
+Entries that say "swarms off" were made with the `swarms=off` switch, which
+is gone (#232): swarms are always on now. Measurements after that change
+are swarms on, and to repeat an old swarms-off one, pass `p=swarm:0`
+(`swarm=0` in `headless.js`, `forces.js` and `balance.js`, which played
+without swarms by default until the sim's default became 1; `roster.js`,
+`jitter.js` and `rotate.js` can't).
 
 ### 1. Flying CPU against walking CPU
 
@@ -1727,7 +1734,99 @@ forces table says.
 - The ruler (`heavy.js role=`) stays for finding where a role falls on a
   scale of regulars, but it can't price one: use `roster.js`.
 
-### 23. The curated map pool the game deals
+### 23. The baselines with swarms on, and what swarms are worth
+
+Issue #232, after the sim's default became `swarm: 1`. The `measure.js`
+and `forces.js` runs and the Hard `fairness.js` runs were made twice on the
+same seeds, as the game plays and with swarms off (`p=swarm:0`; `swarm=0`
+in `forces.js`), so the difference is what swarms do and not anything else
+that changed since. The Easy `fairness.js` runs are swarms on only.
+
+**The browser baselines reproduce exactly.** `measure.js 400` on both seed
+blocks (110000; 300000), Hard and Easy, Lighter and Standard, gives the
+table in Measurements 18 to the point, every pairing and the mirrors.
+`fairness.js 120 20 p=mirror:0` for the three pairings with the Vell gives
+Measurements 21's baseline to the point: Hard 17 / 12 / 14 (Vell mirror,
+Terrans v Vell, Orrin v Vell; Terrans won 55%, Orrin 54%), Easy 10 / 9 / 10
+(52%, 52%). Those tools went through `paramsFor`, which already played
+swarms on, so nothing they measured was swarms off. #240 (which retired
+the `swarms=off` switch) changed nothing in the game.
+
+**What swarms are worth** (`measure.js 400`, the Vell's share with swarms
+on minus with swarms off, in points, seed blocks 110000; 300000; each
+share is about ±5, and the noise of the paired difference wasn't worked
+out; the mirror column is side 0's share, on / off):
+
+| | V v T | V v O | Vell mirror (side 0) |
+|---|---|---|---|
+| Hard, Lighter 4 / 6 / 5 | −2; −3 | +4; +1 | 55 / 51; 47 / 49 |
+| Easy, Lighter | 0; −1 | +3; +6 | 51 / 55; 51 / 53 |
+| Hard, Standard 7 / 10 / 8 | +2; −2 | +7; +2 | 51 / 51; 53 / 51 |
+| Easy, Standard | 0; +2 | +8; 0 | 44 / 47; 50 / 52 |
+
+- Swarms help the Vell against the Orrin by 0 to 8 points (4 on average)
+  and make no measurable difference against the Terrans, at both levels
+  on both forces, as Measurements 17 saw against swarms-off figures from
+  15 and 16 (Vell over Orrin up 2 to 7). RULES.md had said swarms cost
+  the Vell against the Terrans; on this CPU they don't.
+- Swarms don't change the walkers' pairings (Orrin v Terrans is the same
+  game either way), and the mirrors' shares stay fair.
+- **The Vell mirror plays differently, though.** On Hard Standard, swarms
+  on / off: draws 11 / 1 and 13 / 1 (of 400), games at the turn limit 15 /
+  6% and 22 / 9%, 6.8 / 5.2 and 7.2 / 5.3 turns. Hard Lighter: draws 8 / 2
+  and 5 / 3, 6.0 / 5.2 and 6.1 / 5.7 turns. On Easy it goes the other way:
+  more games end in a wipe-out (Standard 51 / 33% and 45 / 37%, Lighter
+  59 / 49% and 58 / 51%), 0.3–0.4 of a turn sooner on Standard and in
+  about the same time on Lighter. The pairings with the Vell mostly run a
+  little longer (12 of the 16 cells, 2 the same, 2 shorter; Hard Standard
+  Orrin v Vell, 4.9 and 5.3 against 4.7 turns). A guess, not measured: Hard's swarms, each member
+  defending with the three's jam, are hard to kill in the air, and two
+  of them stand each other off.
+
+**Map lean** (`fairness.js 120 20 p=mirror:0`, Hard, swarms on / off):
+Vell mirror 17 / 20, Terrans v Vell 12 / 12 (Terrans won 55% / 57%), Orrin
+v Vell 14 / 14 (Orrin won 54% / 57%). Swarms seem to take a little off the
+Vell mirror's lean (spread vs chance 3.34 / 4.23, maps 80/20 or worse 20 /
+27%; `fairness.js` gives no noise figure for the lean) and none off the
+pairings'.
+
+**`forces.js`** (raw sim defaults, which aren't the browser's: command
+off, fixed seeds from 9000; 150 games each way, about ±6). Before this
+change it played swarms off. The first-named faction's share of decisive
+games, swarms on / off:
+
+| | 4 | 6 | 8 |
+|---|---|---|---|
+| 4 Vell v Terrans | 70 / 72 | 15 / 18 | 9 / 11 |
+| 6 Vell v Terrans | 98 / 97 | 67 / 69 | 38 / 46 |
+| 8 Vell v Terrans | 100 / 100 | 92 / 91 | 79 / 75 |
+| 4 Orrin v Vell | 79 / 81 | 30 / 34 | 8 / 9 |
+| 6 Orrin v Vell | 98 / 98 | 68 / 73 | 29 / 43 |
+| 8 Orrin v Vell | 98 / 98 | 91 / 88 | 66 / 68 |
+
+- The one move well past the noise is 6 Orrin against 8 Vell, 43 to 29.
+  6 Vell against 8 Terrans moves 8 the other way (46 to 38), and the other
+  8-Vell cells move 4 or less, so this doesn't show swarms mattering more
+  with more Vell.
+- RULES.md's 1977-table force figures (6 / 8 / 8 at 53, 70, 55 and
+  4 / 6 / 6 at 38, 68, 54) were made under earlier rules (before the Vell
+  started in the air, Measurements 12) and an earlier CPU, and before
+  the Vell had swarms (RULES.md says so in the same bullet). The comparable
+  cells here, swarms off: Vell v Terrans 75 (was 70) at 8 a side and 69
+  (68) at 6; Orrin v Vell 43 (55) for 6 against 8 and 34 (54) for 4
+  against 6. They're history twice over, and the forces in play are the
+  ones `measure.js` checks.
+
+**Mixed Vell squads** (Measurements 22: a few regulars with androids
+played worse than either alone). None of these runs field androids, so
+they don't test it. A guess, not measured: an android never swarms, and
+Measurements 22's rosters were the Vell mirror, where swarms were worth
+far more (at price 10, all-android 73% and 8 regulars 28% with swarms
+off, against 57 and 61 with them on), so a mixed squad with too few regulars to make triangles has
+neither the swarm nor the extra bodies. `roster.js` can't turn swarms off
+(it takes no `p=`), so checking it needs that first.
+
+### 24. The curated map pool the game deals
 
 The game deals one of 66 unmirrored maps (`src/pool.js`, RULES.md, Map).
 They are the maps `tools/curate.js` kept in #185's search, less nine that
@@ -1826,8 +1925,13 @@ homage, but they said "board game", and this isn't one.
   number of device pixels with smoothing off, so zoom moves in steps
   rather than smoothly (a pinch steps when it passes halfway). On a 3×
   phone the whole board fits at 2× and the opening view is 5×.
-- **Four worlds** (dusk, red planet, ice, moon) are the same sprites in
-  different palettes, picked from the seed. The moon also swaps what
+- **Five worlds** (dusk, red planet, ice, moon, earth) are the same sprites in
+  different palettes, picked from the seed. Earth is the green one: muted
+  grass, with forest darker and bluer than the ground so the two separate
+  by brightness (checked in grayscale), warm earth for broken ground and
+  craters, and warm gray rock. Red troopers lose contrast on it for
+  red-green colorblind players (checked with an approximate simulation),
+  which the figures' light outlines only partly make up for. The moon also swaps what
   stands on terrain: faceted crystals for forest, thinned out (a third of
   the spots left empty), one large crater to each broken hex instead of
   rocks, and its lakes are pale ice with dark cracks. It's art only; the

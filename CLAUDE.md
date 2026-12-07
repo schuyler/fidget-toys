@@ -65,6 +65,9 @@ peak that never ages (so a rare spike, like drawing a chunk of island, is still 
 It is for real phones, since headless Chromium draws in software. `shared/tools/e2e-perf.cjs` checks
 it in each toy (same server). `window.perfSummary(mode)` reads a mode's numbers from Playwright and
 `window.perfReset()` clears the peaks.
+Each toy's `favicon.png` and `apple-touch-icon.png` are drawn from the game's own art by
+`node shared/tools/favicons.cjs [sheet.png]` (`shared/tools/favicons.js`; same server); the
+site root reuses Dot Swarm's. Rerun it after changing art an icon is drawn from.
 `outleap/tools/e2e.cjs` plays Outleap turns and a whole game, and checks the panel, toasts and end screen.
 `star-troopers/tools/e2e-local.cjs` plays a whole Star Troopers game through
 taps and drags (same server, no relay). `star-troopers/tools/render-shots.cjs <dir>`
@@ -84,7 +87,7 @@ is floats, so it may only use `+ − × ÷`, `sqrt`, `abs`, `min`, `max` and
 The CPU (`ai.js`) follows the same rule and acts only through
 `applyInput`. A rule change means updating `sim.js`, `test/sim.test.js`,
 `RULES.md` and the How to play card in `index.html` together, then running
-the headless tool. Settings the player sees are the five presets in
+the headless tool. Settings the player sees are the six presets in
 `main.js` (`CHOICES`; steering is the wheel); tuning parameters are `DEFAULTS` and `SHIP_TYPES` in
 `sim.js`.
 
@@ -132,7 +135,7 @@ the headless tool. Settings the player sees are the five presets in
   (`pairing=a,b` for two factions, each map both ways round; `ai.terrans=`
   for CPU options by faction; `ai=ties:1` breaks the CPU's ties at random,
   off by default, Measurements 21; `curate.js` grows and measures the
-  unmirrored maps that `pool.js` ships, Measurements 23), and `tools/heavy.js` prices a heavy-weapons
+  unmirrored maps that `pool.js` ships, Measurements 24), and `tools/heavy.js` prices a heavy-weapons
   trooper (`heavy0`/`heavy1`, off by default; `role=android` prices an
   android, `android0`/`android1`; `k=` fields several) in regular
   troopers, and `tools/roster.js` plays every roster a squad-point budget
@@ -153,7 +156,7 @@ the headless tool. Settings the player sees are the five presets in
   `settings.test.js`). `render.js`, `main.js`, `index.html` and
   `style.css` are presentation. The board is pixel art (`DESIGN.md`, Art):
   `pixgeom.js` lays out 24-pixel hexes (`test/pixgeom.test.js`),
-  `sprites.js` holds the four worlds' palettes and every sprite as rows of
+  `sprites.js` holds the five worlds' palettes and every sprite as rows of
   characters, and `backdrop.js` draws the ground, terrain, buildings and
   grid once per game as palette keys. `render.js` draws at that native
   size and scales up by whole device pixels, so zoom moves in steps. The

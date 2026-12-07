@@ -15,7 +15,7 @@
 //   k=2                        specials per squad (default 1); more of them is a sharper reading for a cheap one
 //   a=terrans,orrin            factions that get the special trooper (default both; all three for androids)
 //   b=terrans,orrin,vell       their opponents (default all three)
-//   cpu=easy|hard, forces=lighter|standard, terrain=open|some|dense (a comma list sweeps it), swarms=off
+//   cpu=easy|hard, forces=lighter|standard, terrain=open|some|dense (a comma list sweeps it)
 //   seed=N                     first seed (default 120000)
 //   p=key:v,...                sim parameters, e.g. p=overwatchRange:8
 // e.g. node star-troopers/tools/heavy.js 400 terrain=open,some,dense
@@ -30,7 +30,7 @@ import { paramsFor, DEFAULT_SETTINGS, FORCES } from '../src/settings.js';
 function play(/** @type {any} */ job) {
   const { settings, seed, aSide, fa, fb, size, heavy, role, over } = job;
   const s = { ...settings, you: aSide === 0 ? fa : fb, enemy: aSide === 0 ? fb : fa };
-  const game = createGame({ ...paramsFor(s, seed, { swarms: settings.swarms !== 'off' }), ...over,
+  const game = createGame({ ...paramsFor(s, seed), ...over,
     [`squad${aSide}`]: size, [`${role}${aSide}`]: heavy });
   const ais = [0, 1].map((side) => createAI(side, (seed * 31 + side * 7 + 1) >>> 0, { level: settings.cpu }));
   // A's fire and bomb shock dealt, by heavy and regular troopers.
@@ -106,7 +106,7 @@ if (!isMainThread) {
     const r = by.get(key) ?? [];
     return (100 * r.reduce((s, g) => s + (g.winner === 'a' ? 1 : g.winner === 'draw' ? 0.5 : 0), 0)) / r.length;
   };
-  console.log(`settings: ${JSON.stringify({ cpu: settings.cpu, forces: settings.forces, swarms: settings.swarms ?? 'on' })}${Object.keys(over).length ? `  p: ${JSON.stringify(over)}` : ''}  ${per} games a squad`);
+  console.log(`settings: ${JSON.stringify({ cpu: settings.cpu, forces: settings.forces })}${Object.keys(over).length ? `  p: ${JSON.stringify(over)}` : ''}  ${per} games a squad`);
   /** @type {Record<string, any>} */
   const rows = {}, acts = {};
   for (const terrain of terrains) for (const fa of aList) for (const fb of bs) {

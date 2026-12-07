@@ -35,15 +35,10 @@ test('R3: terrain maps onto the sim parameters', () => {
   for (const terrain of ['open', 'some', 'dense']) assert.equal(paramsFor({ ...DEFAULT_SETTINGS, terrain }, 1).terrain, terrain);
 });
 
-test('swarms are part of the game (#151): on unless the URL\'s feature flag says swarms=off', () => {
-  assert.deepEqual(FLAGS, { swarms: true, mirrored: false });
+test('swarms are part of the game (#151, #232): always on, no setting and no switch', () => {
   assert.equal(paramsFor(DEFAULT_SETTINGS, 1).swarm, 1);
-  assert.equal(paramsFor(DEFAULT_SETTINGS, 1, { swarms: false }).swarm, 0);
-  const q = (s) => flagsFrom(new URLSearchParams(s));
-  assert.deepEqual(q(''), { swarms: true, mirrored: false });
-  assert.deepEqual(q('?debug&swarms=off'), { swarms: false, mirrored: false });
-  assert.deepEqual(q('?swarms=on'), { swarms: true, mirrored: false });
-  assert.deepEqual(q('?swarms=no'), { swarms: true, mirrored: false }, 'only "off" turns them off');
+  // The old tool switch is refused, not silently ignored.
+  assert.throws(() => paramsFor({ ...DEFAULT_SETTINGS, swarms: 'off' }, 1), /p=swarm:0/);
   // A stored setting from before is dropped, not obeyed.
   assert.equal('swarms' in sanitize({ swarms: 'off' }), false);
 });
@@ -51,7 +46,8 @@ test('swarms are part of the game (#151): on unless the URL\'s feature flag says
 test('the mirrored flag is on only for mirrored=1, and is a flag, not a setting', () => {
   const q = (s) => flagsFrom(new URLSearchParams(s));
   assert.equal(q('?mirrored=1').mirrored, true);
-  assert.deepEqual(q('?mirrored=1&swarms=off'), { swarms: false, mirrored: true });
+  assert.deepEqual(q(''), { mirrored: false });
+  assert.deepEqual(FLAGS, { mirrored: false });
   assert.equal(q('?mirrored=0').mirrored, false, 'only "1" turns it on');
   assert.equal(q('?mirrored').mirrored, false);
   assert.equal('mirrored' in sanitize({ mirrored: 1 }), false, 'a flag is not a setting');

@@ -186,11 +186,11 @@ Getting upwind of your rival lets you steal their wind. **(open)**
   An arc beside each button shows its reload.
 - **Charged shots.** The longer you hold a fire button, the farther that
   broadside flies.
-  - **Behind a flag for now.** The browser game has them only with
-    `?charge=1` in the URL, while the controls are reworked. Without it,
-    the page starts the game with `tapRange` = `gunRange`, and a fire
+  - **A setting, off by default.** Ranged shots (Off, On) in the
+    browser game turn them on, and the dashed arc with them
+    (`?arc=0` still hides the arc). Off, the page starts the game with `tapRange` = `gunRange`, and a fire
     button fires the moment it's pressed, flat to full range, as before
-    charged shots. Online, the host's URL decides and the start message
+    charged shots. Online, the host's setting decides and the start message
     carries it (`charged`), so both devices play the same rules. The
     sim's `DEFAULTS` still have them on, so the tests and the headless
     tool cover them; `tapRange=300` there gives the game players get.
@@ -317,8 +317,7 @@ Getting upwind of your rival lets you steal their wind. **(open)**
     seconds back to 80% of her speed), but at 60% a glancing blow slides
     her past instead of leaving her grinding against it.
 - **Collision:** ships that touch bounce apart and lose most of their
-  speed (each keeps a fifth of her velocity, plus a push apart). Neither loses crew. Boarding comes
-  later (see Embellishments).
+  speed (each keeps a fifth of her velocity, plus a push apart). Neither loses crew.
 
 ## Winning
 
@@ -379,7 +378,7 @@ You're blue, and you have the whole screen.
   wheel. The left button
   fires whichever broadside is facing your left right now. Each button
   shows a small arrow pointing the way its guns point.
-  - With `?charge=1` (see Charged shots; without it, pressing fires at
+  - With Ranged shots on (see Charged shots; off, pressing fires at
     once, and none of this sub-list applies): **hold to fire farther**; a tap (anything
     under a quarter of a second) is a level 150 m shot. Letting go fires the side you pressed, even if the
     buttons have swapped sides meanwhile, and even if your finger has
@@ -399,10 +398,12 @@ You're blue, and you have the whole screen.
     and they never promise a raised shot the guns won't fire. **(open:
     whether a press during reload needs showing, on the button rather
     than the water)**
-  - The rings take the guesswork out of range, but not the skill. They
-    show where the broadside lands on the enemy as she is now, and she
-    keeps sailing for the up to 2 seconds the balls take to arrive. So a
-    miss always means she moved, never that you misjudged the range.
+  - The rings take the guesswork out of range, but not the skill. Each
+    gun aims as it fires, so each ring is where that gun's ball comes down
+    if both ships hold their course through the 1.2 s ripple. But they
+    stop there: she keeps sailing for the up to 2 seconds each ball takes
+    to arrive. So a miss always means she moved (or someone turned),
+    never that you misjudged the range.
     That's the leading skill the slow balls are there for (see Scale).
   - So you never have to work out port and starboard when your ship is
     coming toward you. That's the mirror-image problem anyone who's
@@ -417,7 +418,7 @@ You're blue, and you have the whole screen.
 - On a keyboard: → (or D) is always starboard rudder (clockwise) and ←
   (or A) port, as on the wheel; Z (or Q) and X
   (or E) are the left and right buttons (held to fire farther, with
-  `?charge=1`).
+  Ranged shots on).
 - The camera keeps your own ship above the controls along the bottom.
 - **Reduce Motion.** With the system's Reduce Motion setting on (iOS,
   Android, macOS and Windows all have one), a hit or a hard rock strike
@@ -503,6 +504,7 @@ You're blue, and you have the whole screen.
 | Wind | Steady, Shifty (default), Gusty |
 | Wind shadow | Off, On |
 | Crew per gun | 2, 3 (default), 5 |
+| Ranged shots | Off (default), On |
 
 *Steady* never shifts. *Gusty* shifts twice as often, by up to 45° and
 6 kts.
@@ -648,15 +650,6 @@ Each is a sketch, not a rule yet.
   its full range, so you can't trade broadsides with it. You have to
   run past it or come in from outside its arc. **(open: whether a
   silenced battery comes back after a while)**
-- **Boarding.** Ships that touch below a set closing speed grapple
-  instead of bouncing. They stay locked together, and neither can fire
-  into the other. Each second, both sides lose crew in proportion to
-  the other side's crew, until one side has none and strikes. Because
-  crew is also hit points, softening a ship with broadsides first and
-  then boarding comes naturally: you're judging when they're weak
-  enough to grapple. The winner takes the ship as a prize. Either ship
-  can cut free (a button) while the fight is still on. **(open: whether a third ship can fire into a
-  grappled pair, hitting both)**
 - **Running aground.** In the MVP, shallows only slow you and touching
   an island bounces you off. With grounding, a ship that enters a
   shallows tile faster than a set speed, or touches a beach, goes
@@ -668,8 +661,8 @@ Each is a sketch, not a rule yet.
   draw more water and ground on shallows a light ship can cross, which
   would give a small ship somewhere to run)**
 
-- **Charged shots** are built, behind `?charge=1` until the controls
-  are reworked: see Gunnery and Controls. Still to do from
+- **Charged shots** are built, as the Ranged shots setting (off by
+  default) until the controls are reworked: see Gunnery and Controls. Still to do from
   the sketch: the other player seeing your guns rise, as a cue to turn
   away (the sim knows, as a battery's `aiming`, but nothing shows on
   her screen yet), and chain shot carried to the rigging.
@@ -982,7 +975,7 @@ Each is a sketch, not a rule yet.
   Hard against hard, 100 games, 0.1 s then 0.4 s: every game finished;
   accuracy 71% then 63%; mean length 67 s then 73 s; blue/red/draw 46/46/8
   then 39/51/10 (inside the noise at that size). The CPU reads the
-  parameter, so it allows for the spread. The aim rings still draw all
-  four guns landing together at the instant of release; they don't show
-  how far a moving foe drifts during the ripple (an open question for the
-  owner, since it would change what the player sees).
+  parameter, so it allows for the spread. The aim rings do too (#211):
+  each gun's ring is aimed from where both ships will be when that gun
+  fires, if they hold their course, so against a moving foe the four
+  rings string out along her track instead of sitting in a row.

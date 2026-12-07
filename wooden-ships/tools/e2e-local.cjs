@@ -1,6 +1,6 @@
 // Checks Wooden Ships in a browser: menus, a CPU game in portrait and
 // landscape, steering (keys and the wheel), the screen-relative fire
-// buttons (firing on press, and with ?charge=1 holding them for charged shots, with the aim marker showing only once the guns rise), the camera (an enemy at gun range stays in view in portrait) and its off-screen arrow (across the seam of the
+// buttons (firing on press, and with Ranged shots on holding them for charged shots, with the aim marker showing only once the guns rise), the camera (an enemy at gun range stays in view in portrait) and its off-screen arrow (across the seam of the
 // wrapped sea too), the draw clock, the end screen and its Settings button,
 // Back in the ☰ menu, and Reduce Motion (no screen shake when a rock strike
 // would shake it).
@@ -29,12 +29,12 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   };
   const dbg = (p) => p.evaluate(() => woodenShipsDebug());
 
-  // 1. Settings offer the five presets (steering isn't one: it's the wheel).
+  // 1. Settings offer the six presets (steering isn't one: it's the wheel).
   {
     const p = await page({ width: 390, height: 780 });
     await p.click('#start-settings');
     const groups = await p.$$eval('#settings-form .opts', (els) => els.map((e) => [...e.querySelectorAll('input')].map((i) => `${i.name}=${i.value}`).join(',')));
-    check(groups.length === 5, `five settings rows (got ${groups.length})`);
+    check(groups.length === 6, `six settings rows (got ${groups.length})`);
     check(groups[0] === 'mode=cpu-easy,mode=cpu', `opponents are CPU easy and hard (got ${groups[0]})`);
   }
 
@@ -149,7 +149,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(sea === 0, `?steer=drag: dragging the sea doesn't steer (got ${sea})`);
   }
 
-  // 2b'. Without ?charge=1 there are no charged shots: pressing a cannon fires
+  // 2b'. With Ranged shots off there are no charged shots: pressing a cannon fires
   // there and then, flat to full range, and nothing is held.
   {
     const p = await page({ width: 390, height: 780 }, '&seed=42', { mode: 'cpu-easy', islands: 'none', wind: 'shifty', shadow: 'on', crew: '3' });
@@ -161,21 +161,21 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.mouse.down();
     await p.waitForTimeout(250);
     const held = await dbg(p);
-    check(held.ships[0].reload[left] > 0 && !held.ships[0].aim[left].aiming, 'no ?charge=1: pressing a cannon fires at once, nothing is held');
-    check(held.ships[0].aim[left].range === 300, `no ?charge=1: every shot flies full range (${held.ships[0].aim[left].range} m)`);
+    check(held.ships[0].reload[left] > 0 && !held.ships[0].aim[left].aiming, 'Ranged shots off: pressing a cannon fires at once, nothing is held');
+    check(held.ships[0].aim[left].range === 300, `Ranged shots off: every shot flies full range (${held.ships[0].aim[left].range} m)`);
     await p.mouse.up();
     await p.keyboard.down('z');
     await p.waitForTimeout(100);
-    check((await dbg(p)).ships[0].aim.every((t) => !t.aiming), 'no ?charge=1: holding Z raises no guns');
+    check((await dbg(p)).ships[0].aim.every((t) => !t.aiming), 'Ranged shots off: holding Z raises no guns');
     await p.keyboard.up('z');
   }
 
-  // 2c. Charged shots (?charge=1): hold a cannon to raise the guns, let go to fire farther.
+  // 2c. Charged shots (Ranged shots on): hold a cannon to raise the guns, let go to fire farther.
   // A click is a tap; holding a fire key works the same way. The buttons swap
   // sides as she turns, so letting go fires the side that was pressed.
   {
     const vp = { width: 390, height: 780 };
-    const p = await page(vp, '&seed=42&charge=1', { mode: 'cpu-easy', islands: 'none', wind: 'shifty', shadow: 'on', crew: '3' });
+    const p = await page(vp, '&seed=42', { mode: 'cpu-easy', islands: 'none', wind: 'shifty', shadow: 'on', crew: '3', ranged: 'on' });
     await p.click('#start-new');
     await p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 6000 });
     const d0 = await dbg(p);

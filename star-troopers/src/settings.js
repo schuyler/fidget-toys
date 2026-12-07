@@ -2,9 +2,8 @@
 // The settings a player sees, and the game parameters they map onto. Six
 // simple choices; everything else stays at the sim's defaults or is fixed
 // for playtesting. The turn clock only applies online, where the host's
-// settings (all but CPU) are the ones both players play. Feature flags are
-// switches in the URL, for measuring and debugging, not settings: Vell
-// swarms are part of the game, and `?swarms=off` turns them off.
+// settings (all but CPU) are the ones both players play. Vell swarms are
+// part of the game: there is no setting and no switch for them.
 
 /**
  * Squad sizes for Meeting, by faction, measured with the Vell starting in
@@ -38,15 +37,14 @@ export const CHOICES = {
 export const DEFAULT_SETTINGS = { you: 'terrans', enemy: 'orrin', cpu: 'easy', forces: 'lighter', terrain: 'some', clock: '30' };
 
 /**
- * Feature flags: `swarms`, Vell swarms (RULES.md, Swarms), on unless the
- * URL says `swarms=off`; `mirrored`, mirror-image maps instead of the
- * curated pool's (RULES.md, Map), off unless the URL says `mirrored=1`.
- * Online, the host's flags go with the deal.
- * @typedef {{ swarms: boolean, mirrored: boolean }} Flags
+ * Feature flags: `mirrored`, mirror-image maps instead of the curated
+ * pool's (RULES.md, Map), off unless the URL says `mirrored=1`. Online,
+ * the host's flag goes with the deal.
+ * @typedef {{ mirrored: boolean }} Flags
  */
 
 /** @type {Flags} */
-export const FLAGS = { swarms: true, mirrored: false };
+export const FLAGS = { mirrored: false };
 
 /**
  * Flags from a URL's query (or anything with `get`).
@@ -54,7 +52,7 @@ export const FLAGS = { swarms: true, mirrored: false };
  * @returns {Flags}
  */
 export function flagsFrom(query) {
-  return { swarms: query.get('swarms') !== 'off', mirrored: query.get('mirrored') === '1' };
+  return { mirrored: query.get('mirrored') === '1' };
 }
 
 /**
@@ -73,10 +71,13 @@ export function sanitize(raw) {
 }
 
 /**
- * Game parameters for these settings and flags. The player is side 0.
- * @param {Settings} s @param {number} seed @param {Flags} [flags]
+ * Game parameters for these settings. The player is side 0. Vell swarms are
+ * always on (RULES.md, Swarms).
+ * @param {Settings} s @param {number} seed
  */
-export function paramsFor(s, seed, flags = FLAGS) {
+export function paramsFor(s, seed) {
+  // The old `swarms=off` switch is gone (#232); fail loudly rather than measure the wrong game.
+  if ('swarms' in s) throw new Error('swarms=off is gone: swarms are always on. For a swarmless game, pass p=swarm:0.');
   const forces = FORCES[/** @type {keyof typeof FORCES} */ (s.forces)];
   return {
     ...FIXED,
@@ -85,7 +86,7 @@ export function paramsFor(s, seed, flags = FLAGS) {
     squad0: forces[/** @type {keyof typeof forces} */ (s.you)],
     squad1: forces[/** @type {keyof typeof forces} */ (s.enemy)],
     terrain: s.terrain,
-    swarm: flags.swarms ? 1 : 0,
+    swarm: 1,
     seed,
   };
 }

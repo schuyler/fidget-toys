@@ -38,7 +38,6 @@
 //                    (Terrans, Orrin, Vell): h-tt, h-oo, e-vv mirror; h-to, e-tv, h-ov pair.
 //                    Default: all twelve, from the one that fails most often.
 //   forces=lighter|standard, terrain=open|some|dense   browser settings (default lighter, some)
-//   swarms=off       turn Vell swarms off (default on)
 //   p=key:v,...      sim parameters: DEFAULTS in sim.js (default mirror:0; e.g. p=mirror:0,mirrorHexes:0)
 //   ai=opt:v,...     CPU options for both sides: createAI's in ai.js (e.g. ai=fly:0; ai=ties:1)
 //   check=1          replay the kept maps on fresh games instead
@@ -82,7 +81,7 @@ function play(/** @type {any} */ job, /** @type {string} */ name, /** @type {num
   for (let o = 0; o < ways.length; o++) {
     for (let k = lo; k < hi; k++) {
       const kk = k + o * 1000;
-      const game = createGame({ ...paramsFor({ ...settings, cpu: c.cpu, you: ways[o][0], enemy: ways[o][1] }, seed, { swarms: settings.swarms !== 'off' }), ...over });
+      const game = createGame({ ...paramsFor({ ...settings, cpu: c.cpu, you: ways[o][0], enemy: ways[o][1] }, seed), ...over });
       game.rng = createRng((seed * 7919 + kk * 104729 + 1) >>> 0);
       const ais = [0, 1].map((side) => createAI(side, (seed * 31 + kk * 977 + side * 7 + 1) >>> 0, { level: c.cpu, ...ai }));
       while (game.winner < 0) {
@@ -171,7 +170,7 @@ if (!isMainThread) {
   /** @type {any[]} */
   const done = existsSync(o.out) ? readFileSync(o.out, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
   const shared = { settings, ai, over, cells, screen: o.screen, confirm: o.confirm, screenBand: o.screenBand, keepBand: o.keepBand, checkGames: o.checkGames };
-  console.log(`settings: ${JSON.stringify({ forces: settings.forces, terrain: settings.terrain, swarms: settings.swarms ?? 'on' })} p: ${JSON.stringify(over)}`
+  console.log(`settings: ${JSON.stringify({ forces: settings.forces, terrain: settings.terrain })} p: ${JSON.stringify(over)}`
     + `${Object.keys(ai).length ? ` ai: ${JSON.stringify(ai)}` : ''}; cells: ${cells.join(' ')}`);
 
   /** Hands each worker the next job (`next` returns null when there are no more); `onResult` gets each result. */

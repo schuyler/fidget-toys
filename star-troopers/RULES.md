@@ -695,7 +695,7 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
   own edge is at the bottom too.
 - Each stage, your orders travel the moment you commit them, and the
   stage plays out on both devices once both sides' orders are in. Both
-  devices run the same game from the host's seed and check they still
+  devices run the same game from the host's seeds and check they still
   agree after every stage.
 - **Turn clock.** Once the other side has committed, and you've finished
   watching the last stage play out, you have the clock's time to commit
@@ -706,8 +706,8 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 - If the other side goes quiet for their clock plus 30 seconds (a phone
   asleep in a pocket stops sending), you're offered **Leave**.
 - Rematches go through the host.
-- **Honour system.** Their committed orders sit on your device until the
-  stage plays, and the dice come from the host's seed, so anyone who
+- **Honor system.** Their committed orders sit on your device until the
+  stage plays, and the dice come from the host's dice seed, so anyone who
   opens the browser's developer tools could peek at both. Fine among
   friends. The design for closing that (hashed orders and shared dice)
   is under "Simultaneous orders" in
@@ -748,7 +748,8 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
 | `heavy0`, `heavy1` | 0, 0 | Heavy-weapons troopers in side 0's and side 1's squads (Terrans and Orrin only; see Heavy weapons) |
 | `android0`, `android1` | 0, 0 | Androids in side 0's and side 1's squads, any faction: the faction's pool and Aim, no Recovery, never leaders or heavy weapons, never in a swarm (see Androids) |
 | `androidRecovery` | 0 | Tuning: an android's Recovery (the original's self-repairing androids: 1) |
-| `seed` | random | Same seed and same orders = same game |
+| `seed` | random | The map: terrain, victory hexes and where the squads deploy |
+| `dice` | random in the browser, -1 in the tools | The dice seed, rolled from once the map is built; in the browser it also seeds the CPU. -1 = the dice go on from the map seed. Same `seed`, same `dice` and same orders = same game |
 
 ## Later
 

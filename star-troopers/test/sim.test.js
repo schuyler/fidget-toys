@@ -833,6 +833,32 @@ test('R14: no dice, no roll: a miss under dice, and any shot on the averages, re
   assert.equal(resolveTurn(mean, orders(mean, { 0: { target: 1, fire: 6 } })).shots[0].roll, 0);
 });
 
+// ---- #281: the dice seed, apart from the map seed ----
+
+test('#281: one map seed rolls differently under different dice seeds', () => {
+  const roll = (params) => {
+    const g = board([{ side: 0, cell: C(6, 12) }, { side: 1, cell: C(6, 8) }], {}, { combat: 'dice', ...params });
+    return resolveTurn(g, orders(g, { 0: { target: 1, fire: 6 } })).shots[0].roll;
+  };
+  const byDice = new Set();
+  for (let dice = 0; dice < 40; dice++) byDice.add(roll({ seed: 7, dice }));
+  assert.ok(byDice.size > 3, 'one map seed, many dice seeds: many rolls');
+});
+
+test('#281: the map comes from the map seed alone, whatever the dice seed', () => {
+  for (const mirror of [1, 0]) {
+    for (let seed = 1; seed <= 10; seed++) {
+      const a = createGame({ seed, mirror, dice: 11 });
+      const b = createGame({ seed, mirror, dice: 900 + seed });
+      assert.deepEqual(a.terrain, b.terrain, `terrain, seed ${seed}`);
+      assert.deepEqual(a.victory, b.victory, `victory, seed ${seed}`);
+      assert.deepEqual(a.troopers.map((t) => t.cell), b.troopers.map((t) => t.cell), `deployment, seed ${seed}`);
+      assert.notEqual(a.rng.state(), b.rng.state(), `dice, seed ${seed}`);
+      assert.equal(stateHash(createGame({ seed, mirror, dice: 11 })), stateHash(a), 'same seeds, same game');
+    }
+  }
+});
+
 test('R14: blast shots record their roll and whether they stunned', () => {
   let stuns = 0;
   for (let seed = 1; seed <= 80; seed++) {

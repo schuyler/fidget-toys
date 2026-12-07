@@ -333,14 +333,27 @@ export function createRenderer(canvas, assets) {
    * guest, so their ship starts at the bottom heading up, as the host's
    * does); local is the ship this screen sails, whose hits shake it.
    */
-  let view = { flip: false, local: 0 };
+  let view = { flip: false, local: 0, up: false, crisp: false };
+  /**
+   * Ship-up (?shipup=1, an experiment, #271): the sea turns about the
+   * screen's centre so her bow always points up and she stays put on
+   * screen. rotNow is that turn, radians, following her heading with a
+   * short lag. Reduce Motion falls back to the fixed sea.
+   */
+  let rotNow = 0;
+  const shipUp = () => view.up && !still;
+  /** A flipped (guest's) view; ship-up has no use for it. */
+  const flipped = () => view.flip && !shipUp();
+  /** How far the sea is turned on screen, radians. */
+  const viewRot = () => (shipUp() ? rotNow : flipped() ? Math.PI : 0);
   /** the wheel's drawn turn (radians), easing back to centre after it's let go */
   let wheelShown = 0;
 
-  /** @param {{ flip: boolean, local: number }} v */
+  /** @param {{ flip: boolean, local: number, up?: boolean, crisp?: boolean }} v */
   function setView(v) {
-    if (v.flip !== view.flip) chunks.clear(); // their shadows are baked for the old way round
-    view = { ...v };
+    const was = flipped();
+    view = { up: false, crisp: false, ...v };
+    if (was !== flipped()) chunks.clear(); // their shadows are baked for the old way round
     camReady = false;
   }
 
@@ -520,7 +533,7 @@ export function createRenderer(canvas, assets) {
   }
 
   /** The way shadows fall, in world terms (see SHADOW_DIR). */
-  const shadowWorld = () => (view.flip ? { x: -SHADOW_DIR.x, y: -SHADOW_DIR.y } : SHADOW_DIR);
+  const shadowWorld = () => (flipped() ? { x: -SHADOW_DIR.x, y: -SHADOW_DIR.y } : SHADOW_DIR);
 
   /**
    * A sprite's soft silhouette in one colour, made once and kept, PAD source
@@ -959,6 +972,22 @@ export function createRenderer(canvas, assets) {
    * (m, n) is the sea shifted by m × seaW, n × seaH), shifted by whole
    * device pixels so the copies meet without a gap.
    */
+  /**
+   * The part of the sea to draw, in world metres: the screen's rectangle, or
+   * (turned any way) the square that holds the screen whichever way it's
+   * turned.
+   */
+  function visibleBox() {
+    if (shipUp()) {
+      const r = Math.hypot(cw, ch) / 2 / scale;
+      return { x0: camX - r, y0: camY - r, x1: camX + r, y1: camY + r };
+    }
+    return { x0: -ox / scale, y0: -oy / scale, x1: (cw - ox) / scale, y1: (ch - oy) / scale };
+  }
+
+  /** @type {{el: HTMLCanvasElement, x: CanvasRenderingContext2D}|null} */
+  let scratch = null;
+
   function drawTerrain() {
     if (!game) return;
     const g = game;
@@ -967,14 +996,27 @@ export function createRenderer(canvas, assets) {
     const t = g.params.tile * scale * dpr; // device pixels per tile
     const PW = Math.round(g.W * t), PH = Math.round(g.H * t); // device pixels per copy
     // The view in world metres: camX ± half the screen, so it may run past 0 or seaW.
-    const x0 = -ox / scale, y0 = -oy / scale, x1 = (cw - ox) / scale, y1 = (ch - oy) / scale;
+    const { x0, y0, x1, y1 } = visibleBox();
     // Whole device pixels, unscaled: the camera offset is rounded for the islands.
     const px = Math.round(ox * dpr), py = Math.round(oy * dpr);
     const tf = ctx.getTransform(); // dpr scale, plus any screen shake and the flip
     builtThisFrame = 0;
+    /** where the chunks are drawn: the screen, or ship-up's scratch canvas */
+    let dst = ctx, scratchX = 0, scratchY = 0;
     ctx.save();
     // A flipped view negates both axes: still whole pixels, turned 180°, not mirrored.
-    ctx.setTransform(Math.sign(tf.a), 0, 0, Math.sign(tf.d), Math.round(tf.e), Math.round(tf.f));
+    if (shipUp()) {
+      // Turned any way: device pixels still, but the chunks are resampled.
+      ctx.setTransform(tf.a / dpr, tf.b / dpr, tf.c / dpr, tf.d / dpr, Math.round(tf.e), Math.round(tf.f));
+      if (view.crisp) ctx.imageSmoothingEnabled = false;
+      // Chunks turned one by one show seams where their edges meet, so they
+      // are laid out unturned on a scratch canvas that is turned once.
+      const R = Math.ceil(Math.hypot(cw, ch) / 2 * dpr);
+      scratchX = Math.round(cw / 2 * dpr) - R; scratchY = Math.round(ch / 2 * dpr) - R;
+      if (!scratch || scratch.el.width !== 2 * R || scratch.el.height !== 2 * R) scratch = blank(2 * R, 2 * R);
+      scratch.x.clearRect(0, 0, 2 * R, 2 * R);
+      dst = scratch.x;
+    } else ctx.setTransform(Math.sign(tf.a), 0, 0, Math.sign(tf.d), Math.round(tf.e), Math.round(tf.f));
     for (let n = Math.floor(y0 / g.seaH); n * g.seaH < y1; n++) {
       for (let m = Math.floor(x0 / g.seaW); m * g.seaW < x1; m++) {
         // This copy's share of the view, in the sea's own metres.
@@ -983,11 +1025,12 @@ export function createRenderer(canvas, assets) {
         for (let cj = Math.floor(ly0 / cm); cj < ncj && cj * cm < ly1; cj++) {
           for (let ci = Math.floor(lx0 / cm); ci < nci && ci * cm < lx1; ci++) {
             const c = chunk(ci, cj);
-            ctx.drawImage(c.canvas, px + m * PW + c.X0, py + n * PH + c.Y0);
+            dst.drawImage(c.canvas, px + m * PW + c.X0 - scratchX, py + n * PH + c.Y0 - scratchY);
           }
         }
       }
     }
+    if (scratch && dst === scratch.x) ctx.drawImage(scratch.el, scratchX, scratchY);
     ctx.restore();
     prefetchChunk(x0, y0, x1, y1);
   }
@@ -1018,8 +1061,21 @@ export function createRenderer(canvas, assets) {
     // Your ship may sit high on the screen but not low, where the controls
     // are. Turned round, the bottom of the screen is north (−y).
     const below = Math.max(0.1, Math.min(0.3, (controlsTop() - 50) / ch - 0.5));
-    if (view.flip) ty = Math.max(me.y - vh * 0.3, Math.min(me.y + vh * below, ty));
+    if (flipped()) ty = Math.max(me.y - vh * 0.3, Math.min(me.y + vh * below, ty));
     else ty = Math.max(me.y - vh * below, Math.min(me.y + vh * 0.3, ty));
+    if (shipUp()) {
+      // She stays where she is on screen, a little below the middle (clear
+      // of the controls), and the camera sits ahead of her.
+      const d = (ch * below) / scale;
+      const s = Math.sin(rotNow), c = Math.cos(rotNow);
+      camX = me.x - s * d; camY = me.y - c * d;
+      camX -= Math.floor(camX / g.seaW) * g.seaW;
+      camY -= Math.floor(camY / g.seaH) * g.seaH;
+      ox = cw / 2 - camX * scale;
+      oy = ch / 2 - camY * scale;
+      camReady = true;
+      return;
+    }
     if (!camReady) { camX = tx; camY = ty; camReady = true; }
     const k = 1 - Math.exp(-dt * 2.5);
     camX += wrapDelta(tx - camX, g.seaW) * k;
@@ -1041,7 +1097,13 @@ export function createRenderer(canvas, assets) {
    * uses sx/sy inside the flipped transform; things drawn straight on the
    * screen (the enemy arrow) use this. @param {number} x @param {number} y
    */
-  const toScreen = (x, y) => (view.flip ? { x: cw - sx(x), y: ch - sy(y) } : { x: sx(x), y: sy(y) });
+  const toScreen = (x, y) => {
+    if (shipUp()) {
+      const dx = sx(x) - cw / 2, dy = sy(y) - ch / 2, c = Math.cos(rotNow), s = Math.sin(rotNow);
+      return { x: cw / 2 + c * dx - s * dy, y: ch / 2 + s * dx + c * dy };
+    }
+    return flipped() ? { x: cw - sx(x), y: ch - sy(y) } : { x: sx(x), y: sy(y) };
+  };
 
   /** @param {Events} ev */
   function onTick(ev) {
@@ -1126,6 +1188,11 @@ export function createRenderer(canvas, assets) {
       // the shortest way, in case she crossed the seam this tick
       return { x: p.x + wrapDelta(s.x - p.x, g.seaW) * alpha, y: p.y + wrapDelta(s.y - p.y, g.seaH) * alpha, heading: p.heading + angleDiff(p.heading, s.heading) * alpha };
     });
+    if (shipUp()) {
+      const target = -Math.PI / 2 - toRad(poses[ui.you].heading);
+      const d = Math.atan2(Math.sin(target - rotNow), Math.cos(target - rotNow));
+      rotNow = camReady ? rotNow + d * (1 - Math.exp(-dt * 7)) : target;
+    }
     updateCamera(poses, ui.you, dt, ui.timeScale);
 
     ctx.save();
@@ -1139,7 +1206,8 @@ export function createRenderer(canvas, assets) {
     }
     // Turned round about the screen's centre, which is where the camera
     // points, so the camera itself needs no other change.
-    if (view.flip) { ctx.translate(cw, ch); ctx.rotate(Math.PI); }
+    if (shipUp()) { ctx.translate(cw / 2, ch / 2); ctx.rotate(rotNow); ctx.translate(-cw / 2, -ch / 2); }
+    else if (flipped()) { ctx.translate(cw, ch); ctx.rotate(Math.PI); }
     drawTerrain();
 
     drawStreaks(dt, ui.timeScale);
@@ -1176,11 +1244,12 @@ export function createRenderer(canvas, assets) {
     const w = windAt(game);
     const ws = Math.hypot(w.x, w.y);
     // In world metres, so they slide past as the camera pans.
-    const vx0 = -ox / scale, vy0 = -oy / scale, vw = cw / scale, vh = ch / scale;
+    const box = visibleBox();
+    const vx0 = box.x0, vy0 = box.y0, vw = box.x1 - box.x0, vh = box.y1 - box.y0;
     const spawn = (/** @type {{x: number, y: number, len: number, life: number}} */ s) => {
       s.x = vx0 + Math.random() * vw; s.y = vy0 + Math.random() * vh; s.life = 2 + Math.random() * 2;
     };
-    const want = Math.round((cw * ch) / 11000);
+    const want = Math.round((vw * vh * scale * scale) / 11000);
     while (streaks.length < want) {
       const s = { x: 0, y: 0, len: (11 + Math.random() * 11) / scale, life: 0 };
       spawn(s);
@@ -1429,7 +1498,9 @@ export function createRenderer(canvas, assets) {
    * World metres to draw something `rise` metres up: toward the top of the
    * screen, whichever way the view is turned. @param {number} rise
    */
-  const upScreen = (rise) => (view.flip ? rise : -rise);
+  const upScreen = (rise) => (flipped() ? rise : -rise);
+  /** The same, as a world offset in x and y (ship-up turns it any way). @param {number} rise */
+  const upVec = (rise) => (shipUp() ? { x: -Math.sin(rotNow) * rise, y: -Math.cos(rotNow) * rise } : { x: 0, y: upScreen(rise) });
 
   /**
    * Cannonballs. Each ball's shadow runs straight along its track on the
@@ -1460,7 +1531,10 @@ export function createRenderer(canvas, assets) {
       ctx.fill();
     }
     ctx.restore();
-    for (const { x, y, rise } of pos) sprite('cannonBall', sx(x) - d / 2, sy(y + upScreen(rise)) - d / 2, d, d);
+    for (const { x, y, rise } of pos) {
+      const u = upVec(rise);
+      sprite('cannonBall', sx(x + u.x) - d / 2, sy(y + u.y) - d / 2, d, d);
+    }
   }
 
   /**
@@ -1542,7 +1616,8 @@ export function createRenderer(canvas, assets) {
         for (let i = 0; i <= 24; i++) {
           const f = i / 24;
           const rise = BALL_SKIM + BALL_RISE * ballHeight(peak, f);
-          const x = x0 + ddx * f * scale, y = y0 + (ddy * f + upScreen(rise)) * scale;
+          const u = upVec(rise);
+          const x = x0 + (ddx * f + u.x) * scale, y = y0 + (ddy * f + u.y) * scale;
           if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         }
         ctx.stroke();
@@ -1688,7 +1763,7 @@ export function createRenderer(canvas, assets) {
     if (!game) return;
     const r = 24;
     const x = 12 + safe.left + r, y = 10 + safe.top + r;
-    const dir = toRad(game.wind.dir) + Math.PI + (view.flip ? Math.PI : 0); // the way it blows, on screen
+    const dir = toRad(game.wind.dir) + Math.PI + viewRot(); // the way it blows, on screen
     ctx.save();
     ctx.fillStyle = 'rgba(13,16,32,0.55)';
     ctx.beginPath();
@@ -1785,7 +1860,7 @@ export function createRenderer(canvas, assets) {
       // A cannon, muzzle the way that side's guns point. It runs in when it
       // fires and out again as it reloads.
       const d = batteryDir(ship, b.battery);
-      const a = Math.atan2(d.y, d.x) + (view.flip ? Math.PI : 0); // on screen
+      const a = Math.atan2(d.y, d.x) + viewRot(); // on screen
       const cr = assets.atlas.get('cannon');
       const w = b.r * 1.25, h = cr ? (w * cr.h) / cr.w : w * 0.55;
       const back = (1 - Math.min(1, b.reload)) * b.r * 0.3;
@@ -1795,7 +1870,7 @@ export function createRenderer(canvas, assets) {
       sprite('cannon', -w * 0.45 - back, -h / 2, w, h); // the sprite's muzzle points right
     } else if (ship) {
       const d = batteryDir(ship, b.battery);
-      const a = Math.atan2(d.y, d.x) + (view.flip ? Math.PI : 0); // on screen
+      const a = Math.atan2(d.y, d.x) + viewRot(); // on screen
       ctx.translate(b.x, b.y);
       ctx.rotate(a);
       ctx.fillStyle = '#fff';
@@ -2026,14 +2101,19 @@ export function createRenderer(canvas, assets) {
     /** The last frame's overlay text in screen pixels (the stats table, if shown), or null if there was none. */
     overlayBox() { return overlayEnd; },
     /** Reduce Motion on or off. @param {boolean} on */
-    setReducedMotion(on) { still = on; },
+    setReducedMotion(on) {
+      const was = shipUp(), wasFlip = flipped();
+      still = on;
+      if (was !== shipUp()) camReady = false;
+      if (wasFlip !== flipped()) chunks.clear();
+    },
     /** Whether Reduce Motion is on, and how many frames have been drawn shaken (for tests). */
     motion() { return { reduced: still, shook }; },
     /** The opacity each battery's aim marker was last drawn at, 0 if it wasn't (for tests). */
     aim() { return [...aimShown]; },
     /** The sea on screen, in metres, and the enemy arrow if one is showing (for tests). */
     view() {
-      return { x: -ox / scale, y: -oy / scale, w: cw / scale, h: ch / scale, flip: view.flip, arrow, clock };
+      return { x: -ox / scale, y: -oy / scale, w: cw / scale, h: ch / scale, flip: flipped(), up: shipUp(), rot: viewRot(), arrow, clock };
     },
   };
 }

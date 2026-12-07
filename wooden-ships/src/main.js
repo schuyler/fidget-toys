@@ -148,7 +148,7 @@ function resetPlay(start) {
     net.ls = null; // the old game's lockstep is done; attachLockstep() makes the next
     net.ready = [false, false];
   }
-  renderer.setView({ flip: !!net && net.local === RED, local: you() });
+  renderer.setView({ flip: !!net && net.local === RED, local: you(), up: query.has('shipup') && query.get('shipup') !== '0', crisp: query.get('shipup') === 'crisp' });
   renderer.setGame(game);
   gameSerial++;
   acc = 0;
@@ -193,6 +193,7 @@ let lastRudder = 0;
 
 /** @param {boolean} [force] */
 function updateFacing(force = false) {
+  if (renderer.view().up) { leftIsStarboard = false; return; } // bow always up: left is port
   const s = isin(game.ships[you()].heading) * (renderer.view().flip ? -1 : 1); // > 0: heading down the screen
   if (force) leftIsStarboard = s > 0;
   else if (s > SWAP) leftIsStarboard = true;
@@ -452,7 +453,8 @@ function gunSound(f) {
   const me = game.ships[you()];
   const dx = wrapDelta(f.x - me.x, game.seaW), dy = wrapDelta(f.y - me.y, game.seaH);
   const d = Math.sqrt(dx * dx + dy * dy);
-  const sx = renderer.view().flip ? -dx : dx; // left or right on your screen
+  const rot = renderer.view().rot;
+  const sx = Math.cos(rot) * dx - Math.sin(rot) * dy; // left or right on your screen
   audio.gun(d, Math.max(-0.7, Math.min(0.7, sx / (d + 150))));
 }
 

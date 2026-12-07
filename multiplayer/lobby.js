@@ -12,6 +12,23 @@ export function roomCode() {
   return s;
 }
 
+const ROOM_KEY = 'fidget-toys-room';
+
+/** The last room code this device hosted or joined, in any game ('' if none, or storage is unavailable). */
+export function lastRoom() {
+  try { return cleanCode(localStorage.getItem(ROOM_KEY) ?? ''); } catch { return ''; }
+}
+
+/** Remember a room code for next time. */
+export function rememberRoom(/** @type {string} */ code) {
+  try { localStorage.setItem(ROOM_KEY, code); } catch { /* private mode: no memory */ }
+}
+
+/** A code to host with: the last one this device used, else a new one. */
+export function hostCode() {
+  return lastRoom() || roomCode();
+}
+
 /** Room codes as typed: upper case, letters and digits only, at most 8. */
 export const cleanCode = (/** @type {string} */ s) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 
@@ -51,6 +68,7 @@ export function createLobby(dialog, o) {
   return {
     /** @param {string} code @param {string} link */
     openHosting(code, link) {
+      rememberRoom(code);
       const canShare = typeof navigator.share === 'function';
       const share = el('button', { class: 'pill primary', 'data-lobby': 'share' }, canShare ? 'Share link' : 'Copy link');
       share.addEventListener('click', async () => {
@@ -77,8 +95,9 @@ export function createLobby(dialog, o) {
         style: 'font-size: 24px; letter-spacing: 4px; text-align: center; margin: 0 0 12px',
       }));
       const join = /** @type {HTMLButtonElement} */ (el('button', { class: 'pill primary', 'data-lobby': 'join' }, 'Join'));
-      join.disabled = true;
-      const submit = () => { const c = cleanCode(input.value); if (c) o.onJoin(c); };
+      input.value = lastRoom();
+      join.disabled = !input.value;
+      const submit = () => { const c = cleanCode(input.value); if (c) { rememberRoom(c); o.onJoin(c); } };
       input.addEventListener('input', () => {
         input.value = cleanCode(input.value);
         join.disabled = !input.value;

@@ -55,13 +55,26 @@ const open = (p, id) => p.evaluate((i) => document.getElementById(i).open, id);
     await p.click('#start-online');
     if (g === 'star-troopers') await p.click('#settings-form button[value=apply]'); // its settings come first
     await p.waitForSelector('#lobby [data-lobby=home]');
+    const code1 = await p.textContent('#lobby [data-lobby=code]');
     await Promise.all([p.waitForURL(`${BASE}/`), p.click('#lobby [data-lobby=home]')]);
     check(p.url() === `${BASE}/`, `${g}: the hosting lobby's Home goes to the root`);
     await p.goto(`${BASE}/${g}/?relay=bc`);
     await p.click('#start-join');
     await p.waitForSelector('#lobby [data-lobby=home]');
+    check((await p.inputValue('#lobby [data-lobby=input]')) === code1, `${g}: the join field is pre-filled with the last room`);
     await Promise.all([p.waitForURL(`${BASE}/`), p.click('#lobby [data-lobby=home]')]);
     check(p.url() === `${BASE}/`, `${g}: the join lobby's Home goes to the root`);
+  }
+  // The last room is the next host's room, in any game.
+  {
+    const ctx = await browser.newContext();
+    const p = await ctx.newPage();
+    await p.goto(`${BASE}/dot-swarm/?relay=bc`);
+    await p.click('#start-online');
+    const code = await p.textContent('#lobby [data-lobby=code]');
+    await p.goto(`${BASE}/wooden-ships/?relay=bc`);
+    await p.click('#start-online');
+    check((await p.textContent('#lobby [data-lobby=code]')) === code, 'a new room reuses the last key, in another game too');
   }
   await browser.close();
   console.log(bad ? `${bad} FAILED` : 'all ok');

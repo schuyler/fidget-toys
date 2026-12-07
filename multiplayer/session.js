@@ -15,7 +15,7 @@
 
 import { broadcastTransport } from './broadcast.js';
 import { relayTransport, DEFAULT_RELAY, SEAT_TAKEN } from './relay.js';
-import { createLobby, roomCode, cleanCode } from './lobby.js';
+import { createLobby, hostCode, cleanCode } from './lobby.js';
 
 /** @typedef {import('./relay.js').Transport} Transport */
 /** @typedef {import('./relay.js').RelayEvent} RelayEvent */
@@ -262,7 +262,7 @@ export function createOnline(o) {
     get session() { return session; },
     /** Make a room and wait in it as host. */
     host() {
-      const code = roomCode();
+      const code = hostCode();
       const s = begin(code, 'host');
       lobby.openHosting(code, linkFor(code));
       return s;

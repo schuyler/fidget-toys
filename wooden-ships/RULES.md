@@ -420,6 +420,14 @@ You're blue, and you have the whole screen.
   (or E) are the left and right buttons (held to fire farther, with
   Ranged shots on).
 - The camera keeps your own ship above the controls along the bottom.
+- **Ship-up view (experiment, #271):** with `?up=1` in the URL, your
+  ship stays in one spot on screen, bow up, and the sea turns round her,
+  easing after her heading so a turn doesn't whip it round. The left
+  button is always port, so the buttons never swap. The sun is fixed to
+  the sea rather than the screen, since the sea keeps turning. Reduce
+  Motion keeps the usual view. It isn't a setting. **(open: whether it
+  reads the sails and wind better, whether it makes anyone sick, and how
+  you keep track of the other ship and the rocks)**
 - **Reduce Motion.** With the system's Reduce Motion setting on (iOS,
   Android, macOS and Windows all have one), a hit or a hard rock strike
   doesn't shake the screen, and the band of ripples that shows a wind

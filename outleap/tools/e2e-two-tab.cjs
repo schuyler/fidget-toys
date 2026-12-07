@@ -2,7 +2,7 @@
 // devices compute the same game: each side moves only on its own turn, the
 // other watches the moves arrive, the opening turn has no clock and every
 // later turn does (and ends itself when it runs out), the state hashes
-// match at every turn, and the host can start a rematch. Each tab's moves
+// match at every turn, and either player can ask for a rematch. Each tab's moves
 // come from a CPU playing that seat (outleapDebug.auto, ?debug only).
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1)
@@ -99,11 +99,24 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   check(a.winner >= 0 && a.winner === b.winner, `the game ends the same on both (winner ${a.winner}/${b.winner}, ${a.turn >> 1} rounds)`);
   await Promise.all([host, guest].map((p) => until(p, () => !!window.outleapDebug.over)));
   [a, b] = await Promise.all([st(host), st(guest)]);
-  check(a.over.button === 'Rematch' && b.over.button === 'Leave', `end screen: host ${a.over.button}, guest ${b.over.button}`);
+  check(a.over.button === 'Rematch' && b.over.button === 'Rematch', `end screen: ${a.over.button} / ${b.over.button}`);
+
+  // A declined rematch: the guest asks, the host sees Accept and Decline and declines.
+  await guest.click('#over-new');
+  await until(host, () => window.outleapDebug.over?.button === 'Accept');
+  check(await host.isVisible('#over-decline') && (await st(guest)).over.button === 'Waiting…', 'the asker waits; the other player can accept or decline');
+  await host.click('#over-decline');
+  await until(guest, () => window.outleapDebug.over?.button === 'Rematch');
+  check((await guest.textContent('#toast')).includes('Your opponent declined.'), 'the asker is told');
+  check(!(await host.isVisible('#over-decline')) && (await st(host)).over.button === 'Rematch', 'both are back to Rematch');
+
+  // The host asks and the guest accepts: the host deals.
+  await host.click('#over-new');
+  await until(guest, () => window.outleapDebug.over?.button === 'Accept');
+  await guest.click('#over-new');
 
   // 4. Rematch.
   const h1 = a.hash;
-  await host.click('#over-new');
   await Promise.all([host, guest].map((p) => until(p, () => window.outleapDebug.net?.gameNo === 2)));
   [a, b] = await Promise.all([st(host), st(guest)]);
   check(a.hash === b.hash && a.hash !== h1 && a.turn === 0, 'a rematch deals a fresh game to both');

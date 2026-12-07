@@ -362,6 +362,12 @@ const online = createOnline({
     pumpRemote();
   },
   onStatus(st) { if (ended(st)) netEnded(st); },
+  onRematch(ev) {
+    if (ev === 'declined') toast('Your opponent declined.');
+    // Asked while looking at the galaxy: bring the end screen back.
+    else if (game.winner >= 0 && !dlg('over').open) dlg('over').showModal();
+    setOverButtons();
+  },
   onBack: backToMenu,
 });
 
@@ -395,11 +401,14 @@ function netEnded(st) {
   if (!dlg('over').open) dlg('over').showModal();
 }
 
-/** The end screen's main button: New game, or online Rematch (host), Leave (guest) or Menu (session over). */
+/** The end screen's main button: New game, or online Rematch (Waiting… once asked, Accept when the other player asked) or Menu (session over). */
 function setOverButtons() {
   const s = online.session;
-  $('over-new').textContent = !s ? 'New game' : ended(s.status) ? 'Menu' : s.role === 'host' ? 'Rematch' : 'Leave';
-  $('over-hint').textContent = s && !ended(s.status) && s.role === 'guest' ? 'The host can start a rematch.' : '';
+  const live = !!s && !ended(s.status);
+  const b = /** @type {HTMLButtonElement} */ ($('over-new'));
+  b.textContent = !s ? 'New game' : !live ? 'Menu' : s.rematch === 'asked' ? 'Waiting…' : s.rematch === 'asking' ? 'Accept' : 'Rematch';
+  b.disabled = live && s.rematch === 'asked';
+  $('over-decline').hidden = !(live && s.rematch === 'asking');
 }
 
 let clockShown = '';
@@ -946,10 +955,11 @@ $('pause-settings').addEventListener('click', openSettings);
 $('pause-rules').addEventListener('click', openRules);
 $('over-new').addEventListener('click', () => {
   const s = online.session;
-  if (!s) { dlg('over').close(); newGame(); }
-  else if (ended(s.status) || s.role === 'guest') online.leave();
-  else s.start(deal()); // rematch
+  if (!s) newGame();
+  else if (ended(s.status)) online.leave();
+  else { s.askRematch(); setOverButtons(); } // asks, or accepts when the other player asked; the host deals
 });
+$('over-decline').addEventListener('click', () => { online.session?.declineRematch(); setOverButtons(); });
 $('over-look').addEventListener('click', () => { dlg('over').close(); renderer.overview(); });
 dlg('start').addEventListener('cancel', (e) => e.preventDefault());
 

@@ -454,7 +454,7 @@ go through the relay in [`multiplayer/`](../multiplayer/README.md).
   in the same time, which gives one that's behind a little room.
 - If your rival goes quiet for their clock plus 30 seconds (a phone
   asleep in a pocket stops sending), a **Leave** button appears.
-- Rematches go through the host.
+- Either player can ask for a rematch; the other accepts or declines. The host's settings rule and the host deals it.
 - **Honor system.** Every device holds the whole game: hidden hex values,
   every relic and neutral, true stack sizes and the seed the dice come
   from. Anyone who opens the browser's developer tools can see through

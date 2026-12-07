@@ -94,6 +94,27 @@ const BASE = process.env.BASE ?? 'http://127.0.0.1:8765/dot-swarm/';
     if (verdict === 'DIFFERENT' || a.desync >= 0 || b.desync >= 0) failures++;
     console.log(`tick ${a.tick}/${b.tick}  ${verdict}  status ${a.status}/${b.status}  desync ${a.desync}/${b.desync}`);
   }
+  // Rematch: either player can ask, the other accepts or declines. End the game on both devices at once.
+  await Promise.all([host, guest].map((p) => p.evaluate(() => dotSwarmDebugEnd(0))));
+  await Promise.all([host, guest].map((p) => p.waitForFunction(() => dotSwarmDebug().phase === 'over', null, { timeout: 5000 })));
+  await host.waitForTimeout(1100); // taps are ignored for a moment after the end
+  const sub = (p) => p.evaluate(() => dotSwarmDebug().overlay?.sub ?? '');
+  const tap = (p) => p.mouse.click(195, 400);
+  check((await sub(host)).includes('tap for a rematch') && (await sub(guest)).includes('tap for a rematch'), 'end screen: both can ask for a rematch');
+  await tap(guest);
+  await host.waitForFunction(() => dotSwarmDebug().overlay?.sub.includes('your opponent wants a rematch'), null, { timeout: 5000 });
+  check((await sub(guest)).includes('waiting for your opponent'), 'the asker waits');
+  await host.click('#btn-menu');
+  check(await host.isVisible('#pause-decline'), 'the other player can decline from the menu');
+  await host.click('#pause-decline');
+  await guest.waitForFunction(() => document.getElementById('toast').textContent.includes('Your opponent declined.'), null, { timeout: 5000 });
+  check((await sub(guest)).includes('tap for a rematch') && (await sub(host)).includes('tap for a rematch'), 'a decline puts both back to tap for a rematch');
+  await tap(host);
+  await guest.waitForFunction(() => dotSwarmDebug().overlay?.sub.includes('your opponent wants a rematch'), null, { timeout: 5000 });
+  await tap(guest); // accept: the host deals
+  await Promise.all([host, guest].map((p) => p.waitForFunction(() => dotSwarmDebug().phase !== 'over' && dotSwarmDebug().winner < 0, null, { timeout: 8000 })));
+  const [ha, hb] = await Promise.all([host.evaluate(() => dotSwarmDebug()), guest.evaluate(() => dotSwarmDebug())]);
+  check(ha.status === 'playing' && hb.status === 'playing' && ha.hash === hb.hash, 'the rematch deals a fresh game to both');
   const out = (f) => path.join(os.tmpdir(), f);
   await host.screenshot({ path: out('dot-swarm-net-host.png') });
   await guest.screenshot({ path: out('dot-swarm-net-guest.png') });

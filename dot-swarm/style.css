@@ -29,6 +29,30 @@ canvas {
   touch-action: none;
 }
 
+/* A short message under the menu button (a declined rematch). */
+#toast {
+  position: fixed;
+  top: calc(max(6px, env(safe-area-inset-top)) + 48px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 24px);
+  pointer-events: none;
+}
+#toast div {
+  background: rgba(18, 20, 42, 0.94);
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13px;
+  text-align: center;
+  animation: toast 3.2s ease forwards;
+}
+@keyframes toast {
+  0% { opacity: 0; transform: translateY(-6px); }
+  8%, 80% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
 /* Measures the safe-area insets for the renderer, which can't read env(). */
 #safe-probe {
   position: fixed;

@@ -1876,8 +1876,9 @@ check=1`, then replace `EXCLUDE` in `tools/make-pool.js` with the seeds that
 check shows skewed (a new search numbers its maps from the same seed, so
 the old list means nothing) and run `node star-troopers/tools/make-pool.js
 new.jsonl` to rewrite `src/pool.js`. If only a CPU changed, `check=1` on
-the existing results file re-measures the current pool without a search. The results file, `tools/pool.jsonl` (9,204 maps from the
-first search), is not in the repo.
+the existing results file re-measures the kept maps (the pool and the nine
+left out) without a search. The results file, `tools/pool.jsonl` (9,204
+maps from the first search), is not in the repo.
 
 ## Names and ranks
 

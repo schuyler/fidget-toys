@@ -21,7 +21,7 @@
 
 import { broadcastTransport } from './broadcast.js';
 import { relayTransport, DEFAULT_RELAY, SEAT_TAKEN } from './relay.js';
-import { createLobby, hostCode, cleanCode } from './lobby.js';
+import { createLobby, hostCode, cleanCode, rememberRoom } from './lobby.js';
 
 /** @typedef {import('./relay.js').Transport} Transport */
 /** @typedef {import('./relay.js').RelayEvent} RelayEvent */
@@ -336,7 +336,9 @@ export function createOnline(o) {
     fromQuery() {
       const room = query.get('room');
       if (!room) return null;
-      return begin(cleanCode(room), query.has('host') ? 'host' : 'guest');
+      const code = cleanCode(room);
+      rememberRoom(code); // so Join with code offers it again after leaving
+      return begin(code, query.has('host') ? 'host' : 'guest');
     },
     /** End the session; with back, the game goes back to its menu. */
     leave,

@@ -574,6 +574,8 @@ export function readouts(s) {
     /** Power's growth rate, 1/s. Doubling time is ln 2 / this (presentation does the log). */
     growthRate: s.status === 'meltdown' ? Infinity : p.lambda * s.r / (1 - s.r),
     printout: s.printout,
+    /** Steam quality, power over flow (1 = full power on six pumps): dryout above dryoutRatio, cavitation below cavRatio. */
+    quality: s.quality,
     dryout: s.quality > p.dryoutRatio,
     /** 0 none, 1 close to cavitating (amber), 2 cavitating (red). */
     cavitation: s.cavitation,

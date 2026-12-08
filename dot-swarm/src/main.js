@@ -9,7 +9,7 @@ import { createLockstep } from './lockstep.js';
 import { PROTOCOL } from './net.js';
 import { broadcastTransport } from '../../multiplayer/broadcast.js';
 import { relayTransport, DEFAULT_RELAY, SEAT_TAKEN } from '../../multiplayer/relay.js';
-import { createLobby, hostCode, cleanCode } from '../../multiplayer/lobby.js';
+import { createLobby, hostCode, cleanCode, rememberRoom } from '../../multiplayer/lobby.js';
 import { createNetPanel } from '../../multiplayer/netpanel.js';
 import { wireHome, goHome, escapeOpensMenu } from '../../shared/home.js';
 
@@ -783,7 +783,9 @@ function attachLockstep() {
 // are); &host makes this device the host instead.
 const room = query.get('room');
 if (room) {
-  startNet(cleanCode(room), query.has('host') ? 'host' : 'guest');
+  const code = cleanCode(room);
+  rememberRoom(code); // so Join with code offers it again after leaving
+  startNet(code, query.has('host') ? 'host' : 'guest');
 } else {
   newGame(false);
   startDialog.showModal();

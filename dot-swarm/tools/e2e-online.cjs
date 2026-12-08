@@ -139,6 +139,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await lateHost.close();
   }
 
+  // J3 (#261): a guest who arrived by link and left finds the room code waiting in Join with code.
+  {
+    const code = 'L' + Math.floor(100 + Math.random() * 900);
+    const g = await page(`${BASE}?room=${code}&debug${relayParam}`);
+    await g.click('#btn-menu');
+    await g.click('#pause-leave');
+    await g.click('#start-join');
+    const prefilled = await g.inputValue('[data-lobby="input"]');
+    check(prefilled === code, `J3: Join with code offers ${code} after leaving a link game (got ${prefilled})`);
+    await g.close();
+  }
+
   // R5: an unreachable relay is reported.
   const lost = await page(`${BASE}?room=ZZZZ&debug&relay=${encodeURIComponent('ws://127.0.0.1:1')}`);
   check(await waitStatus(lost, 'unreachable'), "R5: unreachable relay shows CAN'T REACH THE SERVER");

@@ -7,7 +7,7 @@ import { createAudio } from './audio.js';
 import { createLockstep, PROTOCOL, DELAY } from './net.js';
 import { broadcastTransport } from '../../multiplayer/broadcast.js';
 import { relayTransport, DEFAULT_RELAY, SEAT_TAKEN } from '../../multiplayer/relay.js';
-import { createLobby, hostCode, cleanCode } from '../../multiplayer/lobby.js';
+import { createLobby, hostCode, cleanCode, rememberRoom } from '../../multiplayer/lobby.js';
 import { createNetPanel } from '../../multiplayer/netpanel.js';
 import { wireHome, goHome, escapeOpensMenu } from '../../shared/home.js';
 
@@ -947,8 +947,11 @@ loadAssets(new URL('../assets/', import.meta.url).href).then((assets) => {
   // ?room=ABCD joins a game as guest straight away (that's what shared links
   // are); &host makes this device the host instead.
   const room = query.get('room');
-  if (room) startNet(cleanCode(room), query.has('host') ? 'host' : 'guest');
-  else {
+  if (room) {
+    const code = cleanCode(room);
+    rememberRoom(code); // so Join with code offers it again after leaving
+    startNet(code, query.has('host') ? 'host' : 'guest');
+  } else {
     newGame(false);
     startDialog.showModal();
   }

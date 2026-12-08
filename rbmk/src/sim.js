@@ -126,7 +126,7 @@ export const DEFAULTS = {
   cavRatio: 0.08,
   cavWarn: 0.1,
   cavTrip: 5,            // s
-  cavLoss: 1 / 6,        // the trip: one pump of six's worth...
+  cavLoss: 0.06,         // the trip: one pump, sized as upsets.js's pumpLoss is...
   cavHold: 15,           // ...for this many physics s before the standby is on line
   // Rods
   strokeTime: 8,         // s for a rod's full travel (normal drive and scram alike)
@@ -135,11 +135,20 @@ export const DEFAULTS = {
   alphaN0: 0.1,          // steam rises steeply below about this power
   alphaSub: 0.05,        // subcooling offset
   alphaPerBar: 0.01,     // less steam per bar of pressure
+  // Less steam per unit of flow above six pumps (more below), on top of flow
+  // dividing power. A game number: through n / flow alone the pumps' whole range
+  // moved the steam a third of what the pressure slider did in a pit, and a tenth
+  // at full power, too little to hold a xenon pit. At 0.2, four pumps give a pit
+  // about what 58 bar did (DESIGN.md, "Pumps replace pressure"). Upset losses are
+  // sized to match: each makes the steam it made before this term.
+  alphaPerFlow: 0.2,
   alphaTau: 2,           // s; quality follows power over flow with the same lag
   // Dryout is decided by steam quality, not the steam fraction: the fraction
   // flattens out at high power, but quality goes as power over flow, so low
   // flow at high power still dries the channels (DESIGN.md, "Pumps replace pressure").
-  dryoutRatio: 1.35,     // quality above this: heat transfer collapses
+  dryoutRatio: 1.35,     // quality above this: heat transfer collapses. Four pumps at full power
+                         // dries out; the hotter fuel's Doppler then pulls power back, so it
+                         // damages the fuel only if the operator pulls rods to chase the output
   dryoutSlope: 3,        // per unit of quality over
   dryoutFloor: 0.2,
   fuelRise: 600,         // °C above coolant at full power
@@ -175,7 +184,8 @@ export const tSat = (P) => 270 + (P - 55) * 1.0;
 /** Equilibrium steam fraction. @param {Params} p @param {number} n @param {number} P @param {number} flow */
 export function alphaEq(p, n, P, flow) {
   const m = Math.max(0, n) / flow;
-  return clamp(p.alphaMax * m / (m + p.alphaN0) - p.alphaSub - p.alphaPerBar * (P - p.pNominal), 0, p.alphaMax + 0.2);
+  return clamp(p.alphaMax * m / (m + p.alphaN0) - p.alphaSub - p.alphaPerBar * (P - p.pNominal) - p.alphaPerFlow * (flow - 1),
+    0, p.alphaMax + 0.2);
 }
 
 /** Steam quality (power over flow, 1 at full power on six pumps). @param {number} n @param {number} flow */

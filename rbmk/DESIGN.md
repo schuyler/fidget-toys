@@ -22,11 +22,13 @@ Questions still open are marked **(open)**.
 > at `/rbmk/`, with slow motion and a short-period warning. All headless checks
 > pass; nobody has playtested it yet.
 >
-> Decided, not built: the main circulation pumps replace coolant pressure
-> as the player's second control, and pressure is held automatically
-> ("Pumps replace pressure"). The sections below describe that design;
-> the measurements were taken with the pressure slider and are kept as
-> records.
+> Built in the sim, not yet on the panel: the main circulation pumps
+> replace coolant pressure as the player's second control, and pressure is
+> held automatically ("Pumps replace pressure"). The sim, the CPU operators
+> and the tests use the pumps, and every headless check passes with them;
+> the browser panel still has the pressure slider. Measurements in other
+> sections were taken with the pressure slider unless they say otherwise,
+> and are kept as records.
 
 ## Name
 
@@ -70,7 +72,7 @@ the test: each thing on the panel has to say what to do about it.
   short-period warning (`alarmDoubling`, 15 s). The doubling time itself
   isn't shown: as a number it had no visible consequence.
 - **Fuel temperature** and **steam**, as small bars with their red zones
-  (fuel damage above 1200 °C, dryout above 58%).
+  (fuel damage above 1200 °C; dryout when power outruns the pumps).
 - **Rods and pumps**: the slider thumb is the target, a mark under it
   where they really are. The rods slider is red below 15 rods (the rule).
   The pumps' mark is the flow actually reaching the core, so a trip shows
@@ -206,21 +208,23 @@ dC/dt = λ · (n − C)          λ ≈ 0.08 /s
 
 ```
 T_sat(P)  ≈ 270 + 1.0 · (P − 55) °C        steam tables: 55 bar ≈ 270, 70 ≈ 286, 80 ≈ 295
-alpha_eq  = alphaMax · (n / flow) / (n / flow + n0) − kP · (P − 70)    clamped to [0, alphaMax]
+alpha_eq  = alphaMax · (n / flow) / (n / flow + n0) − kP · (P − 70) − kF · (flow − 1)    clamped
 alpha     → alpha_eq   with τ ≈ 2 s
-dTf/dt    = (600 · n − (Tf − T_sat(P)) · h(alpha)) / 5 s
+quality   → n / flow   with the same τ (1 at full power on six pumps)
+dTf/dt    = (600 · n − (Tf − T_sat(P)) · h(quality)) / 5 s
             (steady state: Tf = T_sat + 600 · n / h)
 ```
 
 - **`flow`** is main-pump flow, 1.0 with six pumps running. The player
   sets its target ("Pumps replace pressure"); plant upsets cut it
   ("Plant upsets"), and so does the turbine test's coastdown.
-- **Flow divides power, pressure is an offset.** In `alpha_eq`, halving
+- **Flow divides power, and is an offset too.** In `alpha_eq`, halving
   flow does to the steam what doubling power does, so its effect is big
-  at low power, where the curve is steep, and smaller near full power.
-  Pressure takes the same slice of steam fraction off at any power. As
-  reactivity levers the two are close to redundant, which is one reason
-  the player gets only one of them.
+  at low power, where the curve is steep, and small near full power. That
+  alone was too weak to replace pressure (measured below, "Pumps replace
+  pressure"), so flow also takes a slice off the steam at any power
+  (`alphaPerFlow`, kF = 0.2), the way pressure does (`alphaPerBar`). That
+  term is a game number, not physics.
 - **Why `n / (n + n0)`:** steam rises steeply with power at low power and
   flattens near full power. Paired with Doppler (linear in power), it
   makes the **power coefficient positive below roughly 25–35% power** and
@@ -234,9 +238,14 @@ dTf/dt    = (600 · n − (Tf − T_sat(P)) · h(alpha)) / 5 s
   - More flow → less steam → *less* reactivity. That has to be made up by
     pulling rods, so **steadying the reactor with the pumps eats your rod
     margin**. The coupling is real.
-  - At high power and low flow, steam can rise past a dryout point:
-    `h(alpha)` collapses, fuel temperature spikes, and damage builds. That
-    sets a floor on flow at high power.
+  - At high power and low flow, the channels dry out. Dryout is decided by
+    steam *quality* (power over flow), not the steam fraction, as real
+    dryout (critical heat flux) is: the fraction flattens out at high
+    power, quality doesn't. Past `dryoutRatio` (1.35), `h` collapses and
+    the fuel heats. Left alone, the hotter fuel's Doppler pulls power back
+    and the fuel settles near 1000 °C, below damage; an operator who pulls
+    rods to chase the lost output burns it (two rods melts it in two
+    minutes on four pumps). That sets a floor on flow at high power.
   - At low power and high flow, the pumps cavitate (below). That sets a
     ceiling on flow at low power.
 - **Pressure** is held at 70 bar by the regulator, as the real plant's
@@ -248,7 +257,7 @@ dTf/dt    = (600 · n − (Tf − T_sat(P)) · h(alpha)) / 5 s
   unit's output (5.5 MW, from memory, not checked), so more pumps means
   more reactor power for the same order **(open)**.
 
-## Pumps replace pressure (decided, not built)
+## Pumps replace pressure (built in the sim; panel to come)
 
 The player's second control becomes the main circulation pumps, and drum
 pressure goes back to being held automatically. Decided in conversation
@@ -262,7 +271,16 @@ standby (from memory, not checked). The pressure slider was a game
 invention, chosen because it's a fast, double-edged control (Steam and
 temperature). Flow does the same job through the same formula, so the
 swap keeps the game and makes it truer. It also gives a two-player mode a
-second job a person would recognize ("Two-player co-op").
+second job a person would recognize ("Two-player co-op"). (Not quite the
+same job, it turned out: "Measured, and what changed", below.)
+
+Found since (December 2026): flow was matched to power by large throttle
+valves on the pump discharges, and fewer pumps ran during start-up and
+shutdown ([NEI](https://www.neimagazine.com/analysis/chernobyl-26-april-1986_3602864-3602864/),
+[INSAG-7](https://www-pub.iaea.org/MTCD/publications/PDF/Pub913e_web.pdf));
+below 500 MWt each pump was throttled from 8000 to 6000–7000 m³/h (a
+Wikipedia copy, not checked further). So a continuous throttle is true to
+the plant. Nothing found supports running far below four pumps' worth.
 
 **The control.**
 
@@ -277,11 +295,10 @@ flow        = max(minFlow, pumpFlow · (1 − upset losses))
   past it.
 - Flow linear in pump count is a game simplification; real pumps in
   parallel give less than proportional flow.
-- **Continuous or discrete (open).** The real choice is how many pumps
-  run, but a step of one pump is about 17% of flow, much coarser than
-  the half-bar pressure step was. Starting point: a continuous flow
-  target, drawn as pumps (the slider spans 4 to 8, the lit pumps follow
-  it). If discrete pumps steer well in a playtest, use them.
+- **Continuous, as a throttle** (decided with the owner): the running
+  pumps are throttled, so the setting is continuous, drawn as pumps (the
+  slider spans 4 to 8, the lit pumps follow it, the last one partly).
+  The keys move it a quarter pump, as they move the rods a quarter rod.
 
 **Cavitation: the cost of too much flow.** At low power the unit makes
 little steam, so little cold feedwater is added to replace it, and the
@@ -298,8 +315,13 @@ cavitating   when n / flow < cavRatio
 - While red, a dose builds; at a threshold one pump trips (a pump-trip
   upset, decided by state alone, so lockstep-safe). So overcooling a
   reactor in a pit gets you exactly the upset that hurts most in a pit.
-- `cavRatio` is a tuning number: six pumps should be safe down to about
-  the pit's depth, eight should cavitate in a deep pit **(open)**.
+- `cavRatio` 0.08, amber below `cavWarn` 0.1, a trip after `cavTrip` 5
+  physics s of red (the dose decays as fast when not): eight pumps
+  cavitate below about 11% power, six below 8%, four below 5%. The pit's
+  lowest orders are 100 MWe (10%), so eight pumps there cavitate and six
+  show amber. Not playtested.
+- Cavitation is watched only while the operator has the controls: after
+  AZ-5, power falling away isn't the pumps' doing.
 - In a pit the reactor wants reactivity, and cutting flow gives it (more
   steam), but low-power steam is the unstable kind (positive power
   coefficient). The pumps are pulled both ways there, which is the point.
@@ -317,8 +339,8 @@ cavitating   when n / flow < cavRatio
 
 - **The rules.** "By the book" was at least 15 rods and never setting
   pressure above the relief valves. The pressure half goes, since the
-  operator no longer sets it. Whether running cavitating should break the
-  rules **(open)**; its cost already is a pump trip.
+  operator no longer sets it. Running cavitating doesn't break the rules:
+  its cost is the pump trip.
 - **The rating** loses "−10 per hour the relief valves are open": with
   pressure automatic they only lift in turbine trips, which were never
   charged.
@@ -331,15 +353,64 @@ cavitating   when n / flow < cavRatio
 - **The night's opening** balanced quarter-rod rounding with pressure
   (69.4–71 bar); it balances it with flow instead.
 - **The CPU operators** move flow where they moved pressure: cautious
-  raises flow to steady a pit (and must watch cavitation), greedy cuts
-  flow when out of rods, the human bot moves the pumps a step a look.
-  Every balance check is retuned and measured again; the numbers under
-  "Headless tuning", "The night plan" and "Difficulty and pacing" were
-  measured with pressure.
+  throttles down for steam at its rod floor in a pit (as it lowered
+  pressure), opens the pumps up and drives rods in on dryout; greedy
+  throttles down when out of rods; every operator throttles down while
+  the cavitation lamp is lit; the human bot moves the pumps a quarter
+  pump a look. The numbers under "Headless tuning", "The night plan" and
+  "Difficulty and pacing" were measured with pressure.
 - **The panel** swaps the pressure slider for the pumps (keys ← →, as
   before) and adds the cavitation lamp. The How to play card's pressure
   lines are rewritten, proposed to the owner word for word.
 
+
+**Measured, and what changed.** Through `n / flow` alone, the pumps'
+whole range (4 to 8) moved the steam fraction far less than the pressure
+slider's 55–80 bar did (`alphaEq`, December 2026):
+
+| Power | Steam swing, 4→8 pumps | Steam swing, 55→80 bar |
+|---|---|---|
+| 10% | 0.094 | 0.250 |
+| 50% | 0.051 | 0.250 |
+| 100% | 0.030 | 0.250 |
+
+Two consequences, and what was done about each:
+
+- **Dryout became unreachable** (the most steam any flow gave was 0.49,
+  under the 0.58 dryout point). The physics agrees that the steam
+  fraction flattens at high power; what the game had wrong was deciding
+  dryout by it. Dryout now follows quality (power over flow), above.
+- **A by-the-book player couldn't hold a xenon pit.** Cautious held
+  150–300 MWe pits by going down to 58–61 bar (about +0.12 steam); four
+  pumps give about +0.03 there. Cautious shifts sacked within 10 hours
+  went from 4 to 10 of 40 (the check allows 6), with or without
+  cavitation, and a throttle down to two pumps' worth still left 8. So
+  flow also moves the steam directly (`alphaPerFlow` 0.2): four pumps now
+  give a pit +0.11, about what 58 bar did. Since that makes every flow
+  loss make more steam, the upset losses were shrunk to make the steam
+  they made before, matched at ~30% power, where upsets are dangerous:
+  pump trips 10–15% → 4–5%, bus losses 60–70% → 23–28%, the coastdown
+  50–65% → 19–26%, a cavitation trip 6%. They're game numbers now, smaller
+  than the flow really lost. At full power a trip is a little stronger
+  than before (doubling ~290 s against over 300 s).
+- **Side effect:** throttling down at full power is a real power lever
+  now. Five pumps left alone take power to ~117%, which dries out; held
+  at the order with rods, five pumps are fine.
+
+With the pumps, every check passes: `headless.js 40`, `100 seed=101`,
+`200 script=1` and `200 levels=1` (55 of 55). Night scores (handovers,
+meltdowns), 200 nights a level:
+
+| | cautious | human | gentle | greedy |
+|---|---|---|---|---|
+| easy | 90.9 (200, 0) | 89.7 (200, 0) | 81.3 (170, 24) | 78.5 (151, 24) |
+| normal | 90.6 (198, 0) | 84.7 (191, 0) | 80.0 (167, 21) | 75.3 (149, 20) |
+| hard | 87.3 (194, 0) | 82.1 (190, 0) | 80.4 (169, 22) | 75.0 (150, 27) |
+
+The human bot does a little better than it did with pressure (86.7,
+80.0, 80.0): the night got slightly easier for a careful person. In the
+open-ended game, cautious's median shift is 48 h (51 with pressure) and
+greedy melts down in 7 of 40.
 ## Xenon
 
 ```

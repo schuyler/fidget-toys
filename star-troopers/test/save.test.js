@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createGame, resolveTurn, stateHash, idle } from '../src/sim.js';
 import { createAI } from '../src/ai.js';
 import { paramsFor, DEFAULT_SETTINGS } from '../src/settings.js';
-import { startSave, withStage, restore, readSave, writeSave, clearSave, SAVE_KEY, SAVE_FORMAT } from '../src/save.js';
+import { startSave, withStage, restore, readSave, writeSave, clearSave, markOnline, takeOnline, SAVE_KEY, SAVE_FORMAT } from '../src/save.js';
 
 const memory = () => {
   const m = new Map();
@@ -147,4 +147,20 @@ test('withStage does not change the save it was given', () => {
   const g = createGame(save.params);
   withStage(save, [], { plots: 1, ms: 1, taps: 1 }, g);
   assert.equal(JSON.stringify(save), before);
+});
+
+test('#208: the online mark is there until taken, and taking it says whether it was', () => {
+  const m = new Map();
+  const store = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } };
+  assert.equal(takeOnline(store), false);
+  markOnline(store);
+  assert.equal(takeOnline(store), true);
+  assert.equal(takeOnline(store), false);
+});
+
+test('#208: the online mark never throws out of unavailable storage', () => {
+  const boom = () => { throw new Error('no storage'); };
+  const store = { getItem: boom, setItem: boom, removeItem: boom };
+  markOnline(store);
+  assert.equal(takeOnline(store), false);
 });

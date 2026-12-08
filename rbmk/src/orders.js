@@ -44,7 +44,6 @@ import { margin } from './sim.js';
  * @property {Rng} inspectRng
  * @property {number} nextVisit    game s
  * @property {Report[]} reports    visits not yet on the teletype
- * @property {number} reliefSeen   the reactor's reliefTime already charged for
  * @property {number} met
  * @property {number} missed
  * @property {Ledger} ledger       where the rating went: each source's net points
@@ -62,7 +61,6 @@ import { margin } from './sim.js';
  * @property {number} out        lost out of band (negative)
  * @property {number} met        order-met bonuses (after any cap)
  * @property {number} reprimand  inspectors' reprimands (negative)
- * @property {number} relief     relief valves (negative)
  * @property {number} refused    refusing orders (negative)
  *
  * @typedef {{ type: 'order', order: Order }
@@ -118,7 +116,6 @@ export const ORDER_DEFAULTS = {
   missRate: 40,           // points per game hour out of band after the deadline
   metShare: 0.8,          // share of the hold in band that counts as met
   metBonus: 5,
-  reliefRate: 10,         // points per game hour the relief valves are open
   // Inspections
   visitGap: [1, 16 * 60], // minutes between visits, uniform: one per ~8 game hours
   minRods: 15,            // the rule
@@ -213,8 +210,8 @@ export function createShift(seed, params = {}) {
     params: p, status: 'on', clock: 0, rating: p.startRating,
     order: nextOrder(p, orderRng, null), inBand: 0,
     orderRng, inspectRng, nextVisit: range(inspectRng, p.visitGap[0], p.visitGap[1]) * MIN,
-    reports: [], reliefSeen: 0, met: 0, missed: 0,
-    ledger: { hold: 0, out: 0, met: 0, reprimand: 0, relief: 0, refused: 0 },
+    reports: [], met: 0, missed: 0,
+    ledger: { hold: 0, out: 0, met: 0, reprimand: 0, refused: 0 },
     queue: [], scripted: [], notes: [], endAt: 0, prevTarget: p.startMWe, refuseCost: 0, trigger: '', timing: '',
   };
 }
@@ -278,7 +275,7 @@ export const electricMW = (s) => Math.max(0, s.n) * s.params.nominalMW * s.param
 
 /**
  * Bring the shift up to the reactor's clock: count time in and out of band,
- * end orders and give new ones, send inspectors, charge for relief valves.
+ * end orders and give new ones, send inspectors.
  * Call after each sim step. The output is taken as constant over the step.
  * The first order is in force from the start; its event comes from
  * `createShift`'s caller (it's `shift.order`).
@@ -331,9 +328,6 @@ export function updateShift(sh, s) {
     if (report.reprimand) charge(sh, 'reprimand', -p.reprimand);
     events.push({ type: 'inspection', report });
   }
-
-  if (s.reliefTime > sh.reliefSeen) charge(sh, 'relief', -p.reliefRate * (s.reliefTime - sh.reliefSeen) / HOUR);
-  sh.reliefSeen = s.reliefTime;
 
   if (sh.rating <= 0) {
     sh.rating = 0;

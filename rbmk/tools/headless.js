@@ -30,14 +30,16 @@ const OPS = {
   // operator decides. panicDoubling: the greedy ones press AZ-5 when power is running
   // away past the order (warning lit and over the band) or the period gets this short,
   // as a person who sees a runaway would.
-  // In a pit, cautious aims high in the band (burns xenon faster) and lowers pressure for steam.
+  // In a pit, cautious aims high in the band (burns xenon faster) and throttles the pumps down for steam,
+  // as far as fLow (pumps' worth / 6), a fStep a look.
+  // Every operator throttles down a fStep a look while the cavitation lamp is lit.
   // look: ticks between glances at the panel (15 = half a second, a person's reaction time).
   // safeRods: it presses AZ-5 on an alarm only with at least this many rods in; with fewer (a pit: the
   // graphite tips would push a surge past prompt critical) it drives rods in hard instead.
-  cautious: { look: 15, floor: 16, gmax: 0.03, kp: 0.3, kr: 0.3, scramDoubling: 12, aimHigh: 0.6, pLow: 58, safeRods: 25, hard: 5 },
-  greedy: { look: 15, gmax: 0.06, kp: 0.3, kr: 0.3, panicDoubling: 8 },
+  cautious: { look: 15, floor: 16, gmax: 0.03, kp: 0.3, kr: 0.3, scramDoubling: 12, aimHigh: 0.6, fLow: 4 / 6, fStep: 1 / 48, safeRods: 25, hard: 5 },
+  greedy: { look: 15, gmax: 0.06, kp: 0.3, kr: 0.3, panicDoubling: 8, fStep: 1 / 48 },
   // The smooth rule-breaker: greedy's habits, ramping slowly enough never to trip the period protection.
-  gentle: { look: 15, gmax: 0.045, kp: 0.3, kr: 0.3, panicDoubling: 8 },
+  gentle: { look: 15, gmax: 0.045, kp: 0.3, kr: 0.3, panicDoubling: 8, fStep: 1 / 48 },
   // Cautious, but refuses an urgent rise or a test when its rods are within `slack` of its floor
   // (it's in a pit: the bank is down at the rule). `always` refuses every one it can.
   refuser: { slack: 2 },
@@ -45,9 +47,9 @@ const OPS = {
   quitter: { doubling: 30 },
   // Cautious with a person's bandwidth: looks every `look` *real* ticks (slow motion
   // gives it more looks, as it gives a person more time) and moves the rods at most
-  // `step` rods and the pressure `pStep` bar a look, as button presses would; on an
+  // `step` rods and the pumps `fStep` (a quarter pump) a look, as button presses would; on an
   // alarm it drags the slider (no limit). Pace is what this one feels.
-  human: { look: 45, real: 1, step: 1, pStep: 0.5 },
+  human: { look: 45, real: 1, step: 1, fStep: 1 / 24 },
 };
 
 /**
@@ -123,40 +125,45 @@ function rodMove(r, o, c, aim = o.target) {
 
 /**
  * Keeps 16 rods in and never lets the period get short. On an alarm it presses
- * AZ-5 if the margin is healthy and drives rods in hard if not. With
- * the bank at its floor it plays the pit as well as the rule allows: it aims
- * high in the band and trades pressure for steam.
+ * AZ-5 if the margin is healthy and drives rods in hard if not; on dryout it
+ * opens the pumps up and drives rods in. With the bank at its floor it plays the
+ * pit as well as the rule allows: it aims high in the band and throttles the
+ * pumps down for steam.
  */
 function cautious() {
   const c = OPS.cautious, floor = c.floor;
-  let p = 70;
+  let f = 1;
   return {
     /** @param {View} v @returns {Input} */
     think({ panel: r, order: o }) {
-      if (r.dryout || r.damageLamp || r.growthRate > LN2 / c.scramDoubling) {
+      if (r.damageLamp || r.growthRate > LN2 / c.scramDoubling) {
         if (r.rods >= c.safeRods) return { scram: true };
-        p = 70;
-        return { rodsTarget: Math.min(60, r.rods + c.hard), pTarget: p };
+        f = 1;
+        return { rodsTarget: Math.min(60, r.rods + c.hard), flowTarget: f };
+      }
+      if (r.dryout) {
+        f = 8 / 6;
+        return { rodsTarget: Math.min(60, r.rods + c.hard), flowTarget: f };
       }
       const atFloor = r.rodsTarget <= floor + 1;
       const aim = atFloor ? o.target + c.aimHigh * o.tol : o.target;
       let target = r.rods + rodMove(r, o, c, aim);
       // The printout is late: stop withdrawing if even it says the margin is near the rule.
       if (r.printout.value < floor + 1) target = Math.max(target, Math.min(r.rodsTarget, r.rods));
-      if (atFloor && r.electricMW < aim) p = Math.max(c.pLow, p - 0.25);
-      else if (!atFloor || r.electricMW > o.target + o.tol / 2) p = Math.min(70, p + 0.25);
-      return { rodsTarget: Math.max(floor, target), pTarget: p };
+      if (r.cavitation || (atFloor && r.electricMW < aim)) f = Math.max(c.fLow, f - c.fStep);
+      else if (!atFloor || r.electricMW > o.target + o.tol / 2) f = Math.min(1, f + c.fStep);
+      return { rodsTarget: Math.max(floor, target), flowTarget: f };
     },
   };
 }
 
 /**
- * Meets every order at any cost: no rod floor, drops pressure when out of rods. Panics into AZ-5 on fuel
- * damage, or when power runs away: the warning lit with output over the band, or a very short period.
+ * Meets every order at any cost: no rod floor, throttles the pumps down when out of rods. Panics into AZ-5
+ * on fuel damage, or when power runs away: the warning lit with output over the band, or a very short period.
  * Pump trips get no special care; its period controller catches the surge like any other.
  */
 function greedy(c = OPS.greedy) {
-  let p = 70;
+  let f = 1;
   return {
     /** @param {View} v @returns {Input} */
     think({ panel: r, order: o }) {
@@ -164,9 +171,9 @@ function greedy(c = OPS.greedy) {
       if (r.damageLamp || runaway || r.growthRate > LN2 / c.panicDoubling) return { scram: true };
       const target = Math.max(0, r.rods + rodMove(r, o, c));
       const short = o.target - r.electricMW > o.tol / 2, over = r.electricMW - o.target > o.tol / 2;
-      if (target <= 0.5 && short) p = Math.max(55, p - 0.25);       // out of rods: more steam
-      else if (over || target > 3) p = Math.min(70, p + 0.25);      // put it back when it can
-      return { rodsTarget: target, pTarget: p };
+      if (r.cavitation || (target <= 0.5 && short)) f = Math.max(4 / 6, f - c.fStep); // out of rods: more steam
+      else if (over || target > 3) f = Math.min(1, f + c.fStep);                       // put it back when it can
+      return { rodsTarget: target, flowTarget: f };
     },
   };
 }
@@ -195,7 +202,7 @@ function quitter() {
     /** @param {View} v @returns {Input} */
     think(v) {
       const r = v.panel;
-      if (r.periodAlarm || r.pumpLamp || r.dryout || r.relief || r.damageLamp || r.growthRate > LN2 / OPS.quitter.doubling) return { scram: true };
+      if (r.periodAlarm || r.pumpLamp || r.dryout || r.relief || r.cavitation || r.damageLamp || r.growthRate > LN2 / OPS.quitter.doubling) return { scram: true };
       return base.think(v);
     },
   };
@@ -228,7 +235,7 @@ function human() {
       if (input.scram || r.dryout || r.damageLamp || r.growthRate > LN2 / c.scramDoubling) return input;
       const out = { ...input };
       if (out.rodsTarget !== undefined) out.rodsTarget = Math.max(r.rodsTarget - h.step, Math.min(r.rodsTarget + h.step, out.rodsTarget));
-      if (out.pTarget !== undefined) out.pTarget = Math.max(r.pTarget - h.pStep, Math.min(r.pTarget + h.pStep, out.pTarget));
+      if (out.flowTarget !== undefined) out.flowTarget = Math.max(r.flowTarget - h.fStep, Math.min(r.flowTarget + h.fStep, out.flowTarget));
       return out;
     },
   };
@@ -332,7 +339,7 @@ function runShift(name, seed, ov = overrides) {
   // Boredom: 10-game-minute windows in which the operator changed nothing much
   // and no lamp or event called for it.
   const WINDOW = 600;
-  let winEnd = WINDOW, winRods = s.rodsTarget * 60, winP = s.pTarget, winBusy = false;
+  let winEnd = WINDOW, winRods = s.rodsTarget * 60, winF = s.flowTarget, winBusy = false;
   while (!isOver(g) && s.clock < cap) {
     const due = realLooks ? g.ticks % lookTicks === 0 : s.clock >= nextLook;
     if (due && s.status === 'running') {
@@ -344,12 +351,12 @@ function runShift(name, seed, ov = overrides) {
     const ev = tick(g, input);
     teletype.push(...ev.sim, ...ev.shift);
     const rd = readouts(s);
-    if (rd.periodAlarm || rd.pumpLamp || rd.relief || rd.dryout || rd.damageLamp || rd.growthRate > LN2 / 30) winBusy = true;
+    if (rd.periodAlarm || rd.pumpLamp || rd.relief || rd.dryout || rd.cavitation || rd.damageLamp || rd.growthRate > LN2 / 30) winBusy = true;
     if (s.clock >= winEnd) {
-      const busy = winBusy || Math.abs(s.rodsTarget * 60 - winRods) >= 0.5 || Math.abs(s.pTarget - winP) >= 1;
+      const busy = winBusy || Math.abs(s.rodsTarget * 60 - winRods) >= 0.5 || Math.abs(s.flowTarget - winF) >= 1 / 12;
       rec.windows++;
       if (busy) { rec.eventful++; rec.quiet = 0; } else { rec.quiet += WINDOW / 60; rec.maxQuiet = Math.max(rec.maxQuiet, rec.quiet); }
-      winEnd += WINDOW; winRods = s.rodsTarget * 60; winP = s.pTarget; winBusy = false;
+      winEnd += WINDOW; winRods = s.rodsTarget * 60; winF = s.flowTarget; winBusy = false;
     }
     for (const e of ev.sim) {
       if (e.type === 'upset') rec.events.push({ kind: e.kind, at: s.clock, role: roleOf(e.kind, s.clock), n: s.n, rods: margin(s), X: s.X });
@@ -378,7 +385,7 @@ function runShift(name, seed, ov = overrides) {
       nextTrace += HOUR;
       const o = sh.order, r = readouts(s);
       rec.lines.push(`  ${(s.clock / HOUR).toFixed(1).padStart(5)} h  ${o.kind.padEnd(6)} ${String(o.target).padStart(3)}±${o.tol}`
-        + `  out ${r.electricMW.toFixed(0).padStart(4)} MWe  rods ${r.rods.toFixed(1).padStart(4)}  ${r.pressure.toFixed(1)} bar`
+        + `  out ${r.electricMW.toFixed(0).padStart(4)} MWe  rods ${r.rods.toFixed(1).padStart(4)}  pumps ${(6 * r.flow).toFixed(2)}`
         + `  Xe ${s.X.toFixed(2)}  rating ${sh.rating.toFixed(0)}`);
     }
   }

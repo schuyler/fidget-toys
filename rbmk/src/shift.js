@@ -24,14 +24,13 @@ export const TICK = 1 / 30;
  * @typedef {import('./orders.js').Shift} Shift
  * @typedef {import('./orders.js').ShiftEvent} ShiftEvent
  * @typedef {import('./upsets.js').Upsets} Upsets
- * @typedef {{ minRods: number, maxP: number }} Book  the lowest rod margin and highest pressure set while running
- *   (the pressure the operator asked for: a turbine trip pushing it higher isn't their doing)
+ * @typedef {{ minRods: number }} Book  the lowest rod margin while running
  * @typedef {{ reactor: Reactor, shift: Shift, upsets: Upsets, ticks: number, dayHours: number, startPit: { mwe: number, since: number } | null,
  *   plan: import('./script.js').PlanEvent[], book: Book }} Game
  *   startPit: on a night that starts in the pit, the power the evening shift cut to and when (game s, the evening before)
  *   dayHours: on the night plan, how long the unit has held half power before the shift (0 otherwise);
  *   plan: what the night plan put where (empty otherwise), for the headless tool
- * @typedef {{ rodsTarget?: number, pTarget?: number, scram?: boolean, refuse?: boolean }} Input  refuse: turn down the order in force (night plan only)
+ * @typedef {{ rodsTarget?: number, flowTarget?: number, scram?: boolean, refuse?: boolean }} Input  refuse: turn down the order in force (night plan only)
  */
 
 /**
@@ -81,7 +80,7 @@ export function createGame(seed, params = {}) {
     applyPlan(shift, plan, sp);
     const cut = ns.pit ? ns.mwe / (rp.nominalMW * rp.efficiency) : 0;
     const startFor = (/** @type {number} */ ago) => ({
-      power: ns.pit ? cut : sp.startPower, rodStep: 0.25, balance: ns.pit ? /** @type {const} */ ('pressure') : /** @type {const} */ ('power'),
+      power: ns.pit ? cut : sp.startPower, rodStep: 0.25, balance: ns.pit ? /** @type {const} */ ('flow') : /** @type {const} */ ('power'),
       ...dayHistory(rp, plan.dayHours, sp.startPower, cut, ago / 60),
     });
     start = startFor(ns.pit ? ns.ago : 0);
@@ -98,7 +97,7 @@ export function createGame(seed, params = {}) {
   const reactor = createReactor(sim, start);
   return {
     reactor, shift, upsets: createUpsets(seed, upsets), ticks: 0, dayHours, startPit, plan: planEvents,
-    book: { minRods: margin(reactor), maxP: reactor.pTarget },
+    book: { minRods: margin(reactor) },
   };
 }
 
@@ -124,7 +123,6 @@ export function tick(g, input = {}) {
   sim.push(...advance(s, TICK));
   if (s.status === 'running') {
     g.book.minRods = Math.min(g.book.minRods, margin(s));
-    g.book.maxP = Math.max(g.book.maxP, s.pTarget);
   }
   const shift = [...refused, ...updateShift(g.shift, s)];
   g.ticks++;
@@ -137,12 +135,12 @@ export function snapshotGame(g) {
 }
 
 /**
- * Whether the operator has kept to the operating rules all shift: never
- * fewer than the minimum rods in (`minRods`, 15) and never above the relief
- * pressure (`reliefP`, 78 bar).
+ * Whether the operator has kept to the operating rule all shift: never
+ * fewer than the minimum rods in (`minRods`, 15). Cavitating isn't against
+ * the rules: its cost is the pump trip it brings.
  * @param {Game} g
  */
-export const byTheBook = (g) => g.book.minRods >= g.shift.params.minRods && g.book.maxP <= g.reactor.params.reliefP;
+export const byTheBook = (g) => g.book.minRods >= g.shift.params.minRods;
 
 /**
  * How far ahead `wouldMelt` looks, in physics seconds (slow motion doesn't
@@ -158,14 +156,14 @@ export const SAVE_HORIZON = 30;
  * Whether the reactor would melt down within `horizon` physics seconds if
  * nobody touched anything: no scram, the rods stopped where they are (not
  * carried on to where they were going: a withdrawal the operator was making
- * would otherwise count as the danger), pressure held, the seed's upsets
+ * would otherwise count as the danger), the pumps held, the seed's upsets
  * still arriving. Runs on a copy.
  * @param {Game} g @param {number} [horizon]
  */
 export function wouldMelt(g, horizon = SAVE_HORIZON) {
   const c = snapshotGame(g), s = c.reactor;
   s.rodsTarget = s.rods;
-  s.pTarget = s.P;
+  s.flowTarget = s.pumpFlow;
   const until = s.clock + horizon * s.params.xenonScale; // the reactor's clock is game time
   while (s.clock < until && !isOver(c)) tick(c);
   return s.status === 'meltdown';
@@ -178,7 +176,7 @@ export const WARN_DOUBLING = 30;
 export function warning(g) {
   const r = readouts(g.reactor);
   const surge = !Number.isFinite(r.growthRate) || r.growthRate > Math.LN2 / WARN_DOUBLING;
-  return r.periodAlarm || surge || r.dryout || r.relief || r.damageLamp || r.pumpLamp;
+  return r.periodAlarm || surge || r.dryout || r.relief || r.damageLamp || r.pumpLamp || r.cavitation > 0;
 }
 
 /**
@@ -199,7 +197,7 @@ export function scramVerdict(g, horizon = SAVE_HORIZON) {
 
 /**
  * What a response would do, tried on a copy of the game: hands off for
- * `delay` physics seconds (the rods stopped where they are, pressure held),
+ * `delay` physics seconds (the rods stopped where they are, the pumps held),
  * then 'none' (still nothing), 'insert' (drive every rod in, one after
  * another, at the normal speed) or 'scram' (AZ-5). Plays on for `horizon`
  * physics seconds from now (upsets still arriving) and says whether the
@@ -210,7 +208,7 @@ export function scramVerdict(g, horizon = SAVE_HORIZON) {
  */
 export function tryResponse(g, how, delay, horizon, out) {
   const c = snapshotGame(g), s = c.reactor, xs = s.params.xenonScale;
-  if (s.status === 'running') { s.rodsTarget = s.rods; s.pTarget = s.P; }
+  if (s.status === 'running') { s.rodsTarget = s.rods; s.flowTarget = s.pumpFlow; }
   const act = s.clock + delay * xs, until = s.clock + horizon * xs;
   let acted = false;
   while (s.clock < until && !isOver(c)) {

@@ -358,7 +358,7 @@ test('too much flow at low power cavitates the pumps, and a pump trips', () => {
   assert.equal(r0.pumpLamp, false);
   const events = run(s, DEFAULTS.cavTrip + 1);
   const trip = events.find((e) => e.type === 'upset');
-  assert.ok(trip && trip.kind === 'pump', 'a pump trips');
+  assert.ok(trip && trip.kind === 'pump' && trip.cause === 'cavitation', 'a pump trips, and says why');
   assert.ok(readouts(s).pumpLamp);
   assert.ok(s.cavDose < DEFAULTS.cavTrip / 2, `the dose starts again (${s.cavDose})`);
   // Six pumps at that power: amber, not red. Four: dark.

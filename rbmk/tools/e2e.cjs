@@ -58,12 +58,16 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     s = await until(p, (x) => Math.abs(x.reactor.rodsTarget - (r0 + 0.5)) < 1e-9, 'the out button withdraws a quarter');
     check(Math.abs(s.reactor.rodsTarget - (r0 + 0.5)) < 1e-9, 'the out button withdraws a quarter rod');
 
-    await p.locator('#pressure').fill('72');
-    s = await until(p, (x) => x.reactor.pTarget === 72, 'pressure slider');
-    check(s.reactor.pTarget === 72, 'the pressure slider reaches the reactor');
+    await p.locator('#pumps').fill('7');
+    s = await until(p, (x) => Math.abs(x.reactor.flowTarget - 7 / 6) < 1e-9, 'pumps slider');
+    check(Math.abs(s.reactor.flowTarget - 7 / 6) < 1e-9, 'the pumps slider reaches the reactor');
     await p.keyboard.press('ArrowLeft');
-    s = await until(p, (x) => x.reactor.pTarget === 71.5, '← lowers pressure');
-    check(s.reactor.pTarget === 71.5, '← lowers pressure half a bar');
+    s = await until(p, (x) => Math.abs(x.reactor.flowTarget - 6.75 / 6) < 1e-9, '← runs fewer pumps');
+    check(Math.abs(s.reactor.flowTarget - 6.75 / 6) < 1e-9, '← runs a quarter pump fewer');
+    await p.click('#p-down');
+    s = await until(p, (x) => Math.abs(x.reactor.flowTarget - 6.5 / 6) < 1e-9, 'the − button runs fewer pumps');
+    check(Math.abs(s.reactor.flowTarget - 6.5 / 6) < 1e-9, 'the − button runs a quarter pump fewer');
+    check((await p.textContent('.controls .label:has(#c-p)')).includes('Coolant pumps'), 'the pumps are labelled');
 
     // Yank 10 rods: the warning lights and the diamond turns red, but nothing
     // presses AZ-5. Putting the rods back in brings it down.
@@ -139,6 +143,27 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     s = await until(p, (x) => x.running, 'same shift again');
     check(s.seed === 7 && s.ticks < 200 && s.reactor.status === 'running', 'Same shift again replays seed 7 from the start');
     check(!(await p.isDisabled('#rods')) && (await p.isDisabled('#az5')), 'controls unlocked, AZ-5 covered again');
+    await ctx.close();
+  }
+
+  // 1b. Cavitation: every rod in and all eight pumps on, so power falls away under
+  // too much flow. The lamp lights red, the teletype says so, and a pump trips.
+  {
+    const { p, ctx } = await open({ width: 1200, height: 860 }, 'seed=7');
+    await p.click('#start-go');
+    await until(p, (x) => x.ticks > 10, 'ticks after Start');
+    await p.locator('#rods').fill('60');
+    await p.locator('#pumps').fill('8');
+    const s = await until(p, (x) => x.reactor.cavitation === 2, 'cavitation');
+    check(s.reactor.cavitation === 2, 'too much flow at low power cavitates');
+    await p.waitForFunction(() => document.getElementById('l-cav').classList.contains('on') && !document.getElementById('l-cav').classList.contains('amber'), null, { timeout: 5000 }).catch(() => {});
+    check(await p.evaluate(() => { const l = document.getElementById('l-cav'); return l.classList.contains('on') && !l.classList.contains('amber'); }), 'the cavitation lamp is red');
+    const said = async (text) => (await p.locator('#teletype li').allTextContents()).some((t) => t.includes(text));
+    const end = Date.now() + 20000;
+    while (Date.now() < end && !(await said('TRIPPED ON CAVITATION'))) await p.waitForTimeout(100);
+    check(await said('PUMP CAVITATION.'), 'the teletype reports cavitation');
+    check(await said('TRIPPED ON CAVITATION. STANDBY STARTING.'), 'and the pump it trips');
+    check(await p.evaluate(() => document.getElementById('l-pump').classList.contains('on')), 'the pump trip lamp lights');
     await ctx.close();
   }
 
@@ -253,7 +278,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   // scrolling. Heights are what a browser tab leaves after its bars: a small
   // phone (iPhone SE, 375 × 548) and a common one (390 × 664).
   const PINNED = ['#clock', '#order', '#rating', '#mwe', '#power-meter', '#trend', '#s-last', '#rods-out', '#rods', '#rods-in',
-    '#p-down', '#pressure', '#p-up', '#cover', '#az5'];
+    '#p-down', '#pumps', '#p-up', '#cover', '#az5'];
   for (const [w, h] of [[375, 548], [390, 664]]) {
     const { p, ctx } = await open({ width: w, height: h }, 'seed=3');
     await p.click('#start-go');
@@ -292,7 +317,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const before = Math.round(s.want.rodsTarget);
     await p.click('#rods-in');
     s = await until(p, (x) => x.want.rodsTarget === before + 0.25, 'one click, a quarter rod');
-    check(s.want.rodsTarget === before + 0.25, `${w}×${h}: a click on + in is a quarter rod`);
+    check(s.want.rodsTarget === before + 0.25, `${w}×${h}: a click on + is a quarter rod`);
     const box = await p.locator('#rods-in').boundingBox();
     await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await p.mouse.down();
@@ -300,7 +325,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.mouse.up();
     s = await dbg(p);
     const held = s.want.rodsTarget - (before + 0.25);
-    check(held >= 4 && held <= 10, `${w}×${h}: holding + in for 2 s repeats and speeds up (${held} rods)`);
+    check(held >= 4 && held <= 10, `${w}×${h}: holding + for 2 s repeats and speeds up (${held} rods)`);
     await p.waitForTimeout(400);
     check((await dbg(p)).want.rodsTarget === s.want.rodsTarget, `${w}×${h}: and stops on release`);
     // The label text no longer presses a button.
@@ -313,8 +338,8 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   // 4. Phones held sideways: one screen, nothing scrolls, everything you watch
   // and press is on it, and so is each dialog. Heights are a guess at what a
   // browser leaves sideways: a small phone (667 × 320) and a common one (844 × 340).
-  const SIDEWAYS = [...PINNED, '#l-period', '#l-pump', '#l-low', '#l-high', '#g-temp', '#g-steam', '#g-flow'];
-  const CONTROLS = ['#rods-out', '#rods', '#rods-in', '#p-down', '#pressure', '#p-up'];
+  const SIDEWAYS = [...PINNED, '#l-period', '#l-pump', '#l-cav', '#l-low', '#l-high', '#g-temp', '#g-steam'];
+  const CONTROLS = ['#rods-out', '#rods', '#rods-in', '#p-down', '#pumps', '#p-up'];
   for (const [w, h] of [[667, 320], [844, 340]]) {
     const { p, ctx } = await open({ width: w, height: h }, 'seed=3');
     const fits = (id) => p.evaluate((id) => { const d = document.getElementById(id); return d.scrollHeight <= d.clientHeight; }, id);

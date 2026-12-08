@@ -56,7 +56,7 @@
  *
  * @typedef {{ type: 'meltdown', cause: 'prompt'|'fuel' }
  *   | { type: 'shutdown' }
- *   | { type: 'upset', kind: 'pump'|'bus'|'coast'|'turbine', loss: number }
+ *   | { type: 'upset', kind: 'pump'|'bus'|'coast'|'turbine', loss: number, cause?: 'cavitation' }
  *   | { type: 'upsetEnd', kind: 'pump'|'bus'|'coast'|'turbine' }
  *   | { type: 'relief', open: boolean }
  *   | { type: 'printout', value: number }
@@ -516,7 +516,7 @@ function substep(s, h, events) {
     s.cavDose = cav === 2 ? s.cavDose + h : Math.max(0, s.cavDose - h);
     if (s.cavDose >= p.cavTrip) {
       s.cavDose = 0;
-      events.push(...startUpset(s, { kind: 'pump', loss: p.cavLoss, hold: p.cavHold }));
+      for (const e of startUpset(s, { kind: 'pump', loss: p.cavLoss, hold: p.cavHold })) events.push(e.type === 'upset' ? { ...e, cause: 'cavitation' } : e);
     }
   } else if (s.cavitation) {
     s.cavitation = 0;

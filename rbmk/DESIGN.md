@@ -22,13 +22,12 @@ Questions still open are marked **(open)**.
 > at `/rbmk/`, with slow motion and a short-period warning. All headless checks
 > pass; nobody has playtested it yet.
 >
-> Built in the sim, not yet on the panel: the main circulation pumps
-> replace coolant pressure as the player's second control, and pressure is
-> held automatically ("Pumps replace pressure"). The sim, the CPU operators
-> and the tests use the pumps, and every headless check passes with them;
-> the browser panel still has the pressure slider. Measurements in other
-> sections were taken with the pressure slider unless they say otherwise,
-> and are kept as records.
+> Built: the main circulation pumps replace coolant pressure as the
+> player's second control, and pressure is held automatically ("Pumps
+> replace pressure"). The sim, the CPU operators, the tests and the panel
+> use the pumps, and every headless check passes with them. Measurements in
+> other sections were taken with the pressure slider unless they say
+> otherwise, and are kept as records.
 
 ## Name
 
@@ -81,7 +80,10 @@ the test: each thing on the panel has to say what to do about it.
   (new, "Pumps replace pressure"), dryout, relief valves (now only in a
   turbine trip), fuel damage, scram (AZ-5 pressed), output low and output
   high (out of the order's band: amber before the deadline, red after).
-  The grid is fixed, so the cavitation lamp needs a place in it **(open)**.
+  The grid is fixed, so cavitation took the relief valves' tile: they lift
+  only in a turbine trip now, which is neither the operator's doing nor
+  theirs to act on, and the teletype still prints them. The lamps' text went
+  down a step (11 to 10 px) so CAVITATION fits a phone's tile.
   Amber stays lit; red flashes, except scram. In band, the order lamps are
   dark and the band on the output bar lights green. Slow motion has no
   lamp, since it only ever lit with the power surge and told the player
@@ -257,7 +259,7 @@ dTf/dt    = (600 · n − (Tf − T_sat(P)) · h(quality)) / 5 s
   unit's output (5.5 MW, from memory, not checked), so more pumps means
   more reactor power for the same order **(open)**.
 
-## Pumps replace pressure (built in the sim; panel to come)
+## Pumps replace pressure (built)
 
 The player's second control becomes the main circulation pumps, and drum
 pressure goes back to being held automatically. Decided in conversation

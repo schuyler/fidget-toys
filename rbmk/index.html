@@ -61,24 +61,20 @@
       </div>
       <div class="gauge">
         <div class="label">Steam <span class="window small"><span class="seg" id="g-steam" role="img"></span><i>%</i></span></div>
-        <div class="bar-gauge" title="Dryout above 58%"><span class="zone" style="left: 82.9%"></span><span class="fill" id="b-steam"></span></div>
-      </div>
-      <div class="gauge">
-        <div class="label">Coolant flow <span class="window small"><span class="seg" id="g-flow" role="img"></span><i>%</i></span></div>
-        <div class="bar-gauge" title="Main circulation flow. A pump trip drops it"><span class="fill" id="b-flow"></span></div>
+        <div class="bar-gauge"><span class="fill" id="b-steam"></span></div>
       </div>
     </section>
 
     <!-- An annunciator panel: fixed tiles that light, never change size. -->
     <section class="lamps" aria-label="Warning lamps">
-      <span class="lamp" id="l-period" title="Power is rising fast: doubling in under 15 seconds (amber: under 30). Insert rods">Power surge</span>
-      <span class="lamp" id="l-pump" title="A main circulation pump has tripped. Flow is down and steam is surging">Pump trip</span>
-      <span class="lamp" id="l-dry" title="Too much steam in the channels: the fuel is losing its cooling">Dryout</span>
-      <span class="lamp" id="l-relief" title="Pressure is above 78 bar and the relief valves are open. It costs rating">Relief valves</span>
+      <span class="lamp" id="l-period" title="Power is rising fast: doubling in under 15 seconds (amber: under 30)">Power surge</span>
+      <span class="lamp" id="l-pump" title="A coolant pump has tripped. Flow is down and steam is surging">Pump trip</span>
+      <span class="lamp" id="l-dry" title="Too little flow for the power: the fuel is losing its cooling">Dryout</span>
+      <span class="lamp" id="l-cav" title="Too much flow for the power: the pumps are close to cavitating (red: cavitating, and a pump will trip)">Cavitation</span>
       <span class="lamp" id="l-damage" title="The fuel has been above 1200 °C">Fuel damage</span>
       <span class="lamp" id="l-az5" title="AZ-5 was pressed: every rod is going in">Scram</span>
-      <span class="lamp" id="l-low" title="Output is below the order's band: amber before the deadline, red (costing rating) after it. Withdraw rods">Output low</span>
-      <span class="lamp" id="l-high" title="Output is above the order's band: amber before the deadline, red (costing rating) after it. Insert rods">Output high</span>
+      <span class="lamp" id="l-low" title="Output is below the order's band: amber before the deadline, red (costing rating) after it">Output low</span>
+      <span class="lamp" id="l-high" title="Output is above the order's band: amber before the deadline, red (costing rating) after it">Output high</span>
     </section>
 
     <section class="teletype" aria-label="Teletype">
@@ -92,25 +88,25 @@
   <!-- Phones: pinned below the instruments. -->
   <section id="dock" class="controls" aria-label="Controls">
     <div class="ctl">
-      <span class="label">Control rods <span class="window small"><span class="seg" id="c-rods" role="img"></span></span> in <small class="keys">(↑ out, ↓ in)</small></span>
+      <span class="label">Control rods <span class="window small"><span class="seg" id="c-rods" role="img"></span></span> <small class="keys">(↑ ↓)</small></span>
       <span class="row">
-        <button type="button" id="rods-out" class="step" title="Withdraw a quarter rod (hold to repeat)">− out</button>
+        <button type="button" id="rods-out" class="step" title="Withdraw a quarter rod (hold to repeat)">−</button>
         <span class="slider">
           <input type="range" id="rods" min="0" max="60" step="0.25" value="30" aria-label="Control rods in">
           <span class="track" title="Red: below the 15-rod minimum. ▲: where the rods are now"><span class="zone" style="left: 0; width: 25%"></span><span class="mark" id="m-rods"></span></span>
         </span>
-        <button type="button" id="rods-in" class="step" title="Insert a quarter rod (hold to repeat)">+ in</button>
+        <button type="button" id="rods-in" class="step" title="Insert a quarter rod (hold to repeat)">+</button>
       </span>
     </div>
     <div class="ctl">
-      <span class="label">Coolant pressure <span class="window small"><span class="seg" id="c-p" role="img"></span></span> bar <small class="keys">(← →)</small></span>
+      <span class="label">Coolant pumps <span class="window small"><span class="seg" id="c-p" role="img"></span></span> <small class="keys">(← →)</small></span>
       <span class="row">
-        <button type="button" id="p-down" class="step" title="Lower pressure (hold to repeat)">−</button>
+        <button type="button" id="p-down" class="step" title="A quarter pump fewer (hold to repeat)">−</button>
         <span class="slider">
-          <input type="range" id="pressure" min="55" max="80" step="0.5" value="70" aria-label="Coolant pressure">
-          <span class="track" title="Red: relief valves lift. ▲: the pressure now"><span class="zone" style="left: 92%; width: 8%"></span><span class="mark" id="m-p"></span></span>
+          <input type="range" id="pumps" min="4" max="8" step="0.25" value="6" aria-label="Coolant pumps">
+          <span class="track" title="▲: where the pumps are now"><span class="mark" id="m-p"></span></span>
         </span>
-        <button type="button" id="p-up" class="step" title="Raise pressure (hold to repeat)">+</button>
+        <button type="button" id="p-up" class="step" title="A quarter pump more (hold to repeat)">+</button>
       </span>
     </div>
     <div class="ctl switches">
@@ -178,14 +174,14 @@
           <ul class="rules">
             <li><b>Control rods</b> absorb neutrons and limit power output. The reactor takes a while to respond, so give them time to work.</li>
             <li><b>Watch the diamond.</b> On the output bar, ◆ estimates where output will be in 15 seconds, providing a bit of lead time on reactor performance.</li>
-            <li><b>Coolant pressure</b> also slows power generation. Lower pressure means more steam, which means more fission and more power. If you set it above 78 bar, automatic relief valves cut in, which will harm your rating. Too much steam in the reactor can trigger runaway fission in the core.</li>
+            <li><b>Coolant pumps</b> also slow power generation. Fewer pumps means more steam, which means more fission and more power. Run too few at high power and the fuel loses its cooling; run too many at low power and the pumps cavitate and trip. Too much steam in the reactor can trigger runaway fission in the core.</li>
           </ul>
         </section>
         <section class="page" hidden>
           <h2 tabindex="-1">Controls (2/2)</h2>
           <ul class="rules">
-            <li><b>Warning lamps</b> light up when your attention is needed. In addition to <i>power surge</i> and <i>pump trip</i>, a <i>dryout</i> indicates excess steam in the reactor, <i>relief valves</i> indicate overly high coolant pressure, and <i>fuel damage</i> can be caused when the reactor core exceeds 1200 °C. Normally, they should all stay dark.</li>
-            <li><b>Keyboard:</b> ↑ withdraws rods and ↓ inserts them; ← and → lower and raise the pressure. Space lifts or closes the AZ-5 cover, then Enter presses it. P or Esc pauses.</li>
+            <li><b>Warning lamps</b> light up when your attention is needed. In addition to <i>power surge</i> and <i>pump trip</i>, a <i>dryout</i> indicates too little coolant for the power, <i>cavitation</i> means the pumps are boiling their own water, and <i>fuel damage</i> can be caused when the reactor core exceeds 1200 °C. Normally, they should all stay dark.</li>
+            <li><b>Keyboard:</b> ↑ withdraws rods and ↓ inserts them; ← and → run fewer or more pumps. Space lifts or closes the AZ-5 cover, then Enter presses it. P or Esc pauses.</li>
           </ul>
         </section>
         <section class="page" hidden>

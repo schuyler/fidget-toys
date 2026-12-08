@@ -30,13 +30,15 @@ export const UPSET_DEFAULTS = {
   // One pump trips: a surge you catch with rods. Gaps in game minutes, uniform.
   pumpGap: [1, 8 * 60],   // one every ~4 game hours
   // One of six running pumps is ~17% of flow; with the standby already
-  // spinning up it's less.
-  pumpLoss: [10, 15],     // % of flow
+  // spinning up it's less (10–15%). Losses here are game numbers, smaller
+  // than the flow really lost: since flow moves the steam directly
+  // (sim.js alphaPerFlow), these make the steam 10–15% made before, at ~30% power.
+  pumpLoss: [4, 5],       // % of flow
   pumpHold: [5, 15],      // physics s until the standby pump is on line (10–30 game min)
   // A bus is lost with several pumps on it: a steam surge that a slow hand at
   // low power lets run into the period trip.
   busGap: [1, 48 * 60],   // one every ~24 game hours
-  busLoss: [60, 70],
+  busLoss: [23, 28],      // was 60–70% (see pumpLoss)
   busHold: [10, 30],
 };
 

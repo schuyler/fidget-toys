@@ -70,10 +70,11 @@ export const SCRIPT_DEFAULTS = {
   after: [20, 90],        // minutes after the pit, for a trigger after it
   testHold: [30, 60],     // minutes the test order lasts
   testDelay: [5, 20],     // minutes into the test order the coastdown starts
-  coastLoss: [50, 65],    // % of flow: four of eight pumps on a coasting generator
+  coastLoss: [19, 26],    // % of flow: four of eight pumps on a coasting generator (50–65% before
+                          // flow moved the steam directly; see upsets.js pumpLoss)
   coastHold: [20, 40],    // physics s before flow comes back
   postpone: [45, 90],     // minutes the test is put off
-  nightBusLoss: [60, 70], // a bus lost as the trigger (named apart from upsets.js's busLoss)
+  nightBusLoss: [23, 28], // a bus lost as the trigger (60–70% before; see upsets.js pumpLoss) (named apart from upsets.js's busLoss)
   nightBusHold: [10, 30],
   announce: 0.5,          // chance a shift without a test still announces one (then cancels it)
   lastTrigger: 45,        // minutes before handover: the pit ends by then, if it can

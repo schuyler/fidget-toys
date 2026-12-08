@@ -40,7 +40,7 @@ function state(n, X) {
   const p = g.reactor.params;
   const s = createReactor(p, { power: n, X, I: xenonEquilibrium(p, n).I });
   g.reactor = s;
-  g.book = { minRods: margin(s), maxP: s.P };
+  g.book = { minRods: margin(s) };
   return g;
 }
 

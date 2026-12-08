@@ -27,9 +27,14 @@
  * @property {number} rodsTarget
  * @property {number} scramX      on scram: how far the withdrawn rods have travelled, 0..1
  * @property {number} scramFrom   bank insertion when AZ-5 was pressed
- * @property {number} P           drum pressure, bar
- * @property {number} pTarget
- * @property {number} flow        main pump flow, 1 = nominal (lowered by upsets)
+ * @property {number} P           drum pressure, bar (held at pTarget by the regulator; turbine trips push it up)
+ * @property {number} pTarget     the regulator's setpoint: pNominal, not a control
+ * @property {number} flowTarget  the main pumps' setting, 1 = six pumps
+ * @property {number} pumpFlow    what the running pumps deliver, following flowTarget
+ * @property {number} flow        flow through the core: pumpFlow less any upsets, 1 = nominal
+ * @property {number} quality     power over flow, lagged like the steam: 1 at full power on six pumps. Dryout above
+ *                                dryoutRatio, cavitation below cavRatio
+ * @property {number} cavDose     physics s spent cavitating (decays when not); a pump trips at cavTrip
  * @property {ActiveUpset[]} upsets  plant upsets in progress
  * @property {number} alpha       steam (void) fraction
  * @property {number} Tf          fuel temperature, °C
@@ -38,24 +43,25 @@
  * @property {number} damage      fuel damage 0..1
  * @property {number} slow        slow motion: physics seconds per real second, 1 normally (as of the last advance)
  * @property {boolean} relief     relief valves open
- * @property {number} reliefTime  game seconds the relief valves have been open
+ * @property {0|1|2} cavitation   0 none, 1 close (amber), 2 cavitating (red)
  * @property {{ value: number, at: number }} printout  the last margin printout (rods, clock)
  * @property {{ value: number, at: number } | null} printing  the one being computed
  *
  * @typedef {Object} ActiveUpset
  * @property {'pump'|'bus'|'coast'|'turbine'} kind  'turbine': a turbine trip, which raises pressure instead of cutting flow
- * @property {number} loss      share of flow lost at the bottom, 0..1
+ * @property {number} loss      share of the running pumps' flow lost at the bottom, 0..1
  * @property {number} bar       pressure rise at the top (a turbine trip; 0 otherwise)
  * @property {number} hold      physics s at the bottom
  * @property {number} t         physics s since it started
  *
  * @typedef {{ type: 'meltdown', cause: 'prompt'|'fuel' }
  *   | { type: 'shutdown' }
- *   | { type: 'upset', kind: 'pump'|'bus'|'coast'|'turbine', loss: number }
+ *   | { type: 'upset', kind: 'pump'|'bus'|'coast'|'turbine', loss: number, cause?: 'cavitation' }
  *   | { type: 'upsetEnd', kind: 'pump'|'bus'|'coast'|'turbine' }
  *   | { type: 'relief', open: boolean }
  *   | { type: 'printout', value: number }
- *   | { type: 'dryout', on: boolean }} SimEvent
+ *   | { type: 'dryout', on: boolean }
+ *   | { type: 'cavitation', level: 0|1|2 }} SimEvent
  */
 
 const LN2 = 0.6931471805599453;
@@ -107,6 +113,21 @@ export const DEFAULTS = {
   upsetFall: 1,
   upsetRise: 5,
   minFlow: 0.3,          // natural circulation: flow never falls below this
+  // Main circulation pumps: eight, six running normally. The player sets how
+  // much they deliver, from four pumps' worth to eight (1 = six), as a
+  // continuous throttle; the pumps follow over pumpTau.
+  flowMin: 4 / 6,
+  flowMax: 8 / 6,
+  pumpTau: 3,            // s
+  // Cavitation: at low power little feedwater comes in, so the water back at the
+  // pumps is near boiling, and too much flow flashes it at the impellers. Measured
+  // on quality (power over flow): amber below cavWarn, red below cavRatio, and a
+  // pump trips after cavTrip physics s of red (the dose decays as fast when not).
+  cavRatio: 0.08,
+  cavWarn: 0.1,
+  cavTrip: 5,            // s
+  cavLoss: 0.06,         // the trip: one pump, sized as upsets.js's pumpLoss is...
+  cavHold: 15,           // ...for this many physics s before the standby is on line
   // Rods
   strokeTime: 8,         // s for a rod's full travel (normal drive and scram alike)
   // Steam and temperature
@@ -114,9 +135,21 @@ export const DEFAULTS = {
   alphaN0: 0.1,          // steam rises steeply below about this power
   alphaSub: 0.05,        // subcooling offset
   alphaPerBar: 0.01,     // less steam per bar of pressure
-  alphaTau: 2,           // s
-  dryoutAlpha: 0.58,     // above this, heat transfer collapses
-  dryoutSlope: 8,
+  // Less steam per unit of flow above six pumps (more below), on top of flow
+  // dividing power. A game number: through n / flow alone the pumps' whole range
+  // moved the steam a third of what the pressure slider did in a pit, and a tenth
+  // at full power, too little to hold a xenon pit. At 0.2, four pumps give a pit
+  // about what 58 bar did (DESIGN.md, "Pumps replace pressure"). Upset losses are
+  // sized to match: each makes the steam it made before this term.
+  alphaPerFlow: 0.2,
+  alphaTau: 2,           // s; quality follows power over flow with the same lag
+  // Dryout is decided by steam quality, not the steam fraction: the fraction
+  // flattens out at high power, but quality goes as power over flow, so low
+  // flow at high power still dries the channels (DESIGN.md, "Pumps replace pressure").
+  dryoutRatio: 1.35,     // quality above this: heat transfer collapses. Four pumps at full power
+                         // dries out; the hotter fuel's Doppler then pulls power back, so it
+                         // damages the fuel only if the operator pulls rods to chase the output
+  dryoutSlope: 3,        // per unit of quality over
   dryoutFloor: 0.2,
   fuelRise: 600,         // °C above coolant at full power
   fuelTau: 5,            // s
@@ -125,9 +158,7 @@ export const DEFAULTS = {
   damageScale: 400,      // °C over the limit that doubles the damage rate
   damageTime: 20,        // s to destroy the fuel at damageTemp + damageScale
   meltTemp: 2800,        // °C: the fuel melts outright (UO2 melts near 2850 °C)
-  // Pressure
-  pMin: 55,
-  pMax: 80,
+  // Pressure: held at pNominal by the regulator (the turbine controls), not the operator
   pNominal: 70,
   pTau: 3,               // s
   reliefP: 78,           // relief valves lift above this
@@ -153,17 +184,21 @@ export const tSat = (P) => 270 + (P - 55) * 1.0;
 /** Equilibrium steam fraction. @param {Params} p @param {number} n @param {number} P @param {number} flow */
 export function alphaEq(p, n, P, flow) {
   const m = Math.max(0, n) / flow;
-  return clamp(p.alphaMax * m / (m + p.alphaN0) - p.alphaSub - p.alphaPerBar * (P - p.pNominal), 0, p.alphaMax + 0.2);
+  return clamp(p.alphaMax * m / (m + p.alphaN0) - p.alphaSub - p.alphaPerBar * (P - p.pNominal) - p.alphaPerFlow * (flow - 1),
+    0, p.alphaMax + 0.2);
 }
 
-/** Heat-transfer factor: 1 normally, collapsing past dryout. @param {Params} p @param {number} alpha */
-export function heatTransfer(p, alpha) {
-  return alpha <= p.dryoutAlpha ? 1 : Math.max(p.dryoutFloor, 1 - (alpha - p.dryoutAlpha) * p.dryoutSlope);
+/** Steam quality (power over flow, 1 at full power on six pumps). @param {number} n @param {number} flow */
+export const qualityEq = (n, flow) => Math.max(0, n) / flow;
+
+/** Heat-transfer factor: 1 normally, collapsing past dryout. @param {Params} p @param {number} q quality */
+export function heatTransfer(p, q) {
+  return q <= p.dryoutRatio ? 1 : Math.max(p.dryoutFloor, 1 - (q - p.dryoutRatio) * p.dryoutSlope);
 }
 
-/** Equilibrium fuel temperature. @param {Params} p @param {number} n @param {number} P @param {number} alpha */
-export function fuelEq(p, n, P, alpha) {
-  return tSat(P) + p.fuelRise * Math.max(0, n) / heatTransfer(p, alpha);
+/** Equilibrium fuel temperature. @param {Params} p @param {number} n @param {number} P @param {number} flow */
+export function fuelEq(p, n, P, flow) {
+  return tSat(P) + p.fuelRise * Math.max(0, n) / heatTransfer(p, qualityEq(n, flow));
 }
 
 /**
@@ -216,7 +251,7 @@ export function xenonStep(p, I, X, n, dt) {
 /** The core's built-in excess reactivity: whatever makes r = 0 at full power. @param {Params} p */
 function fuelReactivity(p) {
   const a = alphaEq(p, 1, p.pNominal, 1);
-  const tf = fuelEq(p, 1, p.pNominal, a);
+  const tf = fuelEq(p, 1, p.pNominal, 1);
   return p.rodWorth * p.startRods + p.xenonWorth - p.voidWorth * a + p.dopplerWorth * (tf - p.tRef) / 600;
 }
 
@@ -240,7 +275,7 @@ export function reactivity(s) {
 }
 
 /**
- * A reactor at steady state: the given power and pressure, xenon at
+ * A reactor at steady state: the given power and pump flow, xenon at
  * equilibrium (unless `X` is given), rods wherever that leaves r = 0.
  * With `rodStep` (in rods, e.g. 0.25), the rods are rounded to a whole step,
  * as the controls set them, and the power is moved instead to leave r = 0.
@@ -248,24 +283,26 @@ export function reactivity(s) {
  * a rod moves power several percent (the night starts at 461–527 MWe for
  * 500); reactivity still falls as power rises, which the bisection needs.
  * Below about 30% power the power coefficient is near zero or positive, so
- * there `balance: 'pressure'` moves the pressure instead (under half a bar
- * for an eighth of a rod; reactivity always falls as pressure rises).
+ * there `balance: 'flow'` moves the pumps instead (reactivity always falls as
+ * flow rises: less steam).
  * @param {Partial<Params>} [params]
- * @param {{ power?: number, pressure?: number, X?: number, I?: number, rodStep?: number, balance?: 'power'|'pressure' }} [start]
+ * @param {{ power?: number, flow?: number, X?: number, I?: number, rodStep?: number, balance?: 'power'|'flow' }} [start]
  * @returns {State}
  */
 export function createReactor(params = {}, start = {}) {
   const p = { ...DEFAULTS, ...params };
   const n = start.power ?? 1;
-  const P = start.pressure ?? p.pNominal;
+  const P = p.pNominal;
+  const flow = start.flow ?? 1;
   const eq = xenonEquilibrium(p, n);
-  const alpha = alphaEq(p, n, P, 1);
+  const alpha = alphaEq(p, n, P, flow);
   /** @type {State} */
   const s = {
     params: p, status: 'running', cause: null, clock: 0,
     C: n, n, r: 0, rods: 0, rodsTarget: 0, scramX: 0, scramFrom: 0,
-    P, pTarget: P, flow: 1, upsets: [], alpha, Tf: fuelEq(p, n, P, alpha),
-    I: start.I ?? eq.I, X: start.X ?? eq.X, damage: 0, slow: 1, relief: false, reliefTime: 0,
+    P, pTarget: P, flowTarget: flow, pumpFlow: flow, flow, quality: qualityEq(n, flow), cavDose: 0, cavitation: 0,
+    upsets: [], alpha, Tf: fuelEq(p, n, P, flow),
+    I: start.I ?? eq.I, X: start.X ?? eq.X, damage: 0, slow: 1, relief: false,
     printout: { value: 0, at: 0 }, printing: null,
   };
   // Solve r = 0 for the rods. With few rods in the void worth depends on them
@@ -279,15 +316,14 @@ export function createReactor(params = {}, start = {}) {
   if (start.rodStep) {
     const step = start.rodStep / p.rodCount;
     s.rods = Math.round(s.rods / step) * step;
-    if (start.balance === 'pressure') {
-      let a = p.pMin, b = p.pMax;
+    if (start.balance === 'flow') {
+      let a = p.flowMin, b = p.flowMax;
       for (let i = 0; i < 60; i++) {
-        s.P = (a + b) / 2;
+        s.flowTarget = s.pumpFlow = s.flow = (a + b) / 2;
         setSteady(s, n);
-        if (reactivity(s) > 0) a = s.P; else b = s.P;
+        if (reactivity(s) > 0) a = s.flow; else b = s.flow;
       }
-      s.P = (a + b) / 2;
-      s.pTarget = s.P;
+      s.flowTarget = s.pumpFlow = s.flow = (a + b) / 2;
       setSteady(s, n);
     } else {
       let a = n * 0.5, b = n * 1.5;
@@ -310,7 +346,8 @@ function setSteady(s, n) {
   s.n = n;
   s.C = n;
   s.alpha = alphaEq(p, n, s.P, s.flow);
-  s.Tf = fuelEq(p, n, s.P, s.alpha);
+  s.quality = qualityEq(n, s.flow);
+  s.Tf = fuelEq(p, n, s.P, s.flow);
 }
 
 /** Operational reactivity margin, in rods (the true figure, not the printout). @param {State} s */
@@ -319,12 +356,12 @@ export const margin = (s) => s.rods * s.params.rodCount;
 /**
  * The player's controls. Ignored once AZ-5 is pressed.
  * @param {State} s
- * @param {{ rodsTarget?: number, pTarget?: number }} c rodsTarget in rods (0..rodCount), pTarget in bar
+ * @param {{ rodsTarget?: number, flowTarget?: number }} c rodsTarget in rods (0..rodCount), flowTarget 1 = six pumps
  */
 export function setControls(s, c) {
   if (s.status !== 'running') return;
   if (c.rodsTarget !== undefined) s.rodsTarget = clamp(c.rodsTarget / s.params.rodCount, 0, 1);
-  if (c.pTarget !== undefined) s.pTarget = clamp(c.pTarget, s.params.pMin, s.params.pMax);
+  if (c.flowTarget !== undefined) s.flowTarget = clamp(c.flowTarget, s.params.flowMin, s.params.flowMax);
 }
 
 /** Press AZ-5: every rod drives in, and the controls lock. @param {State} s */
@@ -419,29 +456,31 @@ function substep(s, h, events) {
     s.scramX = Math.min(1, s.scramX + travel);
   }
 
-  // Pump flow, lowered by any upsets in progress
-  let bump = 0;
+  // Pump flow: the pumps follow their setting, and upsets in progress take a
+  // share of what they deliver.
+  s.pumpFlow += (s.flowTarget - s.pumpFlow) * Math.min(1, h / p.pumpTau);
+  let bump = 0, lost = 0;
   if (s.upsets.length) {
-    let lost = 0;
     for (const u of s.upsets) { u.t += h; const d = upsetDepth(p, u); lost += u.loss * d; bump += u.bar * d; }
     for (const u of s.upsets) {
       if (u.t >= p.upsetFall + u.hold + p.upsetRise) events.push({ type: 'upsetEnd', kind: u.kind });
     }
     s.upsets = s.upsets.filter((u) => u.t < p.upsetFall + u.hold + p.upsetRise);
-    s.flow = Math.max(p.minFlow, 1 - lost);
   }
+  s.flow = Math.max(p.minFlow, s.pumpFlow * (1 - lost));
 
-  // Pressure, steam, fuel temperature (first-order lags). A turbine trip
-  // shuts the steam in: pressure rises past whatever the operator set.
+  // Pressure, steam, quality, fuel temperature (first-order lags). A turbine
+  // trip shuts the steam in: pressure rises past the regulator's setpoint.
   s.P += (s.pTarget + bump - s.P) * Math.min(1, h / p.pTau);
-  const wasDry = s.alpha > p.dryoutAlpha;
   s.alpha += (alphaEq(p, s.n, s.P, s.flow) - s.alpha) * Math.min(1, h / p.alphaTau);
-  const dry = s.alpha > p.dryoutAlpha;
+  const wasDry = s.quality > p.dryoutRatio;
+  s.quality += (qualityEq(s.n, s.flow) - s.quality) * Math.min(1, h / p.alphaTau);
+  const dry = s.quality > p.dryoutRatio;
   if (dry !== wasDry) events.push({ type: 'dryout', on: dry });
   // Heat in from fission, out to the coolant. A power spike heats the fuel
   // faster than it can cool, however brief.
   const heatIn = p.fuelRise * Math.max(0, s.n);
-  const heatOut = (s.Tf - tSat(s.P)) * heatTransfer(p, s.alpha);
+  const heatOut = (s.Tf - tSat(s.P)) * heatTransfer(p, s.quality);
   s.Tf += (heatIn - heatOut) * h / p.fuelTau;
 
   // Xenon, on the shift clock
@@ -463,12 +502,26 @@ function substep(s, h, events) {
     if (s.damage >= 1) return melt(s, 'fuel', events);
   }
 
-  // Relief valves
+  // Relief valves (only a turbine trip lifts them: the operator doesn't set pressure)
   const open = s.P > p.reliefP;
   if (open !== s.relief) { s.relief = open; events.push({ type: 'relief', open }); }
-  // Relief time counts against the operator only when it's their doing, not
-  // during a turbine trip.
-  if (open && bump === 0) s.reliefTime += gh;
+
+  // Cavitation, while the operator has the pumps (not once AZ-5 is pressed:
+  // power falling away isn't the pumps' fault). Decided by state alone, so two
+  // devices agree on the trip.
+  if (s.status === 'running') {
+    /** @type {0|1|2} */
+    const cav = s.quality < p.cavRatio ? 2 : s.quality < p.cavWarn ? 1 : 0;
+    if (cav !== s.cavitation) { s.cavitation = cav; events.push({ type: 'cavitation', level: cav }); }
+    s.cavDose = cav === 2 ? s.cavDose + h : Math.max(0, s.cavDose - h);
+    if (s.cavDose >= p.cavTrip) {
+      s.cavDose = 0;
+      for (const e of startUpset(s, { kind: 'pump', loss: p.cavLoss, hold: p.cavHold })) events.push(e.type === 'upset' ? { ...e, cause: 'cavitation' } : e);
+    }
+  } else if (s.cavitation) {
+    s.cavitation = 0;
+    events.push({ type: 'cavitation', level: 0 });
+  }
 
   // Margin printout: started every printEvery, delivered printDelay later,
   // showing the margin from when it started.
@@ -514,20 +567,25 @@ export function readouts(s) {
     coreTemp: s.Tf,
     steam: s.alpha,
     pressure: s.P,
-    pTarget: s.pTarget,
+    /** The pumps' setting, 1 = six pumps. */
+    flowTarget: s.flowTarget,
     rods: s.status === 'running' ? s.rods * p.rodCount : p.rodCount * (s.scramFrom + (1 - s.scramFrom) * s.scramX),
     rodsTarget: s.rodsTarget * p.rodCount,
     /** Power's growth rate, 1/s. Doubling time is ln 2 / this (presentation does the log). */
     growthRate: s.status === 'meltdown' ? Infinity : p.lambda * s.r / (1 - s.r),
     printout: s.printout,
-    dryout: s.alpha > p.dryoutAlpha,
+    /** Steam quality, power over flow (1 = full power on six pumps): dryout above dryoutRatio, cavitation below cavRatio. */
+    quality: s.quality,
+    dryout: s.quality > p.dryoutRatio,
+    /** 0 none, 1 close to cavitating (amber), 2 cavitating (red). */
+    cavitation: s.cavitation,
     damageLamp: s.damage > 0,
     relief: s.relief,
     /** Short-period warning: the doubling time is under alarmDoubling (compared as a growth rate, no log). */
     periodAlarm: s.status === 'running' && p.lambda * s.r / (1 - s.r) > LN2 / p.alarmDoubling,
     /** Slow motion: 1 at full speed, down to slowMin near the edge. */
     slow: s.slow,
-    /** Main pump flow, 1 = nominal. */
+    /** Flow through the core, 1 = six pumps: the pumps' setting less any trips. */
     flow: s.flow,
     /** A pump has tripped (an upset is in progress). */
     pumpLamp: s.upsets.some((u) => u.kind !== 'turbine'),

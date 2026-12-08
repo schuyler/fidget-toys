@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createReactor, step, advance, slowFactor, setControls, scram, readouts, snapshot, reactivity, rodShape,
-  xenonStep, xenonEquilibrium, margin, startUpset, voidWorth, DEFAULTS,
+  xenonStep, xenonEquilibrium, margin, startUpset, voidWorth, alphaEq, heatTransfer, DEFAULTS,
 } from '../src/sim.js';
 
 const HOUR = 3600;
@@ -14,8 +14,8 @@ function run(s, seconds, dt = 0.02) {
   }
   return events;
 }
-/** Physics without feedback or xenon: power follows the rods alone. */
-const bare = { voidWorth: 0, dopplerWorth: 0, xenonScale: 0 };
+/** Physics without feedback or xenon: power follows the rods alone (and never dries the fuel out). */
+const bare = { voidWorth: 0, dopplerWorth: 0, xenonScale: 0, dryoutRatio: 1e9 };
 
 test('a reactor at full power stays put', () => {
   const s = createReactor();
@@ -279,16 +279,18 @@ test('a pump trip is a nuisance at full power, and worst at low power with few r
   // Hands off: how far does the period meter swing in the first two seconds?
   const surge = (power, X) => {
     const s = createReactor({}, { power, X });
-    startUpset(s, { kind: 'pump', loss: 0.15, hold: 10 });
+    startUpset(s, { kind: 'pump', loss: 0.05, hold: 10 });
     let peak = 0;
     for (let i = 0; i < 100 && s.status === 'running'; i++) { step(s, 0.02); peak = Math.max(peak, readouts(s).growthRate); }
     return { peak, rods: margin(s) };
   };
   const full = surge(1, 1), healthy = surge(0.15, 1), pit = surge(0.15, 1.8);
-  assert.ok(full.peak < Math.LN2 / 300, `full power: doubling ${Math.LN2 / full.peak} s`);
+  // (Upset losses are sized to make the steam they did at ~30% power before flow moved the
+  // steam directly, so at full power a trip is a little stronger than it was: over 300 s then.)
+  assert.ok(full.peak < Math.LN2 / 240, `full power: doubling ${Math.LN2 / full.peak} s`);
   assert.ok(healthy.rods > 30 && pit.rods < 15, `margins ${healthy.rods}, ${pit.rods}`);
   // Low power makes it a surge; a low margin (steam worth more) makes it much worse.
-  assert.ok(healthy.peak > 4 * full.peak, `low power: doubling ${Math.LN2 / healthy.peak} s`);
+  assert.ok(healthy.peak > 3 * full.peak, `low power: doubling ${Math.LN2 / healthy.peak} s`);
   assert.ok(pit.peak > 2 * healthy.peak, `pit: doubling ${Math.LN2 / pit.peak} s`);
 });
 
@@ -301,33 +303,100 @@ test('upsets are ignored once the shift has ended', () => {
   assert.equal(s.upsets.length, 0);
 });
 
-test('low pressure at full power dries out the channels and damages the fuel', () => {
+test('the pumps follow their setting over a few seconds, and an upset takes a share of what they deliver', () => {
   const s = createReactor();
-  setControls(s, { pTarget: 55 });
-  const events = run(s, 120);
-  assert.ok(events.some((e) => e.type === 'dryout' && e.on));
-  assert.equal(s.status, 'meltdown');
-  assert.equal(s.cause, 'fuel');
+  setControls(s, { flowTarget: 1.25 });
+  run(s, DEFAULTS.pumpTau);
+  assert.ok(s.pumpFlow > 1.15 && s.pumpFlow < 1.2, `one lag in: ${s.pumpFlow}`);
+  run(s, 20);
+  assert.ok(Math.abs(s.flow - 1.25) < 1e-3);
+  startUpset(s, { kind: 'pump', loss: 0.2, hold: 10 });
+  run(s, 3);
+  assert.ok(Math.abs(s.flow - 1.25 * 0.8) < 1e-3, `a fifth of eight pumps' worth gone: ${s.flow}`);
+  assert.equal(readouts(s).flowTarget, 1.25, 'the setting stays where the operator put it');
 });
 
-test('high pressure lifts the relief valves', () => {
+test('more flow, less steam, at any power; most of all at low power', () => {
+  const p = DEFAULTS;
+  for (const n of [0.15, 0.3, 1]) {
+    assert.ok(alphaEq(p, n, 70, p.flowMin) > alphaEq(p, n, 70, 1) + 0.08, `four pumps at ${n}`);
+    assert.ok(alphaEq(p, n, 70, p.flowMax) < alphaEq(p, n, 70, 1) - 0.08, `eight pumps at ${n}`);
+  }
+  const swing = (n) => alphaEq(p, n, 70, p.flowMin) - alphaEq(p, n, 70, p.flowMax);
+  assert.ok(swing(0.15) > swing(1));
+});
+
+test('low flow at full power dries out the channels; chasing the output with rods burns the fuel', () => {
+  const alone = createReactor();
+  setControls(alone, { flowTarget: DEFAULTS.flowMin });
+  const events = run(alone, 60);
+  assert.ok(events.some((e) => e.type === 'dryout' && e.on), 'quality is past the dryout point');
+  assert.ok(readouts(alone).dryout && !readouts(alone).damageLamp, 'left alone, the hot fuel\'s Doppler pulls power back');
+  assert.ok(alone.n < 0.97, `output sags (${alone.n.toFixed(3)})`);
+  const chased = createReactor();
+  setControls(chased, { flowTarget: DEFAULTS.flowMin, rodsTarget: margin(chased) - 2 });
+  run(chased, 120);
+  assert.equal(chased.status, 'meltdown');
+  assert.equal(chased.cause, 'fuel');
+  // Five pumps' worth is enough at full power, held there with rods (left alone, the
+  // extra steam takes power up past 115%, and that dries out).
+  assert.equal(heatTransfer(DEFAULTS, 1 / (5 / 6)), 1);
+});
+
+test('at half power, four pumps\' worth is fine: dryout follows power over flow', () => {
+  const s = createReactor({}, { power: 0.5 });
+  setControls(s, { flowTarget: DEFAULTS.flowMin, rodsTarget: margin(s) + 2 });
+  run(s, 60);
+  assert.ok(!readouts(s).dryout && !readouts(s).damageLamp && s.status === 'running');
+});
+
+test('too much flow at low power cavitates the pumps, and a pump trips', () => {
+  const s = createReactor({}, { power: 0.08, flow: 8 / 6 });
+  const r0 = readouts(s);
+  run(s, 0.1);
+  assert.equal(readouts(s).cavitation, 2, `quality ${s.quality.toFixed(3)}: cavitating`);
+  assert.equal(r0.pumpLamp, false);
+  const events = run(s, DEFAULTS.cavTrip + 1);
+  const trip = events.find((e) => e.type === 'upset');
+  assert.ok(trip && trip.kind === 'pump' && trip.cause === 'cavitation', 'a pump trips, and says why');
+  assert.ok(readouts(s).pumpLamp);
+  assert.ok(s.cavDose < DEFAULTS.cavTrip / 2, `the dose starts again (${s.cavDose})`);
+  // Six pumps at that power: amber, not red. Four: dark.
+  const six = createReactor({}, { power: 0.09 });
+  run(six, 0.5);
+  assert.equal(readouts(six).cavitation, 1);
+  const four = createReactor({}, { power: 0.08, flow: 4 / 6 });
+  assert.equal(run(four, 10).filter((e) => e.type === 'upset').length, 0);
+  assert.equal(readouts(four).cavitation, 0);
+});
+
+test('no cavitation once AZ-5 is pressed, however low power falls', () => {
+  const s = createReactor({}, { power: 0.3 });
+  scram(s);
+  const events = run(s, 60);
+  assert.ok(!events.some((e) => e.type === 'upset'));
+  assert.equal(readouts(s).cavitation, 0);
+});
+
+test('pressure is held at 70 bar; the operator has no way to move it', () => {
   const s = createReactor();
-  setControls(s, { pTarget: 80 });
-  const events = run(s, 20);
-  assert.ok(events.some((e) => e.type === 'relief' && e.open));
-  assert.ok(s.reliefTime > 0);
-  assert.equal(s.status, 'running');
+  setControls(s, /** @type {any} */ ({ pTarget: 80 }));
+  run(s, 20);
+  assert.equal(s.pTarget, 70);
+  assert.ok(Math.abs(s.P - 70) < 1e-9 && !s.relief);
 });
 
 test('controls clamp, and lock once AZ-5 is pressed', () => {
   const s = createReactor();
-  setControls(s, { rodsTarget: 999, pTarget: 10 });
+  setControls(s, { rodsTarget: 999, flowTarget: 10 });
   assert.equal(s.rodsTarget, 1);
-  assert.equal(s.pTarget, DEFAULTS.pMin);
+  assert.equal(s.flowTarget, DEFAULTS.flowMax);
+  setControls(s, { flowTarget: 0 });
+  assert.equal(s.flowTarget, DEFAULTS.flowMin);
   scram(s);
-  setControls(s, { rodsTarget: 0, pTarget: 70 });
+  setControls(s, { rodsTarget: 0, flowTarget: 1 });
   assert.equal(s.rodsTarget, 1);
-  assert.equal(s.pTarget, DEFAULTS.pMin);
+  assert.equal(s.flowTarget, DEFAULTS.flowMin);
 });
 
 test('the margin printout is late and shows the margin from when it started', () => {
@@ -354,7 +423,7 @@ test('readouts leave out what the operator cannot see', () => {
 test('same inputs give an identical game, and snapshots replay', () => {
   const script = (s) => {
     run(s, 10);
-    setControls(s, { rodsTarget: 40, pTarget: 66 });
+    setControls(s, { rodsTarget: 40, flowTarget: 0.8 });
     run(s, 40);
     setControls(s, { rodsTarget: 36 });
     run(s, 30);

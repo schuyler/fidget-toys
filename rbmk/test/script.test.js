@@ -133,7 +133,8 @@ test('a night that starts in the pit: the evening shift\'s cut, never below the 
     assert.ok(Math.abs(s.n * s.params.nominalMW * s.params.efficiency - o.target) < 1e-6, 'output on the order');
     assert.equal(rods, Math.round(rods * 4) / 4, 'rods on a quarter');
     assert.ok(rods >= SP.startMinRods, `seed ${seed}: ${rods} rods`);
-    assert.ok(Math.abs(s.r) < 1e-9 && s.P > 68 && s.P < 72, 'critical, pressure moved a little to make it so');
+    assert.ok(Math.abs(s.r) < 1e-9 && s.flowTarget > 0.9 && s.flowTarget < 1.1, `seed ${seed}: critical, the pumps moved a little to make it so (${s.flowTarget})`);
+    assert.ok(s.flow === s.flowTarget && s.pumpFlow === s.flowTarget && s.P === 70, 'steady: the pumps there already, pressure at the regulator');
     assert.ok(g.startPit.since >= 24 * HOUR - SP.startPitAgo[1] * MIN && g.startPit.since <= 24 * HOUR, 'cut the evening before');
     assert.ok(s.X > 1.2, `seed ${seed}: xenon already climbing (${s.X.toFixed(2)})`);
   }

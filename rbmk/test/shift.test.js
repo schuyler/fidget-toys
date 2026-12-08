@@ -22,9 +22,11 @@ test('at full speed every tick advances the same physics time, and the shift kee
 
 test('input reaches the reactor only through setControls and scram', () => {
   const g = createGame(1);
-  tick(g, { rodsTarget: 40, pTarget: 72 });
+  tick(g, { rodsTarget: 40, flowTarget: 0.9 });
   assert.equal(g.reactor.rodsTarget, 40 / 60);
-  assert.equal(g.reactor.pTarget, 72);
+  assert.equal(g.reactor.flowTarget, 0.9);
+  tick(g, /** @type {any} */ ({ pTarget: 60 }));
+  assert.equal(g.reactor.pTarget, 70, 'pressure is the regulator\'s, not an input');
   tick(g, { scram: true });
   assert.equal(g.reactor.status, 'scramming');
   let n = 0;
@@ -36,7 +38,7 @@ test('input reaches the reactor only through setControls and scram', () => {
 test('the same seed and inputs give the same shift', () => {
   const play = () => {
     const g = createGame(5);
-    for (let i = 0; i < 3000; i++) tick(g, i === 100 ? { rodsTarget: 34 } : i === 1500 ? { pTarget: 66 } : {});
+    for (let i = 0; i < 3000; i++) tick(g, i === 100 ? { rodsTarget: 34 } : i === 1500 ? { flowTarget: 0.8 } : {});
     return g;
   };
   assert.deepEqual(play(), play());
@@ -51,7 +53,7 @@ test('upsets reach the reactor on schedule, whatever the operator does', () => {
     }
     return out;
   };
-  const a = seen(() => ({})), b = seen((i) => ({ rodsTarget: 28 + (i % 4), pTarget: 66 + (i % 7) }));
+  const a = seen(() => ({})), b = seen((i) => ({ rodsTarget: 28 + (i % 4), flowTarget: 0.7 + (i % 7) / 10 }));
   const due = upsetSchedule(2, 30 * 60 * TICK * DEFAULTS.xenonScale, { pumpGap: [10, 30] });
   assert.ok(a.length >= 3);
   assert.deepEqual(a.map(([k, l]) => [k, l]), b.map(([k, l]) => [k, l]));
@@ -74,14 +76,11 @@ test('what the authorities make of AZ-5: heroism, the sack, or sabotage', () => 
   // Rods pulled, but not below the minimum: a runaway inside the rules.
   const surge = run(20);
   assert.ok(byTheBook(surge) && wouldMelt(surge));
-  // The same runaway after breaking the rules earlier in the shift: rods
-  // below 15 once, or pressure above the relief valves once.
-  for (const broke of [{ minRods: 14 }, { maxP: 78.5 }]) {
-    const g = snapshotGame(surge);
-    Object.assign(g.book, broke);
-    assert.ok(!byTheBook(g));
-    assert.equal(scramVerdict(g), 'sacked', JSON.stringify(broke));
-  }
+  // The same runaway after breaking the rule earlier in the shift: rods below 15 once.
+  const broke = snapshotGame(surge);
+  broke.book.minRods = 14;
+  assert.ok(!byTheBook(broke));
+  assert.equal(scramVerdict(broke), 'sacked');
   const before = JSON.stringify(surge);
   assert.equal(scramVerdict(surge), 'heroic');
   assert.equal(JSON.stringify(surge), before, 'the what-if runs on a copy');
@@ -90,11 +89,14 @@ test('what the authorities make of AZ-5: heroism, the sack, or sabotage', () => 
   while (!isOver(surge) && n++ < 30 * 60) tick(surge);
   assert.equal(surge.reactor.status, 'shutdown', 'and the scram does save it');
 
-  // The book is kept by the game as it runs.
+  // The book is kept by the game as it runs, and the pumps aren't in it.
   const g = createGame(3);
-  tick(g, { pTarget: 80 });
-  for (let i = 0; i < 600; i++) tick(g);
-  assert.ok(g.book.maxP > 78 && !byTheBook(g), 'pressure into the relief valves breaks the rules');
+  tick(g, { flowTarget: 8 / 6 });
+  for (let i = 0; i < 300; i++) tick(g);
+  assert.ok(byTheBook(g), 'eight pumps break no rule');
+  tick(g, { rodsTarget: 14 });
+  for (let i = 0; i < 300 && !isOver(g); i++) tick(g);
+  assert.ok(g.book.minRods < 15 && !byTheBook(g), 'rods below 15 do');
 });
 
 test('a turbine trip: pressure jumps, the relief valves lift, power dips; left alone it passes, and it isn\'t the operator\'s fault', () => {
@@ -114,6 +116,5 @@ test('a turbine trip: pressure jumps, the relief valves lift, power dips; left a
   assert.ok(minN < n0 * 0.97, `power dips (${(minN / n0).toFixed(3)})`);
   assert.equal(s.status, 'running', 'left alone, it passes');
   assert.ok(Math.abs(s.P - P0) < 0.5 && s.upsets.length === 0, 'and pressure comes back');
-  assert.equal(s.reliefTime, 0, 'relief time during a trip costs the operator nothing');
   assert.ok(byTheBook(g), 'nor does it break the rules');
 });

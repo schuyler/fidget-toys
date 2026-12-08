@@ -21,6 +21,13 @@ Questions still open are marked **(open)**.
 > (`index.html`, `src/main.js`: numbers and sliders, step 4) is playable
 > at `/rbmk/`, with slow motion and a short-period warning. All headless checks
 > pass; nobody has playtested it yet.
+>
+> Built: the main circulation pumps replace coolant pressure as the
+> player's second control, and pressure is held automatically ("Pumps
+> replace pressure"). The sim, the CPU operators, the tests and the panel
+> use the pumps, and every headless check passes with them. Measurements in
+> other sections were taken with the pressure slider unless they say
+> otherwise, and are kept as records.
 
 ## Name
 
@@ -41,7 +48,7 @@ poisoned low-power state the game is built around).
 | Control | Range | Notes |
 |---|---|---|
 | Rod bank (target) | 0–60 rods inserted, in quarter rods | Rods move one after another toward the target at a fixed speed. A rod's full stroke takes ~18 s on the real plant; 8 s here. A whole rod is ~$0.20, too coarse to steer with, so the buttons and arrow keys move a quarter. |
-| Coolant pressure (target) | 55–80 bar | Moves toward the target with a lag of a few seconds. Nominal is 70 bar. |
+| Main circulation pumps (flow target) | 4–8 pumps' worth; 6 is nominal | Flow follows the target with a lag of a few seconds as pumps spin up or coast down. Replaces the coolant-pressure slider ("Pumps replace pressure"). |
 | AZ-5 | button | Drives all rods in at the normal rod speed (on the real plant scram rods weren't faster) and locks the controls. The game ends when power has fallen, or melts down. |
 
 One bank of 60 instead of 211 individual rods. The number inserted is
@@ -64,21 +71,28 @@ the test: each thing on the panel has to say what to do about it.
   short-period warning (`alarmDoubling`, 15 s). The doubling time itself
   isn't shown: as a number it had no visible consequence.
 - **Fuel temperature** and **steam**, as small bars with their red zones
-  (fuel damage above 1200 °C, dryout above 58%).
-- **Rods and pressure**: the slider thumb is the target, a mark under it
-  where they really are. The rods slider is red below 15 rods (the rule),
-  the pressure slider above 78 bar (relief valves).
-- **Lamps**: power surge (the short-period alarm), pump trip, dryout,
-  relief valves, fuel damage, scram (AZ-5 pressed), output low and output
+  (fuel damage above 1200 °C; dryout when power outruns the pumps).
+- **Rods and pumps**: the slider thumb is the target, a mark under it
+  where they really are. The rods slider is red below 15 rods (the rule).
+  The pumps' mark is the flow actually reaching the core, so a trip shows
+  as the mark dropping away from the thumb.
+- **Lamps**: power surge (the short-period alarm), pump trip, cavitation
+  (new, "Pumps replace pressure"), dryout, relief valves (now only in a
+  turbine trip), fuel damage, scram (AZ-5 pressed), output low and output
   high (out of the order's band: amber before the deadline, red after).
+  The grid is fixed, so cavitation took the relief valves' tile: they lift
+  only in a turbine trip now, which is neither the operator's doing nor
+  theirs to act on, and the teletype still prints them. The lamps' text went
+  down a step (11 to 10 px) so CAVITATION fits a phone's tile.
   Amber stays lit; red flashes, except scram. In band, the order lamps are
   dark and the band on the output bar lights green. Slow motion has no
   lamp, since it only ever lit with the power surge and told the player
   nothing; the clock pulses while it holds time back.
 
-Dropped from the panel: thermal power (always MWe ÷ 0.31), pump flow as a
-permanent gauge (you can't control it), the separate rods and pressure
-gauges (the sliders show them), and the **margin printout**. The sim still
+Dropped from the panel: thermal power (always MWe ÷ 0.31), the separate
+rods and flow gauges (the sliders show them; flow was dropped as a gauge
+when it couldn't be controlled, and comes back as the pumps' slider), the
+pressure slider (now automatic), and the **margin printout**. The sim still
 computes the printout (the cautious bot reads it), but with rods moving
 one at a time it equals the rods reading a few minutes ago; see "Open
 questions".
@@ -91,7 +105,8 @@ Hidden: iodine, xenon, and total reactivity.
 C      precursor level (power-like, normalized: 1.0 = nominal at steady state)
 n      power (fraction of nominal), derived from C and reactivity
 rods   actual bank depth, 0..1   (rodsTarget)
-P      actual pressure, bar      (pTarget)
+flow   main pump flow, 1 = six pumps   (flowTarget; upsets cut it)
+P      drum pressure, bar        (held at 70 by the regulator; turbine trips push it up)
 alpha  steam (void) fraction, 0..~0.7
 Tf     fuel temperature, °C
 I, X   iodine-135 and xenon-135 (normalized)
@@ -195,36 +210,209 @@ dC/dt = λ · (n − C)          λ ≈ 0.08 /s
 
 ```
 T_sat(P)  ≈ 270 + 1.0 · (P − 55) °C        steam tables: 55 bar ≈ 270, 70 ≈ 286, 80 ≈ 295
-alpha_eq  = alphaMax · (n / flow) / (n / flow + n0) − kP · (P − 70)    clamped to [0, alphaMax]
+alpha_eq  = alphaMax · (n / flow) / (n / flow + n0) − kP · (P − 70) − kF · (flow − 1)    clamped
 alpha     → alpha_eq   with τ ≈ 2 s
-dTf/dt    = (600 · n − (Tf − T_sat(P)) · h(alpha)) / 5 s
+quality   → n / flow   with the same τ (1 at full power on six pumps)
+dTf/dt    = (600 · n − (Tf − T_sat(P)) · h(quality)) / 5 s
             (steady state: Tf = T_sat + 600 · n / h)
 ```
 
-- **`flow`** is main-pump flow: 1.0 unless a plant upset has tripped
-  pumps ("Plant upsets"). A later turbine-test order (pumps coasting down)
-  can use it too.
+- **`flow`** is main-pump flow, 1.0 with six pumps running. The player
+  sets its target ("Pumps replace pressure"); plant upsets cut it
+  ("Plant upsets"), and so does the turbine test's coastdown.
+- **Flow divides power, and is an offset too.** In `alpha_eq`, halving
+  flow does to the steam what doubling power does, so its effect is big
+  at low power, where the curve is steep, and small near full power. That
+  alone was too weak to replace pressure (measured below, "Pumps replace
+  pressure"), so flow also takes a slice off the steam at any power
+  (`alphaPerFlow`, kF = 0.2), the way pressure does (`alphaPerBar`). That
+  term is a game number, not physics.
 - **Why `n / (n + n0)`:** steam rises steeply with power at low power and
   flattens near full power. Paired with Doppler (linear in power), it
   makes the **power coefficient positive below roughly 25–35% power** and
   negative above. Tune that crossover with n0. The real RBMK had a
   700 MWt (22%) minimum-power rule for this reason. At low power the
   reactor wobbles and has to be ridden; at high power it settles itself.
-- **Pressure is a fast, double-edged control:**
-  - Lower pressure → more steam → more reactivity, fast. It's a quick way
-    to add power, and it destabilizes.
-  - Higher pressure → less steam → *less* reactivity. That has to be made
-    up by pulling rods, so **steadying the reactor with pressure eats
-    your rod margin**. I like this coupling; it's real.
-  - At high power and low pressure, steam can rise past a dryout point:
-    `h(alpha)` collapses, fuel temperature spikes, and damage builds. That
-    sets a floor on pressure at high power.
-  - Above ~78 bar the relief valves lift: a rating penalty and a hard cap.
-- **Plant efficiency is fixed** at ~31%: MWe = MWt × 0.31. (Real plant
-  efficiency does rise with steam pressure. That coupling is left out for
-  now because pressure already does three jobs. If playtesting shows
-  everyone parks at maximum pressure, it's the first thing to add.)
+- **Flow is a fast, double-edged control** (it takes over what pressure
+  did; "Pumps replace pressure"):
+  - Less flow → more steam → more reactivity, fast. It's a quick way to
+    add power, and it destabilizes.
+  - More flow → less steam → *less* reactivity. That has to be made up by
+    pulling rods, so **steadying the reactor with the pumps eats your rod
+    margin**. The coupling is real.
+  - At high power and low flow, the channels dry out. Dryout is decided by
+    steam *quality* (power over flow), not the steam fraction, as real
+    dryout (critical heat flux) is: the fraction flattens out at high
+    power, quality doesn't. Past `dryoutRatio` (1.35), `h` collapses and
+    the fuel heats. Left alone, the hotter fuel's Doppler pulls power back
+    and the fuel settles near 1000 °C, below damage; an operator who pulls
+    rods to chase the lost output burns it (two rods melts it in two
+    minutes on four pumps). That sets a floor on flow at high power.
+  - At low power and high flow, the pumps cavitate (below). That sets a
+    ceiling on flow at low power.
+- **Pressure** is held at 70 bar by the regulator, as the real plant's
+  turbine controls held the drums near 6.9 MPa. It still moves in a
+  turbine trip, and above ~78 bar the relief valves lift.
+- **Plant efficiency is fixed** at ~31%: MWe = MWt × 0.31. If playtesting
+  shows everyone parks at full flow at high power, the first cost to add
+  is the pumps' own draw: each main pump's motor takes several MW of the
+  unit's output (5.5 MW, from memory, not checked), so more pumps means
+  more reactor power for the same order **(open)**.
 
+## Pumps replace pressure (built)
+
+The player's second control becomes the main circulation pumps, and drum
+pressure goes back to being held automatically. Decided in conversation
+with the owner, December 2026, while talking through two-player co-op.
+
+**Why.** In the real RBMK, drum pressure was a regulated quantity, held
+near 6.9 MPa by the turbine control system; operators had the setpoint,
+but nobody steered the reactor by moving it. The pumps were the operator's
+equipment: eight main circulation pumps, normally six running and two on
+standby (from memory, not checked). The pressure slider was a game
+invention, chosen because it's a fast, double-edged control (Steam and
+temperature). Flow does the same job through the same formula, so the
+swap keeps the game and makes it truer. It also gives a two-player mode a
+second job a person would recognize ("Two-player co-op"). (Not quite the
+same job, it turned out: "Measured, and what changed", below.)
+
+Found since (December 2026): flow was matched to power by large throttle
+valves on the pump discharges, and fewer pumps ran during start-up and
+shutdown ([NEI](https://www.neimagazine.com/analysis/chernobyl-26-april-1986_3602864-3602864/),
+[INSAG-7](https://www-pub.iaea.org/MTCD/publications/PDF/Pub913e_web.pdf));
+below 500 MWt each pump was throttled from 8000 to 6000–7000 m³/h (a
+Wikipedia copy, not checked further). So a continuous throttle is true to
+the plant. Nothing found supports running far below four pumps' worth.
+
+**The control.**
+
+```
+flowTarget  0.67–1.33        4 to 8 pumps' worth; 1.0 = six pumps, nominal
+pumpFlow    → flowTarget     lag pumpTau ≈ 3 s (pumps spin up, coast down)
+flow        = max(minFlow, pumpFlow · (1 − upset losses))
+```
+
+- `setControls` takes `flowTarget` in place of `pTarget`; `pTarget` stays
+  in the state, fixed at 70 bar, so turbine trips still push pressure up
+  past it.
+- Flow linear in pump count is a game simplification; real pumps in
+  parallel give less than proportional flow.
+- **Continuous, as a throttle** (decided with the owner): the running
+  pumps are throttled, so the setting is continuous, drawn as pumps (the
+  slider spans 4 to 8, the lit pumps follow it, the last one partly).
+  The keys move it a quarter pump, as they move the rods a quarter rod.
+
+**Cavitation: the cost of too much flow.** At low power the unit makes
+little steam, so little cold feedwater is added to replace it, and the
+water coming back to the pumps is close to boiling. Run many pumps then
+and the water flashes to steam at the impellers. That was a known risk in
+the 1986 test, with all eight pumps on at low power.
+
+```
+inlet margin ∝ n / flow          feedwater ∝ steam made ∝ n; recirculation ∝ flow
+cavitating   when n / flow < cavRatio
+```
+
+- Amber lamp as the margin nears `cavRatio`, red while cavitating.
+- While red, a dose builds; at a threshold one pump trips (a pump-trip
+  upset, decided by state alone, so lockstep-safe). So overcooling a
+  reactor in a pit gets you exactly the upset that hurts most in a pit.
+- `cavRatio` 0.08, amber below `cavWarn` 0.1, a trip after `cavTrip` 5
+  physics s of red (the dose decays as fast when not): eight pumps
+  cavitate below about 11% power, six below 8%, four below 5%. The pit's
+  lowest orders are 100 MWe (10%), so eight pumps there cavitate and six
+  show amber. Not playtested.
+- Cavitation is watched only while the operator has the controls: after
+  AZ-5, power falling away isn't the pumps' doing.
+- In a pit the reactor wants reactivity, and cutting flow gives it (more
+  steam), but low-power steam is the unstable kind (positive power
+  coefficient). The pumps are pulled both ways there, which is the point.
+
+**What pressure's three jobs become.**
+
+| Job | With pressure | With pumps |
+|---|---|---|
+| Fast reactivity lever | Lower pressure, more steam | Less flow, more steam |
+| Cost of playing safe | High pressure eats rod margin | High flow eats rod margin |
+| Cost of the other extreme | Low pressure at high power: dryout | Low flow at high power: dryout |
+| Hard limit | Relief valves above 78 bar | Cavitation at low power, natural circulation (30%) at the bottom |
+
+**What else changes.**
+
+- **The rules.** "By the book" was at least 15 rods and never setting
+  pressure above the relief valves. The pressure half goes, since the
+  operator no longer sets it. Running cavitating doesn't break the rules:
+  its cost is the pump trip.
+- **The rating** loses "−10 per hour the relief valves are open": with
+  pressure automatic they only lift in turbine trips, which were never
+  charged.
+- **Plant upsets.** A pump trip's loss becomes a share of the running
+  flow. The standby pump still starts by itself after the hold in the
+  one-player game; whether the pump operator starts it by hand in co-op
+  is in "Two-player co-op". A turbine trip still raises pressure, and an
+  operator who pulls rods through its dip still gets a surge when it
+  falls back.
+- **The night's opening** balanced quarter-rod rounding with pressure
+  (69.4–71 bar); it balances it with flow instead.
+- **The CPU operators** move flow where they moved pressure: cautious
+  throttles down for steam at its rod floor in a pit (as it lowered
+  pressure), opens the pumps up and drives rods in on dryout; greedy
+  throttles down when out of rods; every operator throttles down while
+  the cavitation lamp is lit; the human bot moves the pumps a quarter
+  pump a look. The numbers under "Headless tuning", "The night plan" and
+  "Difficulty and pacing" were measured with pressure.
+- **The panel** swaps the pressure slider for the pumps (keys ← →, as
+  before) and adds the cavitation lamp. The How to play card's pressure
+  lines are rewritten, proposed to the owner word for word.
+
+
+**Measured, and what changed.** Through `n / flow` alone, the pumps'
+whole range (4 to 8) moved the steam fraction far less than the pressure
+slider's 55–80 bar did (`alphaEq`, December 2026):
+
+| Power | Steam swing, 4→8 pumps | Steam swing, 55→80 bar |
+|---|---|---|
+| 10% | 0.094 | 0.250 |
+| 50% | 0.051 | 0.250 |
+| 100% | 0.030 | 0.250 |
+
+Two consequences, and what was done about each:
+
+- **Dryout became unreachable** (the most steam any flow gave was 0.49,
+  under the 0.58 dryout point). The physics agrees that the steam
+  fraction flattens at high power; what the game had wrong was deciding
+  dryout by it. Dryout now follows quality (power over flow), above.
+- **A by-the-book player couldn't hold a xenon pit.** Cautious held
+  150–300 MWe pits by going down to 58–61 bar (about +0.12 steam); four
+  pumps give about +0.03 there. Cautious shifts sacked within 10 hours
+  went from 4 to 10 of 40 (the check allows 6), with or without
+  cavitation, and a throttle down to two pumps' worth still left 8. So
+  flow also moves the steam directly (`alphaPerFlow` 0.2): four pumps now
+  give a pit +0.11, about what 58 bar did. Since that makes every flow
+  loss make more steam, the upset losses were shrunk to make the steam
+  they made before, matched at ~30% power, where upsets are dangerous:
+  pump trips 10–15% → 4–5%, bus losses 60–70% → 23–28%, the coastdown
+  50–65% → 19–26%, a cavitation trip 6%. They're game numbers now, smaller
+  than the flow really lost. At full power a trip is a little stronger
+  than before (doubling ~290 s against over 300 s).
+- **Side effect:** throttling down at full power is a real power lever
+  now. Five pumps left alone take power to ~117%, which dries out; held
+  at the order with rods, five pumps are fine.
+
+With the pumps, every check passes: `headless.js 40`, `100 seed=101`,
+`200 script=1` and `200 levels=1` (55 of 55). Night scores (handovers,
+meltdowns), 200 nights a level:
+
+| | cautious | human | gentle | greedy |
+|---|---|---|---|---|
+| easy | 90.9 (200, 0) | 89.7 (200, 0) | 81.3 (170, 24) | 78.5 (151, 24) |
+| normal | 90.6 (198, 0) | 84.7 (191, 0) | 80.0 (167, 21) | 75.3 (149, 20) |
+| hard | 87.3 (194, 0) | 82.1 (190, 0) | 80.4 (169, 22) | 75.0 (150, 27) |
+
+The human bot does a little better than it did with pressure (86.7,
+80.0, 80.0): the night got slightly easier for a careful person. In the
+open-ended game, cautious's median shift is 48 h (51 with pressure) and
+greedy melts down in 7 of 40.
 ## Xenon
 
 ```
@@ -275,13 +463,14 @@ dX/dt = yX · n + λI · I − λX · X − σ · n · X
   surge, and a surge you don't catch with rods runs away.
 - **AZ-5**: rods drive in. Once they're all in, with power falling and
   the fuel cooling, the shift ends cleanly. Score = shift time. Scrammed from
-  30 rods it's dull and safe. Scrammed from 5 rods in a xenon pit at low
-  pressure, the tip effect plus steam can push r past $1.
+  30 rods it's dull and safe. Scrammed from 5 rods in a xenon pit with
+  flow cut back, the tip effect plus steam can push r past $1.
 - **What the authorities make of AZ-5** (`scramVerdict` in `shift.js`,
   worked out the moment it's pressed, on a copy of the game):
   - **Decorated for heroism**: the operator kept to the operating rules
     all shift (never fewer than 15 rods in, never above the 78 bar relief
-    pressure: `byTheBook`, from `game.book`) and the reactor, left alone,
+    pressure: `byTheBook`, from `game.book`; the pressure half goes with
+    the pressure slider, "Pumps replace pressure") and the reactor, left alone,
     would have melted down within 30 physics seconds (`wouldMelt`: the
     rods stopped where they are, pressure held, upsets still arriving).
   - **Sacked**: a meltdown was coming but the rules had been broken, or
@@ -463,7 +652,9 @@ starting guesses for the headless tool to tune. Times are game time
     minute out of band from the start to sacked);
   - +5 when an order ends with at least 80% of its hold in band ("met"),
     capped at 100. Otherwise it's "missed", with no extra penalty;
-  - −10 per hour the relief valves are open.
+  - −10 per hour the relief valves are open. (Goes with the pressure
+    slider: once pressure is automatic they only lift in turbine trips,
+    which aren't charged.)
   - At 0 you're sacked. After AZ-5 or a meltdown the rating freezes.
 
   Why the fade: what ends a good shift is the trap, an urgent rise out
@@ -597,7 +788,7 @@ rbmk/
   page, and the player can get stuck zoomed in mid-shift. Do what the
   other toys do: `touch-action: pan-x pan-y` on `html, body` in
   `style.css`, `touch-action: none` on anything dragged (rod lever,
-  pressure knob, canvas), and `preventDefault` on `gesturestart` and
+  pump control, canvas), and `preventDefault` on `gesturestart` and
   `gesturechange` in `main.js`. Things that scroll, like the teletype
   and printer paper, still need to pan. Check it on a real iPhone:
   Playwright on Linux can't reproduce Safari's page zoom.
@@ -1026,34 +1217,62 @@ Two settings on the start screen (and the end screen), `CHOICES` in
 
 ## Two-player co-op (later)
 
-A possible later mode, in the style of Spaceteam: two players on separate
-devices, each with half the controls and half the instruments. Nothing is
-built for it yet, but steps 2 and 4 should keep it cheap.
+Two players on separate devices, in the style of Spaceteam: one runs the
+control rods, the other the main circulation pumps. Each has half the
+controls and half the instruments, so they have to talk. The 1986 control
+room was split the same way, among operators who each saw part of the
+picture. Online only (the repo has no local multiplayer). Nothing is
+built yet. It depends on "Pumps replace pressure".
 
-- **Networking is the repo's existing lockstep** (`multiplayer/lockstep.js`,
-  as Dot Swarm and Wooden Ships use it). Each device runs the whole
-  simulation, including the dispatcher, and only inputs are exchanged. Any
-  deterministic dispatcher works, seed-only or state-aware.
-- **Splitting the panel is presentation.** The adapter's `applyInput`
-  accepts rod inputs only from one seat and pressure inputs only from the
-  other. Each client draws only its own gauges.
-- **Needs a fixed tick.** Lockstep needs both devices to step the same
-  amount per tick (Wooden Ships uses 30 a second). `src/shift.js` does
-  this (`TICK` = 1/30 s), and the headless tool already uses it, so
-  `main.js` should too.
-- **Slow motion has to live in `sim.js`.** If `main.js` worked out the
-  slow-motion multiplier from the doubling time and passed a smaller dt,
-  two devices could disagree. Computed inside the sim from `r`, it's
-  deterministic.
-- **Floats are already safe.** The + − × ÷ / min / max rule gives the same
+**What's already in place.**
+
+- **Networking is the repo's lockstep** (`multiplayer/lockstep.js`, as
+  Dot Swarm and Wooden Ships use it). Each device runs the whole shift,
+  dispatcher, upsets and night plan included, and only inputs are
+  exchanged. All of those are seed-only or state-driven, so they agree.
+- **A fixed tick**: `shift.js` steps 1/30 s (`TICK`) and `main.js`
+  already uses it.
+- **Slow motion lives in `sim.js`** (`advance`), worked out from the
+  reactor's state, so both devices slow down together.
+- **Floats are safe**: the + − × ÷ / min / max rule gives the same
   results on every engine, as in Wooden Ships.
-- **The game design is the open part (open).** Spaceteam works because
-  what you're told concerns your partner's controls. Here, for example,
-  the rod operator could have the dispatcher teletype and the margin
-  printout, and the pressure operator the period meter and the steam
-  gauge. Rods and pressure are coupled, so the two players have to talk.
-  The 1986 control room was also split between operators who each saw
-  only part of the picture.
+
+**The seats.** The adapter's `applyInput` takes rod inputs only from the
+rod seat and pump inputs only from the pump seat. Each client draws only
+its own half of the panel. A starting split, to playtest:
+
+| | Rod operator | Pump operator |
+|---|---|---|
+| Controls | rod lever, AZ-5 | pumps, AZ-5 |
+| Sees | the teletype (orders, upsets), the order and its band, output and the 15 s diamond, the rating | steam, fuel temperature, pumps' flow, the lamps (surge, pump trip, cavitation, dryout, relief, fuel damage) |
+
+The rod operator knows what power is wanted; the pump operator sees how
+close the reactor is to running away. What each is told concerns the
+other's controls, which is what makes Spaceteam work.
+
+**The turbine test is the climax.** The night plan already has it: a
+test order with a coastdown that takes four pumps' worth of flow ("The
+night plan"). In co-op, the pumps on the coasting generator show on the
+pump operator's side as they run down, and the rod operator has to hold
+power on a positive void coefficient with a thin margin. Whether the pump
+operator starts the coastdown by hand **(open)**.
+
+**Open.**
+
+- **Who sees what** is a guess until two people play it. Hiding the
+  output from the pump operator may be too much; hiding the steam from the
+  rod operator may be too little.
+- **AZ-5**: either seat can press it, and the verdict falls on the shift.
+  Needing both players would be dramatic but may just be frustrating in a
+  fast emergency.
+- **The standby pump**: starts by itself, as in the one-player game, or
+  the pump operator starts it by hand, giving that seat its own work in
+  every pump trip.
+- **Slow motion** eases time for both, so neither can rush the other.
+  Pausing needs both, or either with a notice.
+- **Scoring**: one shared rating and one end screen for both.
+- **Settings and the lobby**: the host's Shift and Difficulty travel in
+  the deal, as in the other online games; who takes which seat.
 
 ## Order of work
 
@@ -1081,8 +1300,8 @@ built for it yet, but steps 2 and 4 should keep it cheap.
 8. `RULES.md`, the How to play card, links from the site index and
    `CLAUDE.md`, an e2e script.
 
-Later: the turbine-test order (pump coastdown), two-player co-op (above), and plant efficiency if
-pressure needs a reason not to sit at maximum.
+Next: pumps replace pressure (above), then two-player co-op (above).
+Later: the pumps' own power draw, if full flow needs a cost at high power.
 
 ## Open questions
 

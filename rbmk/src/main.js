@@ -65,13 +65,13 @@ let running = false;     // the loop is stepping (started, not paused, not over)
 let started = false;
 let over = false;
 /** What the controls ask for, and what the reactor was last told. */
-let want = { rodsTarget: 30, pTarget: 70 };
+let want = { rodsTarget: 30, flowTarget: 1 };
 let sent = { ...want };
 let scramPending = false;
 let scramPressed = false; // the player pressed AZ-5 (not the protection)
 /** What the authorities made of that AZ-5, and which rules had been broken by then. */
 let verdict = /** @type {'' | 'heroic' | 'sacked' | 'sabotage'} */ ('');
-let broken = { rods: false, pressure: false };
+let broken = { rods: false };
 let acc = 0, last = 0;
 
 // ---- Formatting ---------------------------------------------------------------
@@ -133,6 +133,9 @@ function pumps(k) {
   return all.map((n) => `MCP-${n}`).join(',');
 }
 
+/** Whether the teletype last reported cavitation (red), so it reports it clearing once. */
+let cavRed = false;
+
 /** Turbine trips in progress, so stacked ones get one pair of teletype lines. */
 let turbineTrips = 0;
 
@@ -144,12 +147,17 @@ function report(ev) {
     if (e.type === 'upset' && e.kind === 'turbine') { if (turbineTrips++ === 0) teletype('TURBINE 7 TRIPPED.', 'bad'); }
     else if (e.type === 'upsetEnd' && e.kind === 'turbine') { if (--turbineTrips === 0) teletype('TURBINE 7 BACK ON LINE.'); }
     else if (e.type === 'upset') {
-      if (e.kind === 'pump') teletype(`${pumps(1)} TRIPPED. STANDBY STARTING.`, 'bad');
+      if (e.kind === 'pump') teletype(`${pumps(1)} TRIPPED${e.cause === 'cavitation' ? ' ON CAVITATION' : ''}. STANDBY STARTING.`, 'bad');
       else if (e.kind === 'coast') teletype('TURBINE 8 RUNDOWN STARTED. MCP-5,6,7,8 COASTING DOWN.', 'bad');
       else teletype(`6 kV BUS ${1 + Math.floor(Math.random() * 4)} LOST. ${pumps(3)} TRIPPED.`, 'bad');
     } else if (e.type === 'upsetEnd') teletype('MAIN CIRCULATION FLOW RESTORED.');
     else if (e.type === 'relief') teletype(e.open ? 'RELIEF VALVES OPEN.' : 'RELIEF VALVES SHUT.', e.open ? 'bad' : '');
     else if (e.type === 'dryout') teletype(e.on ? 'CHANNEL DRYOUT.' : 'DRYOUT CLEARED.', e.on ? 'bad' : '');
+    else if (e.type === 'cavitation') {
+      // Only the red state prints, and its end: amber is the lamp's business.
+      if (e.level === 2) { cavRed = true; teletype('PUMP CAVITATION.', 'bad'); }
+      else if (cavRed) { cavRed = false; teletype('CAVITATION CLEARED.'); }
+    }
     else if (e.type === 'shutdown') teletype('REACTOR SHUT DOWN.');
     else if (e.type === 'meltdown') teletype(e.cause === 'prompt' ? 'PROMPT CRITICAL.' : 'FUEL MELTING.', 'bad');
   }
@@ -181,11 +189,11 @@ function lamp(id, level) {
   el.classList.toggle('amber', level === 1);
 }
 /** Lamps the phone ticker repeats when lit, with short names. */
-const STRIP_LAMPS = [['l-period', 'SURGE'], ['l-pump', 'PUMP'], ['l-dry', 'DRY'], ['l-relief', 'RELIEF'], ['l-damage', 'FUEL'], ['l-az5', 'SCRAM'], ['l-low', 'LOW'], ['l-high', 'HIGH']];
+const STRIP_LAMPS = [['l-period', 'SURGE'], ['l-pump', 'PUMP'], ['l-cav', 'CAVIT'], ['l-dry', 'DRY'], ['l-damage', 'FUEL'], ['l-az5', 'SCRAM'], ['l-low', 'LOW'], ['l-high', 'HIGH']];
 let shownLamps = '';
 
 /** Amber thresholds: a step short of each red one (presentation only). */
-const AMBER = { doubling: 30, steam: 0.06, pressure: 1.5, temp: 200 };
+const AMBER = { doubling: 30, quality: 0.1, temp: 200 };
 
 /** Recent ratings, to show which way it's moving: [ticks, rating], about a real second's worth. */
 /** @type {[number, number][]} */
@@ -261,20 +269,17 @@ function draw() {
   setSeg($('g-steam'), (100 * r.steam).toFixed(1).padStart(4));
   $('b-steam').style.width = `${Math.max(0, Math.min(100, (100 * r.steam) / 0.7))}%`;
   $('b-steam').classList.toggle('bad', r.dryout);
-  setSeg($('g-flow'), String(Math.round(100 * r.flow)).padStart(3));
-  $('b-flow').style.width = `${Math.max(0, Math.min(100, 100 * r.flow))}%`;
-  $('b-flow').classList.toggle('bad', r.flow < 0.99);
 
-  // Where the rods and pressure actually are, under the sliders (thumb = what you asked for).
+  // Where the rods and the pumps' flow actually are, under the sliders (thumb = what you asked for).
   $('m-rods').style.left = `${(100 * r.rods) / s.params.rodCount}%`;
-  $('m-p').style.left = `${(100 * (r.pressure - s.params.pMin)) / (s.params.pMax - s.params.pMin)}%`;
+  $('m-p').style.left = `${Math.max(0, Math.min(100, (100 * (6 * r.flow - 4)) / 4))}%`;
 
   const p = s.params;
   const rising = running && Number.isFinite(r.growthRate) && r.growthRate > Math.LN2 / AMBER.doubling;
   lamp('l-period', r.periodAlarm ? 2 : rising ? 1 : 0);
   lamp('l-pump', r.pumpLamp ? 2 : 0);
-  lamp('l-dry', r.dryout ? 2 : r.steam > p.dryoutAlpha - AMBER.steam ? 1 : 0);
-  lamp('l-relief', r.relief ? 2 : r.pressure > p.reliefP - AMBER.pressure ? 1 : 0);
+  lamp('l-dry', r.dryout ? 2 : r.quality > p.dryoutRatio - AMBER.quality ? 1 : 0);
+  lamp('l-cav', r.status === 'running' ? r.cavitation : 0);
   lamp('l-damage', r.damageLamp ? 2 : r.coreTemp > p.damageTemp - AMBER.temp ? 1 : 0);
   lamp('l-az5', r.status !== 'running' ? 2 : 0);
 
@@ -300,7 +305,7 @@ function draw() {
 /** Put the controls where the reactor's targets are (after a new game). */
 function syncControls() {
   const r = readouts(game.reactor);
-  want = { rodsTarget: r.rodsTarget, pTarget: r.pTarget };
+  want = { rodsTarget: r.rodsTarget, flowTarget: r.flowTarget };
   sent = { ...want };
   showControls();
   setCover(false);
@@ -308,9 +313,9 @@ function syncControls() {
 
 function showControls() {
   /** @type {HTMLInputElement} */ ($('rods')).value = String(want.rodsTarget);
-  /** @type {HTMLInputElement} */ ($('pressure')).value = String(want.pTarget);
+  /** @type {HTMLInputElement} */ ($('pumps')).value = String(6 * want.flowTarget);
   setSeg($('c-rods'), want.rodsTarget.toFixed(2).padStart(5));
-  setSeg($('c-p'), want.pTarget.toFixed(1).padStart(4));
+  setSeg($('c-p'), (6 * want.flowTarget).toFixed(2).padStart(4));
 }
 
 /**
@@ -333,12 +338,12 @@ function setCover(open) {
 
 function lockControls() {
   clearTimeout(armTimer);
-  for (const id of ['rods', 'pressure', 'rods-in', 'rods-out', 'p-up', 'p-down', 'cover', 'az5']) {
+  for (const id of ['rods', 'pumps', 'rods-in', 'rods-out', 'p-up', 'p-down', 'cover', 'az5']) {
     /** @type {HTMLInputElement} */ ($(id)).disabled = true;
   }
 }
 function unlockControls() {
-  for (const id of ['rods', 'pressure', 'rods-in', 'rods-out', 'p-up', 'p-down', 'cover']) {
+  for (const id of ['rods', 'pumps', 'rods-in', 'rods-out', 'p-up', 'p-down', 'cover']) {
     /** @type {HTMLInputElement} */ ($(id)).disabled = false;
   }
 }
@@ -350,14 +355,14 @@ function step() {
   /** @type {import('./shift.js').Input} */
   const input = {};
   if (want.rodsTarget !== sent.rodsTarget) input.rodsTarget = want.rodsTarget;
-  if (want.pTarget !== sent.pTarget) input.pTarget = want.pTarget;
+  if (want.flowTarget !== sent.flowTarget) input.flowTarget = want.flowTarget;
   if (scramPending) {
     input.scram = true;
     scramPending = false;
     scramPressed = game.reactor.status === 'running';
     if (scramPressed) {
       verdict = scramVerdict(game);
-      broken = { rods: game.book.minRods < game.shift.params.minRods, pressure: game.book.maxP > game.reactor.params.reliefP };
+      broken = { rods: game.book.minRods < game.shift.params.minRods };
     }
   }
   sent = { ...want };
@@ -446,7 +451,7 @@ function start() {
  */
 function ratingLedger(sh) {
   const L = sh.ledger;
-  const parts = [[L.hold, 'holding in band'], [L.met, 'orders met'], [L.out, 'out of band'], [L.reprimand, 'reprimands'], [L.relief, 'relief valves']]
+  const parts = [[L.hold, 'holding in band'], [L.met, 'orders met'], [L.out, 'out of band'], [L.reprimand, 'reprimands']]
     .filter(([v]) => Math.round(/** @type {number} */ (v)) !== 0)
     .map(([v, what]) => `${/** @type {number} */ (v) > 0 ? '+' : '−'}${Math.abs(Math.round(/** @type {number} */ (v)))} ${what}`);
   return [`started ${sh.params.startRating}`, ...parts].join(', ');
@@ -473,10 +478,9 @@ function finish() {
   } else if (verdict === 'heroic') {
     title = 'DECORATED FOR HEROISM';
     why = 'The reactor was heading for a meltdown, and you had kept to the operating rules all shift. AZ-5 shut it down safely.';
-  } else if (verdict === 'sacked' && (broken.rods || broken.pressure)) {
+  } else if (verdict === 'sacked' && broken.rods) {
     title = 'SACKED';
-    const rules = [broken.rods && 'ran with fewer than 15 rods in', broken.pressure && 'took the pressure past the relief valves'].filter(Boolean).join(' and ');
-    why = `AZ-5 shut the reactor down safely, but earlier in the shift you ${rules}. The inquiry starts there.`;
+    why = 'AZ-5 shut the reactor down safely, but earlier in the shift you ran with fewer than 15 rods in. The inquiry starts there.';
   } else if (verdict === 'sacked') {
     title = 'SACKED';
     why = 'You pressed AZ-5 over trouble the rods could have handled. The reactor is safe. Your job isn\'t.';
@@ -525,10 +529,13 @@ function moveRods(d) {
   want.rodsTarget = Math.max(0, Math.min(60, Math.round(want.rodsTarget / ROD_STEP) * ROD_STEP + d));
   showControls();
 }
-/** @param {number} d bar */
-function movePressure(d) {
+/** A quarter pump: the step of the pumps' buttons and arrow keys. */
+const PUMP_STEP = 0.25;
+/** @param {number} d pumps' worth (positive is more flow) */
+function movePumps(d) {
   if (!running || game.reactor.status !== 'running') return;
-  want.pTarget = Math.max(55, Math.min(80, Math.round((want.pTarget + d) * 2) / 2));
+  const pumps = Math.max(4, Math.min(8, Math.round((6 * want.flowTarget) / PUMP_STEP) * PUMP_STEP + d));
+  want.flowTarget = pumps / 6;
   showControls();
 }
 
@@ -536,8 +543,8 @@ $('rods').addEventListener('input', (e) => {
   want.rodsTarget = Number(/** @type {HTMLInputElement} */ (e.target).value);
   showControls();
 });
-$('pressure').addEventListener('input', (e) => {
-  want.pTarget = Number(/** @type {HTMLInputElement} */ (e.target).value);
+$('pumps').addEventListener('input', (e) => {
+  want.flowTarget = Number(/** @type {HTMLInputElement} */ (e.target).value) / 6;
   showControls();
 });
 /**
@@ -569,8 +576,8 @@ function stepper(id, act) {
 const rodStep = (/** @type {number} */ n) => (n >= 6 ? 1 : ROD_STEP);
 stepper('rods-in', (n) => moveRods(rodStep(n)));
 stepper('rods-out', (n) => moveRods(-rodStep(n)));
-stepper('p-up', () => movePressure(0.5));
-stepper('p-down', () => movePressure(-0.5));
+stepper('p-up', () => movePumps(PUMP_STEP));
+stepper('p-down', () => movePumps(-PUMP_STEP));
 $('cover').addEventListener('click', () => setCover(!$('cover').classList.contains('open')));
 $('az5').addEventListener('click', () => {
   if (!running || game.reactor.status !== 'running') return;
@@ -583,8 +590,8 @@ window.addEventListener('keydown', (e) => {
   const k = e.key;
   if (k === 'ArrowUp') moveRods(-ROD_STEP);
   else if (k === 'ArrowDown') moveRods(ROD_STEP);
-  else if (k === 'ArrowLeft') movePressure(-0.5);
-  else if (k === 'ArrowRight') movePressure(0.5);
+  else if (k === 'ArrowLeft') movePumps(-PUMP_STEP);
+  else if (k === 'ArrowRight') movePumps(PUMP_STEP);
   else if (k === 'p' || k === 'P') { if (running) pause(); else resume(); }
   else if (k === 'Escape') openMenu();
   // AZ-5 from the keyboard, still two deliberate steps: Space lifts (or closes)
@@ -674,6 +681,6 @@ newGame(Number(params.get('seed')) || 1 + Math.floor(Math.random() * 999999));
 // @ts-ignore
 window.promptCriticalDebug = () => ({
   seed, settings: { ...settings }, started, running, over, ticks: game.ticks, want: { ...want }, verdict, byTheBook: byTheBook(game),
-  reactor: { status: game.reactor.status, cause: game.reactor.cause, rodsTarget: game.reactor.rodsTarget * 60, pTarget: game.reactor.pTarget, slow: game.reactor.slow, clock: game.reactor.clock, xenonScale: game.reactor.params.xenonScale },
+  reactor: { status: game.reactor.status, cause: game.reactor.cause, rodsTarget: game.reactor.rodsTarget * 60, flowTarget: game.reactor.flowTarget, flow: game.reactor.flow, cavitation: game.reactor.cavitation, slow: game.reactor.slow, clock: game.reactor.clock, xenonScale: game.reactor.params.xenonScale },
   shift: { status: game.shift.status, endAt: game.shift.endAt, rating: game.shift.rating, order: { ...game.shift.order } },
 });

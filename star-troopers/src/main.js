@@ -4,7 +4,7 @@
 
 import { createGame, resolveTurn, checkOrder, inCommand, living, held, los, blastCells, stateHash, DRAW, FACTIONS, idle } from './sim.js';
 import { createAI } from './ai.js';
-import { startSave, withStage, restore, readSave, writeSave, clearSave } from './save.js';
+import { startSave, withStage, restore, readSave, writeSave, clearSave, markOnline, takeOnline } from './save.js';
 import { trooperName } from './names.js';
 import { createRenderer, COLORS, BASE_SIZE, HIT_MS, DROP_MS } from './render.js';
 import * as plot from './plot.js';
@@ -1301,6 +1301,7 @@ logDialog.addEventListener('close', () => {
 
 const overDialog = /** @type {HTMLDialogElement} */ ($('over'));
 function showOver() {
+  if (net) takeOnline(localStorage); // over: nothing left to lose by a reload
   const w = game.winner;
   $('over-title').textContent = w === DRAW ? 'Draw' : w === me ? 'You win' : net ? 'They win' : 'CPU wins';
   $('over-title').style.color = w === DRAW ? '' : COLORS.sides[w];
@@ -1468,7 +1469,7 @@ $('btn-menu').addEventListener('click', () => {
   pauseDialog.showModal();
 });
 $('pause-leave').addEventListener('click', () => { pauseDialog.close(); online.leave(); });
-wireHome(() => online.session?.close());
+wireHome(() => { online.session?.close(); takeOnline(localStorage); });
 escapeOpensMenu($('btn-menu'));
 $('pause-resume').addEventListener('click', () => pauseDialog.close());
 $('pause-new').addEventListener('click', () => { pauseDialog.close(); newGame(); });
@@ -1499,6 +1500,7 @@ const online = createOnline({
       stage: 1, committedAt: 0, playEnd: performance.now(),
     };
     caption.hidden = true;
+    markOnline(localStorage); // a reload from here loses the game (#208); the next visit says so
     for (const dl of [logDialog, pauseDialog, startDialog, settingsDialog, rulesDialog]) if (dl.open) dl.close();
     newGame(true, d);
     const mine = game.troopers.find((t) => t.side === me);
@@ -1518,6 +1520,8 @@ const online = createOnline({
 /** Back to the start menu after leaving (or never reaching) a network game. */
 function backToMenu() {
   net = null;
+  takeOnline(localStorage);
+  $('start-note').hidden = true;
   caption.hidden = true;
   hideOver();
   newGame(false);
@@ -1605,6 +1609,9 @@ function showClock(text, warn = false, theirs = false) {
 
 /** A network session ended: say why, and offer the way back to the menu. @param {import('../../multiplayer/session.js').Status} st */
 function netEnded(st) {
+  takeOnline(localStorage);
+  // The other side dropping out mid-game: no winner, but not the same as them never arriving.
+  const dropped = st === 'left' && !!net && game.winner < 0;
   if (net) net.clock.stop();
   showClock('');
   caption.hidden = true;
@@ -1612,7 +1619,7 @@ function netEnded(st) {
   for (const dl of [logDialog, pauseDialog]) if (dl.open) dl.close();
   if (phase === 'plot' || phase === 'waiting' || phase === 'playback') phase = 'over';
   updateUI();
-  $('over-title').textContent = st === 'left' ? 'They left' : st === 'desync' ? 'Out of step' : 'Can\'t go on';
+  $('over-title').textContent = dropped ? 'Your opponent was disconnected' : st === 'left' ? 'They left' : st === 'desync' ? 'Out of step' : 'Can\'t go on';
   $('over-title').style.color = '';
   $('over-sub').textContent = STATUS_TEXT[st];
   $('over-stats').innerHTML = '';
@@ -1632,7 +1639,9 @@ function lobbyFrame() {
 // Start
 
 newGame(false);
-if (!online.fromQuery()) { syncContinue(); startDialog.showModal(); }
+const joining = online.fromQuery();
+const lostOnline = takeOnline(localStorage); // an online game that ended with this page
+if (!joining) { syncContinue(); $('start-note').hidden = !lostOnline; startDialog.showModal(); }
 if (debug) createNetPanel(() => online.session?.stats() ?? null);
 requestAnimationFrame(frame);
 

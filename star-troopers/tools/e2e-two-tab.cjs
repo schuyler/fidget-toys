@@ -156,7 +156,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await guest.click('#pause-leave');
     await until(host, () => starTroopersDebug().net?.status === 'left');
     a = await dbg(host);
-    check(a.over?.title === 'They left', `the host is told the guest left (${a.over?.title})`);
+    check(a.over?.title === 'Your opponent was disconnected', `the host is told the guest was disconnected (${a.over?.title})`);
     b = await dbg(guest);
     check(b.net === null && b.phase === 'menu', 'the guest is back at the menu');
   }

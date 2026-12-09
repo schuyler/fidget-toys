@@ -70,6 +70,7 @@ Each toy's `favicon.png` and `apple-touch-icon.png` are drawn from the game's ow
 site root reuses Dot Swarm's. Rerun it after changing art an icon is drawn from.
 `shared/tools/e2e-home.cjs` checks Escape and the Home button in the four online games, lobbies included (same server).
 `shared/tools/e2e-link-room.cjs` checks that arriving by a `?room=` link remembers the code in the four online games (same server).
+`star-troopers/tools/e2e-drop.cjs` checks what a dropped or departing player leaves behind in Star Troopers: the other side's end screen, and the note on the dropped player's next visit (static server and a relay, two contexts).
 `outleap/tools/e2e.cjs` plays Outleap turns and a whole game, and checks the panel, toasts and end screen.
 `star-troopers/tools/e2e-local.cjs` plays a whole Star Troopers game through
 taps and drags (same server, no relay). `star-troopers/tools/render-shots.cjs <dir>`

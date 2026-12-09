@@ -12,7 +12,8 @@
 // A save is checked against the state hash of the game it came from: if a
 // rule change means the same orders no longer give the same game, the save
 // is dropped instead of being replayed into a different one. Online games
-// are not saved (#208).
+// are not saved: a reload there ends the game for good (#208). All that is
+// kept is a mark that one was under way, so the next visit can say so.
 
 import { createGame, resolveTurn, stateHash } from './sim.js';
 import { createAI } from './ai.js';
@@ -104,4 +105,23 @@ export function writeSave(store, save) {
 /** @param {Store} store */
 export function clearSave(store) {
   try { store.removeItem(SAVE_KEY); } catch { /* unavailable */ }
+}
+
+/** The localStorage key of the online-game mark. */
+export const ONLINE_KEY = 'star-troopers-online-v1';
+
+/** Note that an online game is under way. A reload doesn't clear it; ending or leaving the game does. @param {Store} store */
+export function markOnline(store) {
+  try { store.setItem(ONLINE_KEY, '1'); } catch { /* unavailable */ }
+}
+
+/** Forget the mark, and say whether it was set: true means an online game was lost without ending or being left. @param {Store} store */
+export function takeOnline(store) {
+  try {
+    const was = store.getItem(ONLINE_KEY) !== null;
+    store.removeItem(ONLINE_KEY);
+    return was;
+  } catch {
+    return false;
+  }
 }

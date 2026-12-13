@@ -1194,7 +1194,8 @@ export function endTurn(game) {
 /**
  * As a civ's turn ends, each neutral with enough fleets raids that civ's
  * weakest stack in its territory (nearer, then lower cell, on a tie),
- * sending all but one fleet. Survivors go home.
+ * sending all but one fleet. Survivors go home. A stack with no fleets
+ * that began the turn there (all of it landed this turn) gets a turn's grace.
  * @param {Game} game @param {GameEvent[]} ev
  */
 function raid(game, ev) {
@@ -1203,7 +1204,7 @@ function raid(game, ev) {
     if (n.fleets < game.params.raidMin) continue;
     const dist = (/** @type {Stack} */ s) => hexDist(g, s.cell, n.cell);
     const target = game.stacks
-      .filter((s) => s.owner === c && dist(s) <= game.params.neutralRange)
+      .filter((s) => s.owner === c && s.idle > 0 && dist(s) <= game.params.neutralRange)
       .sort((a, b) => a.fleets - b.fleets || dist(a) - dist(b) || a.cell - b.cell)[0];
     if (!target) continue;
     const sent = n.fleets - 1;

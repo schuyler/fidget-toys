@@ -305,7 +305,9 @@ Techs, where the names are listed), as "the Vell System" and so on.
   It sends all but 1 fleet. The fight happens where the stack stands: no
   jump, no scatter, and the stack gets its Force while the raiders get
   none. Raiders that survive go home. A stack that lands in a territory
-  is safe for the rest of that turn and gets raided when it ends. A
+  gets a turn's grace: it is safe through the end of that turn, and
+  raided at the end of your next turn if it's still there (fleets that
+  landed this turn don't count, so reinforcing a stack doesn't spare it). A
   neutral raids whether or not you've found it.
 - **Attacking and taking.** Landing on a neutral's hex, aimed or
   scattered, fights its garrison, which defends at +1. If you win, the

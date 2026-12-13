@@ -311,7 +311,7 @@ test('a garrison without fights grows to value + 3 and stays there, paying upkee
 
 // ---------------------------------------------------------------- raids
 
-test('a stack landing in a territory is raided when the turn ends, not during it', () => {
+test('a stack landing in a territory gets a turn of grace, then is raided at the end of the next turn', () => {
   const game = nboard();
   const n = place(game, at(game, 0, 7), { fleets: 4 });
   const { land, src } = route(game, n.cell, 2);
@@ -322,7 +322,10 @@ test('a stack landing in a territory is raided when the turn ends, not during it
   assert.equal(sim.stackAt(game, 0, land).fleets, 6, 'unharmed');
   assert.equal(n.fleets, 4);
   const end = endTurn(game);
-  assert.deepEqual(end.find((e) => e.type === 'raid'), { type: 'raid', cell: n.cell, target: land, civ: 0, n: 3 });
+  assert.ok(!end.some((e) => e.type === 'raid'), 'no raid the turn it landed');
+  endTurn(game); // the rival's turn
+  const next = endTurn(game);
+  assert.deepEqual(next.find((e) => e.type === 'raid'), { type: 'raid', cell: n.cell, target: land, civ: 0, n: 3 });
 });
 
 test('a raid hits the weakest stack of the civ whose turn ends, inside the territory', () => {

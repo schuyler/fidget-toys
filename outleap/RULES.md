@@ -304,11 +304,10 @@ Techs, where the names are listed), as "the Vell System" and so on.
   fleets; a tie goes to the one nearer the neutral, then the lower hex).
   It sends all but 1 fleet. The fight happens where the stack stands: no
   jump, no scatter, and the stack gets its Force while the raiders get
-  none. Raiders that survive go home. A stack that lands in a territory
-  gets a turn's grace: it is safe through the end of that turn, and
-  raided at the end of your next turn if it's still there (fleets that
-  landed this turn don't count, so reinforcing a stack doesn't spare it). A
-  neutral raids whether or not you've found it.
+  none. Raiders that survive go home. The landing that finds a
+  neutral is safe: that stack isn't raided when the turn ends. Any later
+  landing in a territory you've found is raided as usual. A neutral raids
+  whether or not you've found it.
 - **Attacking and taking.** Landing on a neutral's hex, aimed or
   scattered, fights its garrison, which defends at +1. If you win, the
   usual take roll follows: `d6 + fleets + Force >= value + 4`, with no

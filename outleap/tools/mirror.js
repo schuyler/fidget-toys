@@ -28,7 +28,7 @@ export function mirror(/** @type {any} */ G) {
   return {
     params: G.params, grid: g, rng: createRng(G.rng.state()),
     terrain: arr(G.terrain), potential: arr(G.potential), beacon: arr(G.beacon), dust,
-    owner: arr(G.owner, sw), value: arr(G.value), founded: arr(G.founded), grown: arr(G.grown), built: arr(G.built),
+    owner: arr(G.owner, sw), value: arr(G.value), founded: arr(G.founded), grown: arr(G.grown), built: arr(G.built), graced: arr(G.graced),
     relics: G.relics.map((/** @type {any} */ r) => ({ start: rot(r.start), cell: rot(r.cell), held: r.held, seen: swBits(r.seen) })).reverse(),
     stacks: G.stacks.map((/** @type {any} */ s) => ({ ...s, owner: sw(s.owner), cell: rot(s.cell), relic: s.relic < 0 ? -1 : R - 1 - s.relic })).reverse(),
     neutrals: G.neutrals.map((/** @type {any} */ n) => ({ ...n, cell: rot(n.cell), seen: swBits(n.seen) })).reverse(),

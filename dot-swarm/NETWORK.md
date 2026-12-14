@@ -62,7 +62,7 @@ so messages from a finished game are ignored after a rematch.
 | Message | From | Meaning |
 |---|---|---|
 | `{k:'hello', v}` | guest | Join request; `v` is `PROTOCOL` from `net.js`. Repeated every 500 ms until answered |
-| `{k:'start', g, v, seed, width, height, tickRate, neutralSpawns, extraSpawnRate, maxTargets, terrain}` | host | Deal game `g`. Also used for rematches. The guest plays with exactly these parameters, including the host's Spawns coefficient and Targets cap |
+| `{k:'start', g, v, seed, width, height, tickRate, neutralSpawns, extraSpawnRate, maxTargets, terrain, lockRelease}` | host | Deal game `g`. Also used for rematches. The guest plays with exactly these parameters, including the host's Spawns coefficient, Targets cap and `?lock=` playtest flag |
 | `{k:'rematch', g}` | both | Ask for a rematch of game `g`. Both asking at once counts as agreement |
 | `{k:'rematch-yes', g}` | guest | Accept the host's ask. The host then deals with `start` |
 | `{k:'rematch-no', g}` | both | Decline the other player's ask |
@@ -71,9 +71,9 @@ so messages from a finished game are ignored after a rematch.
 | `{k:'h', g, s, t, v}` | both | Seat `s`'s state hash after tick `t` |
 
 Bump `PROTOCOL` in `net.js` whenever the simulation or messages change, so a
-cached old client can't play a new one and silently desync. It's 5 now: 2 was
+cached old client can't play a new one and silently desync. It's 6 now: 2 was
 the production-pool rule change, 3 is multiple targets (the `in` message and
-the new `start` fields), 4 changed the sim, 5 added the rematch messages.
+the new `start` fields), 4 changed the sim, 5 added the rematch messages, 6 added `lockRelease` (#259).
 
 ### What each player sees
 

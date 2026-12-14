@@ -29,6 +29,13 @@ export const DEFAULTS = {
   neutralMeter: 10,
   meterRegen: 8,
   facingArc: 1,
+  /**
+   * When a locked dot may step out of its stalemate (RULES.md, Movement 1):
+   * 0 = never, until its enemy dies; 1 = once that enemy is no longer on its
+   * way to its target; 2 = as 1, but only after its player has moved a target
+   * since the lock formed.
+   */
+  lockRelease: 0,
   maxDotsPerPlayer: 0,
   terrain: 'open',
   /** most targets a player may hold (createGame clamps it to 1..127) */
@@ -47,6 +54,9 @@ export const DEFAULTS = {
  * @property {number} prevCell  cell at the start of this tick (for rendering)
  * @property {number} prevFacing
  * @property {boolean} locked   in a stalemate this tick
+ * @property {number} lockCell  the enemy's cell, while locked
+ * @property {number} lockFoe   the enemy's id, while locked (-1 when not)
+ * @property {number} lockedSince tick the current stalemate began
  * @property {boolean} settled  arrived: at the target, or packed in behind settled friends
  */
 
@@ -82,6 +92,7 @@ export const DEFAULTS = {
  * @property {Dot[]} dots
  * @property {Spawn[]} spawns
  * @property {number[][]} targets  per player: 1..maxTargets target cells, in order
+ * @property {number[]} targetsMoved per player: the tick their last accepted input took effect
  * @property {Int32Array[]} dist   flow field per player: path distance to the nearest target
  * @property {Int8Array[]} near    per player, per cell: index of the target that cell drains to (-1 unreachable)
  * @property {number[]} dotCount   per player
@@ -136,6 +147,7 @@ export function createGame(overrides = {}, layout) {
     dots: [],
     spawns: [],
     targets: [[0], [0]],
+    targetsMoved: [0, 0],
     dist: [new Int32Array(N), new Int32Array(N)],
     near: [new Int8Array(N), new Int8Array(N)],
     dotCount: [0, 0],
@@ -327,7 +339,9 @@ export function applyInputTo(targets, input, maxTargets, N) {
 
 /** @param {Game} game @param {number} player @param {Input} input */
 export function applyInput(game, player, input) {
-  return applyInputTo(game.targets[player], input, game.params.maxTargets, game.grid.N);
+  const ok = applyInputTo(game.targets[player], input, game.params.maxTargets, game.grid.N);
+  if (ok) game.targetsMoved[player] = game.tick + 1; // the tick it takes effect
+  return ok;
 }
 
 /** Move the player's first target. @param {Game} game @param {number} player @param {number} cell */
@@ -339,7 +353,7 @@ export function setTarget(game, player, cell) {
 export function placeDot(game, player, cell, facing) {
   if (game.occ[cell] || game.terrain[cell] !== FREE) return null;
   /** @type {Dot} */
-  const dot = { id: game.nextId++, player, cell, facing, prevCell: cell, prevFacing: facing, locked: false, settled: false };
+  const dot = { id: game.nextId++, player, cell, facing, prevCell: cell, prevFacing: facing, locked: false, lockCell: -1, lockFoe: -1, lockedSince: 0, settled: false };
   game.dots.push(dot);
   game.occ[cell] = dot;
   game.dotCount[player]++;
@@ -407,14 +421,19 @@ function moveDots(/** @type {Game} */ game) {
   for (const dot of dots) {
     dot.prevCell = dot.cell;
     dot.prevFacing = dot.facing;
+    const foe = dot.lockFoe;
     dot.locked = false;
     dot.settled = false;
+    dot.lockFoe = -1;
     for (let d = 0; d < 6; d++) {
       const n = nbr[dot.cell * 6 + d];
       if (n < 0) continue;
       const e = occ[n];
       if (e && e.player !== dot.player && faces(game, dot, d) && faces(game, e, (d + 3) % 6)) {
         dot.locked = true;
+        dot.lockCell = n;
+        dot.lockFoe = e.id;
+        if (e.id !== foe) dot.lockedSince = game.tick;
         break;
       }
     }
@@ -434,10 +453,14 @@ function moveDots(/** @type {Game} */ game) {
     return 3 * (2 * dq + dr) * (2 * dq + dr) + 9 * dr * dr;
   };
 
+  const release = game.params.lockRelease;
   for (const { dot } of keyed) {
-    if (dot.locked) continue;
     const p = dot.player;
     const D = game.dist[p];
+    // A locked dot holds while its enemy stands on its way to its target, or
+    // always (release 0), or until its player moves a target (release 2).
+    if (dot.locked && (release === 0 || D[dot.lockCell] < D[dot.cell]
+      || (release === 2 && game.targetsMoved[p] <= dot.lockedSince))) continue;
     const near = game.near[p];
     const label = near[dot.cell];
     const ti = label >= 0 ? label : 0; // unreachable: behave as with an unreachable first target
@@ -484,6 +507,10 @@ function moveDots(/** @type {Game} */ game) {
         if (en < bestE) { bestE = en; best = d; }
       }
     }
+
+    // A released dot only steps away; with nowhere to go it holds, still
+    // facing its enemy, rather than turn its back on it.
+    if (dot.locked && best < 0) continue;
 
     // Blocked by an enemy standing where we want to go: turn on it.
     if (best < 0 && enemyDir >= 0) {
@@ -760,6 +787,10 @@ export function stateHash(/** @type {Game} */ game) {
   const mix = (/** @type {number} */ v) => { h = Math.imul(h ^ (v & 0xffff), 16777619) >>> 0; h = Math.imul(h ^ (v >>> 16), 16777619) >>> 0; };
   mix(game.tick);
   for (const d of game.dots) { mix(d.id); mix(d.player); mix(d.cell); mix(d.facing); }
+  if (game.params.lockRelease === 2) {
+    for (const d of game.dots) mix(d.lockedSince);
+    mix(game.targetsMoved[0]); mix(game.targetsMoved[1]);
+  }
   for (const s of game.spawns) { mix(s.owner + 1); mix(s.meter); }
   for (let p = 0; p < 2; p++) { mix(game.production[p]); mix(game.nextSpawn[p]); }
   mix(game.rng.state());

@@ -62,6 +62,53 @@ test('head-on dots lock in a stalemate and stay put even when their targets move
   assert.ok(game.dots.every((d) => d.locked));
 });
 
+/** Blue at a facing east, red at b facing west: locked head-on. */
+function headOn(params) {
+  const game = board(undefined, params);
+  const a = at(game, 0, 0), b = nb(game, a, E);
+  placeDot(game, BLUE, a, E);
+  placeDot(game, RED, b, W);
+  return { game, a, b };
+}
+
+test('lockRelease 1: a locked dot steps away once its enemy is off its way, not before', () => {
+  const { game, a, b } = headOn({ lockRelease: 1 });
+  setTarget(game, BLUE, at(game, 6, 0)); // each target lies beyond the enemy
+  setTarget(game, RED, at(game, -6, 0));
+  for (let i = 0; i < 3; i++) step(game);
+  assert.equal(game.occ[a]?.player, BLUE, 'held while red is in the way');
+  assert.equal(game.occ[b]?.player, RED);
+  setTarget(game, BLUE, at(game, -6, 0)); // blue's target now lies behind it
+  step(game);
+  assert.equal(game.occ[a], null, 'blue stepped away');
+  assert.deepEqual(game.dotCount, [1, 1], 'and got clear');
+});
+
+test('lockRelease 2: a locked dot holds until its player moves a target', () => {
+  const { game, a } = headOn({ lockRelease: 2 });
+  setTarget(game, BLUE, at(game, -6, 0)); // set before the lock forms: doesn't count
+  setTarget(game, RED, at(game, 7, 0));
+  for (let i = 0; i < 3; i++) step(game);
+  assert.equal(game.occ[a]?.player, BLUE, 'held: no target moved since the lock');
+  setTarget(game, BLUE, at(game, -6, 1));
+  step(game);
+  assert.equal(game.occ[a], null, 'blue stepped away once its target moved');
+});
+
+test('a released dot with nowhere to go holds, still facing its enemy', () => {
+  const { game, a, b } = headOn({ lockRelease: 1 });
+  const r2 = nb(game, a, NW);
+  placeDot(game, RED, r2, NW); // a second red dot, its back to blue, on blue's only way forward
+  let t = a;
+  for (let i = 0; i < 5; i++) t = nb(game, t, NW);
+  setTarget(game, BLUE, t); // straight up the NW line: only r2's cell is closer
+  setTarget(game, RED, r2);  // red at b keeps blue in its way; r2 has arrived
+  step(game);
+  assert.equal(game.occ[a]?.facing, E, "blue doesn't turn its back on red");
+  assert.equal(game.occ[b]?.player, RED);
+  assert.deepEqual(game.dotCount, [1, 2]);
+});
+
 test('side-on contact harms nobody', () => {
   const game = board();
   const a = at(game, 0, 0), b = nb(game, a, NE);

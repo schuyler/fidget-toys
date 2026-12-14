@@ -83,7 +83,11 @@ its cell is labelled with in phase 2. For each dot:
 
 1. **Locked dots don't move.** A dot is locked when it's in a stalemate:
    an adjacent enemy and the dot face each other. It stays locked, without
-   moving or turning, until that enemy dies.
+   moving or turning, until that enemy dies. (`lockRelease`, off by
+   default, is being playtested: with it, a locked dot may step away once
+   its enemy is no longer on its way to its target, by advancing or
+   sidestepping as below, but never turns in place. At 2, only after its
+   player has moved a target since the lock formed. See #259.)
 2. **Advance:** step into the free neighbouring cell with the lowest
    distance, as long as that's strictly lower than the distance of the
    cell it's on. If several cells tie, it picks the one nearest its
@@ -278,6 +282,7 @@ every spawn count, not just the default.
 | `neutralMeter` | 10 | Starting meter of neutral spawns |
 | `meterRegen` | 8 | Ticks per +1 meter on owned spawns (0 = off) |
 | `facingArc` | 1 | 1 = dead ahead, 3 = front three |
+| `lockRelease` | 0 | When a locked dot may step away (Movement 1): 0 = never, 1 = once its enemy is off its way, 2 = as 1, after its player moves a target; `?lock=` in the browser |
 | `maxDotsPerPlayer` | 0 | Optional cap on each player's dots (0 = none) |
 | `terrain` | open | `open`, `rocks` or `dense` |
 | `maxTargets` | 3 | Most targets each player may hold (clamped to 1..127); set by Targets |

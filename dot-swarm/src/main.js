@@ -63,6 +63,8 @@ const query = new URLSearchParams(location.search);
 let perf = null;
 if (query.has('perf')) import('../../shared/perf-panel.js').then((m) => { perf = m.createPerf(query); });
 const debug = query.has('debug');
+/** ?lock=1 or 2: when locked dots may step out of a stalemate (`lockRelease` in sim.js), for playtesting. Online, the host's applies. */
+const lockRelease = [1, 2].includes(Number(query.get('lock'))) ? Number(query.get('lock')) : 0;
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game'));
 const renderer = createRenderer(canvas);
@@ -120,7 +122,7 @@ let markersPx = [];
 
 /**
  * @param {boolean} [start] false: set up the board but wait at the start menu
- * @param {{ seed: number, width: number, height: number, tickRate: number, neutralSpawns: number, extraSpawnRate: number, maxTargets: number, terrain: string }} [fixed]
+ * @param {{ seed: number, width: number, height: number, tickRate: number, neutralSpawns: number, extraSpawnRate: number, maxTargets: number, terrain: string, lockRelease: number }} [fixed]
  *   a network guest plays exactly the host's game
  */
 function newGame(start = true, fixed) {
@@ -150,6 +152,7 @@ function newGame(start = true, fixed) {
     extraSpawnRate: CHOICES.spawns[/** @type {keyof typeof CHOICES.spawns} */ (settings.spawns)].extra,
     maxTargets: CHOICES.targets[/** @type {keyof typeof CHOICES.targets} */ (settings.targets)],
     terrain: CHOICES.obstacles[/** @type {keyof typeof CHOICES.obstacles} */ (settings.obstacles)],
+    lockRelease,
     seed: (Math.random() * 2 ** 31) >>> 0,
   });
   mine = [...game.targets[me()]];
@@ -713,7 +716,8 @@ function onNetMessage(msg) {
     net.gameNo = msg.g;
     net.rematch = 'none';
     const { seed, width, height, tickRate, neutralSpawns, extraSpawnRate, maxTargets, terrain } = msg;
-    newGame(true, { seed, width, height, tickRate, neutralSpawns, extraSpawnRate, maxTargets, terrain });
+    const lockRelease = [1, 2].includes(msg.lockRelease) ? msg.lockRelease : 0;
+    newGame(true, { seed, width, height, tickRate, neutralSpawns, extraSpawnRate, maxTargets, terrain, lockRelease });
     attachLockstep();
   } else if (msg.k === 'rematch' && msg.g === net.gameNo && net.status === 'playing') {
     if (net.rematch === 'asked') { // both asked at once: that is agreement
@@ -766,7 +770,7 @@ function hostStart() {
   net.transport.send({
     k: 'start', g: net.gameNo, v: PROTOCOL,
     seed: p.seed, width: p.width, height: p.height, tickRate: p.tickRate, neutralSpawns: p.neutralSpawns,
-    extraSpawnRate: p.extraSpawnRate, maxTargets: p.maxTargets, terrain: p.terrain,
+    extraSpawnRate: p.extraSpawnRate, maxTargets: p.maxTargets, terrain: p.terrain, lockRelease: p.lockRelease,
   });
   attachLockstep();
 }
@@ -797,7 +801,7 @@ if (debug) {
     issueUrl: net?.status === 'desync' ? issueUrl() : null,
     phase, overlayBox: renderer.overlayBox(),
     tick: game.tick, hash: stateHash(game), status: net?.status, desync: net?.ls?.desyncAt ?? -1,
-    winner: game.winner, targets: game.targets.map((t) => [...t]), net: net?.transport.stats() ?? null,
+    winner: game.winner, targets: game.targets.map((t) => [...t]), net: net?.transport.stats() ?? null, lockRelease: game.params.lockRelease,
     overlay: (() => { const o = overlay(); return o ? { lines: o.lines, sub: o.sub } : null; })(),
     board: renderer.board,
   });

@@ -311,15 +311,29 @@ test('a garrison without fights grows to value + 3 and stays there, paying upkee
 
 // ---------------------------------------------------------------- raids
 
-test('a stack landing in a territory is raided when the turn ends, not during it', () => {
+test('the landing that finds a neutral is not raided that turn, but staying is', () => {
   const game = nboard();
   const n = place(game, at(game, 0, 7), { fleets: 4 });
   const { land, src } = route(game, n.cell, 2);
   game.stacks = [{ owner: 0, cell: src, fleets: 6, ready: 6, idle: 6, relic: -1 }];
   const ev = jump(game, src, land);
   assert.ok(Array.isArray(ev));
+  assert.ok(ev.some((e) => e.type === 'reveal'), 'the landing finds it');
   assert.ok(!ev.some((e) => e.type === 'raid' || (e.type === 'combat' && (e.attacker === -1 || e.defender === -1))), 'nothing during the turn');
   assert.equal(sim.stackAt(game, 0, land).fleets, 6, 'unharmed');
+  assert.ok(!endTurn(game).some((e) => e.type === 'raid'), 'no raid when the finding turn ends');
+  endTurn(game); // the rival's turn
+  const next = endTurn(game);
+  assert.deepEqual(next.find((e) => e.type === 'raid'), { type: 'raid', cell: n.cell, target: land, civ: 0, n: 3 }, 'raided if it stays');
+});
+
+test('landing in a territory already found is raided when the turn ends', () => {
+  const game = nboard();
+  const n = place(game, at(game, 0, 7), { fleets: 4, seen: 1 });
+  const { land, src } = route(game, n.cell, 2);
+  game.stacks = [{ owner: 0, cell: src, fleets: 6, ready: 6, idle: 6, relic: -1 }];
+  const ev = jump(game, src, land);
+  assert.ok(!ev.some((e) => e.type === 'reveal'), 'nothing new to find');
   assert.equal(n.fleets, 4);
   const end = endTurn(game);
   assert.deepEqual(end.find((e) => e.type === 'raid'), { type: 'raid', cell: n.cell, target: land, civ: 0, n: 3 });

@@ -551,8 +551,8 @@ export function createRenderer(canvas) {
     // neutral systems you've found: a faint territory outline, a grey ring, the garrison band
     for (const n of neutrals) {
       const range = game.params.neutralRange;
-      ctx.strokeStyle = 'rgba(154, 160, 180, 0.35)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(154, 160, 180, 0.7)';
+      ctx.lineWidth = 4;
       for (const i of within(g, n.cell, range)) {
         const c = cellCenter(g, i, SIZE);
         for (let d = 0; d < 6; d++) {

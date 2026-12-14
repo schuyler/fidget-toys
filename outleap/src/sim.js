@@ -140,6 +140,7 @@ export const NEUTRAL = -1;
  * @property {Relic[]} relics      the relics, in placement order; a relic's id is its index
  * @property {Stack[]} stacks
  * @property {Neutral[]} neutrals   neutral systems; a taken one is removed
+ * @property {Uint8Array} graced    hexes where a landing revealed a neutral this turn: the stack there isn't raided when the turn ends
  * @property {Civ[]} civs
  * @property {number} turn          half-turns played: civ turn+0 = first player
  * @property {number} current       civ whose turn it is
@@ -291,7 +292,7 @@ function emptyGame(params, grid, rng) {
     params, grid, rng,
     terrain: new Uint8Array(N), potential: new Uint8Array(N), beacon: new Uint8Array(N), dust: new Uint8Array(N),
     owner: new Int8Array(N).fill(-1), value: new Uint8Array(N),
-    founded: new Int32Array(N).fill(-1), grown: new Int32Array(N).fill(-1), built: new Uint8Array(N),
+    founded: new Int32Array(N).fill(-1), grown: new Int32Array(N).fill(-1), built: new Uint8Array(N), graced: new Uint8Array(N),
     relics: [], stacks: [], neutrals: [], civs: [civ(), civ()],
     turn: 0, current: 0, first: 0, winner: -1, winBy: '',
     epoch: 0, sightCache: [{ key: -1, map: new Uint8Array(N) }, { key: -1, map: new Uint8Array(N) }],
@@ -760,6 +761,7 @@ function arrive(game, c, cell, fleets, relic, chain, ev) {
   if (territory && !seenBy(territory, c)) {
     territory.seen |= 1 << c;
     game.civs[c].known[territory.cell] = 1;
+    game.graced[cell] = 1;
     ev.push({ type: 'reveal', civ: c, cell: territory.cell });
   }
   const reach = GALAXIES[game.params.galaxy].reveal;
@@ -1194,7 +1196,8 @@ export function endTurn(game) {
 /**
  * As a civ's turn ends, each neutral with enough fleets raids that civ's
  * weakest stack in its territory (nearer, then lower cell, on a tie),
- * sending all but one fleet. Survivors go home.
+ * sending all but one fleet. Survivors go home. The stack whose landing
+ * revealed a neutral this turn is spared, once.
  * @param {Game} game @param {GameEvent[]} ev
  */
 function raid(game, ev) {
@@ -1203,7 +1206,7 @@ function raid(game, ev) {
     if (n.fleets < game.params.raidMin) continue;
     const dist = (/** @type {Stack} */ s) => hexDist(g, s.cell, n.cell);
     const target = game.stacks
-      .filter((s) => s.owner === c && dist(s) <= game.params.neutralRange)
+      .filter((s) => s.owner === c && !game.graced[s.cell] && dist(s) <= game.params.neutralRange)
       .sort((a, b) => a.fleets - b.fleets || dist(a) - dist(b) || a.cell - b.cell)[0];
     if (!target) continue;
     const sent = n.fleets - 1;
@@ -1221,6 +1224,7 @@ function raid(game, ev) {
       removeStack(game, target);
     }
   }
+  game.graced.fill(0);
 }
 
 /**

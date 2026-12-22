@@ -39,7 +39,12 @@ export function createRenderer(canvas) {
   let dpr = 1, cw = 0, ch = 0;
   /** camera: world point at the screen centre, and zoom (screen px per world unit) */
   const cam = { x: 0, y: 0, z: 1 };
-  /** @type {{x: number, y: number, z: number, t0: number, dur: number, from: {x: number, y: number, z: number}} | null} */
+  /**
+   * The camera's glide. A `fit` runs to its end even if something is selected
+   * meanwhile: the reveal waits in `then`, and goes if the glide is replaced.
+   * @type {{x: number, y: number, z: number, t0: number, dur: number, from: {x: number, y: number, z: number},
+   *   fit?: boolean, then?: {cells: number[], bottom: number} | null} | null}
+   */
   let tween = null;
   /** @type {Game|null} */ let game = null;
   /** @type {HTMLCanvasElement|null} */ let nebula = null;
@@ -190,14 +195,8 @@ export function createRenderer(canvas) {
     dirty = true;
   }
 
-  // Visible map area: below the HUD, above the bottom bar (or a panel).
+  // Visible map area: below the HUD, above the bottom bar (or a panel: callers pass where it ends).
   const TOP = 44, BAR = 64;
-
-  /** Glide so a world point sits in the middle of the visible band. @param {number} wx @param {number} wy @param {number} z */
-  function glideTo(wx, wy, z) {
-    tween = { x: wx, y: wy - ((TOP + ch - BAR) / 2 - ch / 2) / z, z, t0: performance.now(), dur: 450, from: { ...cam } };
-    dirty = true;
-  }
 
   /** Bounding box of cells in world pixels, with a hex of margin. @param {number[]} cells */
   function worldBox(cells) {
@@ -210,20 +209,27 @@ export function createRenderer(canvas) {
     return { x0, y0, x1, y1 };
   }
 
-  /** Glide (and zoom, within [minZoom, 1.2]) so all these cells are in view. @param {number[]} cells */
-  function fit(cells) {
+  /**
+   * Glide (and zoom, within [minZoom, 1.2]) so all these cells are in view.
+   * @param {number[]} cells @param {number} bottom screen y the area ends at
+   */
+  function fit(cells, bottom) {
     if (!game || !cells.length) return;
     const b = worldBox(cells);
-    const z = Math.max(minZoom(), Math.min(1.2, (cw - 24) / (b.x1 - b.x0), (ch - TOP - BAR) / (b.y1 - b.y0)));
-    glideTo((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, z);
+    const z = Math.max(minZoom(), Math.min(1.2, (cw - 24) / (b.x1 - b.x0), (bottom - TOP) / (b.y1 - b.y0)));
+    const y = (b.y0 + b.y1) / 2 - ((TOP + bottom) / 2 - ch / 2) / z; // the middle of the area, not of the screen
+    tween = { x: (b.x0 + b.x1) / 2, y, z, t0: performance.now(), dur: 450, from: { ...cam }, fit: true };
+    dirty = true;
   }
 
   /**
    * Pan the least needed to bring these cells into the visible area (no zoom
-   * change); if they can't all fit, centre on the first.
+   * change); if they can't all fit, center on the first. During a fit, waits
+   * for it to finish; no cells calls off a waiting one.
    * @param {number[]} cells @param {number} bottom screen y the area ends at
    */
   function reveal(cells, bottom) {
+    if (tween?.fit) { tween.then = cells.length ? { cells, bottom } : null; return; }
     if (!game || !cells.length) return;
     const b = worldBox(cells);
     const l = (b.x0 - cam.x) * cam.z + cw / 2, r = (b.x1 - cam.x) * cam.z + cw / 2;
@@ -334,7 +340,11 @@ export function createRenderer(canvas) {
       cam.x = tween.from.x + (tween.x - tween.from.x) * e;
       cam.y = tween.from.y + (tween.y - tween.from.y) * e;
       cam.z = tween.from.z + (tween.z - tween.from.z) * e;
-      if (t >= 1) tween = null;
+      if (t >= 1) {
+        const then = tween.then;
+        tween = null;
+        if (then) reveal(then.cells, then.bottom);
+      }
       dirty = true;
     }
     anims = anims.filter((a) => now < a.t0 + a.dur);

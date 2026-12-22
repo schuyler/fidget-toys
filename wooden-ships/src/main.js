@@ -592,13 +592,16 @@ function overlay() {
     return {
       lines,
       color: w === DRAW ? COLORS.text : COLORS.players[w],
-      sub: `${why}${Math.round(game.ending / game.params.tickRate)}s · ${next}`,
+      sub: `${why}${gameLength(Math.round(game.ending / game.params.tickRate))} · ${next}`,
       score: net ? [...net.score] : undefined,
       stats: statRows(),
     };
   }
   return null;
 }
+
+/** A game's length in whole seconds, as 45s or 2m 05s. @param {number} secs */
+const gameLength = (secs) => (secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, '0')}s`);
 
 function statRows() {
   const st = game.stats;

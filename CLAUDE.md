@@ -38,7 +38,11 @@ errors) and `multiplayer/tools/e2e-relay.cjs` (a game through a relay). The
 last two also need a relay: `node multiplayer/server.js`. Wooden Ships has
 `wooden-ships/tools/e2e-local.cjs` (a CPU game, steering, fire buttons) and
 `wooden-ships/tools/e2e-two-tab.cjs` (online between two tabs; with
-`RELAY=ws://127.0.0.1:8788`, through a relay).
+`RELAY=ws://127.0.0.1:8788`, through a relay), and `wooden-ships/tools/e2e-replay.cjs`
+(the end screen's replay, offline and online; it starts its own relay). The replays in
+Dot Swarm and Wooden Ships share `shared/replay.js` (playing and seeking) and
+`shared/replay-bar.js` with its CSS (the controls), so run both games' `e2e-replay.cjs`
+after changing those.
 `wooden-ships/tools/e2e-desync.cjs` and `dot-swarm/tools/e2e-desync.cjs` force a desync between two tabs and check both end on OUT OF SYNC; `outleap/tools/e2e-desync.cjs` does the same for a bad move from either side (Out of step).
 `wooden-ships/tools/sound-sampler.cjs <dir> [scene ...]` renders the
 synthesized sound (`src/audio.js`) offline to WAV and MP3 through the real
@@ -89,7 +93,9 @@ is floats, so it may only use `+ − × ÷`, `sqrt`, `abs`, `min`, `max` and
 `Math.round` on them. No `Math.sin`, `atan2`, `hypot` or `**`: use `isin`,
 `icos` and `angleOf`, which work on integer headings (65,536 to a turn).
 The CPU (`ai.js`) follows the same rule and acts only through
-`applyInput`. A rule change means updating `sim.js`, `test/sim.test.js`,
+`applyInput`. A replay (`src/replay.js`) is a copy of the game as the match
+began plus its input log, so in `main.js` every offline input goes through
+`recordInput`, and new mutable state in the game must be copied in `cloneGame`. A rule change means updating `sim.js`, `test/sim.test.js`,
 `RULES.md` and the How to play card in `index.html` together, then running
 the headless tool. Settings the player sees are the six presets in
 `main.js` (`CHOICES`; steering is the wheel); tuning parameters are `DEFAULTS` and `SHIP_TYPES` in
@@ -111,7 +117,7 @@ the headless tool. Settings the player sees are the six presets in
 - `// @ts-check` files: `sim.js`, `hex.js`, `rng.js`, `ai.js`, `lockstep.js`,
   `net.js`, `replay.js`, and `multiplayer/room.js`, `relay.js`, `dice.js`, `lobby.js`, `netpanel.js`,
   `lockstep.js`, `broadcast.js`, `session.js`, `turns.js`; `synth/core.js`, `synth/page.js`, `synth/params.js` and `synth/patch.js` (the shared Web Audio
-  building blocks and page wrapper that `audio.js` in Dot Swarm and Wooden Ships is built on); in Wooden Ships, `sim.js`, `ai.js`, `rng.js` and `net.js`; in `outleap/`,
+  building blocks and page wrapper that `audio.js` in Dot Swarm and Wooden Ships is built on); in Wooden Ships, `sim.js`, `ai.js`, `rng.js`, `net.js` and `replay.js`; `shared/replay.js` and `replay-bar.js`; in `outleap/`,
   `sim.js`, `hex.js`, `rng.js`, `ai.js`, `net.js`, `knows.js` and `names.js` (Star Troopers has its own list
   below). Keep them type-clean.
 - Outleap is a relic hunt (seven relics hidden around the galaxy,

@@ -217,6 +217,12 @@ export async function loadAssets(base) {
 
 /** Metres of sea across the screen's short side: about 11 ship lengths, so a ship is ~35 px on a phone. */
 export const VIEW_SHORT = 450;
+/**
+ * A replay's map: the most metres of sea across the screen's short side, so
+ * the ships stay big enough to read; the sea left round the tracks; and the
+ * room for the crew meters above it, in pixels.
+ */
+const MAP_SHORT = 1100, MAP_MARGIN = 50, MAP_TOP = 48;
 /** Forward speeds (m/s) at which the bow wave starts, and reaches full size. */
 const BOW_WAVE_MIN = 0.8, BOW_WAVE_FULL = 7.2;
 /** After a wind shift: real seconds the sails flog, and the cat's paw takes to cross the view. */
@@ -262,6 +268,8 @@ const AIM_FADE = 0.1;
 /** Tiles per side of a pre-drawn chunk of islands, and how many chunks to keep. */
 const CHUNK = 16;
 const MAX_CHUNKS = 40;
+/** The same for a map, which shows many more, each much smaller. */
+const MAP_CHUNKS = 160;
 
 /** Safe-area insets, read from the #safe-probe element (JS can't read env()). */
 function safeInsets() {
@@ -276,6 +284,10 @@ function safeInsets() {
  * @typedef {{ x: number, y: number, vx: number, vy: number, life: number, max: number,
  *   kind: 'smoke'|'ring'|'dust'|'flash'|'boom'|'wood'|'foam', size: number, rot: number, spin: number, sprite?: string }} Fx
  * @typedef {{ x: number, y: number, r: number, battery: number, reload: number, firing: boolean, pressed: boolean, label: string }} FireButton
+ * @typedef {{ box: { x: number, y: number, w: number, h: number }, strip: number }} MapView
+ *   box: the sea to show, by its middle and size in metres. strip: pixels kept free along the bottom for the controls.
+ * @typedef {{ tracks: import('./replay.js').Tracks, at: number, speed: number }} ReplayView
+ *   at: ticks since the match began. speed: how much faster than play it runs, for the smoke and wakes.
  */
 
 /**
@@ -337,7 +349,10 @@ export function createRenderer(canvas, assets) {
    * (?up=1, an experiment) keeps your ship bow-up on screen and turns the
    * sea round her instead, unless Reduce Motion is on.
    */
-  let view = { flip: false, local: 0, up: false };
+  /** @type {{ flip: boolean, local: number, up: boolean, map: MapView|null }} map: a replay's fixed view of the whole fight (see fitMap) */
+  let view = { flip: false, local: 0, up: false, map: null };
+  /** Where a map goes on the screen, in pixels: its middle and its size. */
+  let mapArea = { cx: 0, cy: 0, w: 0, h: 0 };
   /** Ship-up view this frame: asked for, and Reduce Motion is off. */
   const upNow = () => view.up && !still;
   /**
@@ -353,10 +368,10 @@ export function createRenderer(canvas, assets) {
   /** the wheel's drawn turn (radians), easing back to centre after it's let go */
   let wheelShown = 0;
 
-  /** @param {{ flip: boolean, local: number, up?: boolean }} v */
+  /** A map takes effect at the next layout(). @param {{ flip: boolean, local: number, up?: boolean, map?: MapView|null }} v */
   function setView(v) {
     const before = shadowWorld();
-    view = { up: false, ...v };
+    view = { up: false, map: null, ...v };
     const after = shadowWorld();
     if (before.x !== after.x || before.y !== after.y) chunks.clear(); // their shadows are baked for the old way round
     camReady = false;
@@ -583,10 +598,9 @@ export function createRenderer(canvas, assets) {
     ctx.drawImage(c, x - px, y - py, w + 2 * px, h + 2 * py);
   }
 
-  /** @param {Game} g */
-  function setGame(g) {
+  /** @param {Game} g @param {boolean} [sameSea]  the same sea at another moment (a replay's seek): keep what's drawn of it */
+  function setGame(g, sameSea = false) {
     game = g;
-    grass = grassMap(g);
     fx = [];
     streaks = [];
     flog = 0;
@@ -594,8 +608,10 @@ export function createRenderer(canvas, assets) {
     wheelShown = 0;
     slackShown = new WeakMap();
     camReady = false;
-    chunks.clear();
     snapshot();
+    if (sameSea) return;
+    grass = grassMap(g);
+    chunks.clear();
     layout();
   }
 
@@ -615,10 +631,23 @@ export function createRenderer(canvas, assets) {
     canvas.style.height = ch + 'px';
     safe = safeInsets();
     if (!game) return;
-    scale = Math.min(cw, ch) / VIEW_SHORT;
+    scale = view.map ? fitMap(view.map) : Math.min(cw, ch) / VIEW_SHORT;
     camReady = false;
     chunks.clear(); // drawn for the old scale
     if (pieceFx.size && !pieceFx.keys().next().value?.endsWith(`|${scale * dpr}`)) pieceFx.clear(); // made for another scale
+  }
+
+  /**
+   * Fit a replay's map between the crew meters and its controls: all of its
+   * box if that leaves the ships big enough, and never closer than in play.
+   * @param {MapView} map @returns {number} the scale
+   */
+  function fitMap({ box, strip }) {
+    const x0 = safe.left, x1 = cw - safe.right, y0 = safe.top + MAP_TOP, y1 = ch - safe.bottom - strip;
+    mapArea = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
+    const fit = Math.min(mapArea.w / (box.w + 2 * MAP_MARGIN), mapArea.h / (box.h + 2 * MAP_MARGIN));
+    const short = Math.min(cw, ch);
+    return Math.max(short / MAP_SHORT, Math.min(short / VIEW_SHORT, fit));
   }
 
   /**
@@ -634,9 +663,11 @@ export function createRenderer(canvas, assets) {
     c = buildChunk(ci, cj);
     builtThisFrame++;
     chunks.set(key, c);
-    while (chunks.size > MAX_CHUNKS) chunks.delete(/** @type {number} */ (chunks.keys().next().value));
+    while (chunks.size > maxChunks()) chunks.delete(/** @type {number} */ (chunks.keys().next().value));
     return c;
   }
+
+  const maxChunks = () => (view.map ? MAP_CHUNKS : MAX_CHUNKS);
 
   /** chunks built during the frame being drawn */
   let builtThisFrame = 0;
@@ -652,7 +683,7 @@ export function createRenderer(canvas, assets) {
     const g = game, cm = CHUNK * g.params.tile;
     // Keep what's cached under about 160 MB (a chunk is ~1.5 MB on a phone, far more on a big screen).
     const side = cm * scale * dpr;
-    if (chunks.size >= Math.min(MAX_CHUNKS, Math.floor(160e6 / (side * side * 4)))) return;
+    if (chunks.size >= Math.min(maxChunks(), Math.floor(160e6 / (side * side * 4)))) return;
     const nci = Math.ceil(g.W / CHUNK), ncj = Math.ceil(g.H / CHUNK);
     const wrapM = (/** @type {number} */ v, /** @type {number} */ n) => ((v % n) + n) % n;
     let best = null, bestD = Infinity;
@@ -1038,6 +1069,7 @@ export function createRenderer(canvas, assets) {
     const vw = cw / scale, vh = ch / scale;
     if (upNow()) { shipUpCamera(me, dt); return; }
     turn = view.flip ? Math.PI : 0;
+    if (view.map) { mapCamera(view.map, poses, dt); return; }
     let tx = me.x, ty = me.y;
     const foeIdx = g.ships.findIndex((s) => s.side !== ship.side);
     if (foeIdx >= 0) {
@@ -1054,6 +1086,12 @@ export function createRenderer(canvas, assets) {
     const below = Math.max(0.1, Math.min(0.3, (controlsTop() - 50) / ch - 0.5));
     if (view.flip) ty = Math.max(me.y - vh * 0.3, Math.min(me.y + vh * below, ty));
     else ty = Math.max(me.y - vh * below, Math.min(me.y + vh * 0.3, ty));
+    glideTo(tx, ty, dt);
+  }
+
+  /** Ease the camera toward a point, the short way round the sea. @param {number} tx @param {number} ty @param {number} dt */
+  function glideTo(tx, ty, dt) {
+    const g = /** @type {Game} */ (game);
     if (!camReady) { camX = tx; camY = ty; camReady = true; }
     const k = 1 - Math.exp(-dt * 2.5);
     camX += wrapDelta(tx - camX, g.seaW) * k;
@@ -1062,6 +1100,21 @@ export function createRenderer(canvas, assets) {
     camY -= Math.floor(camY / g.seaH) * g.seaH;
     ox = cw / 2 - camX * scale;
     oy = ch / 2 - camY * scale;
+  }
+
+  /**
+   * A replay's map: still, on the middle of the fight. A fight too long to
+   * fit one way is followed that way, by the point between the ships.
+   * @param {MapView} map @param {{x: number, y: number}[]} poses @param {number} dt
+   */
+  function mapCamera({ box }, poses, dt) {
+    const g = /** @type {Game} */ (game);
+    const [a, b] = poses;
+    const x = box.w * scale <= mapArea.w ? box.x : a.x + wrapDelta(b.x - a.x, g.seaW) / 2;
+    const y = box.h * scale <= mapArea.h ? box.y : a.y + wrapDelta(b.y - a.y, g.seaH) / 2;
+    // The camera is the screen's middle, and the map's area isn't quite.
+    const way = view.flip ? -1 : 1;
+    glideTo(x - (way * (mapArea.cx - cw / 2)) / scale, y - (way * (mapArea.cy - ch / 2)) / scale, dt);
   }
 
   /**
@@ -1147,7 +1200,7 @@ export function createRenderer(canvas, assets) {
         const a = Math.random() * Math.PI * 2, v = 4 + Math.random() * 8;
         fx.push({ x: h.x, y: h.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.9, max: 0.9, kind: 'wood', size: 3, rot: a, spin: (Math.random() - 0.5) * 12, sprite: `wood (${1 + Math.floor(Math.random() * 4)})` });
       }
-      if (h.ship === view.local) shake = Math.min(1, shake + 0.25);
+      if (h.ship === view.local && !view.map) shake = Math.min(1, shake + 0.25);
     }
     // Striking a rock: broken water, and splinters for each crew lost.
     for (const r of ev.rocks) {
@@ -1157,7 +1210,7 @@ export function createRenderer(canvas, assets) {
         const a = Math.random() * Math.PI * 2, v = 3 + Math.random() * 6;
         fx.push({ x: r.x, y: r.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.9, max: 0.9, kind: 'wood', size: 3, rot: a, spin: (Math.random() - 0.5) * 12, sprite: `wood (${1 + Math.floor(Math.random() * 4)})` });
       }
-      if (r.crew && r.ship === view.local) shake = Math.min(1, shake + 0.15 + 0.05 * r.crew);
+      if (r.crew && r.ship === view.local && !view.map) shake = Math.min(1, shake + 0.15 + 0.05 * r.crew);
     }
     for (const s of ev.splashes) {
       if (s.wreck) {
@@ -1183,7 +1236,7 @@ export function createRenderer(canvas, assets) {
   /**
    * @param {number} alpha 0–1 between the previous tick and this one
    * @param {number} dt real seconds since the last frame
-   * @param {{ you: number, buttons: FireButton[], wheel: {turn: number, held: boolean}|null, overlay: Overlay|null, timeScale: number, arc?: boolean }} ui (arc: the dashed arc while charging, default on)
+   * @param {{ you: number, buttons: FireButton[], wheel: {turn: number, held: boolean}|null, overlay: Overlay|null, timeScale: number, arc?: boolean, replay?: ReplayView }} ui (arc: the dashed arc while charging, default on)
    */
   function draw(alpha, dt, ui) {
     if (!game) return;
@@ -1218,15 +1271,18 @@ export function createRenderer(canvas, assets) {
     drawStreaks(dt, ui.timeScale);
     drawPaw(dt);
     flog = Math.max(0, flog - dt);
-    drawFx(dt, ui.timeScale, ['foam', 'ring']);
+    const fxDt = dt * (ui.replay?.speed ?? 1);
+    if (ui.replay) drawTracks(ui.replay, poses);
+    drawFx(fxDt, ui.timeScale, ['foam', 'ring']);
     const me = g.ships[ui.you];
     g.ships.forEach((s, i) => drawShip(s, poses[i]));
-    drawAim(me, alpha, ui.arc !== false);
+    if (!ui.replay) drawAim(me, alpha, ui.arc !== false);
     drawBalls(alpha);
-    drawFx(dt, ui.timeScale, ['smoke', 'dust', 'flash', 'boom', 'wood']);
+    drawFx(fxDt, ui.timeScale, ['smoke', 'dust', 'flash', 'boom', 'wood']);
     ctx.restore();
 
-    drawEnemyArrow(poses, ui.you);
+    if (ui.replay) arrow = null;
+    else drawEnemyArrow(poses, ui.you);
     drawCompass();
     drawCrew(ui.you);
     drawClock();
@@ -1234,6 +1290,30 @@ export function createRenderer(canvas, assets) {
     for (const b of ui.buttons) drawButton(b, me);
     overlayEnd = null;
     if (ui.overlay) drawOverlay(ui.overlay);
+  }
+
+  /** Each ship's track so far, in her colour. @param {ReplayView} replay @param {{x: number, y: number}[]} poses */
+  function drawTracks({ tracks, at }, poses) {
+    const g = /** @type {Game} */ (game);
+    const last = Math.floor(at / tracks.every);
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    tracks.ships.forEach(({ xs, ys }, i) => {
+      // The track runs on past the sea's edge, so it's placed whole, by its latest point.
+      const px = sx(xs[last]) - xs[last] * scale, py = sy(ys[last]) - ys[last] * scale;
+      ctx.beginPath();
+      for (let k = 0; k <= last; k++) ctx.lineTo(px + xs[k] * scale, py + ys[k] * scale);
+      const to = poses[i];
+      ctx.lineTo(px + (xs[last] + wrapDelta(to.x - xs[last], g.seaW)) * scale, py + (ys[last] + wrapDelta(to.y - ys[last], g.seaH)) * scale);
+      ctx.strokeStyle = 'rgba(13,16,32,0.35)';
+      ctx.lineWidth = 4.5;
+      ctx.stroke();
+      ctx.strokeStyle = COLORS.players[g.ships[i].side];
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    });
+    ctx.restore();
   }
 
   /** Metres past a rock's edge that its broken water and foam reach (the rocks in chunk()). */
@@ -2136,7 +2216,7 @@ export function createRenderer(canvas, assets) {
     aim() { return [...aimShown]; },
     /** The sea on screen, in metres, and the enemy arrow if one is showing (for tests). */
     view() {
-      return { x: -ox / scale, y: -oy / scale, w: cw / scale, h: ch / scale, flip: view.flip, up: upNow(), turn, arrow, clock };
+      return { x: -ox / scale, y: -oy / scale, w: cw / scale, h: ch / scale, flip: view.flip, up: upNow(), turn, arrow, clock, map: view.map ? { ...mapArea } : null };
     },
   };
 }

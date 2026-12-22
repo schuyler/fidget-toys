@@ -11,6 +11,7 @@ Play it at <https://toys.axolotl.club/wooden-ships/>, or serve the repo (`python
 - Waves roll downwind across the sea. Point your bow too close to where they're coming from and you stop: that's the no-go zone, 45° either side of the wind.
 - The sea is bigger than the screen and the view follows you. An arrow on the edge points at the enemy when she's out of sight.
 - Play online / Join with code works as in Dot Swarm: the host sails blue and picks the settings, the guest sails red. After each fight both tap for the next match on the same sea; the loser comes in fresh, the winner keeps her damage, wrecks stay, and the end screen keeps score.
+- Watch replay on the end screen sails the whole fight again at four times the speed, seen from above on a map that keeps still, with each ship's track drawn behind her. The strip along the bottom is each side's share of the crew left; tap or drag it to go to any moment. A fight that ranged too far to fit is followed instead. Replays aren't saved: the next match replaces the last.
 - Keyboard: → turns clockwise (to starboard) and ← anticlockwise, whichever way she's heading; Z and X fire.
 
 ## How it's built
@@ -20,7 +21,9 @@ Plain ES modules, no build step, same layout as Dot Swarm.
 - `src/sim.js` is the whole game: deterministic, seeded, fixed 30 ticks a second. State is floats, but only `+ − × ÷` and `sqrt` touch it; headings are integers and sines come from a table built with `+` and `×`. That's what lets network play run lockstep: both devices compute the same game from the same inputs.
 - `src/ai.js` is the CPU. It plays through the same inputs you do: rudder and two fire buttons.
 - `src/net.js` is the network glue: `PROTOCOL`, the input delay, and the adapter for the shared lockstep in `multiplayer/lockstep.js`.
+- `src/replay.js` records a match (a copy of the game as it began, and everyone's inputs) and runs it again. The playing, pausing and seeking, and the controls, are shared with Dot Swarm in `shared/replay.js` and `shared/replay-bar.js`.
 - `src/render.js`, `src/main.js`, `src/audio.js` are presentation: canvas, input, Web Audio. `main.js` also holds the online session (lobby, handshake, matches on the same sea), copied from Dot Swarm's. The next match itself is `nextRound` in `sim.js`, which both devices run on the same finished game.
+- `test/replay.test.js` checks a replay is the match that was played, tick by tick, and `tools/e2e-replay.cjs` drives it in a browser, online too (it starts its own relay).
 - `test/sim.test.js` covers the sailing model (no-go zone, keel, rudder), gunnery (raking, reloads), striking, the island and rock generators, rock strikes, matches on the same sea and determinism. `npm test` runs it with the rest of the repo's tests.
 - `tools/headless.js` runs CPU-vs-CPU games for tuning: `node wooden-ships/tools/headless.js 40 islands=many wind=gusty`.
 - `tools/e2e-local.cjs` drives a real browser (Playwright) through a game. It needs the repo served on port 8765.

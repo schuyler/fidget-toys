@@ -8,6 +8,7 @@
   <title>Dot Swarm</title>
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="../shared/replay-bar.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -20,19 +21,7 @@
     <button id="over-settings" class="pill">Settings</button>
   </div>
 
-  <div id="replay" hidden>
-    <button id="replay-play" aria-label="Pause">
-      <svg class="pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
-      <svg class="play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>
-    </button>
-    <div id="replay-timeline" class="timeline">
-      <canvas id="replay-graph" aria-hidden="true"></canvas>
-      <input id="replay-at" type="range" min="0" step="1" aria-label="Time">
-    </div>
-    <button id="replay-close" aria-label="Close replay">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
-    </button>
-  </div>
+  <div id="replay" hidden></div>
 
   <div id="toast" aria-live="polite"></div>
 

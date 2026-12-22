@@ -1,10 +1,13 @@
 // Wires the simulation, renderer, input, CPU and sound together.
 
-import { createGame, nextRound, applyInput, step, stateHash, isin, deg, angleOf, angleDiff, TURN, wrapDelta, terrainAt, windAt, forwardSpeed, KTS, LAND, PORT, STARBOARD, BLUE, RED, DRAW, DEFAULTS } from './sim.js';
+import { createGame, nextRound, step, stateHash, isin, deg, angleOf, angleDiff, TURN, wrapDelta, terrainAt, windAt, forwardSpeed, KTS, LAND, PORT, STARBOARD, BLUE, RED, DRAW, DEFAULTS } from './sim.js';
 import { createAI } from './ai.js';
 import { createRenderer, loadAssets, COLORS } from './render.js';
 import { createAudio } from './audio.js';
 import { createLockstep, PROTOCOL, DELAY } from './net.js';
+import { createRecording, recordInput, recordTick, createPlayer, tracks } from './replay.js';
+import { createPlayback } from '../../shared/replay.js';
+import { createReplayBar } from '../../shared/replay-bar.js';
 import { broadcastTransport } from '../../multiplayer/broadcast.js';
 import { relayTransport, DEFAULT_RELAY, SEAT_TAKEN } from '../../multiplayer/relay.js';
 import { createLobby, hostCode, cleanCode, rememberRoom } from '../../multiplayer/lobby.js';
@@ -77,13 +80,21 @@ let game;
 let ai = null;
 /** @type {ReturnType<typeof createRenderer>} */
 let renderer;
-let phase = 'menu'; // 'menu' | 'countdown' | 'play' | 'over'
+let phase = 'menu'; // 'menu' | 'countdown' | 'play' | 'over' | 'replay'
 let countdown = 0;
 let lastCount = 0;
 let paused = false;
 let acc = 0;
 let overAt = 0;
 let gameSerial = 0;
+/** This match so far, for its replay. @type {import('./replay.js').Recording} */
+let recording;
+/**
+ * The replay being watched, from the end screen and back to it (phase
+ * 'replay'). It has a game of its own; `game` stays the match that was played.
+ * @type {null | { player: ReturnType<typeof createPlayer>, playback: ReturnType<typeof createPlayback>, tracks: import('./replay.js').Tracks }}
+ */
+let replay = null;
 /** Your starboard side faces screen left (your ship is heading down the screen, which for an online guest, whose view is turned round, is north). */
 let leftIsStarboard = false;
 
@@ -150,15 +161,22 @@ function nextMatch() {
   attachLockstep(net.delay);
 }
 
+/** How the renderer looks at the sea in play. */
+const playView = () => ({ flip: !!net && net.local === RED, local: you(), up: upFlag });
+
 /** Point everything at `game` and clear the last game's input. @param {boolean} start */
 function resetPlay(start) {
   matchStart = game.tick;
+  recording = createRecording(game);
+  replay = null;
+  replayBar.close();
+  $('replay-note').textContent = '';
   hashAt.clear();
   if (net) {
     net.ls = null; // the old game's lockstep is done; attachLockstep() makes the next
     net.ready = [false, false];
   }
-  renderer.setView({ flip: !!net && net.local === RED, local: you(), up: upFlag });
+  renderer.setView(playView());
   renderer.setGame(game);
   gameSerial++;
   acc = 0;
@@ -223,7 +241,7 @@ const actionsOn = () => phase === 'play' && !paused && (!net || !!net.ls);
  */
 function issue(input) {
   if (net) net.ls?.queue(input);
-  else applyInput(game, you(), input);
+  else recordInput(recording, game, you(), input);
 }
 
 /** Whether this game has charged shots (the Ranged shots setting): read from the game, so an online guest follows the host. */
@@ -299,6 +317,7 @@ function buttonAt(e) {
 
 canvas.addEventListener('pointerdown', (e) => {
   audio.unlock();
+  if (replay) { replay.playback.toggle(); return; }
   if (paused) { resume(); return; }
   if (phase === 'over') {
     if (performance.now() - overAt > 900) again();
@@ -345,7 +364,7 @@ const KEYMAP = /** @type {Record<string, string>} */ ({
 /** Fire keys → screen button: Z or Q fires the left one, X or E the right. With charged shots, hold to fire farther. */
 const FIRE_KEYS = /** @type {Record<string, number>} */ ({ z: 0, Z: 0, q: 0, Q: 0, x: 1, X: 1, e: 1, E: 1 });
 window.addEventListener('keydown', (e) => {
-  if (document.querySelector('dialog[open]')) return;
+  if (replay || document.querySelector('dialog[open]')) return; // a replay's timeline takes the arrow keys
   const k = KEYMAP[e.key];
   if (k) {
     keys.add(k);
@@ -354,7 +373,8 @@ window.addEventListener('keydown', (e) => {
     if (!e.repeat) aim(e.key.toLowerCase(), FIRE_KEYS[e.key]);
   }
   else if (e.key === ' ' && phase === 'over') {
-    // Space would also press whatever button has focus (☰ keeps it after the pause menu closes).
+    if (document.activeElement?.closest('#over-buttons')) return; // Space presses the button
+    // Space would also press ☰ if it has focus (it keeps it after the pause menu closes).
     e.preventDefault();
     if (performance.now() - overAt > 900) again();
   }
@@ -373,6 +393,11 @@ function frame(/** @type {number} */ now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   const tickMs = 1000 / game.params.tickRate;
+  if (replay) {
+    replayFrame(now, dt, tickMs);
+    requestAnimationFrame(frame);
+    return;
+  }
   if (phase === 'countdown' && !paused) {
     countdown -= dt;
     const c = Math.ceil(countdown);
@@ -418,7 +443,7 @@ function frame(/** @type {number} */ now) {
     arc: showArc && charging(),
   });
   perf?.end(phase);
-  placeOverSettings(now);
+  placeOverButtons(now);
   requestAnimationFrame(frame);
 }
 
@@ -441,27 +466,27 @@ function nearestLand(/** @type {{x: number, y: number}} */ me) {
   return Infinity;
 }
 
-/** The sound bed's state this frame. @param {number} now */
-function bedState(now) {
-  const me = game.ships[you()];
+/** The sound bed's state this frame, on board your ship. @param {number} now @param {import('./sim.js').Game} [g] the replay's game, in a replay */
+function bedState(now, g = game) {
+  const me = g.ships[you()];
   if (now - shoreAt > 250) { shore = nearestLand(me); shoreAt = now; }
   // the sail luffs as the apparent wind comes within ~45° of the bow (where
   // it stops driving), shakes in a wind shadow, and flogs once she's struck
-  const w = windAt(game, me.x, me.y);
+  const w = windAt(g, me.x, me.y);
   const ax = w.x - me.vx, ay = w.y - me.vy;
   const off = (Math.abs(angleDiff(me.heading, angleOf(-ax, -ay))) * 360) / TURN; // 0 head to wind … 180 dead aft
   let luff = Math.max(0, Math.min(1, (50 - off) / 20));
   if (me.shadowed) luff = Math.max(luff, 0.35);
   if (me.struck) luff = 0.6;
-  const level = paused || phase === 'menu' ? 0 : phase === 'over' ? 0.6 : 1;
-  return { wind: game.wind.speed, speed: Math.max(0, forwardSpeed(me) / KTS), luff, shore, level };
+  const level = paused || phase === 'menu' ? 0 : phase === 'over' || phase === 'replay' ? 0.6 : 1;
+  return { wind: g.wind.speed, speed: Math.max(0, forwardSpeed(me) / KTS), luff, shore, level };
 }
 
-/** A gun firing, heard from your ship: late and far off if it's the other's. @param {{ship: number, x: number, y: number}} f */
-function gunSound(f) {
+/** A gun firing, heard from your ship: late and far off if it's the other's. @param {{ship: number, x: number, y: number}} f @param {import('./sim.js').Game} [g] the replay's game, in a replay */
+function gunSound(f, g = game) {
   if (f.ship === you()) { audio.gun(0, 0); return; }
-  const me = game.ships[you()];
-  const dx = wrapDelta(f.x - me.x, game.seaW), dy = wrapDelta(f.y - me.y, game.seaH);
+  const me = g.ships[you()];
+  const dx = wrapDelta(f.x - me.x, g.seaW), dy = wrapDelta(f.y - me.y, g.seaH);
   const d = Math.sqrt(dx * dx + dy * dy);
   const t = renderer.view().turn;
   const sx = Math.cos(t) * dx - Math.sin(t) * dy; // left or right on your screen
@@ -491,8 +516,9 @@ function tick() {
     Object.assign(game, c.game ?? {});
     for (const [id, f] of Object.entries(c.ships ?? {})) Object.assign(game.ships[Number(id)], f);
   }
-  if (ai) for (const input of ai.think(game)) applyInput(game, ai.ship, input);
+  if (ai) for (const input of ai.think(game)) recordInput(recording, game, ai.ship, input);
   const ev = net && net.ls ? net.ls.advance() : step(game);
+  recordTick(recording, game);
   renderer.onTick(ev);
   for (const f of ev.fired) gunSound(f);
   if (ev.shift) audio.shift();
@@ -568,7 +594,7 @@ function overlay() {
     if (net.status === 'version') return { lines: ['UPDATE NEEDED'], sub: 'the two devices are running different versions · reload both' };
     if (net.status === 'desync') return { lines: ['OUT OF SYNC'], sub: `the two devices disagree at tick ${net.ls?.desyncAt} · tap to report it on GitHub · ☰ to leave` };
     const err = NET_ERRORS[net.status];
-    if (err) return { lines: err, sub: 'tap for the menu' };
+    if (err && game.winner < 0) return { lines: err, sub: 'tap for the menu' };
     if (net.status === 'lobby') {
       return net.role === 'host'
         ? { lines: [net.room], sub: 'waiting for the other player to join…' }
@@ -588,6 +614,8 @@ function overlay() {
     const lines = w === DRAW ? ['DRAW!'] : w === game.ships[you()].side ? ['VICTORY!'] : ['DEFEAT!'];
     const them = net ? sideName(1 - net.local) : '';
     const next = !net ? 'tap to sail again'
+      : net.status === 'left' ? `${them} has left · tap for the menu`
+      : net.status === 'lost' ? 'connection lost · tap for the menu'
       : net.ready[net.local] ? `waiting for ${them} to tap`
       : net.ready[1 - net.local] ? `${them} is ready · tap to sail again` : 'tap to sail again';
     const a = game.params.drawAfter;
@@ -621,23 +649,105 @@ function statRows() {
 }
 
 /**
- * The end screen's Settings button: against the CPU only (online, the host's
- * settings rule), and not until a tap would count, so a last shot can't land
- * on it. It goes under the stats, or beside them if that would put it on the
- * wheel and fire buttons (a phone on its side).
+ * The end screen's buttons: Watch replay, and against the CPU Settings
+ * (online, the host's settings rule). They wait until a tap would count, so a
+ * last shot can't land on them. They go under the stats, or beside them if
+ * that would put them on the wheel and fire buttons (a phone on its side).
+ * On a screen too small for either they go under, over the wheel.
  * @param {number} now
  */
-function placeOverSettings(now) {
-  const btn = $('over-settings');
+function placeOverButtons(now) {
+  const row = $('over-buttons');
   const box = renderer.overlayBox();
-  const show = !net && phase === 'over' && !paused && now - overAt > 900 && box !== null;
-  if (btn.hidden !== !show) btn.hidden = !show;
+  const show = phase === 'over' && !paused && now - overAt > 900 && box !== null && game.winner >= 0 && net?.status !== 'desync';
+  if (row.hidden !== !show) row.hidden = !show;
   if (!box || !show) return;
-  const h = btn.offsetHeight;
-  const under = box.bottom + 16 + h <= renderer.controlsTop() - 8;
-  btn.classList.toggle('beside', !under);
-  btn.style.top = `${Math.round(under ? box.bottom + 16 : (box.top + box.bottom - h) / 2)}px`;
-  btn.style.left = under ? '' : `${Math.round(box.right + 32)}px`;
+  $('over-settings').hidden = !!net;
+  row.classList.remove('beside');
+  const lowest = renderer.controlsTop() - 8;
+  if (box.bottom + 16 + row.offsetHeight > lowest) row.classList.add('beside');
+  if (box.right + 16 + row.offsetWidth > window.innerWidth - 8) row.classList.remove('beside');
+  const beside = row.classList.contains('beside'), h = row.offsetHeight; // taller when stacked beside
+  const top = beside ? Math.min((box.top + box.bottom - h) / 2, lowest - h) : Math.min(box.bottom + 16, window.innerHeight - h - 8);
+  row.style.top = `${Math.round(top)}px`;
+  row.style.left = beside ? `${Math.round(box.right + 16)}px` : '';
+}
+
+// ---------------------------------------------------------------------------
+// Replay: the match again, sped up, on a map of the whole fight.
+
+/** How much faster than the match a replay runs. */
+const REPLAY_SPEED = 4;
+/** Px kept free under the map for the controls (#replay in style.css). */
+const REPLAY_STRIP = 60;
+
+const replayBar = createReplayBar($('replay'), {
+  toggle: () => replay?.playback.toggle(),
+  seek: (tick) => replay?.playback.seek(tick),
+  hold: (held) => { if (replay) replay.playback.held = held; },
+  close: closeReplay,
+});
+
+function openReplay() {
+  if (phase !== 'over' || game.winner < 0) return;
+  const player = createPlayer(recording);
+  const playback = createPlayback(player, {
+    speed: REPLAY_SPEED,
+    show: (g) => renderer.setGame(g, true),
+    onTick(ev) {
+      if (!ev) return;
+      renderer.onTick(ev);
+      for (const f of ev.fired) gunSound(f, player.game);
+      if (ev.hits.length) audio.hit();
+    },
+  });
+  const t = tracks(recording);
+  replay = { player, playback, tracks: t };
+  phase = 'replay';
+  $('over-buttons').hidden = true;
+  renderer.setView({ flip: playView().flip, local: you(), map: { box: t.box, strip: REPLAY_STRIP } });
+  renderer.layout();
+  const mine = you(), { frames } = recording;
+  replayBar.open({
+    length: player.length,
+    share: (i) => { const f = frames[i], all = f[BLUE] + f[RED]; return all > 0 ? f[mine] / all : 0.5; },
+    mine: COLORS.players[mine],
+    theirs: COLORS.players[1 - mine],
+  });
+}
+
+/** Back to the end screen. */
+function closeReplay() {
+  if (!replay) return;
+  replay = null;
+  phase = 'over';
+  overAt = performance.now(); // the tap that closed it mustn't start a match
+  replayBar.close();
+  $('replay-note').textContent = '';
+  renderer.setView(playView());
+  renderer.setGame(game);
+}
+
+/** One frame of the replay. @param {number} now @param {number} dt @param {number} tickMs */
+function replayFrame(now, dt, tickMs) {
+  if (!replay) return;
+  const { player, playback } = replay;
+  const moving = (playback.playing && !playback.held) || playback.seeking;
+  const arrived = playback.advance(dt, tickMs);
+  audio.bed(bedState(now, player.game));
+  const ready = !!net && net.status === 'playing' && net.ready[1 - net.local];
+  const note = $('replay-note'), says = ready ? `${sideName(1 - you())} is ready` : '';
+  if (note.textContent !== says) note.textContent = says; // only when it changes: screen readers read it out
+  perf?.begin(now);
+  // While it's still seeking, the canvas keeps its last picture.
+  if (arrived) {
+    renderer.draw(playback.alpha(tickMs), moving ? dt : 0, {
+      you: you(), buttons: [], wheel: null, overlay: null, timeScale: game.params.timeScale,
+      replay: { tracks: replay.tracks, at: player.at, speed: REPLAY_SPEED },
+    });
+    replayBar.update({ tick: player.at, secs: player.at / game.params.tickRate, playing: playback.playing });
+  }
+  perf?.end(phase);
 }
 
 // ---------------------------------------------------------------------------
@@ -664,6 +774,7 @@ form.addEventListener('submit', (e) => {
 window.addEventListener('resize', () => {
   if (!renderer) return;
   renderer.layout(); // the sea is the same on every screen; only the camera changes
+  replayBar.redraw();
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && (phase === 'play' || phase === 'countdown')) paused = true;
@@ -709,6 +820,7 @@ for (const d of [dialog, rulesDialog]) {
 
 $('start-new').addEventListener('click', () => { audio.unlock(); startDialog.close(); newGame(); });
 $('over-settings').addEventListener('click', () => { audio.unlock(); openSettings(); });
+$('over-replay').addEventListener('click', () => { audio.unlock(); openReplay(); });
 $('start-settings').addEventListener('click', () => detour(startDialog, openSettings));
 $('start-rules').addEventListener('click', () => detour(startDialog, openRules));
 startDialog.addEventListener('cancel', (e) => { e.preventDefault(); $('start-new').click(); });
@@ -720,8 +832,9 @@ syncMute();
 $('btn-menu').addEventListener('click', () => {
   audio.unlock();
   if (phase === 'countdown' || phase === 'play') paused = true;
-  $('pause-resume').hidden = phase === 'over' || phase === 'menu';
-  // No game to resume (the end screen, or waiting in the lobby): Back just closes the menu.
+  replay?.playback.pause();
+  $('pause-resume').hidden = phase !== 'countdown' && phase !== 'play';
+  // No game to resume (the end screen, a replay, or waiting in the lobby): Back just closes the menu.
   $('pause-back').hidden = !$('pause-resume').hidden;
   // In a network game the host's settings rule and rematches go through the host.
   $('pause-new').hidden = !!net;
@@ -741,7 +854,11 @@ pauseDialog.addEventListener('cancel', (e) => { e.preventDefault(); resume(); })
 $('pause-new').addEventListener('click', () => { pauseDialog.close(); newGame(); });
 $('pause-leave').addEventListener('click', () => leaveToMenu());
 wireHome(() => net?.transport.close());
-escapeOpensMenu($('btn-menu'));
+escapeOpensMenu($('btn-menu'), () => {
+  if (!replay) return true;
+  closeReplay();
+  return false;
+});
 $('pause-settings').addEventListener('click', () => detour(pauseDialog, openSettings));
 $('pause-rules').addEventListener('click', () => detour(pauseDialog, openRules));
 muteBtn.addEventListener('click', () => { audio.setMuted(!audio.muted); syncMute(); });
@@ -811,6 +928,10 @@ function onNetEvent(e) {
   if (!status) return;
   net.status = /** @type {NonNullable<typeof net>['status']} */ (status);
   if (status === 'left') net.transport.close(); // free the seat: the game is over
+  if (game.winner >= 0) { // the end screen says so, and any replay goes on
+    overAt = performance.now(); // a tap for the next match mustn't leave instead
+    return;
+  }
   phase = 'over';
   overAt = performance.now();
   lobby.close();
@@ -910,6 +1031,7 @@ function attachLockstep(delay) {
   const transport = net.transport;
   net.delay = delay;
   net.ls = createLockstep(game, net.local, (m) => transport.send({ ...m, g }), { delay });
+  recording.log = net.ls.log;
   net.status = 'playing';
 }
 
@@ -924,8 +1046,9 @@ if (debug) {
     wind: { ...game.wind },
     ships: game.ships.map((s) => ({ x: s.x, y: s.y, heading: s.heading, rudder: s.rudder, crew: s.crew, struck: s.struck, reload: s.batteries.map((b) => b.reloadLeft), aim: s.batteries.map((b) => ({ aiming: b.aiming, charge: b.charge, range: b.range })) })),
     fired: [...game.stats.fired], rockCrew: [...game.stats.rockCrew], rocks: game.rocks, sea: [game.seaW, game.seaH], view: renderer.view(),
-    screen: game.ships.map((s) => renderer.toScreen(s.x, s.y)), size: [innerWidth, innerHeight], motion: renderer.motion(),
+    screen: (replay?.player.game ?? game).ships.map((s) => renderer.toScreen(s.x, s.y)), size: [innerWidth, innerHeight], motion: renderer.motion(),
     aimShown: renderer.aim(),
+    replay: replay && { tick: replay.player.at, length: replay.player.length, hash: stateHash(replay.player.game), playing: replay.playback.playing, seeking: replay.playback.seeking, box: replay.tracks.box, boxAt: renderer.toScreen(replay.tracks.box.x, replay.tracks.box.y) },
   });
   /** For browser tests: set game fields, e.g. { lastHit } to run the draw clock down. */
   /** @type {any} */ (window).woodenShipsDebugGame = (/** @type {Record<string, number>} */ fields) => { Object.assign(game, fields); };

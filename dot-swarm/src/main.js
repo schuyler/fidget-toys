@@ -34,6 +34,8 @@ const CHOICES = {
   speed: { slow: 5, average: 8, fast: 12 },
   /** neutral spawn points, and the sim's extraSpawnRate that keeps anti-snowball working at that count */
   spawns: { few: { neutral: 4, extra: 50 }, some: { neutral: 6, extra: 65 }, many: { neutral: 10, extra: 80 } },
+  /** the same on a large board, where Few and Some looked sparse (RULES.md, Notes) */
+  spawnsLarge: { few: { neutral: 6, extra: 65 }, some: { neutral: 8, extra: 73 }, many: { neutral: 10, extra: 80 } },
   /** most targets a player may have */
   targets: { '1': 1, '2': 2, '3': 3 },
   /** rock layout */
@@ -146,6 +148,7 @@ function newGame(start = true, fixed) {
   replay = null;
   replayBar.close();
   const short = CHOICES.size[/** @type {keyof typeof CHOICES.size} */ (settings.size)];
+  const spawns = (settings.size === 'large' ? CHOICES.spawnsLarge : CHOICES.spawns)[/** @type {keyof typeof CHOICES.spawns} */ (settings.spawns)];
   const portrait = screenPortrait();
   gamePortrait = portrait;
   // Match the board's aspect ratio to the space it will be drawn in (hex rows
@@ -166,8 +169,8 @@ function newGame(start = true, fixed) {
     width,
     height,
     tickRate: CHOICES.speed[/** @type {keyof typeof CHOICES.speed} */ (settings.speed)],
-    neutralSpawns: CHOICES.spawns[/** @type {keyof typeof CHOICES.spawns} */ (settings.spawns)].neutral,
-    extraSpawnRate: CHOICES.spawns[/** @type {keyof typeof CHOICES.spawns} */ (settings.spawns)].extra,
+    neutralSpawns: spawns.neutral,
+    extraSpawnRate: spawns.extra,
     maxTargets: CHOICES.targets[/** @type {keyof typeof CHOICES.targets} */ (settings.targets)],
     terrain: CHOICES.obstacles[/** @type {keyof typeof CHOICES.obstacles} */ (settings.obstacles)],
     lockRelease,
@@ -914,6 +917,7 @@ if (debug) {
     phase, overlayBox: renderer.overlayBox(),
     tick: game.tick, hash: stateHash(game), status: net?.status, desync: net?.ls?.desyncAt ?? -1,
     winner: game.winner, targets: game.targets.map((t) => [...t]), net: net?.transport.stats() ?? null, lockRelease: game.params.lockRelease,
+    neutralSpawns: game.spawns.filter((s) => !s.home).length, extraSpawnRate: game.params.extraSpawnRate,
     overlay: (() => { const o = overlay(); return o ? { lines: o.lines, sub: o.sub } : null; })(),
     board: renderer.board,
     markersFor: drawnFor,

@@ -85,6 +85,18 @@ canvas {
   opacity: 0.7;
 }
 #btn-menu:hover, #btn-menu:focus-visible { opacity: 1; }
+/* Bigger with a mouse (#260). Landscape only: the board's area starts 47px
+   down whatever the window (boardArea in render.js), so 4 + 40 stays clear
+   of it; portrait's bottom strip is only 34px. */
+@media (pointer: fine) and (orientation: landscape) {
+  #btn-menu {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    font-size: 22px;
+    opacity: 0.85;
+  }
+}
 @media (orientation: portrait) {
   #btn-menu {
     top: auto;

@@ -434,7 +434,8 @@ function frame(/** @type {number} */ now) {
   const r = wantedRudder();
   const live = phase === 'play' && !paused;
   perf?.begin(now);
-  renderer.draw(live ? acc / tickMs : 1, paused ? 0 : dt, {
+  // Paused, she stays where she was drawn, part-way through a tick.
+  renderer.draw(phase === 'play' ? acc / tickMs : 1, paused ? 0 : dt, {
     you: you(),
     buttons: phase === 'menu' ? [] : buttons,
     wheel: phase === 'menu' ? null : { turn: live ? r * WHEEL_LOCK : 0, held: !!wheelGrip },
@@ -1047,7 +1048,7 @@ if (debug) {
     ships: game.ships.map((s) => ({ x: s.x, y: s.y, heading: s.heading, rudder: s.rudder, crew: s.crew, struck: s.struck, reload: s.batteries.map((b) => b.reloadLeft), aim: s.batteries.map((b) => ({ aiming: b.aiming, charge: b.charge, range: b.range })) })),
     fired: [...game.stats.fired], rockCrew: [...game.stats.rockCrew], rocks: game.rocks, sea: [game.seaW, game.seaH], view: renderer.view(),
     screen: (replay?.player.game ?? game).ships.map((s) => renderer.toScreen(s.x, s.y)), size: [innerWidth, innerHeight], motion: renderer.motion(),
-    aimShown: renderer.aim(),
+    aimShown: renderer.aim(), drawn: renderer.drawn(),
     replay: replay && { tick: replay.player.at, length: replay.player.length, hash: stateHash(replay.player.game), playing: replay.playback.playing, seeking: replay.playback.seeking, box: replay.tracks.box, boxAt: renderer.toScreen(replay.tracks.box.x, replay.tracks.box.y) },
   });
   /** For browser tests: set game fields, e.g. { lastHit } to run the draw clock down. */

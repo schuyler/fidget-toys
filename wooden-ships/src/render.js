@@ -312,9 +312,13 @@ export function createRenderer(canvas, assets) {
   /** @type {Uint8Array} */ let grass = new Uint8Array(0);
   /** island layer chunks, least recently used first */
   /** @type {Map<number, {canvas: HTMLCanvasElement, X0: number, Y0: number}>} */ const chunks = new Map();
-  /** previous tick's ship poses, for interpolation */
-  /** @type {{x: number, y: number, heading: number}[]} */ let prev = [];
-  /** @type {{x: number, y: number}[]} */ let prevBalls = [];
+  /**
+   * The ships' poses after the last tick and the one before, to draw them
+   * part-way between. onTick comes after the game has moved, so the last
+   * tick's have to be kept until then.
+   * @type {{x: number, y: number, heading: number}[]}
+   */
+  let latest = [], prev = [];
   /** @type {Fx[]} */ let fx = [];
   /** @type {{x: number, y: number, len: number, life: number}[]} */ let streaks = [];
   let shake = 0;
@@ -322,6 +326,8 @@ export function createRenderer(canvas, assets) {
   let shook = 0;
   /** The opacity each of your batteries' aim marker was last drawn at (for tests). @type {number[]} */
   let aimShown = [];
+  /** Where the last frame drew the ships, the balls and the first aim ring, in world metres (for tests). @type {{ ships: {x: number, y: number}[], balls: {x: number, y: number}[], ring: {x: number, y: number}|null }} */
+  let drawn = { ships: [], balls: [], ring: null };
   /**
    * Reduce Motion, the system's accessibility setting: no screen shake, and
    * the cat's paw fades in place rather than sweeping across the screen.
@@ -608,18 +614,14 @@ export function createRenderer(canvas, assets) {
     wheelShown = 0;
     slackShown = new WeakMap();
     camReady = false;
-    snapshot();
+    latest = prev = posesNow(g);
     if (sameSea) return;
     grass = grassMap(g);
     chunks.clear();
     layout();
   }
 
-  function snapshot() {
-    if (!game) return;
-    prev = game.ships.map((s) => ({ x: s.x, y: s.y, heading: s.heading }));
-    prevBalls = game.balls.map((b) => ({ x: b.x, y: b.y }));
-  }
+  const posesNow = (/** @type {Game} */ g) => g.ships.map((s) => ({ x: s.x, y: s.y, heading: s.heading }));
 
   function layout() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1172,7 +1174,8 @@ export function createRenderer(canvas, assets) {
   function onTick(ev) {
     if (!game) return;
     const g = game;
-    snapshot();
+    prev = latest;
+    latest = posesNow(g);
     const w = windAt(g);
     // A wind shift isn't announced, but it shows: the sails flog and a cat's
     // paw runs across the water, turned to where the wind is going.
@@ -1252,6 +1255,7 @@ export function createRenderer(canvas, assets) {
       return { x: p.x + wrapDelta(s.x - p.x, g.seaW) * alpha, y: p.y + wrapDelta(s.y - p.y, g.seaH) * alpha, heading: p.heading + angleDiff(p.heading, s.heading) * alpha };
     });
     updateCamera(poses, ui.you, dt, ui.timeScale);
+    drawn = { ships: poses.map(({ x, y }) => ({ x, y })), balls: [], ring: null };
 
     ctx.save();
     if (shake > 0) {
@@ -1276,7 +1280,7 @@ export function createRenderer(canvas, assets) {
     drawFx(fxDt, ui.timeScale, ['foam', 'ring']);
     const me = g.ships[ui.you];
     g.ships.forEach((s, i) => drawShip(s, poses[i]));
-    if (!ui.replay) drawAim(me, alpha, ui.arc !== false);
+    if (!ui.replay) drawAim({ ...g, ships: g.ships.map((s, i) => ({ ...s, ...poses[i] })) }, ui.you, alpha, ui.arc !== false);
     drawBalls(alpha);
     drawFx(fxDt, ui.timeScale, ['smoke', 'dust', 'flash', 'boom', 'wood']);
     ctx.restore();
@@ -1615,15 +1619,14 @@ export function createRenderer(canvas, assets) {
     if (!game) return;
     const g = game;
     const d = Math.max(4, 3.5 * scale);
-    const pos = g.balls.map((b, i) => {
-      const p = prevBalls[i];
-      // new balls (no previous) or a reshuffled list after a hit: just draw where it is
-      const ddx = p ? wrapDelta(b.x - p.x, g.seaW) : 0, ddy = p ? wrapDelta(b.y - p.y, g.seaH) : 0;
-      const near = p && Math.hypot(ddx, ddy) < 12;
-      const f = Math.max(0, Math.min(1, (b.flight - b.life - (near ? 1 - alpha : 0)) / b.flight));
-      const rise = BALL_SKIM + BALL_RISE * ballHeight(b.peak, f);
-      return near ? { x: p.x + ddx * alpha, y: p.y + ddy * alpha, rise } : { x: b.x, y: b.y, rise };
+    // Part-way through the tick, like the ships. A ball never changes speed,
+    // so where it was is its velocity back from where it is.
+    const back = 1 - alpha;
+    const pos = g.balls.map((b) => {
+      const f = Math.max(0, Math.min(1, (b.flight - b.life - back) / b.flight));
+      return { x: b.x - b.vx * back, y: b.y - b.vy * back, rise: BALL_SKIM + BALL_RISE * ballHeight(b.peak, f) };
     });
+    drawn.balls = pos.map(({ x, y }) => ({ x, y }));
     const sw = shadowWorld();
     ctx.save();
     ctx.fillStyle = 'rgba(10, 45, 70, 0.28)';
@@ -1648,12 +1651,13 @@ export function createRenderer(canvas, assets) {
    * way as the balls, to show the shape they'll fly. Nothing during the level
    * window or while she's loading (her charge stays 0 until she's loaded);
    * past the window it fades in over AIM_FADE seconds.
-   * @param {import('./sim.js').Ship} ship @param {number} alpha @param {boolean} arc
+   * It's worked out from where the ships are drawn, so it turns and glides with the hull.
+   * @param {Game} g the game, with its ships where they're drawn @param {number} you @param {number} alpha @param {boolean} arc
    */
-  function drawAim(ship, alpha, arc) {
+  function drawAim(g, you, alpha, arc) {
     aimShown = [];
-    if (!game || !ship || ship.struck) return;
-    const g = game, p = g.params;
+    const ship = g.ships[you], p = g.params;
+    if (!ship || ship.struck) return;
     const dt = p.timeScale / p.tickRate, per = p.muzzleSpeed / p.tickRate;
     const full = fullHold(p), level = levelTicks(p);
     const fade = Math.max(1, AIM_FADE * p.tickRate);
@@ -1697,6 +1701,7 @@ export function createRenderer(canvas, assets) {
         ax += (a.x - ship.vx * ahead) / n; ay += (a.y - ship.vy * ahead) / n; // the arc starts from the guns as they are now
         lx += (a.x + wrapDelta(x - a.x, g.seaW)) / n; ly += (a.y + wrapDelta(y - a.y, g.seaH)) / n;
       }
+      drawn.ring ??= { ...lands[0] };
       ctx.save();
       ctx.globalAlpha = shown;
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
@@ -2214,6 +2219,8 @@ export function createRenderer(canvas, assets) {
     motion() { return { reduced: still, shook }; },
     /** The opacity each battery's aim marker was last drawn at, 0 if it wasn't (for tests). */
     aim() { return [...aimShown]; },
+    /** Where the last frame drew things, in world metres (for tests). */
+    drawn() { return drawn; },
     /** The sea on screen, in metres, and the enemy arrow if one is showing (for tests). */
     view() {
       return { x: -ox / scale, y: -oy / scale, w: cw / scale, h: ch / scale, flip: view.flip, up: upNow(), turn, arrow, clock, map: view.map ? { ...mapArea } : null };

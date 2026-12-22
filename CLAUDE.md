@@ -39,7 +39,8 @@ last two also need a relay: `node multiplayer/server.js`. Wooden Ships has
 `wooden-ships/tools/e2e-local.cjs` (a CPU game, steering, fire buttons) and
 `wooden-ships/tools/e2e-two-tab.cjs` (online between two tabs; with
 `RELAY=ws://127.0.0.1:8788`, through a relay), and `wooden-ships/tools/e2e-replay.cjs`
-(the end screen's replay, offline and online; it starts its own relay). The replays in
+(the end screen's replay, offline and online; it starts its own relay). `wooden-ships/tools/e2e-motion.cjs` checks that
+ships, balls and aim marks glide between ticks. The replays in
 Dot Swarm and Wooden Ships share `shared/replay.js` (playing and seeking) and
 `shared/replay-bar.js` with its CSS (the controls), so run both games' `e2e-replay.cjs`
 after changing those.

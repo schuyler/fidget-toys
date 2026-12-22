@@ -432,7 +432,8 @@ You're blue, and you have the whole screen.
   Android, macOS and Windows all have one), a hit or a hard rock strike
   doesn't shake the screen, and the band of ripples that shows a wind
   shift fades in and out across the middle of the screen instead of
-  sweeping over it. The setting is followed while you play. Everything
+  sweeping over it. Planks off a struck ship don't fly or spin: they're
+  just there on the water, and fade. The setting is followed while you play. Everything
   that tells you about the wind and the ships (crests, wakes, sails)
   moves as before.
 
@@ -970,8 +971,13 @@ Each is a sketch, not a rule yet.
     sized to the sim's rock, with a tight shadow on the water, on a
     lumpy pale patch of broken water inside a broken ring of foam, so
     they read as something to steer clear of.
-    Striking one throws up a ring of spray, and splinters and a crunch
+    Striking one throws up a ring of spray, and planks and a crunch
     when it costs crew.
+  - Planks fly off a ship when a ball hits her (three a ball), clear of
+    the explosion and the smoke. They splash down and float for a couple
+    of seconds, so she leaves a trail of wreckage. They're drawn well over
+    life size: before, they were about 5 × 3 px on a phone and faded under
+    the explosion, and players missed them.
   - A hull sprite is 108 px long for a 40 m ship. So 64 px terrain
     tiles come out at about 22 m, which sets the tile size above.
 

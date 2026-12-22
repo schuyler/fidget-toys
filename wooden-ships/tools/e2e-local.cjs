@@ -386,6 +386,8 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await p.waitForTimeout(300);
     d = await dbg(p);
     check(struck, `${reducedMotion}: blue strikes the rock and loses crew (lost ${d.rockCrew[0]})`);
+    check(reduce ? d.motion.planksLaid > 0 && d.motion.planksFlown === 0 : d.motion.planksFlown > 0 && d.motion.planksLaid === 0,
+      `${reducedMotion}: planks ${reduce ? 'are laid on the water, none fly' : 'fly'} (${d.motion.planksFlown} flew, ${d.motion.planksLaid} laid)`);
     if (reduce) check(d.motion.shook === 0, `reduce: the screen doesn't shake (${d.motion.shook} frames shaken)`);
     else check(d.motion.shook > 0, `no-preference: the screen shakes (${d.motion.shook} frames shaken)`);
     await p.emulateMedia({ reducedMotion: reduce ? 'no-preference' : 'reduce' });

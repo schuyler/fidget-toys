@@ -415,6 +415,12 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const clear = (c, reach) => Math.hypot(Math.max(box.x - c.x, 0, c.x - box.x - box.width), Math.max(box.y - c.y, 0, c.y - box.y - box.height)) >= reach;
     check(clear(d.wheel, d.wheel.r * 1.2) && d.buttons.every((b) => clear(b, b.r)), `${tag}: Settings button is clear of the wheel and fire buttons`);
     check(box.x >= 0 && box.x + box.width <= vp.width, `${tag}: Settings button is on screen`);
+    // The game's length, in minutes and seconds once there's a minute (119.6 s rounds up to 2m 00s, not 1m 60s).
+    const lengths = await p.evaluate(() => [45, 60, 119.6, 125].map((s) => {
+      woodenShipsDebugGame({ ending: Math.round(s * 30) });
+      return woodenShipsDebug().overlay.sub.match(/(?:\d+m )?\d+s(?= · tap)/)?.[0];
+    }).join());
+    check(lengths === '45s,1m 00s,2m 00s,2m 05s', `${tag}: the end screen gives the game's length in minutes and seconds (${lengths})`);
     await p.screenshot({ path: `/tmp/wooden-ships-end-${tag}.png` });
 
     await p.click('#over-settings');

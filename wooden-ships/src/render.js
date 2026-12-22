@@ -218,6 +218,13 @@ export async function loadAssets(base) {
 /** Metres of sea across the screen's short side: about 11 ship lengths, so a ship is ~35 px on a phone. */
 export const VIEW_SHORT = 450;
 /**
+ * Planks off a struck ship: half a plank's length in metres, the slowest
+ * they fly (the fastest is three times that, m/s), and how long they fly and
+ * then float, in seconds. Well over life size: at true size they'd be a pixel
+ * or two on a phone. PLANK_SPLASH is the splash each makes coming down.
+ */
+const PLANK_SIZE = 4.5, PLANK_SPEED = 7, PLANK_FLIGHT = 0.8, PLANK_FLOAT = 2.2, PLANK_SPLASH = 7;
+/**
  * A replay's map: the most metres of sea across the screen's short side, so
  * the ships stay big enough to read; the sea left round the tracks; and the
  * room for the crew meters above it, in pixels.
@@ -282,7 +289,7 @@ function safeInsets() {
 
 /**
  * @typedef {{ x: number, y: number, vx: number, vy: number, life: number, max: number,
- *   kind: 'smoke'|'ring'|'dust'|'flash'|'boom'|'wood'|'foam', size: number, rot: number, spin: number, sprite?: string }} Fx
+ *   kind: 'smoke'|'ring'|'dust'|'flash'|'boom'|'wood'|'flotsam'|'foam', size: number, rot: number, spin: number, sprite?: string }} Fx
  * @typedef {{ x: number, y: number, r: number, battery: number, reload: number, firing: boolean, pressed: boolean, label: string }} FireButton
  * @typedef {{ box: { x: number, y: number, w: number, h: number }, strip: number }} MapView
  *   box: the sea to show, by its middle and size in metres. strip: pixels kept free along the bottom for the controls.
@@ -334,6 +341,8 @@ export function createRenderer(canvas, assets) {
    * What carries the game (crests, wakes, sails) moves as before.
    */
   let still = false;
+  /** Planks sent flying, and laid straight on the water for Reduce Motion (for tests). */
+  let planksFlown = 0, planksLaid = 0;
   let time = 0;
   /** how slack each ship's sail is drawn, 0–1, easing toward whether she's in a wind shadow */
   /** @type {WeakMap<object, number>} */ let slackShown = new WeakMap();
@@ -1170,6 +1179,22 @@ export function createRenderer(canvas, assets) {
     return view.flip ? { x: cw - sx(x), y: ch - sy(y) } : { x: sx(x), y: sy(y) };
   };
 
+  /**
+   * Planks thrown up where a ship (or a wreck) is struck: they fly clear of
+   * the smoke, come down and float a while. With Reduce Motion on they're
+   * just there on the water, and fade.
+   * @param {number} x @param {number} y @param {number} n
+   */
+  function planks(x, y, n) {
+    if (still) planksLaid += n; else planksFlown += n;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = PLANK_SPEED + Math.random() * PLANK_SPEED * 2;
+      const vx = Math.cos(a) * v, vy = Math.sin(a) * v, sprite = `wood (${1 + Math.floor(Math.random() * 4)})`;
+      if (still) fx.push({ x: x + vx * PLANK_FLIGHT, y: y + vy * PLANK_FLIGHT, vx: 0, vy: 0, life: PLANK_FLOAT, max: PLANK_FLOAT, kind: 'flotsam', size: PLANK_SIZE, rot: a, spin: 0, sprite });
+      else fx.push({ x, y, vx, vy, life: PLANK_FLIGHT, max: PLANK_FLIGHT, kind: 'wood', size: PLANK_SIZE, rot: a, spin: (Math.random() - 0.5) * 12, sprite });
+    }
+  }
+
   /** @param {Events} ev */
   function onTick(ev) {
     if (!game) return;
@@ -1199,29 +1224,19 @@ export function createRenderer(canvas, assets) {
     }
     for (const h of ev.hits) {
       fx.push({ x: h.x, y: h.y, vx: 0, vy: 0, life: 0.35, max: 0.35, kind: 'boom', size: 14, rot: Math.random() * 6, spin: 0, sprite: Math.random() < 0.5 ? 'explosion2' : 'explosion3' });
-      for (let i = 0; i < 3; i++) {
-        const a = Math.random() * Math.PI * 2, v = 4 + Math.random() * 8;
-        fx.push({ x: h.x, y: h.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.9, max: 0.9, kind: 'wood', size: 3, rot: a, spin: (Math.random() - 0.5) * 12, sprite: `wood (${1 + Math.floor(Math.random() * 4)})` });
-      }
+      planks(h.x, h.y, 3);
       if (h.ship === view.local && !view.map) shake = Math.min(1, shake + 0.25);
     }
     // Striking a rock: broken water, and splinters for each crew lost.
     for (const r of ev.rocks) {
       if (r.kts < 1) continue; // just grinding against it
       fx.push({ x: r.x, y: r.y, vx: 0, vy: 0, life: 0.7, max: 0.7, kind: 'ring', size: 6, rot: 0, spin: 0 });
-      for (let i = 0; i < Math.min(8, 2 * r.crew); i++) {
-        const a = Math.random() * Math.PI * 2, v = 3 + Math.random() * 6;
-        fx.push({ x: r.x, y: r.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.9, max: 0.9, kind: 'wood', size: 3, rot: a, spin: (Math.random() - 0.5) * 12, sprite: `wood (${1 + Math.floor(Math.random() * 4)})` });
-      }
+      planks(r.x, r.y, Math.min(8, 2 * r.crew));
       if (r.crew && r.ship === view.local && !view.map) shake = Math.min(1, shake + 0.15 + 0.05 * r.crew);
     }
     for (const s of ev.splashes) {
-      if (s.wreck) {
-        for (let i = 0; i < 2; i++) {
-          const a = Math.random() * Math.PI * 2, v = 3 + Math.random() * 5;
-          fx.push({ x: s.x, y: s.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.7, max: 0.7, kind: 'wood', size: 3, rot: a, spin: (Math.random() - 0.5) * 12, sprite: `wood (${1 + Math.floor(Math.random() * 4)})` });
-        }
-      } else if (s.land) fx.push({ x: s.x, y: s.y, vx: 0, vy: 0, life: 0.6, max: 0.6, kind: 'dust', size: 5, rot: 0, spin: 0 });
+      if (s.wreck) planks(s.x, s.y, 2);
+      else if (s.land) fx.push({ x: s.x, y: s.y, vx: 0, vy: 0, life: 0.6, max: 0.6, kind: 'dust', size: 5, rot: 0, spin: 0 });
       else fx.push({ x: s.x, y: s.y, vx: 0, vy: 0, life: 0.7, max: 0.7, kind: 'ring', size: 5, rot: 0, spin: 0 });
     }
     // Wash: foam left on her track every third tick. One lobe down the
@@ -1277,7 +1292,7 @@ export function createRenderer(canvas, assets) {
     flog = Math.max(0, flog - dt);
     const fxDt = dt * (ui.replay?.speed ?? 1);
     if (ui.replay) drawTracks(ui.replay, poses);
-    drawFx(fxDt, ui.timeScale, ['foam', 'ring']);
+    drawFx(fxDt, ui.timeScale, ['foam', 'flotsam', 'ring']);
     const me = g.ships[ui.you];
     g.ships.forEach((s, i) => drawShip(s, poses[i]));
     if (!ui.replay) drawAim({ ...g, ships: g.ships.map((s, i) => ({ ...s, ...poses[i] })) }, ui.you, alpha, ui.arc !== false);
@@ -1739,7 +1754,13 @@ export function createRenderer(canvas, assets) {
     for (const f of fx) {
       if (!kinds.includes(f.kind)) { keep.push(f); continue; }
       f.life -= dt;
-      if (f.life <= 0) continue;
+      if (f.life <= 0) {
+        if (f.kind === 'wood' && game) { // down: it floats where it fell, under the ships, turning a little
+          keep.push({ ...f, vx: 0, vy: 0, life: PLANK_FLOAT, max: PLANK_FLOAT, kind: 'flotsam', spin: f.spin * 0.04 });
+          if (terrainAt(game, f.x, f.y) !== LAND) keep.push({ x: f.x, y: f.y, vx: 0, vy: 0, life: 0.6, max: 0.6, kind: 'ring', size: PLANK_SPLASH, rot: 0, spin: 0 });
+        }
+        continue;
+      }
       keep.push(f);
       const k = 1 - f.life / f.max; // 0 → 1 over its life
       f.x += f.vx * dt * (f.kind === 'smoke' || f.kind === 'foam' ? ts * 0.5 : 1);
@@ -1795,7 +1816,8 @@ export function createRenderer(canvas, assets) {
           sprite(f.sprite ?? 'explosion2', -r / 2 * (1 + k * 0.5), -r / 2 * (1 + k * 0.5), r * (1 + k * 0.5), r * (1 + k * 0.5));
           break;
         case 'wood':
-          ctx.globalAlpha = 1 - k;
+        case 'flotsam':
+          if (f.kind === 'flotsam') ctx.globalAlpha = Math.min(1, (1 - k) * 2); // whole for half its time, then fading
           ctx.translate(x, y);
           ctx.rotate(f.rot);
           sprite(f.sprite ?? 'wood (1)', -r, -r / 2, r * 2, r);
@@ -2215,8 +2237,8 @@ export function createRenderer(canvas, assets) {
       if (before.x !== after.x || before.y !== after.y) chunks.clear(); // the ship-up view's sun is fixed to the sea
       camReady = false;
     },
-    /** Whether Reduce Motion is on, and how many frames have been drawn shaken (for tests). */
-    motion() { return { reduced: still, shook }; },
+    /** Whether Reduce Motion is on, how many frames have been drawn shaken, and how many planks flew or were just laid on the water (for tests). */
+    motion() { return { reduced: still, shook, planksFlown, planksLaid }; },
     /** The opacity each battery's aim marker was last drawn at, 0 if it wasn't (for tests). */
     aim() { return [...aimShown]; },
     /** Where the last frame drew things, in world metres (for tests). */

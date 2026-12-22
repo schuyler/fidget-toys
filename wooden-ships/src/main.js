@@ -101,6 +101,8 @@ let leftIsStarboard = false;
  * ready: who has tapped for the next match on the end screen.
  */
 let net = null;
+/** The tick this match began at: matches on the same sea carry on one clock. */
+let matchStart = 0;
 /** Your ship: blue against the CPU, or this device's seat online (host blue, guest red). */
 const you = () => (net ? net.local : BLUE);
 
@@ -150,6 +152,7 @@ function nextMatch() {
 
 /** Point everything at `game` and clear the last game's input. @param {boolean} start */
 function resetPlay(start) {
+  matchStart = game.tick;
   hashAt.clear();
   if (net) {
     net.ls = null; // the old game's lockstep is done; attachLockstep() makes the next
@@ -592,7 +595,7 @@ function overlay() {
     return {
       lines,
       color: w === DRAW ? COLORS.text : COLORS.players[w],
-      sub: `${why}${gameLength(Math.round(game.ending / game.params.tickRate))} · ${next}`,
+      sub: `${why}${gameLength(Math.round((game.ending - matchStart) / game.params.tickRate))} · ${next}`,
       score: net ? [...net.score] : undefined,
       stats: statRows(),
     };

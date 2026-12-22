@@ -187,7 +187,10 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const c = { tick: t, ships: { [id]: { crew: 0, struck: true, rudder: 0 } }, game: { ending: t } };
     await Promise.all([host, guest].map((p) => p.evaluate((c) => woodenShipsDebugAt(c), c)));
     await Promise.all([host, guest].map((p) => p.waitForFunction(() => woodenShipsDebug().phase === 'over', null, { timeout: 10000 })));
+    return t;
   };
+  /** The game's length on the end screen, in seconds. */
+  const shownLength = (d) => { const m = d.overlay?.sub?.match(/(?:(\d+)m )?(\d+)s ·/); return m ? Number(m[1] ?? 0) * 60 + Number(m[2]) : NaN; };
   await strike(1);
   [a, b] = await Promise.all([dbg(host), dbg(guest)]);
   check(a.overlay?.lines?.[0] === 'VICTORY!' && b.overlay?.lines?.[0] === 'DEFEAT!', `host wins, guest loses (${a.overlay?.lines}/${b.overlay?.lines})`);
@@ -201,6 +204,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   check(a.phase === 'over' && /waiting for red/.test(a.overlay?.sub ?? ''), `one tap isn't enough: host waits for red (${a.overlay?.sub})`);
   check(/blue is ready/.test(b.overlay?.sub ?? ''), `guest sees blue is ready (${b.overlay?.sub})`);
   await guest.screenshot({ path: out('wooden-ships-net-guest-over.png') });
+  const match2From = a.tick; // the next match carries on from the tick this one stopped at
   const hulkAt = { x: a.ships[1].x, y: a.ships[1].y };
   await guest.keyboard.press(' ');
   await Promise.all([host, guest].map((p) => p.waitForFunction(() => woodenShipsDebug().phase === 'play', null, { timeout: 8000 })));
@@ -218,8 +222,10 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
       `match 2 in step: ${shared.length} shared ticks, ${differ.length} differ, desync ${a.desync}/${b.desync}`);
   }
   await guest.screenshot({ path: out('wooden-ships-net-guest-match2.png') });
-  await strike(0);
+  const match2To = await strike(0);
   [a, b] = await Promise.all([dbg(host), dbg(guest)]);
+  const secs = (match2To - match2From) / 30;
+  check([a, b].every((d) => Math.abs(shownLength(d) - secs) <= 1), `match 2's end screen gives its own length, not the time since match 1 began (${shownLength(a)}/${shownLength(b)} s, lasted ${secs.toFixed(1)}; ${(match2To / 30).toFixed(1)} since match 1 began)`);
   check(a.overlay?.lines?.[0] === 'DEFEAT!' && b.overlay?.lines?.[0] === 'VICTORY!', `now the guest wins (${a.overlay?.lines}/${b.overlay?.lines})`);
   check(JSON.stringify(a.overlay?.score) === '[1,1]' && JSON.stringify(b.overlay?.score) === '[1,1]', `both show BLUE 1 – RED 1 (${a.overlay?.score}/${b.overlay?.score})`);
   await guest.screenshot({ path: out('wooden-ships-net-guest-over2.png') });

@@ -1,9 +1,10 @@
 // @ts-check
 // Recording a game and playing it back. The simulation is deterministic, so a
 // recording is only the starting parameters and the inputs: a replay runs the
-// same game again. No DOM here; main.js draws it.
+// same game again (shared/replay.js). No DOM here; main.js draws it.
 
 import { createGame, applyInput, step } from './sim.js';
+import { createPlayer as createSharedPlayer } from '../../shared/replay.js';
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').Input} Input */
@@ -40,38 +41,6 @@ export function recordTick(recording, game) {
 }
 
 /** @param {Recording} recording */
-export function createPlayer(recording) {
-  const { params, log } = recording;
-  const length = recording.counts.length;
-  let game = createGame(params);
-  let next = 0; // the first log entry not yet applied
-
-  /** Play one more tick. Returns its events, or null at the end. */
-  function advance() {
-    if (game.tick >= length) return null;
-    for (; next < log.length && log[next][0] <= game.tick + 1; next++) applyInput(game, log[next][1], log[next][2]);
-    return step(game);
-  }
-
-  return {
-    /** The game as of the current tick. Going back makes a new one. */
-    get game() { return game; },
-    length,
-    step: advance,
-    /**
-     * Go to a tick, forward or back. Going back runs the game again from the
-     * start, so a long seek can be spread out: it stops early once `late()` is
-     * true, and calling it again carries on.
-     * @param {number} tick @param {() => boolean} [late]
-     * @returns {boolean} whether it got there
-     */
-    seek(tick, late) {
-      if (tick < game.tick) { game = createGame(params); next = 0; }
-      while (game.tick < tick) {
-        if (!advance()) break;
-        if (game.tick < tick && late?.()) return false;
-      }
-      return true;
-    },
-  };
-}
+export const createPlayer = ({ params, log, counts }) => createSharedPlayer({
+  start: () => createGame(params), log, length: counts.length, applyInput, step, tick: (/** @type {Game} */ g) => g.tick,
+});

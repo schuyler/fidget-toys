@@ -63,14 +63,37 @@ canvas {
 }
 #btn-menu:hover, #btn-menu:focus-visible { opacity: 1; }
 
-/* Settings on the end screen, under the stats (or beside them); main.js places it. */
-#over-settings {
+/* The end screen's buttons, under the stats (or stacked beside them); main.js places them. */
+#over-buttons {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  min-width: 140px;
+  display: flex;
+  gap: 10px;
 }
-#over-settings.beside { transform: none; }
+#over-buttons.beside { transform: none; flex-direction: column; }
+#over-buttons .pill { min-width: 140px; white-space: nowrap; }
+#over-buttons[hidden] { display: none; }
+#replay-note:empty { opacity: 0; } /* not display: none, or screen readers can miss it filling */
+
+/* A replay's controls (shared/replay-bar.css), in the strip main.js keeps
+   free under the map (REPLAY_STRIP). */
+#replay { bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
+
+/* Over the controls: the other player is waiting to sail again. */
+#replay-note {
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 68px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
 
 dialog {
   background: var(--panel);

@@ -8,6 +8,7 @@
   <title>Wooden Ships</title>
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="../shared/replay-bar.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -15,7 +16,13 @@
   <div id="safe-probe" aria-hidden="true"></div>
 
   <button id="btn-menu" title="Menu" aria-label="Menu">☰</button>
-  <button id="over-settings" class="pill" hidden>Settings</button>
+  <div id="over-buttons" hidden>
+    <button id="over-replay" class="pill">Watch replay</button>
+    <button id="over-settings" class="pill">Settings</button>
+  </div>
+
+  <div id="replay" hidden></div>
+  <div id="replay-note" aria-live="polite"></div>
 
   <dialog id="start" class="menu">
     <h1>Wooden Ships</h1>

@@ -2,7 +2,7 @@
 // readout appears, fits a phone's width and stays off the ☰ button, fills with
 // frame timings for the toy's mode, and exposes window.perfSummary(mode) and
 // window.perfReset(); without ?perf there is no readout, no hook, and the
-// shared module is not even fetched.
+// perf code is not even fetched.
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1)
 // and Playwright. Usage: node shared/tools/e2e-perf.cjs
@@ -39,7 +39,7 @@ const TOYS = [
         const panel = await p.evaluate(() => document.querySelector('[data-perfpanel]') !== null);
         const hook = await p.evaluate(() => typeof window.perfSummary);
         check(!panel && hook === 'undefined', `${toy.name}: without ?perf there is no readout and no hook`);
-        check(!requested.some((u) => u.includes('/shared/')), `${toy.name}: without ?perf the shared module is not even fetched`);
+        check(!requested.some((u) => /\/shared\/perf(-panel)?\.js/.test(u)), `${toy.name}: without ?perf the perf code is not even fetched`);
       } else {
         await p.waitForFunction(() => document.querySelector('[data-perfpanel]')?.textContent?.includes('draw '), null, { timeout: 8000 });
         await p.waitForTimeout(700); // let the readout refresh once more

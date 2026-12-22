@@ -1,7 +1,8 @@
 // Plays Outleap's relic hunt in a browser: taps your homeworld, aims,
 // jumps, ends turns and watches the CPU move, in portrait and landscape. Then
 // plays a whole game with a CPU at your seat, to check nothing breaks on the
-// way to a win, and that the end screen names the winner.
+// way to a win, and that the end screen names the winner. On the way it
+// checks Next's highlight and the camera at the start of your turn.
 //
 // Needs: the repo served on port 8765 (python3 -m http.server 8765 --bind 127.0.0.1)
 // and Playwright (preinstalled in Claude Code cloud sessions).
@@ -16,11 +17,11 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 (async () => {
   const browser = await chromium.launch();
   const errors = [];
-  const open = async (viewport) => {
+  const open = async (viewport, flags = '?debug&fast') => {
     const p = await browser.newPage({ viewport });
     p.on('pageerror', (e) => errors.push(e.message));
     p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-    await p.goto(`${BASE}?debug&fast`);
+    await p.goto(`${BASE}${flags}`);
     await p.click('#start-new');
     await p.waitForTimeout(300);
     return p;
@@ -159,6 +160,107 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(!(await p.isDisabled('#btn-next')), 'Next is enabled again on the next turn');
     await p.close();
   }
+
+  // Next tracks stacks, not hexes, and the turn-start fit and selecting a stack don't fight over the camera (#24)
+  await Promise.all([['phone, portrait', { width: 390, height: 780 }], ['phone, landscape', { width: 844, height: 390 }]].map(async ([name, vp]) => {
+    const p = await open(vp, '?debug'); // at full pace, so there's time to tap while the rival moves
+    /** Which of these buttons has the highlight. */
+    const lit = () => p.evaluate(() => ['next', 'end'].filter((b) => document.getElementById(`btn-${b}`).classList.contains('primary')).join());
+    const home = await p.evaluate(() => window.outleapDebug.game.civs[0].home);
+    /** Tap a cell wherever it is on screen right now. */
+    const tapCell = (cell) => p.evaluate((c) => {
+      const canvas = document.querySelector('canvas'), r = window.outleapDebug.renderer;
+      const top = document.getElementById('panel').hidden ? innerHeight - 70 : document.getElementById('panel').getBoundingClientRect().top - 4;
+      for (let y = 50; y < top; y += 5) for (let x = 5; x < innerWidth - 5; x += 5) {
+        if (r.cellAtScreen(x, y) !== c) continue;
+        const o = { clientX: x, clientY: y, pointerId: 1, bubbles: true };
+        canvas.setPointerCapture = () => {}; // a made-up pointer can't be captured
+        canvas.dispatchEvent(new PointerEvent('pointerdown', o));
+        canvas.dispatchEvent(new PointerEvent('pointerup', o));
+        return true;
+      }
+      return false;
+    }, cell);
+    /** End turn; resolves in the page as soon as it's your turn again, before the fit has got far. */
+    const endTurn = () => p.evaluate(async () => {
+      const end = document.getElementById('btn-end');
+      end.click();
+      while (end.disabled) await new Promise((r) => requestAnimationFrame(r));
+    });
+
+    // look at a hex, look at home, then send one fleet from home to that hex
+    await p.click('#btn-next');
+    await p.waitForTimeout(500);
+    const to = await p.evaluate(() => {
+      const { view, game, renderer: r } = window.outleapDebug;
+      const top = document.getElementById('panel').getBoundingClientRect().top - 4, seen = new Set();
+      for (let y = 50; y < top; y += 5) for (let x = 5; x < innerWidth - 5; x += 5) seen.add(r.cellAtScreen(x, y));
+      const near = [...view.reach].filter((c) => seen.has(c));
+      return near.find((c) => game.terrain[c] !== 0) ?? near[0];
+    });
+    await p.evaluate((c) => { window.outleapDebug.view.visited.add(c); }, to);
+    check(await lit() === 'end', `${name}: with home looked at, End turn has the highlight`);
+    check(await tapCell(to), `${name}: a hex in reach can be tapped`);
+    for (let i = 0; i < 3; i++) await p.click('[data-act="less"]');
+    await p.click('[data-act="jump"]');
+    await p.waitForTimeout(100);
+    check(await p.evaluate((h) => window.outleapDebug.game.stacks.some((s) => s.owner === 0 && s.cell === h && s.ready === 3), home), `${name}: three ready fleets stayed home`);
+    check(await lit() === 'next', `${name}: fleets left behind by a jump are still to do (Next keeps the highlight)`);
+    check(await p.evaluate((c) => {
+      const { view, game } = window.outleapDebug;
+      return !game.stacks.some((s) => s.owner === 0 && s.cell === c) || !view.visited.has(c);
+    }, to), `${name}: a stack landing on a hex already looked at is still to do`);
+    for (let i = 0; i < 6 && await lit() === 'next'; i++) await p.click('#btn-next');
+    check(await lit() === 'end', `${name}: looking at them again hands the highlight to End turn`);
+
+    // selecting during the turn-start glide: the fit finishes (its zoom), then the reveal
+    await p.keyboard.press('Escape');
+    await endTurn();
+    const fitted = await p.evaluate(async (h) => {
+      const d = window.outleapDebug, r = d.renderer;
+      // the same fit, undisturbed, for its zoom
+      const cells = [...d.game.owner.keys()].filter((i) => d.game.owner[i] === 0).concat(d.game.stacks.filter((s) => s.owner === 0).map((s) => s.cell));
+      const done = async () => { do await new Promise((k) => requestAnimationFrame(k)); while (r.busy()); };
+      await done();
+      const z = r.zoom;
+      // and again from close in on home, where a tap on it part way has its reach to bring into view
+      r.centerOn(h, { zoom: 2.6, dur: 1 });
+      await done();
+      r.fit(cells, innerHeight - 64);
+      await new Promise((k) => setTimeout(k, 120));
+      const mid = r.busy();
+      return { z, mid };
+    }, home);
+    check(await tapCell(home), `${name}: home can be tapped mid-glide`);
+    await p.waitForFunction(() => !window.outleapDebug.renderer.busy());
+    const z = await p.evaluate(() => window.outleapDebug.renderer.zoom);
+    check(fitted.mid && Math.abs(z - fitted.z) < 0.001, `${name}: tapping a stack mid-glide doesn't cut the fit short (zoom ${z.toFixed(3)}, the fit's ${fitted.z.toFixed(3)})`);
+    const clear = () => p.evaluate((h) => {
+      const r = window.outleapDebug.renderer, top = document.getElementById('panel').getBoundingClientRect().top;
+      for (let y = 44; y < top; y += 3) for (let x = 2; x < innerWidth; x += 3) if (r.cellAtScreen(x, y) === h) return true;
+      return false;
+    }, home);
+    check(await clear(), `${name}: then the tapped stack is brought clear of the panel`);
+
+    // a stack selected during the rival's turn: your turn starts with it ready to use, and your cells above the panel
+    await p.keyboard.press('Escape');
+    await p.click('#btn-end');
+    check(await p.evaluate(() => document.getElementById('btn-end').disabled) && await tapCell(home), `${name}: home can be tapped while the rival moves`);
+    await p.waitForFunction(() => !document.getElementById('btn-end').disabled && !window.outleapDebug.renderer.busy(), null, { timeout: 15000 });
+    const start = await p.evaluate((h) => {
+      const { view, game, renderer: r } = window.outleapDebug;
+      const s = game.stacks.find((x) => x.owner === 0 && x.cell === h);
+      const top = document.getElementById('panel').getBoundingClientRect().top;
+      const mine = [...game.owner.keys()].filter((i) => game.owner[i] === 0).concat(game.stacks.filter((x) => x.owner === 0).map((x) => x.cell));
+      // each cell's center must be above the panel and below the top bar
+      const seen = new Set();
+      for (let y = 44; y < top; y += 3) for (let x = 2; x < innerWidth; x += 3) seen.add(r.cellAtScreen(x, y));
+      return { open: view.selected === h, ready: s?.ready ?? 0, send: view.send, reach: view.reach.size, hidden: mine.filter((c) => !seen.has(c)).length };
+    }, home);
+    check(start.open && start.hidden === 0, `${name}: with a panel open, your turn starts with your cells clear of it (${start.hidden} hidden)`);
+    check(start.ready > 0 && start.send === start.ready && start.reach > 0, `${name}: and the open stack is ready to jump (send ${start.send} of ${start.ready}, ${start.reach} in reach)`);
+    await p.close();
+  }));
 
   // How to play: every page fits without scrolling; the compare card opens from the HUD
   for (const vp of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {

@@ -96,7 +96,7 @@ const view = {
   /** @type {import('./sim.js').Preview|null} */ preview: null,
   busy: false,
   send: 0,
-  /** Cells you've looked at this turn (they count as handled for Next). @type {Set<number>} */ visited: new Set(),
+  /** Cells you've picked this turn, since a jump last changed the stack there (they count as handled for Next). @type {Set<number>} */ visited: new Set(),
 };
 
 // Icons for the HUD, drawn once; colour comes from the text colour, size from CSS.
@@ -173,6 +173,8 @@ function playerAct(a) {
   const ev = act(game, a);
   if ('error' in ev) { toast(ev.error, 'bad'); return ev; }
   if (net) net.sync.sent(a, stateHash(game));
+  // What a jump leaves behind and where it lands are to do again, even if you'd looked there.
+  for (const e of ev) if (e.type === 'jump') { view.visited.delete(e.from); view.visited.delete(e.landed); }
   show(ev, before);
   afterChange();
   return ev;
@@ -282,10 +284,18 @@ async function cpuTurn(raided = false) {
   if (cpuRaided) await settle(id);
   if (id !== gameId) return;
   cpuRunning = false;
-  view.visited.clear();
+  if (game.current === YOU && game.winner < 0) { turnStarts(); return; }
   refresh();
   if (game.winner >= 0) gameOver();
-  else if (game.current === YOU) renderer.fit([...mine().settlements, ...mine().stacks]);
+}
+
+/** Your turn starts: everything is to do, a stack you'd selected meanwhile can jump, and the camera shows all you have. */
+function turnStarts() {
+  view.visited.clear();
+  view.send = 0; // all that are ready
+  if (view.selected >= 0) select(view.selected, true);
+  refresh();
+  renderer.fit([...mine().settlements, ...mine().stacks], mapBottom());
 }
 
 // ------------------------------------------------------------------ network play
@@ -336,9 +346,7 @@ async function pumpRemote() {
 function startMyTurn() {
   if (!net) return;
   cpuRunning = false;
-  view.visited.clear();
-  refresh();
-  renderer.fit([...mine().settlements, ...mine().stacks]);
+  turnStarts();
   if (game.turn > 0 && net.clock.ms) {
     net.clock.start(performance.now());
     toast(`Your turn: ${net.clock.ms / 1000} s.`, 'you');
@@ -473,7 +481,11 @@ const scoreText = (/** @type {number} */ c) => `${relicsHeld(game, c)} relics, $
 
 // ------------------------------------------------------------------ selection
 
+/** Where the visible map ends: the top of the panel, or of the bottom bar. */
+const mapBottom = () => (panel.hidden ? $('bar').getBoundingClientRect().top : panel.getBoundingClientRect().top - 12);
+
 function deselect() {
+  renderer.reveal([], 0); // whatever was waiting to be shown
   view.selected = -1;
   view.reach = new Set();
   view.far = new Set();
@@ -482,8 +494,11 @@ function deselect() {
   renderer.markDirty();
 }
 
-/** @param {number} cell @param {boolean} [keep] keep the aimed preview if it still works */
-function select(cell, keep = false) {
+/**
+ * @param {number} cell @param {boolean} [keep] keep the aimed preview if it still works, and the camera where it is
+ * @param {boolean} [picked] you chose to look here, so it's handled as far as Next goes
+ */
+function select(cell, keep = false, picked = !keep) {
   const aimed = keep && view.preview ? view.preview.to : -1;
   view.selected = cell;
   view.reach = new Set();
@@ -505,11 +520,11 @@ function select(cell, keep = false) {
       if (!('error' in pv)) view.preview = pv;
     }
   }
-  view.visited.add(cell);
+  if (picked) view.visited.add(cell);
   renderPanel();
   updateBar();
   renderer.markDirty();
-  if (!keep) renderer.reveal([cell, ...view.reach], panel.hidden ? innerHeight : panel.getBoundingClientRect().top - 12);
+  if (!keep) renderer.reveal([cell, ...view.reach], mapBottom());
 }
 
 /** Your settlements and stacks, as cells. */
@@ -570,12 +585,12 @@ function doJump() {
   const ev = playerAct({ kind: 'jump', from: pv.from, to: pv.to, n: pv.n });
   if (!ev || 'error' in ev) return;
   const j = ev.find((e) => e.type === 'jump');
-  // follow the stack if it can go on, else stay put
+  // follow the stack if it can go on, else stay put (the camera's choice, not yours: it's still to do)
   const landed = j && j.type === 'jump' ? j.landed : -1;
   const left = stackAt(game, YOU, pv.from);
-  if (landed >= 0 && stackAt(game, YOU, landed)?.ready) select(landed);
-  else if (left && left.ready > 0) select(pv.from);
-  else if (landed >= 0 && stackAt(game, YOU, landed)) select(landed);
+  if (landed >= 0 && stackAt(game, YOU, landed)?.ready) select(landed, false, false);
+  else if (left && left.ready > 0) select(pv.from, false, false);
+  else if (landed >= 0 && stackAt(game, YOU, landed)) select(landed, false, false);
   else deselect();
   if (landed >= 0) renderer.centerOn(landed, { ifOffscreen: true });
 }

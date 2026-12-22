@@ -7,7 +7,7 @@
 // half a sea away from the middle of the screen, never on it.
 
 import {
-  icos, isin, toRad, angleDiff, batteryDir, windAt, terrainAt, wrapDelta, drawIn, LAND, SHALLOW, DEEP,
+  icos, isin, toRad, angleDiff, batteryDir, windAt, terrainAt, rockNear, wrapDelta, drawIn, LAND, SHALLOW, DEEP,
   aimGun, levelTicks, fullHold, rangeFor, peakFor, ballHeight, flightTicks,
 } from './sim.js';
 
@@ -1236,6 +1236,24 @@ export function createRenderer(canvas, assets) {
     if (ui.overlay) drawOverlay(ui.overlay);
   }
 
+  /** Metres past a rock's edge that its broken water and foam reach (the rocks in chunk()). */
+  const ROCK_WATER = 7;
+  /**
+   * Is a crest's arc, from (x, y) − h through the control point (x, y) + b to
+   * (x, y) + h, all on open water? Checked at five points along it, so a crest
+   * whose middle is at sea doesn't lie across a beach or a rock (#275).
+   * @param {number} x @param {number} y @param {number} hx @param {number} hy @param {number} bx @param {number} by
+   */
+  function arcClear(x, y, hx, hy, bx, by) {
+    if (!game) return false;
+    for (let n = 0; n <= 4; n++) {
+      const u = n / 4, along = u * u - (1 - u) * (1 - u), out = 2 * u * (1 - u);
+      const qx = x + along * hx + out * bx, qy = y + along * hy + out * by;
+      if (terrainAt(game, qx, qy) === LAND || rockNear(game, qx, qy, ROCK_WATER)) return false;
+    }
+    return true;
+  }
+
   /**
    * Wave crests drift downwind across the sea. They're placed in world metres
    * and the camera follows your ship, so on screen they move at the apparent
@@ -1278,8 +1296,10 @@ export function createRenderer(canvas, assets) {
       const qx = nearX(s.x), qy = nearY(s.y); // the camera may have wrapped since it spawned
       if (s.life <= 0 || qx < vx0 - m || qy < vy0 - m || qx > vx0 + vw + m || qy > vy0 + vh + m) spawn(s);
       const a = Math.min(1, s.life, 3 - s.life);
-      if (a <= 0 || terrainAt(game, s.x, s.y) === LAND) continue;
+      if (a <= 0) continue;
       const half = s.len * size, bow = half * 0.32;
+      const bx = s.x - ux * bow * 0.9, by = s.y - uy * bow * 0.9, bh = half * 0.6;
+      if (!arcClear(s.x, s.y, px * half, py * half, ux * bow, uy * bow) || !arcClear(bx, by, px * bh, py * bh, ux * bow * 0.6, uy * bow * 0.6)) continue;
       // the crest: bright, bowed downwind
       ctx.globalAlpha = a * 0.6;
       ctx.lineWidth = 1.9;
@@ -1288,7 +1308,6 @@ export function createRenderer(canvas, assets) {
       ctx.quadraticCurveTo(sx(s.x + ux * bow), sy(s.y + uy * bow), sx(s.x + px * half), sy(s.y + py * half));
       ctx.stroke();
       // its back, fainter and a little upwind, so the wave has a front and a back
-      const bx = s.x - ux * bow * 0.9, by = s.y - uy * bow * 0.9, bh = half * 0.6;
       ctx.globalAlpha = a * 0.3;
       ctx.lineWidth = 1.3;
       ctx.beginPath();
@@ -1325,8 +1344,8 @@ export function createRenderer(canvas, assets) {
     for (const m of paw.marks) {
       const cx = camX + ux * (along + m.b) + px * m.a * span / 2;
       const cy = camY + uy * (along + m.b) + py * m.a * span / 2;
-      if (terrainAt(game, cx, cy) === LAND) continue;
       const half = m.len, bow = half * 0.35;
+      if (!arcClear(cx, cy, px * half, py * half, ux * bow, uy * bow)) continue;
       // brightest in the middle of the band
       ctx.globalAlpha = a * (1 - Math.abs(m.b) / (PAW_WIDTH / 2) * 0.7);
       ctx.beginPath();

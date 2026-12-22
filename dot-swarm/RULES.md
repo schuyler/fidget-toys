@@ -51,7 +51,7 @@ and destroying their last dot.
   one side go to one, dots on the other side to the other.
 - If a target sits on a spawn point, the whole spawn blob counts as that
   target, and the spawn counts as *targeted*.
-- You never see the opponent's markers, only their dots. You find out
+- During a game you never see the opponent's markers, only their dots (the replay shows both). You find out
   where they're going when their dots commit.
 - **Extra targets trade attack for defence.** New dots come out near your
   spawns, so a second target parked by your spawns is the nearest one for
@@ -293,8 +293,8 @@ every spawn count, not just the default.
 - **Deterministic core.** The simulation uses only integers, a seeded
   random generator and the players' target inputs (add, remove, move). Same seed and
   same inputs give the same game in any browser. That's what makes
-  lockstep network play work (each side exchanges only inputs), and it
-  would make replays straightforward too.
+  lockstep network play work (each side exchanges only inputs), and it's
+  how the end screen's replay works (it runs the same game again).
 - **Why movement isn't simultaneous.** If every dot moved at once, a dot
   could only step into a cell that was empty at the start of the tick.
   A packed column would then advance one gap at a time, at about half

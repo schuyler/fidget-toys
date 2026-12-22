@@ -32,7 +32,8 @@ first `npm test`.
 Browser checks use the preinstalled Playwright (`require('playwright')`).
 Browser checks need the static server on port 8765:
 `dot-swarm/tools/e2e-local.cjs` (CPU play), `dot-swarm/tools/e2e-two-tab.cjs`
-(two tabs, `?relay=bc`), `dot-swarm/tools/e2e-online.cjs` (lobby, leaving,
+(two tabs, `?relay=bc`), `dot-swarm/tools/e2e-replay.cjs` (the end screen's
+replay, offline and online; it starts its own relay), `dot-swarm/tools/e2e-online.cjs` (lobby, leaving,
 errors) and `multiplayer/tools/e2e-relay.cjs` (a game through a relay). The
 last two also need a relay: `node multiplayer/server.js`. Wooden Ships has
 `wooden-ships/tools/e2e-local.cjs` (a CPU game, steering, fire buttons) and
@@ -104,8 +105,11 @@ the headless tool. Settings the player sees are the six presets in
 - The CPU (`src/ai.js`) has its own RNG and only ever changes its own
   targets, through the same inputs a human sends (add, remove, move). It must
   never touch game state directly.
+- A replay (`src/replay.js`) is the game's params plus its input log, run
+  again. So in `main.js` every offline input goes through `recordInput`;
+  one applied any other way would make the replay a different game.
 - `// @ts-check` files: `sim.js`, `hex.js`, `rng.js`, `ai.js`, `lockstep.js`,
-  `net.js`, and `multiplayer/room.js`, `relay.js`, `dice.js`, `lobby.js`, `netpanel.js`,
+  `net.js`, `replay.js`, and `multiplayer/room.js`, `relay.js`, `dice.js`, `lobby.js`, `netpanel.js`,
   `lockstep.js`, `broadcast.js`, `session.js`, `turns.js`; `synth/core.js`, `synth/page.js`, `synth/params.js` and `synth/patch.js` (the shared Web Audio
   building blocks and page wrapper that `audio.js` in Dot Swarm and Wooden Ships is built on); in Wooden Ships, `sim.js`, `ai.js`, `rng.js` and `net.js`; in `outleap/`,
   `sim.js`, `hex.js`, `rng.js`, `ai.js`, `net.js`, `knows.js` and `names.js` (Star Troopers has its own list

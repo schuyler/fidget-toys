@@ -12,6 +12,14 @@ test('landscape: the board area is what it was before, insets or not', () => {
   }
 });
 
+test('a replay keeps a strip free at the bottom for its controls, both ways up', () => {
+  for (const [w, h] of [[390, 844], [844, 390]]) {
+    const a = boardArea(w, h, none), b = boardArea(w, h, none, 52);
+    assert.equal(top(b), top(a));
+    assert.equal(bottom(b), bottom(a) - 52);
+  }
+});
+
 test('portrait: no empty band on top, so the board gets more height than before', () => {
   const a = boardArea(390, 844, none);
   assert.ok(a.h > 844 - 68, `height ${a.h} should exceed the old ${844 - 68}`);

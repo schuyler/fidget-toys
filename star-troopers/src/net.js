@@ -24,7 +24,7 @@ export const PROTOCOL = 7;
 export function checkDeal(raw) {
   const uint32 = (/** @type {any} */ x) => Number.isInteger(x) && x >= 0 && x <= 0xffffffff;
   if (!raw || typeof raw !== 'object' || !uint32(raw.seed) || !uint32(raw.dice)) return null;
-  if (typeof raw.mirrored !== 'boolean') return null;
+  if (typeof raw.mirrored !== 'boolean' || !raw.settings || typeof raw.settings !== 'object') return null;
   const settings = sanitize(raw.settings);
   for (const k of /** @type {(keyof Settings)[]} */ (Object.keys(settings))) {
     if (raw.settings[k] !== settings[k]) return null;

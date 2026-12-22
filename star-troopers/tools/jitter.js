@@ -18,6 +18,7 @@
 //
 // Usage: node star-troopers/tools/jitter.js [maps] [gamesPerMap] j=0,1,2,4,8 [key=value ...]
 //   cpu=, forces=, terrain=, seed=N  as for fairness.js
+//   p=key:v,...  sim parameters over the browser settings
 //   flip=1       then turn the whole map over top to bottom, so the sides swap
 //                halves (the troopers stay put: side 0 still starts at the bottom).
 //                If the lean is in the terrain, each map's result flips with it.
@@ -30,7 +31,7 @@ import { createGame, resolveTurn, DRAW, CLEAR, URBAN } from '../src/sim.js';
 import { createAI } from '../src/ai.js';
 import { createRng } from '../src/rng.js';
 import { rowOf, hexDist, axialToIndex, reflect } from '../src/hex.js';
-import { paramsFor, DEFAULT_SETTINGS } from '../src/settings.js';
+import { paramsFor, DEFAULT_SETTINGS, CHOICES } from '../src/settings.js';
 
 const FACTIONS = ['terrans', 'orrin', 'vell'];
 
@@ -95,8 +96,8 @@ export function jitteredGame(/** @type {any} */ params, /** @type {number} */ j,
 }
 
 function playMap(/** @type {any} */ job) {
-  const { settings, seed, faction, games, j, flip } = job;
-  const params = paramsFor({ ...settings, you: faction, enemy: faction }, seed);
+  const { settings, seed, faction, games, j, flip, over } = job;
+  const params = { ...paramsFor({ ...settings, you: faction, enemy: faction }, seed), ...over };
   const out = { seed, faction, w0: 0, w1: 0, draws: 0, turns: 0, moved: 0 };
   for (let k = 0; k < games; k++) {
     const { game, moved } = jitteredGame(params, j, seed, flip);
@@ -128,6 +129,8 @@ if (!isMainThread) {
   const args = process.argv.slice(2);
   const nMaps = Number(args[0] ?? 240), games = Number(args[1] ?? 20);
   let first = 90000, js = [0, 2], out = '', flip = false;
+  /** @type {Record<string, any>} */
+  let over = {};
   const settings = { ...DEFAULT_SETTINGS, cpu: 'hard' };
   for (const kv of args.slice(2)) {
     const [k, v] = kv.split('=');
@@ -135,21 +138,23 @@ if (!isMainThread) {
     else if (k === 'j') js = v.split(',').map(Number);
     else if (k === 'out') out = v;
     else if (k === 'flip') flip = v === '1';
-    else /** @type {any} */ (settings)[k] = v;
+    else if (k === 'p') over = Object.fromEntries(v.split(',').map((x) => { const [m, n] = x.split(':'); return [m, Number.isNaN(Number(n)) ? n : Number(n)]; }));
+    else if (k in CHOICES) /** @type {any} */ (settings)[k] = v;
+    else throw new Error(`unknown option: ${k}`);
   }
   const threads = Math.min(availableParallelism(), 8);
-  console.log(`settings: ${JSON.stringify({ cpu: settings.cpu, forces: settings.forces, terrain: settings.terrain })}`);
+  console.log(`settings: ${JSON.stringify({ cpu: settings.cpu, forces: settings.forces, terrain: settings.terrain })}${Object.keys(over).length ? ` p: ${JSON.stringify(over)}` : ''}`);
   /** @type {Record<string, any>} */
   const rows = {};
   for (const j of js) {
-    const jobs = Array.from({ length: nMaps }, (_, m) => ({ settings, seed: first + m, faction: FACTIONS[m % 3], games, j, flip }));
+    const jobs = Array.from({ length: nMaps }, (_, m) => ({ settings, seed: first + m, faction: FACTIONS[m % 3], games, j, flip, over }));
     const chunks = Array.from({ length: threads }, (_, i) => jobs.filter((_, k) => k % threads === i));
     const results = (await Promise.all(chunks.map((c) => new Promise((resolve, reject) => {
       const w = new Worker(fileURLToPath(import.meta.url), { workerData: { jobs: c } });
       w.on('message', resolve);
       w.on('error', reject);
     })))).flat();
-    if (out) writeFileSync(`${out}-j${j}${flip ? '-flip' : ''}.json`, JSON.stringify({ settings, ai: {}, over: {}, games, jitter: j, flip, maps: results }));
+    if (out) writeFileSync(`${out}-j${j}${flip ? '-flip' : ''}.json`, JSON.stringify({ settings, ai: {}, over, games, jitter: j, flip, maps: results }));
     const s = spread(results, games);
     const draws = results.reduce((a, m) => a + m.draws, 0), turns = results.reduce((a, m) => a + m.turns, 0);
     rows[`j=${j}${flip ? ' flipped' : ''}`] = { 'clumps moved (cells)': +(results.reduce((a, m) => a + m.moved, 0) / results.length).toFixed(1),

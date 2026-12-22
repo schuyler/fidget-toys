@@ -17,6 +17,7 @@
 // Usage: node star-troopers/tools/rotate.js [maps] [gamesPerMap] [key=value ...]
 //   cpu=, forces=, terrain=, seed=N  as for fairness.js
 //   ai=opt:v,...   CPU options for both sides
+//   p=key:v,...    sim parameters over the browser settings
 //   out=file.json  save each map's result (for map-pairs.js)
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
@@ -26,7 +27,7 @@ import { createGame, resolveTurn, DRAW, CLEAR, URBAN } from '../src/sim.js';
 import { createAI } from '../src/ai.js';
 import { createRng } from '../src/rng.js';
 import { rowOf, colOf, cellAt } from '../src/hex.js';
-import { paramsFor, DEFAULT_SETTINGS } from '../src/settings.js';
+import { paramsFor, DEFAULT_SETTINGS, CHOICES } from '../src/settings.js';
 function spread(maps, n) { const rates = maps.map((m) => (m.w0 + m.draws / 2) / n); const mean = rates.reduce((a, b) => a + b, 0) / rates.length; const variance = rates.reduce((a, r) => a + (r - mean) ** 2, 0) / (rates.length - 1); const chance = (mean * (1 - mean)) / n; return { mean, index: variance / chance, lean: 100 * Math.sqrt(Math.max(0, variance - chance)), lopsided: rates.filter((r) => r >= 0.8 || r <= 0.2).length / rates.length }; }
 
 const FACTIONS = ['terrans', 'orrin', 'vell'];
@@ -57,8 +58,8 @@ export function rotGame(/** @type {any} */ params) {
   return createGame(params, { terrain: Array.from(terrain, (t, c) => [c, t]), troopers, victory: victory.map((cell) => ({ cell, owner: -1 })) });
 }
 
-function playMap(/** @type {any} */ { settings, seed, faction, games, ai }) {
-  const params = paramsFor({ ...settings, you: faction, enemy: faction }, seed);
+function playMap(/** @type {any} */ { settings, seed, faction, games, ai, over }) {
+  const params = { ...paramsFor({ ...settings, you: faction, enemy: faction }, seed), ...over };
   const out = { seed, faction, w0: 0, w1: 0, draws: 0, turns: 0 };
   for (let k = 0; k < games; k++) {
     const game = rotGame(params);
@@ -76,13 +77,17 @@ else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const a = process.argv.slice(2), n = Number(a[0] ?? 240), games = Number(a[1] ?? 20);
   /** @type {Record<string, any>} */
   let ai = {};
+  /** @type {Record<string, any>} */
+  let over = {};
   const settings = { ...DEFAULT_SETTINGS, cpu: 'hard' }; let first = 90000, out = '';
   for (const kv of a.slice(2)) { const [k, v] = kv.split('='); if (k === 'seed') first = +v; else if (k === 'out') out = v;
     else if (k === 'ai') ai = Object.fromEntries(v.split(',').map((x) => { const [p, q] = x.split(':'); return [p, Number(q)]; }));
-    else /** @type {any} */ (settings)[k] = v; }
-  const jobs = Array.from({ length: n }, (_, m) => ({ settings, seed: first + m, faction: FACTIONS[m % 3], games, ai }));
+    else if (k === 'p') over = Object.fromEntries(v.split(',').map((x) => { const [m, n] = x.split(':'); return [m, Number.isNaN(Number(n)) ? n : Number(n)]; }));
+    else if (k in CHOICES) /** @type {any} */ (settings)[k] = v;
+    else throw new Error(`unknown option: ${k}`); }
+  const jobs = Array.from({ length: n }, (_, m) => ({ settings, seed: first + m, faction: FACTIONS[m % 3], games, ai, over }));
   const threads = Math.min(availableParallelism(), 8);
   const res = (await Promise.all(Array.from({ length: threads }, (_, i) => i).map((i) => new Promise((ok, no) => { const w = new Worker(fileURLToPath(import.meta.url), { workerData: { jobs: jobs.filter((_, j) => j % threads === i) } }); w.on('message', ok); w.on('error', no); })))).flat();
-  if (out) writeFileSync(out, JSON.stringify({ settings, ai, games, maps: res }));
+  if (out) writeFileSync(out, JSON.stringify({ settings, ai, over, games, maps: res }));
   for (const f of [...FACTIONS, 'all']) { const r = res.filter((m) => f === 'all' || m.faction === f); const s = spread(r, games); console.log(f, r.length, 'side0', (100 * s.mean).toFixed(0), 'index', s.index.toFixed(2), 'lean', s.lean.toFixed(1), 'lopsided', (100 * s.lopsided).toFixed(0)); }
 }

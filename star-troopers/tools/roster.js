@@ -17,6 +17,8 @@
 //   all=1                include roles the faction isn't offered (the Orrin's)
 //   price=terrans.heavy:30,vell.android:9   change prices to try them
 //   cpu=easy|hard, terrain=open|some|dense
+//   p=key:v,...          sim parameters over the browser settings (not the squad, heavy
+//                        and android counts, which the rosters set)
 //   seed=N               first seed (default 150000)
 // e.g. node star-troopers/tools/roster.js 60 budget=100
 //      node star-troopers/tools/roster.js 60 a=terrans b=orrin budget=100
@@ -25,14 +27,14 @@ import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createGame, resolveTurn, DRAW } from '../src/sim.js';
 import { createAI } from '../src/ai.js';
-import { paramsFor, DEFAULT_SETTINGS } from '../src/settings.js';
+import { paramsFor, DEFAULT_SETTINGS, CHOICES } from '../src/settings.js';
 import { UNIT_COST, rosters, rosterCost, rosterLabel } from '../src/costs.js';
 
 /** One game: roster `ra` of faction `fa` (on side `aSide`) against `rb` of `fb`. Returns who won, from A's side. */
 function play(/** @type {any} */ job) {
-  const { settings, seed, aSide, fa, fb, ra, rb } = job;
+  const { settings, seed, aSide, fa, fb, ra, rb, p } = job;
   const s = { ...settings, you: aSide === 0 ? fa : fb, enemy: aSide === 0 ? fb : fa };
-  const over = {};
+  const over = { ...p };
   for (const [side, r] of [[aSide, ra], [1 - aSide, rb]]) {
     Object.assign(over, {
       [`squad${side}`]: r.regular + r.heavy + r.android,
@@ -58,6 +60,8 @@ if (!isMainThread) {
   /** @type {Record<string, any>} */
   const settings = { ...DEFAULT_SETTINGS };
   const prices = /** @type {any} */ (structuredClone(UNIT_COST));
+  /** @type {Record<string, any>} */
+  let p = {};
   for (const kv of args.slice(1)) {
     const [k, v] = kv.split('=');
     if (k === 'a') fa = v;
@@ -68,8 +72,12 @@ if (!isMainThread) {
     else if (k === 'seed') first = Number(v);
     else if (k === 'terrain') terrain = v;
     else if (k === 'price') for (const x of v.split(',')) { const [path, n] = x.split(':'); const [f, role] = path.split('.'); prices[f][role] = Number(n); }
-    else settings[k] = v;
+    else if (k === 'p') p = Object.fromEntries(v.split(',').map((x) => { const [m, n] = x.split(':'); return [m, Number.isNaN(Number(n)) ? n : Number(n)]; }));
+    else if (k in CHOICES) settings[k] = v;
+    else throw new Error(`unknown option: ${k}`);
   }
+  const taken = Object.keys(p).filter((k) => /^(squad|heavy|android)[01]$/.test(k));
+  if (taken.length) throw new Error(`p= can't set ${taken.join(', ')}: the rosters set them`);
   if (!fb) fb = fa;
   const same = fa === fb;
   const rowsOf = rosters(/** @type {any} */ (fa), budget, { slack, all, prices });
@@ -81,7 +89,7 @@ if (!isMainThread) {
   const jobs = [];
   for (let i = 0; i < rowsOf.length; i++) for (let j = same ? i + 1 : 0; j < colsOf.length; j++) {
     for (let g = 0; g < per; g++) {
-      jobs.push({ key: `${i}|${j}`, settings: { ...settings, terrain }, seed: first + (g >> 1), aSide: g & 1, fa, fb, ra: rowsOf[i], rb: colsOf[j] });
+      jobs.push({ key: `${i}|${j}`, settings: { ...settings, terrain }, seed: first + (g >> 1), aSide: g & 1, fa, fb, ra: rowsOf[i], rb: colsOf[j] , p });
     }
   }
   const threads = Math.min(availableParallelism(), 8);
@@ -102,7 +110,7 @@ if (!isMainThread) {
     return (100 * r.reduce((s, g) => s + (g.winner === 'a' ? 1 : g.winner === 'draw' ? 0.5 : 0), 0)) / r.length;
   };
 
-  console.log(`${fa}${same ? '' : ` v ${fb}`}, budget ${budget} (within ${slack}), ${per} games a pair, ${JSON.stringify({ cpu: settings.cpu, terrain })}`);
+  console.log(`${fa}${same ? '' : ` v ${fb}`}, budget ${budget} (within ${slack}), ${per} games a pair, ${JSON.stringify({ cpu: settings.cpu, terrain })}${Object.keys(p).length ? ` p: ${JSON.stringify(p)}` : ''}`);
   const labelOf = (/** @type {string} */ f, /** @type {any} */ r) => `${rosterLabel(r)} (${rosterCost(/** @type {any} */ (f), r, prices)})`;
   /** @type {Record<string, any>} */
   const matrix = {};

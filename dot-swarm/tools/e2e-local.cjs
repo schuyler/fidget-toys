@@ -164,6 +164,18 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(!(await p.isVisible('#pause[open]')) && (await p.evaluate(() => dotSwarmDebug())).phase === 'over', 'Escape closes the menu and leaves the end screen');
   }
 
+  // 8. Spawns sets how many neutral spawns there are, and a Large board gets more (RULES.md, Settings).
+  for (const [size, want] of Object.entries({ small: '4:50 6:65 10:80', medium: '4:50 6:65 10:80', large: '6:65 8:73 10:80' })) {
+    const got = [];
+    for (const spawns of ['few', 'some', 'many']) {
+      const p = await page({ width: 390, height: 780 }, new Function(`localStorage.setItem('dot-swarm-settings-v2', JSON.stringify({ size: '${size}', spawns: '${spawns}' }))`));
+      const d = await p.evaluate(() => dotSwarmDebug());
+      got.push(`${d.neutralSpawns}:${d.extraSpawnRate}`);
+      await p.context().close();
+    }
+    check(got.join(' ') === want, `${size} board: neutral spawns and extraSpawnRate for Few, Some, Many are ${want} (got ${got.join(' ')})`);
+  }
+
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join('; ') : ''}`);
   await browser.close();
   console.log(failures.length ? 'FAIL' : 'PASS');

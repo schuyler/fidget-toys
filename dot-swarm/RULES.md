@@ -260,7 +260,7 @@ to both devices.
 | CPU | Easy (default), Hard |
 | Board | Small, Medium, Large (24 / 34 / 46 cells across the short side) |
 | Speed | Slow, Average, Fast (5 / 8 / 12 ticks per second) |
-| Spawns | Few, Some, Many: 4 / 6 / 10 neutral spawns, with `extraSpawnRate` 50 / 65 / 80 |
+| Spawns | Few, Some, Many: 4 / 6 / 10 neutral spawns, with `extraSpawnRate` 50 / 65 / 80; on a Large board 6 / 8 / 10, with 65 / 73 / 80 |
 | Simultaneous Targets | 1 (default), 2, 3: most targets each player may hold |
 | Obstacles | None, Some, Many |
 
@@ -322,6 +322,18 @@ every spawn count, not just the default.
   lead changes but smaller swarms; 80% and up let the snowball back in.
   Those numbers are for 6 neutral spawns, which is why 65% is the sim
   default and the Some preset; Few and Many use 50% and 80%.
+- **Why a Large board gets only a few more spawns.** With 4 / 6 / 10
+  whatever the board, Few and Some looked sparse on Large: on a phone,
+  the average spawn's nearest neighbor was about 22 cells away with Few,
+  against 16 on Medium. Scaling the count with the board's area
+  (8 / 12 / 18) made games drag, since a winner has to take every spawn:
+  in 60 hard CPU-vs-CPU games each (`width=46 height=106 maxTargets=1`,
+  no rocks), the median went from 90 / 103 / 126 seconds to
+  112 / 173 / 200, and 8 of the 60 with 18 spawns weren't over after six
+  minutes. With 6 / 8 / 10 it is 103 / 112 / 126, and they all finish.
+  The board is still emptier than Medium: the gap with Few is about 20
+  cells. Partly that's the layout, which keeps spawns further apart on a
+  bigger board.
 - **Multiple targets and the CPU.** On a medium portrait board
   (`width=34 height=50`; headless defaults to 60×40, where games run
   longer), a CPU allowed two

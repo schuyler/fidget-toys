@@ -1,11 +1,12 @@
 // Wires the simulation, renderer, input, AI and sound together.
 
-import { createGame, applyInput, applyInputTo, step, stateHash } from './sim.js';
+import { createGame, applyInputTo, step, stateHash } from './sim.js';
 import { createAI } from './ai.js';
 import { createRenderer, COLORS } from './render.js';
 import { createAudio } from './audio.js';
 import { cellCenter, pixelToCell } from './hex.js';
 import { createLockstep } from './lockstep.js';
+import { createRecording, recordInput, recordTick, createPlayer } from './replay.js';
 import { PROTOCOL } from './net.js';
 import { broadcastTransport } from '../../multiplayer/broadcast.js';
 import { relayTransport, DEFAULT_RELAY, SEAT_TAKEN } from '../../multiplayer/relay.js';
@@ -74,7 +75,7 @@ const audio = createAudio();
 let game;
 /** @type {(ReturnType<typeof createAI>|null)[]} */
 let ais = [null, null];
-let phase = 'menu'; // 'menu' | 'countdown' | 'play' | 'over'
+let phase = 'menu'; // 'menu' | 'countdown' | 'play' | 'over' | 'replay'
 let countdown = 0;
 let paused = false;
 let acc = 0;
@@ -83,6 +84,21 @@ let lastCount = 0;
 let hintsUntil = 0;
 let gamePortrait = false;
 let gameSerial = 0;
+/** What this game has been so far, for its replay. @type {import('./replay.js').Recording} */
+let recording;
+/**
+ * The replay being watched, from the end screen and back to it (phase
+ * 'replay'). While it lasts, `game` is the replay's, for everything that draws.
+ * finished, heat: the real game and its glow, put back after. acc: ms into the
+ * current tick; a whole tick shows it complete. goal: the tick being sought, or
+ * -1. stale: the player has jumped and the renderer hasn't caught up. held: the
+ * pointer on the timeline, or -1.
+ * @type {null | { player: ReturnType<typeof createPlayer>, finished: import('./sim.js').Game,
+ *   heat: Float32Array[], playing: boolean, acc: number, goal: number, stale: boolean, held: number }}
+ */
+let replay = null;
+/** The game this device was playing has a winner, whether or not its replay is on. */
+const finished = () => (replay ? replay.finished : game).winner >= 0;
 const screenPortrait = () => window.innerHeight > window.innerWidth;
 /** The phone was turned since this game's board was laid out. */
 const rotated = () => !net && screenPortrait() !== gamePortrait;
@@ -127,6 +143,8 @@ let markersPx = [];
  */
 function newGame(start = true, fixed) {
   gameSerial++;
+  replay = null;
+  $('replay').hidden = true;
   const short = CHOICES.size[/** @type {keyof typeof CHOICES.size} */ (settings.size)];
   const portrait = screenPortrait();
   gamePortrait = portrait;
@@ -155,6 +173,7 @@ function newGame(start = true, fixed) {
     lockRelease,
     seed: (Math.random() * 2 ** 31) >>> 0,
   });
+  recording = createRecording(game.params);
   mine = [...game.targets[me()]];
   renderer.setView({ flip: !!net && net.local === 1, local: me() });
   ais = [null, net ? null
@@ -206,7 +225,7 @@ const actionsOn = () => (phase === 'countdown' || phase === 'play') && (!net || 
 function issue(input) {
   if (net && !net.ls) return false;
   if (!applyInputTo(mine, input, game.params.maxTargets, game.grid.N)) return false;
-  if (net) net.ls.queue(input); else applyInput(game, me(), input);
+  if (net) net.ls.queue(input); else recordInput(recording, game, me(), input);
   if (input.op === 'add') markersPx.push(cellPx(input.cell));
   else if (input.op === 'remove') markersPx.splice(input.index, 1);
   return true;
@@ -254,6 +273,7 @@ canvas.addEventListener('pointerdown', (e) => {
     else if (net.status === 'playing') askRematch();
     return;
   }
+  if (replay) { toggleReplay(); return; }
   if (paused) {
     if (!rotated()) paused = false; // can't resume until the phone is turned back
     return;
@@ -338,11 +358,13 @@ function frame(/** @type {number} */ now) {
     }
   }
 
+  const arrived = replay ? runReplay(replay, dt, tickMs) : true;
+
   // markers glide to their cell, except those a finger is moving
   const followed = new Set();
   for (const d of drags.values()) if (!d.gated && !d.pending) followed.add(d.index);
   const k = 1 - Math.exp(-dt * 14);
-  const markers = markersPx.map((m, i) => {
+  const markers = replay ? replayMarkers() : markersPx.map((m, i) => {
     const dragging = followed.has(i);
     if (!dragging) {
       const goal = cellPx(mine[i]);
@@ -351,14 +373,17 @@ function frame(/** @type {number} */ now) {
     return { x: m.x, y: m.y, player: me(), dragging };
   });
 
+  if (debug) drawnFor = markers.map((m) => m.player);
+
   perf?.begin(now);
-  renderer.draw(phase === 'play' ? acc / tickMs : 1, paused ? 0 : dt, {
+  // While a replay is still seeking, the canvas keeps its last picture.
+  if (arrived) renderer.draw(replay ? Math.min(1, replay.acc / tickMs) : phase === 'play' ? acc / tickMs : 1, paused ? 0 : dt, {
     markers,
     overlay: overlay(),
-    hints: now < hintsUntil,
+    hints: !replay && now < hintsUntil,
   });
   perf?.end(phase);
-  placeOverSettings(now);
+  placeOverButtons(now);
   requestAnimationFrame(frame);
 }
 
@@ -380,9 +405,10 @@ function checkDesync() {
 function tick() {
   for (const ai of ais) {
     if (!ai) continue;
-    for (const input of ai.think(game)) applyInput(game, ai.player, input);
+    for (const input of ai.think(game)) recordInput(recording, game, ai.player, input);
   }
   const ev = net && net.ls ? net.ls.advance() : step(game);
+  recordTick(recording, game);
   renderer.onTick(ev);
   if (ev.kills.length) audio.kills(ev.kills.length);
   if (ev.hits.length && game.tick % 2 === 0) audio.hit(ev.hits[0].player);
@@ -416,11 +442,12 @@ canvas.addEventListener('click', () => {
 });
 
 function overlay() {
+  if (replay) return null;
   if (net) {
     if (net.status === 'version') return { lines: ['UPDATE NEEDED'], sub: 'the two devices are running different versions · reload both' };
     if (net.status === 'desync') return { lines: ['OUT OF SYNC'], sub: `the two devices disagree at tick ${net.ls?.desyncAt} · tap to report it on GitHub · ☰ to leave` };
     const err = NET_ERRORS[net.status];
-    if (err) return { lines: err, sub: 'tap for the menu' };
+    if (err && !finished()) return { lines: err, sub: 'tap for the menu' };
     if (net.status === 'lobby') {
       return net.role === 'host'
         ? { lines: [net.room], sub: 'waiting for the other player to join…' }
@@ -443,6 +470,8 @@ function overlay() {
   if (paused) return { lines: ['PAUSED'], sub: 'tap to resume' };
   if (phase === 'over') {
     const again = !net ? 'tap to play again'
+      : net.status === 'left' ? 'your opponent left · tap for the menu'
+      : net.status === 'lost' ? 'connection lost · tap for the menu'
       : net.rematch === 'asked' ? 'waiting for your opponent'
       : net.rematch === 'asking' ? 'your opponent wants a rematch · tap to accept' : 'tap for a rematch';
     return {
@@ -450,7 +479,7 @@ function overlay() {
       color: COLORS.players[game.winner],
       sub: `${Math.round(game.tick / game.params.tickRate)}s · ${again}`,
       stats: statRows(),
-      room: net ? 0 : OVER_SETTINGS_ROOM,
+      room: OVER_BUTTONS_ROOM,
     };
   }
   return null;
@@ -472,22 +501,147 @@ function statRows() {
   };
 }
 
-/** Room the end screen keeps under its stats for the Settings button: a 16 px gap, the 46 px pill, an 8 px margin. */
-const OVER_SETTINGS_ROOM = 16 + 46 + 8;
+/** Room the end screen keeps under its stats for its buttons: a 16 px gap, the 46 px pills, an 8 px margin. */
+const OVER_BUTTONS_ROOM = 16 + 46 + 8;
 
 /**
- * The end screen's Settings button: against the CPU only (online, the host's
- * settings rule), and not until a tap would count, so a last tap meant for the
- * board can't land on it. It goes under the stats, centred; the renderer
- * moves the end screen up if there isn't room below (a phone on its side).
+ * The end screen's buttons: Watch replay, and against the CPU Settings (online,
+ * the host's settings rule). They wait until a tap would count, so a last tap
+ * meant for the board can't land on them. They go under the stats, centered;
+ * the renderer moves the end screen up if there isn't room below (a phone on
+ * its side).
  * @param {number} now
  */
-function placeOverSettings(now) {
-  const btn = $('over-settings');
+function placeOverButtons(now) {
+  const row = $('over-buttons');
   const box = renderer.overlayBox();
-  const show = !net && phase === 'over' && now - overAt > 900 && box !== null;
-  if (btn.hidden !== !show) btn.hidden = !show;
-  if (box && show) btn.style.top = `${Math.round(box.bottom + 16)}px`;
+  const show = phase === 'over' && now - overAt > 900 && box !== null;
+  if (row.hidden !== !show) row.hidden = !show;
+  if (!box || !show) return;
+  row.style.top = `${Math.round(box.bottom + 16)}px`;
+  $('over-settings').hidden = !!net;
+}
+
+// ---------------------------------------------------------------------------
+// Replay: the finished game again, sped up, with both sides' targets showing.
+
+/** How much faster than the game a replay runs. */
+const REPLAY_SPEED = 3;
+/** Px kept free under the board for the controls (#replay in style.css). */
+const REPLAY_STRIP = 56;
+/** Ticks run quietly before the one sought, for the territory glow to build up. */
+const GLOW_TICKS = 24;
+/** Most ms a frame spends seeking. */
+const SEEK_MS = 10;
+/** @type {import('./sim.js').Events} */
+const NO_EVENTS = { kills: [], hits: [], captures: [], spawned: 0, consumed: 0 };
+
+function openReplay() {
+  if (phase !== 'over') return;
+  const player = createPlayer(recording);
+  replay = { player, finished: game, heat: renderer.heat, playing: true, acc: 0, goal: 0, stale: true, held: -1 };
+  phase = 'replay';
+  const at = /** @type {HTMLInputElement} */ ($('replay-at'));
+  at.max = String(player.length);
+  $('replay').hidden = false;
+  renderer.setView({ flip: !!net && net.local === 1, local: me(), strip: REPLAY_STRIP });
+  renderer.layout();
+  drawReplayGraph();
+  $('replay-play').focus({ preventScroll: true });
+}
+
+/** Back to the end screen. */
+function closeReplay() {
+  if (!replay) return;
+  const { heat } = replay;
+  game = replay.finished;
+  replay = null;
+  phase = 'over';
+  overAt = performance.now(); // the tap that closed it mustn't start a game
+  $('replay').hidden = true;
+  renderer.setView({ flip: !!net && net.local === 1, local: me() });
+  renderer.setGame(game);
+  renderer.heat = heat;
+  rebuildMarkers();
+}
+
+/** Pause or play; at the end, play again from the start. */
+function toggleReplay() {
+  if (!replay) return;
+  const { player } = replay;
+  if (!replay.playing && replay.goal < 0 && player.game.tick >= player.length) replay.goal = 0;
+  replay.playing = !replay.playing;
+}
+
+/**
+ * One frame of the replay: finish any seek, then play on.
+ * @param {NonNullable<typeof replay>} r @param {number} dt @param {number} tickMs
+ * @returns {boolean} false while a seek is unfinished, so there's nothing new to draw
+ */
+function runReplay(r, dt, tickMs) {
+  const { player } = r;
+  if (r.goal >= 0) {
+    // A short way ahead, just run there. Otherwise jump to a little before it.
+    const ahead = r.goal - player.game.tick;
+    if (r.stale || ahead < 0 || ahead > GLOW_TICKS) {
+      r.stale = true;
+      const until = performance.now() + SEEK_MS;
+      if (!player.seek(Math.max(0, r.goal - GLOW_TICKS), () => performance.now() > until)) return false;
+      game = player.game;
+      renderer.setGame(game, true);
+      r.stale = false;
+    }
+    while (player.game.tick < r.goal && player.step()) renderer.onTick(NO_EVENTS);
+    r.goal = -1;
+    r.acc = tickMs;
+  } else if (r.playing && r.held < 0) {
+    r.acc += dt * 1000 * REPLAY_SPEED;
+    while (r.acc >= tickMs) {
+      const ev = player.step();
+      if (!ev) { r.playing = false; r.acc = tickMs; break; }
+      r.acc -= tickMs;
+      renderer.onTick(ev);
+      for (const c of ev.captures) audio.capture(c.to); // the rest would run together at this speed
+    }
+  }
+  const at = /** @type {HTMLInputElement} */ ($('replay-at'));
+  if (r.held < 0) at.value = String(player.game.tick);
+  at.setAttribute('aria-valuetext', `${Math.round(Number(at.value) / game.params.tickRate)}s`);
+  $('replay').classList.toggle('playing', r.playing);
+  $('replay-play').setAttribute('aria-label', r.playing ? 'Pause' : 'Play');
+  return true;
+}
+
+/** Seek to where a pointer is on the timeline. @param {PointerEvent} e */
+function scrub(e) {
+  if (!replay) return;
+  const { left, width } = $('replay-graph').getBoundingClientRect();
+  replay.goal = Math.round(Math.max(0, Math.min(1, (e.clientX - left) / width)) * replay.player.length);
+  /** @type {HTMLInputElement} */ ($('replay-at')).value = String(replay.goal);
+}
+
+/** Everyone's targets, where the replay has them. */
+function replayMarkers() {
+  return game.targets.flatMap((cells, player) => cells.map((cell) => ({ ...cellPx(cell), player, dragging: false })));
+}
+
+/** The timeline's picture: each side's share of the dots over the game, yours at the bottom. */
+function drawReplayGraph() {
+  const el = /** @type {HTMLCanvasElement} */ ($('replay-graph'));
+  const dpr = window.devicePixelRatio || 1;
+  const w = el.width = Math.max(1, Math.round(el.clientWidth * dpr));
+  const h = el.height = Math.max(1, Math.round(el.clientHeight * dpr));
+  const c = /** @type {CanvasRenderingContext2D} */ (el.getContext('2d'));
+  const { counts } = recording;
+  c.fillStyle = COLORS.players[1 - me()];
+  c.fillRect(0, 0, w, h);
+  c.fillStyle = COLORS.players[me()];
+  for (let x = 0; x < w; x++) {
+    const n = counts[Math.min(counts.length - 1, Math.floor((x / w) * counts.length))] ?? [0, 0];
+    const all = n[0] + n[1];
+    const y = Math.round(h * (all ? n[me()] / all : 0.5));
+    c.fillRect(x, h - y, 1, y);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -524,6 +678,7 @@ window.addEventListener('resize', () => {
   }
   renderer.layout();
   rebuildMarkers();
+  if (replay) drawReplayGraph();
   if (rotated() && (phase === 'countdown' || phase === 'play')) paused = true;
 });
 document.addEventListener('visibilitychange', () => {
@@ -563,6 +718,21 @@ $('start-new').addEventListener('click', () => {
   newGame();
 });
 $('over-settings').addEventListener('click', () => { audio.unlock(); openSettings(); });
+$('over-replay').addEventListener('click', () => { audio.unlock(); openReplay(); });
+$('replay-play').addEventListener('click', toggleReplay);
+$('replay-close').addEventListener('click', closeReplay);
+$('replay-at').addEventListener('input', (e) => { if (replay) replay.goal = Number(/** @type {HTMLInputElement} */ (e.target).value); });
+// The slider itself takes only keys (style.css): iOS ignores a tap on a slider's track.
+const timeline = $('replay-timeline');
+timeline.addEventListener('pointerdown', (e) => {
+  if (!replay || replay.held >= 0 || e.button !== 0) return;
+  timeline.setPointerCapture(e.pointerId);
+  replay.held = e.pointerId;
+  scrub(e);
+});
+timeline.addEventListener('mousedown', (e) => { e.preventDefault(); $('replay-at').focus({ preventScroll: true }); }); // so arrow keys work after a click
+timeline.addEventListener('pointermove', (e) => { if (replay?.held === e.pointerId) scrub(e); });
+timeline.addEventListener('lostpointercapture', (e) => { if (replay?.held === e.pointerId) replay.held = -1; });
 $('start-settings').addEventListener('click', () => detour(startDialog, openSettings));
 $('start-rules').addEventListener('click', () => detour(startDialog, () => rulesDialog.showModal()));
 // Escape on the start menu means "just play".
@@ -578,14 +748,15 @@ syncMute();
 $('btn-menu').addEventListener('click', () => {
   audio.unlock();
   if (phase === 'countdown' || phase === 'play') paused = true;
-  $('pause-resume').hidden = phase === 'over' || phase === 'menu';
-  // No game to resume (the end screen, or waiting in the lobby): Back just closes the menu.
+  if (replay) replay.playing = false;
+  $('pause-resume').hidden = phase !== 'countdown' && phase !== 'play';
+  // No game to resume (the end screen, a replay, or waiting in the lobby): Back just closes the menu.
   $('pause-back').hidden = !$('pause-resume').hidden;
   // In a network game the host's settings rule and rematches go through the host.
   $('pause-new').hidden = !!net;
   $('pause-settings').hidden = !!net;
   $('pause-leave').hidden = !net;
-  $('pause-decline').hidden = !(net && phase === 'over' && net.rematch === 'asking');
+  $('pause-decline').hidden = !(net && finished() && net.rematch === 'asking');
   syncMute();
   pauseDialog.showModal();
 });
@@ -599,7 +770,11 @@ pauseDialog.addEventListener('cancel', (e) => { e.preventDefault(); resume(); })
 $('pause-leave').addEventListener('click', () => leaveToMenu());
 $('pause-decline').addEventListener('click', () => { declineRematch(); pauseDialog.close(); });
 wireHome(() => net?.transport.close());
-escapeOpensMenu($('btn-menu'));
+escapeOpensMenu($('btn-menu'), () => {
+  if (!replay) return true;
+  closeReplay();
+  return false;
+});
 $('pause-new').addEventListener('click', () => { pauseDialog.close(); newGame(); });
 $('pause-settings').addEventListener('click', () => detour(pauseDialog, openSettings));
 $('pause-rules').addEventListener('click', () => detour(pauseDialog, () => rulesDialog.showModal()));
@@ -665,6 +840,7 @@ function onNetEvent(e) {
   if (!status) return;
   net.status = status;
   if (status === 'left') net.transport.close(); // free the seat: the game is over
+  if (finished()) return; // the end screen says so, and any replay goes on
   phase = 'over';
   overAt = performance.now();
   lobby.close();
@@ -722,7 +898,10 @@ function onNetMessage(msg) {
   } else if (msg.k === 'rematch' && msg.g === net.gameNo && net.status === 'playing') {
     if (net.rematch === 'asked') { // both asked at once: that is agreement
       if (net.role === 'host') hostStart(); else net.transport.send({ k: 'rematch-yes', g: net.gameNo });
-    } else if (net.rematch === 'none') net.rematch = 'asking';
+    } else if (net.rematch === 'none') {
+      net.rematch = 'asking';
+      if (replay) toast('Your opponent wants a rematch.');
+    }
   } else if (msg.k === 'rematch-yes' && msg.g === net.gameNo && net.status === 'playing') {
     if (net.role === 'host' && net.rematch === 'asked') hostStart();
   } else if (msg.k === 'rematch-no' && msg.g === net.gameNo && net.status === 'playing') {
@@ -780,6 +959,7 @@ function attachLockstep() {
   const g = net.gameNo;
   const transport = net.transport;
   net.ls = createLockstep(game, net.local, (m) => transport.send({ ...m, g }));
+  recording = createRecording(game.params, net.ls.log);
   net.status = 'playing';
 }
 
@@ -795,6 +975,8 @@ if (room) {
   startDialog.showModal();
 }
 // ?debug shows the network panel and exposes a state fingerprint for automated tests.
+/** ?debug: whose markers the last frame drew. @type {number[]} */
+let drawnFor = [];
 if (debug) {
   createNetPanel(() => net?.transport.stats() ?? null);
   /** @type {any} */ (window).dotSwarmDebug = () => ({
@@ -804,6 +986,8 @@ if (debug) {
     winner: game.winner, targets: game.targets.map((t) => [...t]), net: net?.transport.stats() ?? null, lockRelease: game.params.lockRelease,
     overlay: (() => { const o = overlay(); return o ? { lines: o.lines, sub: o.sub } : null; })(),
     board: renderer.board,
+    markersFor: drawnFor,
+    replay: replay && { tick: replay.player.game.tick, length: replay.player.length, playing: replay.playing, seeking: replay.goal >= 0 },
   });
   /** For browser tests online: change this device's game alone (a swarm's first target), so the two devices disagree. */
   /** @type {any} */ (window).dotSwarmDebugDesync = () => { const t = game.targets[0]; if (t) t[0] = (t[0] ?? 0) + 1; };

@@ -6,6 +6,8 @@ Drag a marker and your dots stream after it. A dot destroys any enemy it's facin
 
 You can have up to three markers (the Targets setting can lower that): tap empty board to add one, tap a marker to remove it, drag to move it. Each dot goes to whichever of your markers is nearest, so a second marker parked by your spawns soaks up every new dot and your attack goes hungry. Extra markers buy defence with attack. You can't see your opponent's markers, only where their dots are going.
 
+Until it's over, that is. Watch replay on the end screen runs the whole game again at three times the speed, with both sides' markers showing. The strip along the bottom is each side's share of the dots, so you can see where it all went wrong and drag straight there. Replays aren't saved: start another game and the last one's gone.
+
 You play the CPU, or another person on their own device online. To play someone online, one of you chooses Play online and sends the link (or the code), and the other opens it or chooses Join with code. [NETWORK.md](NETWORK.md) has the details. The [full rules](RULES.md) are short and worth a skim, because the facing rule is the whole game.
 
 ## Running it
@@ -32,7 +34,7 @@ node dot-swarm/tools/headless.js 20   # CPU-vs-CPU games, for tuning
 
 ## How it works
 
-The simulation in `src/sim.js` is deterministic: integer state, a seeded RNG, and nothing else. Rendering, input, sound and the CPU player all sit on top and never feed back in. Pathfinding is one breadth-first search per player per tick (a flow field), which costs well under a millisecond, and the hex grid uses a precomputed neighbour table, so it's no more expensive than a square grid would be.
+The simulation in `src/sim.js` is deterministic: integer state, a seeded RNG, and nothing else. Rendering, input, sound and the CPU player all sit on top and never feed back in. That's also why a replay is cheap: `src/replay.js` keeps the starting settings and everyone's inputs, and plays the same game again. Pathfinding is one breadth-first search per player per tick (a flow field), which costs well under a millisecond, and the hex grid uses a precomputed neighbour table, so it's no more expensive than a square grid would be.
 
 Claude wrote most of the code from a rules discussion with me. The tests in `test/sim.test.js` pin down the combat and movement rules, if you want to check its work.
 

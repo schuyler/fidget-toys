@@ -30,11 +30,12 @@ const SQRT3 = Math.sqrt(3);
  * notch and home indicator.
  * @param {number} cw @param {number} ch
  * @param {{ top: number, bottom: number }} safe  safe-area insets in px
+ * @param {number} [strip]  px kept free under the board (a replay's controls)
  * @returns {{ w: number, h: number, cx: number, cy: number }}
  */
-export function boardArea(cw, ch, safe) {
-  if (ch <= cw) return { w: cw - 20, h: ch - 56, cx: cw / 2, cy: 38 + (ch - 38) / 2 };
-  const top = 10 + safe.top, bottom = 34 + safe.bottom;
+export function boardArea(cw, ch, safe, strip = 0) {
+  if (ch <= cw) return { w: cw - 20, h: ch - 56 - strip, cx: cw / 2, cy: 38 + (ch - 38 - strip) / 2 };
+  const top = 10 + safe.top, bottom = 34 + safe.bottom + strip;
   const h = ch - top - bottom;
   return { w: cw - 20, h, cx: cw / 2, cy: top + h / 2 };
 }
@@ -67,6 +68,7 @@ export function createRenderer(canvas) {
   let overlayEnd = null;
   // Whose screen this is: one player per screen. Online, the guest's board is
   // turned 180° (flip) so their home is nearest them.
+  /** @type {{ flip: boolean, local: number, strip?: number }} strip: px kept free under the board */
   let view = { flip: false, local: 0 };
   /** @type {HTMLCanvasElement|null} */ let staticLayer = null;
   /** @type {Game|null} */ let game = null;
@@ -83,13 +85,14 @@ export function createRenderer(canvas) {
   let dotFlash = new Map();
   let shake = 0;
 
-  /** @param {Game} g */
-  function setGame(g) {
+  /** @param {Game} g @param {boolean} [sameBoard]  the same board at another moment (a replay's seek): keep the layout */
+  function setGame(g, sameBoard = false) {
     game = g;
     particles = [];
     spawnFx = new Map();
     dotFlash = new Map();
     heat = [new Float32Array(g.grid.N), new Float32Array(g.grid.N)];
+    if (sameBoard) return;
     glowCanvas.width = g.grid.W * 2 + 1;
     glowCanvas.height = g.grid.H;
     glowData = new ImageData(glowCanvas.width, glowCanvas.height);
@@ -106,7 +109,7 @@ export function createRenderer(canvas) {
     canvas.style.height = ch + 'px';
     portrait = ch > cw;
     if (!game) return;
-    const a = boardArea(cw, ch, safeInsets());
+    const a = boardArea(cw, ch, safeInsets(), view.strip);
     size = fitSize(game.grid, a.w, a.h);
     const b = boardSize(game.grid, size);
     bw = b.w; bh = b.h;
@@ -659,8 +662,11 @@ export function createRenderer(canvas) {
     toBoard(/** @type {number} */ x, /** @type {number} */ y) {
       return view.flip ? { x: bw - (x - ox), y: bh - (y - oy) } : { x: x - ox, y: y - oy };
     },
-    /** @param {{ flip: boolean, local: number }} v */
+    /** Takes effect at the next setGame or layout. @param {{ flip: boolean, local: number, strip?: number }} v */
     setView(v) { view = { ...v }; },
+    /** The territory glow, per player per cell. setGame starts a new one, so a kept one can be put back. */
+    get heat() { return heat; },
+    set heat(h) { heat = h; },
     get size() { return size; },
     get board() { return { x: ox, y: oy, w: bw, h: bh }; },
     /** Where the last frame's end-screen stats table ends, in screen pixels, or null if none was drawn. */

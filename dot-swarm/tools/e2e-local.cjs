@@ -121,7 +121,8 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const box = await p.locator('#over-settings').boundingBox();
     const st = (await p.evaluate(() => dotSwarmDebug())).overlayBox;
     check(!!st && box.y >= st.bottom, `${tag}: Settings button is under the stats (button top ${Math.round(box.y)}; stats end at y ${Math.round(st?.bottom)})`);
-    check(Math.abs(box.x + box.width / 2 - vp.width / 2) <= 2, `${tag}: Settings button is centred (centre x ${Math.round(box.x + box.width / 2)} of ${vp.width})`);
+    const row = await p.locator('#over-buttons').boundingBox();
+    check(Math.abs(row.x + row.width / 2 - vp.width / 2) <= 2 && row.x >= 0 && row.x + row.width <= vp.width, `${tag}: the end screen's buttons are centered (center x ${Math.round(row.x + row.width / 2)} of ${vp.width})`);
     check(box.x >= 0 && box.y >= 0 && box.x + box.width <= vp.width && box.y + box.height <= vp.height, `${tag}: Settings button is on screen`);
     // The spawn bar (render.js hudBar): 10 px tall, centred at y = ch - 20 in portrait, 22 in landscape.
     const barY = vp.height > vp.width ? vp.height - 20 : 22;

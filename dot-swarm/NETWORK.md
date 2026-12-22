@@ -48,8 +48,8 @@ effect on.
   mismatch stops the game with "OUT OF SYNC". So far it has never fired
   outside the test that corrupts state on purpose.
 - **Input log.** Every input the sim accepted is kept as
-  `[tick, player, Input]`. That plus the seed replays the whole game, which is
-  how reconnection will work.
+  `[tick, player, Input]`. That plus the starting settings replays the whole game:
+  the end screen's Watch replay does that, and reconnection will.
 
 Bandwidth is tiny: one small JSON message per player per tick, plus a hash
 message every 8 ticks.
@@ -174,7 +174,9 @@ then gets a custom domain in `wrangler.toml`
   and both devices pause. Right now one side pausing just makes the other
   show "WAITING".
 - **Peer left.** Done, without the grace period (there's no reconnect yet):
-  OPPONENT LEFT, and a tap goes back to the menu. ROOM FULL, CAN'T REACH THE
+  OPPONENT LEFT, and a tap goes back to the menu. Once the game is over,
+  leaving or losing the connection keeps the result and its replay on screen,
+  with a line saying what happened. ROOM FULL, CAN'T REACH THE
   SERVER and CONNECTION LOST work the same way.
 - **No host.** Done. A guest still on JOINING after 5 s sees NO ONE HERE YET
   with the room code and "☰ to leave". It keeps sending `hello`, so a host

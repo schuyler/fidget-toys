@@ -16,8 +16,8 @@ export const COLORS = {
   rockEdge: '#3a4066',
   neutral: '#7d8597',
   players: ['#3d8bff', '#ff4d5e'],
-  /** per player, a shade for each tint (tints.js); the first is their own color */
-  tints: [['#3d8bff', '#8fe3ff', '#a07bff'], ['#ff4d5e', '#ffc46b', '#ff8fd0']],
+  /** per player, a shade for each tint (tints.js): their own color, a light one and a dark one. The dark ones keep 3:1 contrast with `cell` */
+  tints: [['#3d8bff', '#b5d3ff', '#2965da'], ['#ff4d5e', '#ffbcc2', '#c92f42']],
   playersDim: ['rgba(61,139,255,', 'rgba(255,77,94,'],
   playersGlow: [[61, 139, 255], [255, 77, 94]],
   text: '#e8ecff',

@@ -74,7 +74,11 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const after = await p.evaluate(() => JSON.stringify(dotSwarmDebug().targets?.[0]));
     const [nb, na] = [JSON.parse(before).length, JSON.parse(after).length];
     if (targets === '1') check(nb === 1 && na === 1 && before !== after, `Targets 1: top-half tap moves the only blue target (${before} → ${after})`);
-    else check(na === nb + 1, `Targets 3: top-half tap adds a blue target (${before} → ${after})`);
+    else {
+      check(na === nb + 1, `Targets 3: top-half tap adds a blue target (${before} → ${after})`);
+      const { tints } = await p.evaluate(() => dotSwarmDebug());
+      check(String(tints.markers) === '0,1' && String(tints.dots[0]) === '0,1', `Targets 3: the new target and its dots get their own tint (markers ${tints.markers}, dots ${tints.dots[0]})`);
+    }
   }
 
   // 5. Layout: in portrait the board starts near the top (no empty band where a

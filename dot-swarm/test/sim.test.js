@@ -260,7 +260,7 @@ test('dots walking past a spawn leave it alone', () => {
   assert.equal(game.dotCount[BLUE], 1);
 });
 
-test("taking the last enemy spawn wins once the enemy has no dots; neutrals don't matter", () => {
+test("taking the last enemy spawn wins; neutrals don't matter", () => {
   const game = board({ spawns: [
     { center: at(game0(), -6, 0), owner: BLUE },
     { center: at(game0(), 6, 0), owner: RED, meter: 1 },
@@ -277,19 +277,19 @@ test("taking the last enemy spawn wins once the enemy has no dots; neutrals don'
   assert.equal(game.winner, BLUE);
 });
 
-test('a player with no spawns but some dots is still alive', () => {
+test('a player with no dots but a spawn is still alive', () => {
   const game = board({ spawns: [
     { center: at(game0(), -6, 0), owner: BLUE },
-    { center: at(game0(), 6, 0), owner: BLUE },
+    { center: at(game0(), 6, 0), owner: RED },
   ] }, { spawnInterval: 1000 });
-  placeDot(game, RED, at(game, 0, 5), E);
-  setTarget(game, RED, at(game, 0, 5));
-  setTarget(game, BLUE, game.spawns[0].center);
+  placeDot(game, BLUE, at(game, 0, 5), E);
+  setTarget(game, BLUE, at(game, 0, 5));
   step(game);
-  assert.equal(game.winner, -1, 'red survives on its one dot');
+  assert.equal(game.dotCount[RED], 0);
+  assert.equal(game.winner, -1);
 });
 
-test('owning every spawn is not enough while the enemy has dots', () => {
+test('taking the last enemy spawn wins even while the enemy has dots', () => {
   const game = board({ spawns: [
     { center: at(game0(), -6, 0), owner: BLUE },
     { center: at(game0(), 6, 0), owner: RED, meter: 1 },
@@ -302,7 +302,8 @@ test('owning every spawn is not enough while the enemy has dots', () => {
   placeDot(game, RED, at(game, 0, 6), E);
   step(game);
   assert.equal(s.owner, BLUE);
-  assert.equal(game.winner, -1);
+  assert.equal(game.dotCount[RED], 1);
+  assert.equal(game.winner, BLUE);
 });
 
 test('dots blocked by an enemy turn on it, so a locked straggler gets flanked', () => {

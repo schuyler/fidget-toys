@@ -116,7 +116,7 @@ the headless tool. Settings the player sees are the six presets in
   again. So in `main.js` every offline input goes through `recordInput`;
   one applied any other way would make the replay a different game.
 - `// @ts-check` files: `sim.js`, `hex.js`, `rng.js`, `ai.js`, `lockstep.js`,
-  `net.js`, `replay.js`, and `multiplayer/room.js`, `relay.js`, `dice.js`, `lobby.js`, `netpanel.js`,
+  `net.js`, `replay.js`, `tints.js`, and `multiplayer/room.js`, `relay.js`, `dice.js`, `lobby.js`, `netpanel.js`,
   `lockstep.js`, `broadcast.js`, `session.js`, `turns.js`; `synth/core.js`, `synth/page.js`, `synth/params.js` and `synth/patch.js` (the shared Web Audio
   building blocks and page wrapper that `audio.js` in Dot Swarm and Wooden Ships is built on); in Wooden Ships, `sim.js`, `ai.js`, `rng.js`, `net.js` and `replay.js`; `shared/replay.js` and `replay-bar.js`; in `outleap/`,
   `sim.js`, `hex.js`, `rng.js`, `ai.js`, `net.js`, `knows.js` and `names.js` (Star Troopers has its own list

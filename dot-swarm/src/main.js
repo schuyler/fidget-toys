@@ -6,6 +6,7 @@ import { createRenderer, COLORS } from './render.js';
 import { createAudio } from './audio.js';
 import { cellCenter, pixelToCell } from './hex.js';
 import { createLockstep } from './lockstep.js';
+import { createTints, tintInput } from './tints.js';
 import { createRecording, recordInput, recordTick, createPlayer } from './replay.js';
 import { createPlayback } from '../../shared/replay.js';
 import { createReplayBar } from '../../shared/replay-bar.js';
@@ -137,6 +138,10 @@ let mine = [];
 const drags = new Map();
 /** @type {{x: number, y: number}[]} smoothed on-screen positions (board px) of the local player's markers, index-aligned with `mine`. The opponent's are never drawn. */
 let markersPx = [];
+/** The local player's markers' tints, index-aligned with `mine`. The dots' own come from the log (`dotTints`), and online follow a few ticks later. @type {number[]} */
+let mineTints = [0];
+/** @type {ReturnType<typeof createTints>} */
+let dotTints;
 
 /**
  * @param {boolean} [start] false: set up the board but wait at the start menu
@@ -177,7 +182,9 @@ function newGame(start = true, fixed) {
     seed: (Math.random() * 2 ** 31) >>> 0,
   });
   recording = createRecording(game.params);
+  dotTints = createTints(recording.log);
   mine = [...game.targets[me()]];
+  mineTints = [0];
   renderer.setView({ flip: !!net && net.local === 1, local: me() });
   ais = [null, net ? null
     : createAI(1, game.params.seed, settings.mode === 'cpu-easy'
@@ -228,6 +235,7 @@ const actionsOn = () => (phase === 'countdown' || phase === 'play') && (!net || 
 function issue(input) {
   if (net && !net.ls) return false;
   if (!applyInputTo(mine, input, game.params.maxTargets, game.grid.N)) return false;
+  tintInput(mineTints, input);
   if (net) net.ls.queue(input); else recordInput(recording, game, me(), input);
   if (input.op === 'add') markersPx.push(cellPx(input.cell));
   else if (input.op === 'remove') markersPx.splice(input.index, 1);
@@ -373,15 +381,18 @@ function frame(/** @type {number} */ now) {
       const goal = cellPx(mine[i]);
       m = markersPx[i] = { x: m.x + (goal.x - m.x) * k, y: m.y + (goal.y - m.y) * k };
     }
-    return { x: m.x, y: m.y, player: me(), dragging };
+    return { x: m.x, y: m.y, player: me(), dragging, tint: mineTints[i] };
   });
 
   if (debug) drawnFor = markers.map((m) => m.player);
 
   perf?.begin(now);
+  // Only a replay shows the opponent's targets, so only there are their dots tinted.
+  const tints = dotTints.at(game.tick);
   // While a replay is still seeking, the canvas keeps its last picture.
   if (arrived) renderer.draw(replay ? replay.playback.alpha(tickMs) : phase === 'play' ? acc / tickMs : 1, paused ? 0 : dt, {
     markers,
+    tints: tints.map((t, p) => (replay || p === me() ? t : null)),
     overlay: overlay(),
     hints: !replay && now < hintsUntil,
   });
@@ -587,7 +598,8 @@ function closeReplay() {
 
 /** Everyone's targets, where the replay has them. */
 function replayMarkers() {
-  return game.targets.flatMap((cells, player) => cells.map((cell) => ({ ...cellPx(cell), player, dragging: false })));
+  const tints = dotTints.at(game.tick);
+  return game.targets.flatMap((cells, player) => cells.map((cell, i) => ({ ...cellPx(cell), player, dragging: false, tint: tints[player][i] })));
 }
 
 // ---------------------------------------------------------------------------
@@ -893,6 +905,7 @@ function attachLockstep() {
   const transport = net.transport;
   net.ls = createLockstep(game, net.local, (m) => transport.send({ ...m, g }));
   recording = createRecording(game.params, net.ls.log);
+  dotTints = createTints(recording.log);
   net.status = 'playing';
 }
 
@@ -921,6 +934,7 @@ if (debug) {
     overlay: (() => { const o = overlay(); return o ? { lines: o.lines, sub: o.sub } : null; })(),
     board: renderer.board,
     markersFor: drawnFor,
+    tints: { markers: [...mineTints], dots: dotTints.at(game.tick).map((t) => [...t]) },
     replay: replay && { tick: replay.player.game.tick, length: replay.player.length, playing: replay.playback.playing, seeking: replay.playback.seeking },
   });
   /** For browser tests online: change this device's game alone (a swarm's first target), so the two devices disagree. */

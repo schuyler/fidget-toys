@@ -6,7 +6,7 @@ import { cellCenter, boardSize, fitSize, dirAngle } from './hex.js';
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').Events} Events */
-/** A target marker to draw: board px, owner, and whether a finger is moving it. @typedef {{ x: number, y: number, player: number, dragging: boolean }} Marker */
+/** A target marker to draw: board px, owner, and whether a finger is moving it and its tint (tints.js). @typedef {{ x: number, y: number, player: number, dragging: boolean, tint: number }} Marker */
 
 export const COLORS = {
   bg: '#0d1020',
@@ -16,6 +16,8 @@ export const COLORS = {
   rockEdge: '#3a4066',
   neutral: '#7d8597',
   players: ['#3d8bff', '#ff4d5e'],
+  /** per player, a shade for each tint (tints.js); the first is their own color */
+  tints: [['#3d8bff', '#8fe3ff', '#a07bff'], ['#ff4d5e', '#ffc46b', '#ff8fd0']],
   playersDim: ['rgba(61,139,255,', 'rgba(255,77,94,'],
   playersGlow: [[61, 139, 255], [255, 77, 94]],
   text: '#e8ecff',
@@ -229,7 +231,8 @@ export function createRenderer(canvas) {
   /**
    * @param {number} alpha  0..1 progress through the current tick
    * @param {number} dt     seconds since last frame
-   * @param {{ markers: Marker[], overlay: {lines: string[], color?: string, sub?: string}|null, hints: boolean }} ui
+   * @param {{ markers: Marker[], tints: (number[]|null)[], overlay: {lines: string[], color?: string, sub?: string}|null, hints: boolean }} ui
+   *   tints: per player, a tint per target; null draws their dots plain, so a hidden target stays hidden
    */
   function draw(alpha, dt, ui) {
     if (!game || !staticLayer) return;
@@ -256,7 +259,7 @@ export function createRenderer(canvas) {
     ctx.restore();
 
     drawSpawns(dt);
-    drawDots(alpha, dt);
+    drawDots(alpha, dt, ui.tints);
     drawClashes();
     drawParticles(dt);
     drawTargets(ui);
@@ -348,7 +351,7 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawDots(/** @type {number} */ alpha, /** @type {number} */ dt) {
+  function drawDots(/** @type {number} */ alpha, /** @type {number} */ dt, /** @type {(number[]|null)[]} */ tints) {
     if (!game) return;
     const g = game.grid;
     const t = alpha * alpha * (3 - 2 * alpha); // smoothstep: a little "march" in each step
@@ -373,10 +376,15 @@ export function createRenderer(canvas) {
       ctx.moveTo(tx, ty); ctx.lineTo(lx, ly); ctx.lineTo(nx, ny); ctx.lineTo(rx, ry); ctx.closePath();
     };
     for (let p = 0; p < 2; p++) {
-      ctx.beginPath();
-      for (const d of game.dots) if (d.player === p) addArrow(d);
-      ctx.fillStyle = COLORS.players[p];
-      ctx.fill();
+      // One path per tint. A dot whose target can't be reached is treated as bound for the first (sim.js, moveDots).
+      const mine = tints[p], near = game.near[p];
+      const tintOf = (/** @type {import('./sim.js').Dot} */ d) => mine?.[Math.max(0, near[d.cell])] ?? 0;
+      for (const tint of mine ?? [0]) {
+        ctx.beginPath();
+        for (const d of game.dots) if (d.player === p && tintOf(d) === tint) addArrow(d);
+        ctx.fillStyle = COLORS.tints[p][tint];
+        ctx.fill();
+      }
     }
     if (dotFlash.size) {
       // Brighten dots that just killed: add the dot's own colour back on top
@@ -466,7 +474,7 @@ export function createRenderer(canvas) {
     let hinted = false; // the hint is drawn once, under the local player's first marker
     for (const t of ui.markers) {
       const p = t.player;
-      const color = COLORS.players[p];
+      const color = COLORS.tints[p][t.tint];
       const R = Math.max(12, size * 1.7) * (t.dragging ? 1.35 : 1) * (1 + 0.06 * Math.sin(now * 5 + p));
       ctx.save();
       ctx.translate(t.x, t.y);

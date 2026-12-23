@@ -446,7 +446,11 @@ You're blue, and you have the whole screen.
   line (rake).
 - **Chased,** it turns and rakes: when you're within 40° of dead astern
   of it, it's within 35° of your bow (where your guns can't bear) and
-  you're within gun range plus 60 m, it turns square across your line.
+  you're within gun range plus 60 m, it turns square across your line,
+  on the side nearer its heading unless that side is too close to the
+  wind to sail. If the chase starts 135 m or more apart, it turns only
+  halfway from there toward putting you square on its beam, so you stay
+  in its arc long enough to hit.
   Without this, two equal ships could follow each other round the sea
   for ever: each steers for a point beside the other, and that point
   moves as fast as she does, so neither ever arrives. Once it's turning,
@@ -786,7 +790,7 @@ Each is a sketch, not a rule yet.
     before). From 190–230 m it turns square across too far ahead of
     her, she's aft of its beam where its guns can't bear, and it ends
     the turn once it's more than 35° off her bow. The test now starts
-    the chase 160 m apart.
+    the chase 160 m apart. (Fixed in #137, below.)
   - Ripples still see the helm reverse about as often as before (14% of
     them against 11%), and the heading swings a little more across a
     ripple (4.7° against 3.6°): close to the enemy the point it steers
@@ -993,3 +997,38 @@ Each is a sketch, not a rule yet.
   each gun's ring is aimed from where both ships will be when that gun
   fires, if they hold their course, so against a moving foe the four
   rings string out along her track instead of sitting in a row.
+
+- **The chased CPU's rake lands from further off (#137).** Turning square
+  across a pursuer's course, hard missed her from 140 m and 180–240 m
+  astern (the test's setup: wind astern, both at 6 m/s, 8 seeds a gap,
+  a hit within 20 s). As it sails off square and she comes on, she slides
+  aft of its beam: from 200 m, from 102° to 128° off its bow in 4 s,
+  inside the arc for about 1.5 s at charged range. Then it's more than 35°
+  off her bow, the chase ends, and it settles on a parallel course ahead
+  of her. Wanting one predicted hit instead of two changed nothing: it's
+  the geometry. With the wind from 225°, the square side nearer its
+  heading was inside the no-go zone, so it beat, lost way and lay in irons
+  while she sailed past (140–220 m all missed).
+  - Now it takes the other square side when the nearer one can't be
+    sailed, and a chase that starts 135 m or more apart turns halfway from
+    square across her course toward square to the line between them.
+    Most chases in CPU games start closer than that (in 200 games, 1,380
+    chase starts: 63% under 120 m, 84% under 150 m), where square across
+    already lands.
+  - Gaps 100–300 m, 10 m apart, 8 seeds, by where the wind blows from,
+    hits before then after: 180°, 102 then 168 of 168; 135°, 168 then 168;
+    225°, 72 then 168; 90°, 56 then 136; 270°, 144 then 136; 0°, 90 then
+    103; 45°, 125 then 149; 315°, 124 then 144. In all, 881 then 1,172 of
+    1,344. Still open: with the wind abeam it misses from 210–240 m, and
+    from the north (0°) from 250 m out.
+  - Turning square to the line between them in every chase landed from
+    every gap in the test's setup but lost whole games against the CPU as
+    it was: 168–210 at the defaults, 152–219 gusty, 168–197 with many
+    islands (400 games each, sides swapped every other game; the same CPU
+    against itself, 187–183). A guess, not checked: it swings onto her
+    beam sooner, where her guns bear too.
+  - Against the CPU as it was, the change is even in whole games: 191–181
+    at the defaults, 186–185 gusty, 183–189 with many islands, and easy
+    against easy 167–175 (400 games each, sides swapped). The rake rarely
+    decides a CPU game; against a player who holds a stern chase it should
+    matter more. Easy, a second late, still misses from about 200 m.

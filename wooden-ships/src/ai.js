@@ -28,6 +28,15 @@ const OFF_HER_BOW = deg(35);
 /** ...and within this many metres beyond gun range. */
 const CHASE_MARGIN = 60;
 /**
+ * A chase that starts at least this many metres apart turns only halfway
+ * from square across her course toward square to the line between us. Square
+ * across her course, she slides aft of our beam as we sail off and she comes
+ * on, and from further than this she's in our arc too briefly to hit (#137).
+ * Square to the line between us keeps her abeam but swings us onto her beam
+ * too, where her guns bear: it lost whole games.
+ */
+const CHASE_FAR = 135;
+/**
  * Forward speed (m/s) below which it doesn't count as going astern. Near
  * zero the rudder barely bites, and flipping it with every change of sign
  * left a ship pinned against an island putting the helm hard over each way
@@ -118,6 +127,8 @@ export function createAI(shipId, seed, opts = {}) {
   let rudder = 0;
   /** In the middle of the chase turn (see steer). */
   let chasing = false;
+  /** This chase started CHASE_FAR or more apart (decided once, as it starts). */
+  let chaseFar = false;
   /** Which tack it's on: +1 = heading clockwise of the wind, −1 anticlockwise. */
   let tack = 1;
   let tackSince = 0;
@@ -218,10 +229,26 @@ export function createAI(shipId, seed, opts = {}) {
     // on while she's in reach and we're off her bow.
     const rx = fx0 - me.x, ry = fy0 - me.y; // her, from us
     const reach = game.params.gunRange + CHASE_MARGIN;
+    const wasChasing = chasing;
     chasing = rx * rx + ry * ry < reach * reach
       && Math.abs(angleDiff(foe.heading, angleOf(-rx, -ry))) < OFF_HER_BOW
       && (chasing || Math.abs(angleDiff((me.heading + TURN / 2) & (TURN - 1), angleOf(rx, ry))) < CHASED_ASTERN);
-    if (chasing) want = across(foe.heading, me.heading);
+    if (chasing && !wasChasing) chaseFar = rx * rx + ry * ry >= CHASE_FAR * CHASE_FAR;
+    if (chasing) {
+      // Square across her line, on the side nearer our heading unless that
+      // side is too close to the wind to sail: then the other. Turning into
+      // the wind, it beat, lost way and lay in irons while she sailed past.
+      let sq = across(foe.heading, me.heading);
+      if (Math.abs(angleDiff(wf, sq)) < BEAT_U) {
+        const other = (sq + TURN / 2) & (TURN - 1);
+        if (Math.abs(angleDiff(wf, other)) >= BEAT_U) sq = other;
+      }
+      want = sq;
+      if (chaseFar) {
+        const abeam = across(angleOf(rx, ry), sq); // her square on our beam
+        want = (sq + Math.round(angleDiff(sq, abeam) / 2)) & (TURN - 1);
+      }
+    }
 
     const vf = forwardSpeed(me);
     const astern = vf < -ASTERN; // a ship going astern steers the other way

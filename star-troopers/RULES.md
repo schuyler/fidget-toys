@@ -574,6 +574,12 @@ Portrait first, built for a phone. You play the bottom squad, in blue.
   off, recovery and captures. Tap to skip. **Log** lists every shot with its attack,
   defence and dice roll, where each bomb landed, and the CPU's orders;
   from there, **Replay stage** plays it again.
+- **Watching the whole game:** once it's over, **Watch replay** on the end
+  screen plays every stage again at twice the speed, on the whole board,
+  with both sides' orders showing for a second before each. The strip along
+  the bottom is each side's share of the bases; tap or drag it to go to a
+  stage. Tap the board to pause. Replays aren't saved: the next game
+  replaces the last.
 - Victory hexes are the landing pads with beacons; an owned one is
   outlined in its owner's colour, and the top bar shows the turn and who
   holds what. Everything on the field is visible, including enemy shock:

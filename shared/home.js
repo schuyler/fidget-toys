@@ -27,8 +27,8 @@ export function wireHome(leave) {
 export function escapeOpensMenu(button, canOpen = () => true) {
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.repeat || e.defaultPrevented) return;
-    if (document.querySelector('dialog[open]') || !canOpen()) return;
-    e.preventDefault();
-    button.click();
+    if (document.querySelector('dialog[open]')) return;
+    e.preventDefault(); // used, here or by canOpen: a dialog that opens now mustn't take it as its own and close
+    if (canOpen()) button.click();
   });
 }

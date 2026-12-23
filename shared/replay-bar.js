@@ -97,10 +97,10 @@ export function createReplayBar(el, on) {
       el.hidden = true;
     },
     redraw,
-    /** Show where the replay is. secs: the same, in the game's seconds, for screen readers. @param {{ tick: number, secs: number, playing: boolean }} s */
-    update({ tick, secs, playing }) {
+    /** Show where the replay is. For screen readers, secs: the same in the game's seconds, or text: in words. @param {{ tick: number, secs?: number, text?: string, playing: boolean }} s */
+    update({ tick, secs = 0, text = `${Math.round(secs)}s`, playing }) {
       if (held < 0) at.value = String(tick);
-      at.setAttribute('aria-valuetext', `${Math.round(secs)}s`);
+      at.setAttribute('aria-valuetext', text);
       el.classList.toggle('playing', playing);
       play.setAttribute('aria-label', playing ? 'Pause' : 'Play');
     },

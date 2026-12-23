@@ -110,6 +110,9 @@ button:disabled { opacity: 0.4; cursor: default; }
 #bar-actions { grid-area: actions; display: flex; flex-direction: column; gap: 6px; }
 #bar.watching #bar-actions, #bar.watching #chips { opacity: 0.4; pointer-events: none; }
 
+/* Watching the replay: its controls (shared/replay-bar.js) take the bar's place. */
+.replaying #bar, .replaying #btn-log { display: none; }
+
 .unit-chip {
   min-width: 40px;
   height: 36px;

@@ -2014,6 +2014,17 @@ homage, but they said "board game", and this isn't one.
   screen is centred on its target, and its beam comes in from the edge.
   The cost is time: a fight on four fronts made one test stage about 4 s
   longer.
+- **The replay** (#295). `replay.js` works out every stage when the replay
+  opens, from the starting params and both sides' orders, so going to a
+  stage only puts it in `show`, and the finished game is never touched. In
+  12 hard CPU-vs-CPU games the stages took 44 to 110 s to play at the game's
+  own speed, too long to sit through; at twice that, with a second of orders
+  before each stage, they take roughly half a minute to a minute and a
+  quarter. Quiet
+  stages aren't skipped: there were 1 to 4 a game, 3 to 5 s in all. It shows
+  the whole board, so the camera never moves and both squads can be followed
+  at once. Playback and its effects run on the replay's own clock, which is
+  what makes pausing and the speed work.
 - **The opening drop.** A new game opens on the whole board, and both
   sides drop in from orbit, back rows first, 70 ms apart: each trooper
   falls from well above its hex through the dark beyond the board's edge,

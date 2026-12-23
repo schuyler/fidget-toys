@@ -77,7 +77,7 @@ const SWARM = [[], [], [[-4, -1], [5, 2]], [[-5, -3], [5, -2], [0, 3]]];
  * @property {Int32Array|null} reach       move cost per cell for the selection, -1 = out of reach
  * @property {Int32Array|null} [reachAlt]  the same at the other height it could end at (dashed)
  * @property {Uint8Array|null} sight       1 = in sight from the selection's cell
- * @property {{ from: number, d: Order, side: number, selected: boolean, air?: boolean }[]} plans  plotted orders to draw (air: the unit is flying now)
+ * @property {{ from: number, d: Order, side: number, selected: boolean, air?: boolean, target?: number }[]} plans  plotted orders to draw (air: the unit is flying now; target: the hex its target is in, if not where the game has it)
  * @property {{ cell: number, cells: number[] } | null} aim   bomb footprint under the finger
  * @property {{ cell: number, label: string } | null} [dest]  the selected trooper's plotted destination and its cost/sight label
  * @property {{ id: number, cell: number }[]} [bodies]  the fallen, where they lie (the last in a hex is drawn)
@@ -602,9 +602,11 @@ export function createRenderer(canvas) {
    * the selection or the targets' hexes change, since the heavy lines take
    * real work. Their labels are queued every frame (planLabels).
    */
+  /** The hex a plotted shot is aimed at, or -1. */
+  const targetCell = (/** @type {Scene['plans'][number]} */ x) => x.target ?? (game && x.d.target >= 0 ? game.troopers[x.d.target].cell : -1);
   function planCanvas(/** @type {Scene} */ scene) {
     const key = JSON.stringify(scene.plans.map((x) => [x.from, x.side, x.selected, x.air, x.d,
-      game && x.d.target >= 0 ? game.troopers[x.d.target].cell : -1]));
+      targetCell(x)]));
     planLayer = layer(planLayer, key, () => drawPlans(scene));
     return planLayer.canvas;
   }
@@ -612,16 +614,18 @@ export function createRenderer(canvas) {
   /** The plotted orders' labels: shots and bombs. */
   function planLabels(/** @type {Scene} */ scene) {
     if (!game) return;
-    for (const { d, selected } of scene.plans) {
+    for (const x of scene.plans) {
+      const { d, selected } = x;
       const a = selected ? 1 : 0.6;
-      if (d.fire > 0 && d.target >= 0) { const [bx, by] = centres[game.troopers[d.target].cell]; say(bx + 9, by - 9, String(d.fire), COLORS.fire, a); }
+      if (d.fire > 0 && d.target >= 0) { const [bx, by] = centres[targetCell(x)]; say(bx + 9, by - 9, String(d.fire), COLORS.fire, a); }
       if ((d.launch ?? 0) > 0 && (d.launchAt ?? -1) >= 0) { const [bx, by] = centres[/** @type {number} */ (d.launchAt)]; say(bx + 9, by + 9, String(d.launch), COLORS.bomb, a); }
     }
   }
 
   function drawPlans(/** @type {Scene} */ scene) {
     if (!game) return;
-    for (const { from, d, side, selected, air = false } of scene.plans) {
+    for (const plan of scene.plans) {
+      const { from, d, side, selected, air = false } = plan;
       b.globalAlpha = selected ? 1 : 0.6;
       const [light, dark] = side ? ['E3', 'E2'] : ['A3', 'A2'];
       let [x, y] = centres[from];
@@ -649,7 +653,7 @@ export function createRenderer(canvas) {
         for (const sx of [-1, 1]) { b.fillRect(x + sx * 11, y - 5, 1, 10); b.fillRect(x + sx * 11 - (sx > 0 ? 2 : 0), y - 5, 3, 1); b.fillRect(x + sx * 11 - (sx > 0 ? 2 : 0), y + 4, 3, 1); }
       }
       if (d.fire > 0 && d.target >= 0) {
-        const [ax, ay] = centres[from], [bx, by] = centres[game.troopers[d.target].cell];
+        const [ax, ay] = centres[from], [bx, by] = centres[targetCell(plan)];
         heavy(thick(ax, ay - 4, bx, by - 4, 'fo', 'x1', 4, 3));
       }
       if ((d.launch ?? 0) > 0 && (d.launchAt ?? -1) >= 0) {

@@ -41,9 +41,9 @@ last two also need a relay: `node multiplayer/server.js`. Wooden Ships has
 `RELAY=ws://127.0.0.1:8788`, through a relay), and `wooden-ships/tools/e2e-replay.cjs`
 (the end screen's replay, offline and online; it starts its own relay). `wooden-ships/tools/e2e-motion.cjs` checks that
 ships, balls and aim marks glide between ticks. The replays in
-Dot Swarm and Wooden Ships share `shared/replay.js` (playing and seeking) and
-`shared/replay-bar.js` with its CSS (the controls), so run both games' `e2e-replay.cjs`
-after changing those.
+Dot Swarm and Wooden Ships share `shared/replay.js` (playing and seeking), and those two and
+Star Troopers share `shared/replay-bar.js` with its CSS (the controls), so run each game's `e2e-replay.cjs`
+after changing those. `star-troopers/tools/e2e-replay.cjs [dir]` plays whole games, offline and online, and watches them (no relay).
 `wooden-ships/tools/e2e-desync.cjs` and `dot-swarm/tools/e2e-desync.cjs` force a desync between two tabs and check both end on OUT OF SYNC; `outleap/tools/e2e-desync.cjs` does the same for a bad move from either side (Out of step).
 `wooden-ships/tools/sound-sampler.cjs <dir> [scene ...]` renders the
 synthesized sound (`src/audio.js`) offline to WAV and MP3 through the real
@@ -176,7 +176,7 @@ the headless tool. Settings the player sees are the six presets in
   size and scales up by whole device pixels, so zoom moves in steps. The
   world comes from the seed (`worldFor`), so both players see the same one.
 - `// @ts-check` files: `sim.js`, `hex.js`, `rng.js`, `ai.js`, `plot.js`,
-  `playback.js`, `settings.js`, `net.js`, `pixgeom.js`, `sprites.js`,
+  `playback.js`, `replay.js` (the whole game again, `test/replay.test.js`), `settings.js`, `net.js`, `pixgeom.js`, `sprites.js`,
   `backdrop.js`, `names.js`, `icons.js` (the order popover's pixel icons,
   in the interface's colors, `test/icons.test.js`), `costs.js` (squad-point
   prices, `test/costs.test.js`), `pool.js` (the seeds of the curated maps a

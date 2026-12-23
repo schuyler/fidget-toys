@@ -2,14 +2,15 @@
 // the renderer together.
 // The game only changes through resolveTurn; everything here is presentation.
 
-import { createGame, resolveTurn, checkOrder, inCommand, living, held, los, blastCells, stateHash, DRAW, FACTIONS, idle } from './sim.js';
+import { createGame, checkOrder, inCommand, living, held, los, blastCells, stateHash, DRAW, FACTIONS, idle } from './sim.js';
 import { createAI } from './ai.js';
 import { startSave, withStage, restore, readSave, writeSave, clearSave, markOnline, takeOnline } from './save.js';
+import { snapshot, playStage, film } from './replay.js';
 import { trooperName } from './names.js';
 import { createRenderer, COLORS, BASE_SIZE, HIT_MS, DROP_MS } from './render.js';
 import * as plot from './plot.js';
 import { iconHTML } from './icons.js';
-import { buildTimeline, stateAfter, bodiesAfter, beatTimes, DURATION, beatItems, clusterItems, beatPlan, GLIDE_MS } from './playback.js';
+import { stateAfter, bodiesAfter, beatTimes, DURATION, beatItems, clusterItems, beatPlan, GLIDE_MS } from './playback.js';
 import { sanitize, paramsFor, flagsFrom, DEFAULT_SETTINGS } from './settings.js';
 import { PROTOCOL, checkDeal, packOrders, unpackOrders } from './net.js';
 import { poolSeed } from './pool.js';
@@ -17,6 +18,7 @@ import { createOnline, STATUS_TEXT, ended } from '../../multiplayer/session.js';
 import { createSimultaneous, createClock, clockMs, STALL_GRACE_MS } from '../../multiplayer/turns.js';
 import { createNetPanel } from '../../multiplayer/netpanel.js';
 import { wireHome, escapeOpensMenu } from '../../shared/home.js';
+import { createReplayBar } from '../../shared/replay-bar.js';
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').Order} Order */
@@ -63,6 +65,8 @@ reduceMotion.addEventListener('change', () => { renderer.reducedMotion = reduceM
 /** @type {ReturnType<typeof createAI>} */ let cpu;
 /** The game against the CPU in progress, as it is saved (save.js); null online or when none is under way. @type {import('./save.js').Save|null} */
 let save = null;
+/** The game so far, for its replay: against the CPU or online. @type {import('./replay.js').Recording} */
+let recording = { params: {}, stages: [] };
 /** waiting: online, your orders are in and the other side's aren't. @type {'menu'|'drop'|'plot'|'waiting'|'playback'|'over'} */ let phase = 'menu';
 /** This stage's units (one per trooper). @type {Unit[]} */ let units = [];
 /** Drafts for this stage, by trooper id. @type {Map<number, Order>} */ let drafts = new Map();
@@ -132,11 +136,13 @@ const freshDice = () => (Math.random() * 2 ** 32) >>> 0;
  * @param {import('./net.js').Deal} [deal] online: the host's map seed, dice seed, settings and mirrored flag
  */
 function newGame(start = true, deal) {
+  stopReplay();
   const seed = deal ? deal.seed : query.has('seed') ? Number(query.get('seed')) >>> 0 : freshSeed();
   const dice = deal ? deal.dice : query.has('dice') ? Number(query.get('dice')) >>> 0 : freshDice();
   const mirrored = deal ? deal.mirrored : flags.mirrored;
   const params = { ...paramsFor(deal ? deal.settings : settings, seed), mirror: mirrored ? 1 : 0, dice };
   game = createGame(params);
+  recording = { params, stages: [] };
   me = net ? net.session.seat : 0;
   them = 1 - me;
   const cpuSeed = (dice ^ 0x5bd1e995) >>> 0, level = settings.cpu === 'hard' ? 'hard' : 'easy';
@@ -328,10 +334,13 @@ function shotLead(/** @type {Unit} */ u) {
 
 function layout() {
   const top = $('hud').getBoundingClientRect().height;
-  const bottom = $('bar').getBoundingClientRect().height;
+  const bottom = replay ? window.innerHeight - $('replay').getBoundingClientRect().top + 4 : $('bar').getBoundingClientRect().height;
   renderer.layout({ top, bottom });
 }
-window.addEventListener('resize', () => { layout(); relayoutDrop(); placePopover(); });
+window.addEventListener('resize', () => {
+  layout(); relayoutDrop(); placePopover();
+  if (replay) { renderer.overview(); replayBar.redraw(); }
+});
 
 /** Pointers being tracked. */
 const pointers = new Map(); // id -> {x, y}
@@ -444,6 +453,7 @@ function dropUnit(/** @type {number} */ id, /** @type {number} */ cell) {
 }
 
 function tap(/** @type {number} */ cell) {
+  if (replay) { toggleReplay(); return; }
   if (phase === 'playback') { skipPlayback(); return; }
   if (phase === 'drop') { finishDrop(); return; }
   if (phase !== 'plot') return;
@@ -870,18 +880,6 @@ $('btn-commit').addEventListener('click', () => {
   updateUI();
 });
 
-function snapshot() {
-  return {
-    cell: game.troopers.map((t) => t.cell),
-    air: game.troopers.map((t) => t.air),
-    shock: game.troopers.map((t) => t.shock),
-    down: game.troopers.map((t) => t.down),
-    pool: game.troopers.map((t) => t.pool),
-    owner: game.victory.map((v) => v.owner),
-    victoryCells: game.victory.map((v) => v.cell),
-  };
-}
-
 function commit() {
   const mine = plot.ordersFor(game, me, drafts);
   for (const t of living(game, me)) {
@@ -935,14 +933,13 @@ function resolve(orders, theirs) {
     const why = checkOrder(game, t, { ...idle(), ...(orders[t.id] ?? {}) });
     if (why) { toast(`Can't play the stage: ${nameOf(t.id)}: ${why}`); return false; }
   }
-  const before = snapshot();
-  const cmd = game.params.command ? new Set(living(game).filter((t) => inCommand(game, t)).map((t) => t.id)) : null;
-  const ev = resolveTurn(game, orders);
+  const { before, beats, ev } = playStage(game, orders);
+  recording.stages.push(orders);
   if (save && !net) {
     // Against the CPU: keep the game as far as it has got, or forget it once it is over.
     if (game.winner >= 0) { save = null; clearSave(localStorage); } else { save = withStage(save, orders, stats, game); writeSave(localStorage, save); }
   }
-  show = { before, beats: buildTimeline(before, ev, cmd), ev, cpuOrders: theirs, k: 0, t0: 0, started: false, replaying: false, bodies0: bodies,
+  show = { before, beats, ev, cpuOrders: theirs, k: 0, t0: 0, started: false, replaying: false, bodies0: bodies,
     plans: [], cur: null, waiting: false, follow: true, view0: renderer.view() };
   select(-1);
   startPlayback();
@@ -978,6 +975,7 @@ function skipPlayback() {
 }
 
 function finishPlayback() {
+  if (replay) { showStage(replay.at + 1); return; }
   caption.hidden = true;
   camQueue = [];
   // back to where the player had the view, unless they moved it themselves
@@ -1167,7 +1165,7 @@ function scene(/** @type {number} */ now) {
   const u = unitById(selected);
   const owners = ownersNow(now);
   /** @type {import('./render.js').Scene['plans']} */
-  const plans = plotting ? units.filter((x) => drafts.has(x.id)).map((x) => ({ from: x.cell, d: draftOf(x), side: me, selected: x.id === selected, air: x.air })) : [];
+  const plans = plotting ? units.filter((x) => drafts.has(x.id)).map((x) => ({ from: x.cell, d: draftOf(x), side: me, selected: x.id === selected, air: x.air })) : replayOrders();
   let aim = null;
   if (plotting && u && aiming && hoverCell >= 0) aim = { cell: hoverCell, cells: blastCells(game, hoverCell).map((b) => b.cell) };
   else if (plotting && u && pop?.kind === 'bomb') {
@@ -1194,9 +1192,11 @@ let hoverCell = -1;
 canvas.addEventListener('pointermove', (e) => { if (aiming) hoverCell = renderer.cellAtPoint(e.clientX, e.clientY); });
 
 function frame(/** @type {number} */ now) {
+  const real = now;
   if (game) {
-    if (phase === 'playback' && show) {
-      if (!show.started) { show.started = true; beginBeat(now); }
+    if (replay) now = stepReplay(real); // playback runs on the replay's own clock
+    if (phase === 'playback' && show && !(replay && now < replay.startAt)) {
+      if (!show.started) { show.started = true; caption.hidden = false; beginBeat(now); }
       for (;;) {
         if (show.waiting) {
           if (now < show.t0) break;
@@ -1214,8 +1214,8 @@ function frame(/** @type {number} */ now) {
       if (phase === 'playback') showHexes(now);
     }
     if (phase === 'drop') stepDrop(now);
-    if (net) netFrame(now); else lobbyFrame();
-    perf?.begin(now);
+    if (net) netFrame(real); else lobbyFrame();
+    perf?.begin(real);
     renderer.draw(scene(now), now);
     perf?.end(phase);
   }
@@ -1342,6 +1342,7 @@ function setOverButtons() {
   b.disabled = live && s.rematch === 'asked';
   $('over-decline').hidden = !(live && s.rematch === 'asking');
   $('over-log').hidden = !show;
+  $('over-replay').hidden = game.winner < 0 || !recording.stages.length;
 }
 $('over-new').addEventListener('click', () => {
   const s = online.session;
@@ -1352,6 +1353,121 @@ $('over-new').addEventListener('click', () => {
 $('over-decline').addEventListener('click', () => { online.session?.declineRematch(); setOverButtons(); });
 $('over-log').addEventListener('click', () => { hideOver(); renderLog(); logDialog.returnValue = ''; logDialog.showModal(); });
 $('over-board').addEventListener('click', () => hideOver());
+$('over-replay').addEventListener('click', openReplay);
+
+// ---------------------------------------------------------------------------
+// Replay: the finished game again, from the end screen and back to it. Every
+// stage is worked out when it opens (replay.js), so going to one is only
+// putting it in `show`; `game` stays the finished one throughout.
+
+/** How much faster than the game a replay runs. */
+const REPLAY_SPEED = 2;
+/** How long both sides' orders show before each stage plays, in ms. */
+const ORDERS_MS = 1000;
+/**
+ * The replay being watched (phase 'playback' meanwhile). at: the stage
+ * showing, or reel.length for the end of the game. clock: the time playback
+ * and its effects go by, in ms; it stops when the replay does. startAt: when,
+ * on that clock, the stage starts to play (its orders show until then). goal:
+ * a stage to go to next frame, or -1. held: a finger is on the timeline.
+ * kept: the end screen's own last stage, fallen and view, put back after.
+ * @type {null | { reel: ReturnType<typeof film>['reel'], at: number, clock: number, last: number, startAt: number, goal: number, playing: boolean, held: boolean,
+ *   kept: { show: typeof show, bodies: typeof bodies, camera: ReturnType<typeof renderer.camera> } }}
+ */
+let replay = null;
+
+const replayBar = createReplayBar($('replay'), {
+  toggle: toggleReplay,
+  seek: (stage) => { if (replay && stage !== (replay.goal >= 0 ? replay.goal : replay.at)) replay.goal = stage; },
+  hold: (held) => { if (replay) replay.held = held; },
+  close: closeReplay,
+});
+
+function openReplay() {
+  if (replay || game.winner < 0) return;
+  const { reel } = film(recording);
+  const now = performance.now();
+  replay = { reel, at: 0, clock: now, last: now, startAt: now, goal: -1, playing: true, held: false, kept: { show, bodies, camera: renderer.camera() } };
+  hideOver();
+  phase = 'playback';
+  document.body.classList.add('replaying');
+  replayBar.open({
+    length: reel.length,
+    // your share of the bases after each stage; one nobody holds counts half
+    share: (i) => { const owner = stateAfter(reel[i].before, reel[i].beats, reel[i].beats.length).owner; return owner.reduce((n, o) => n + (o === me ? 1 : o < 0 ? 0.5 : 0), 0) / owner.length; },
+    mine: COLORS.sides[me],
+    theirs: COLORS.sides[them],
+  });
+  layout();
+  renderer.overview();
+  showStage(0);
+}
+
+/** Go to the start of a stage, its orders showing, or to the end of the game. @param {number} at */
+function showStage(at) {
+  if (!replay) return;
+  const { reel } = replay, end = at >= reel.length, s = reel[Math.min(at, reel.length - 1)];
+  replay.at = Math.min(at, reel.length);
+  replay.startAt = end ? Infinity : replay.clock + ORDERS_MS * REPLAY_SPEED;
+  if (end) replay.playing = false;
+  show = { before: s.before, beats: s.beats, ev: s.ev, cpuOrders: [], k: end ? s.beats.length : 0, t0: replay.startAt, started: false, replaying: false, bodies0: s.bodies0,
+    plans: [], cur: null, waiting: false, follow: false, view0: renderer.view() };
+  falling.clear();
+  renderer.effects.clear();
+  caption.hidden = true;
+  updateUI();
+}
+
+/** Pause or play; at the end, play again from the start. */
+function toggleReplay() {
+  if (!replay) return;
+  if (!replay.playing && replay.goal < 0 && replay.at >= replay.reel.length) replay.goal = 0;
+  replay.playing = !replay.playing;
+}
+
+/** One frame of the replay's clock. @param {number} real @returns {number} the time on it */
+function stepReplay(real) {
+  const r = /** @type {NonNullable<typeof replay>} */ (replay);
+  const dt = Math.max(0, Math.min(100, real - r.last));
+  r.last = real;
+  if (r.goal >= 0) { const { goal } = r; r.goal = -1; showStage(goal); }
+  else if (r.playing && !r.held) r.clock += dt * REPLAY_SPEED;
+  replayBar.update({ tick: r.at, text: $('hud-turn').textContent ?? '', playing: r.playing });
+  return r.clock;
+}
+
+/** Both sides' orders, while they show before a replayed stage. @returns {import('./render.js').Scene['plans']} */
+function replayOrders() {
+  if (!replay || !show || show.started || replay.at >= replay.reel.length) return [];
+  const { before, orders } = replay.reel[replay.at];
+  return orders.flatMap((d, id) => (d && !before.down[id]
+    ? [{ from: before.cell[id], d, side: game.troopers[id].side, selected: true /* drawn solid: on the whole board the usual fainter lines get lost */, air: before.air[id], target: before.cell[d.target] }] : []));
+}
+
+/** Put away the replay, if one is on, and give the end screen's things back. */
+function stopReplay() {
+  if (!replay) return;
+  const { kept } = replay;
+  replay = null;
+  show = kept.show;
+  bodies = kept.bodies;
+  falling.clear();
+  renderer.effects.clear();
+  caption.hidden = true;
+  replayBar.close();
+  document.body.classList.remove('replaying');
+  layout();
+  renderer.setCamera(kept.camera);
+  phase = 'over';
+}
+
+/** Back to the end screen. */
+function closeReplay() {
+  if (!replay) return;
+  stopReplay();
+  updateUI();
+  showOver();
+}
 
 // ---------------------------------------------------------------------------
 // Menus and settings (as in Dot Swarm)
@@ -1426,20 +1542,16 @@ $('start-new').addEventListener('click', () => { startDialog.close(); newGame();
 const syncContinue = () => { $('start-continue').hidden = !readSave(localStorage); };
 $('start-continue').addEventListener('click', () => {
   const saved = readSave(localStorage);
-  const prev = { game, bodies };
+  const prevBodies = bodies;
   bodies = [];
   const r = saved && restore(saved, (g, orders) => {
     // The stage played again as it was, keeping what the board draws that the sim doesn't: where the fallen lie.
-    game = g; // snapshot() reads the game being replayed
-    const before = snapshot();
-    const cmd = g.params.command ? new Set(living(g).filter((t) => inCommand(g, t)).map((t) => t.id)) : null;
-    const beats = buildTimeline(before, resolveTurn(g, orders), cmd);
+    const { before, beats } = playStage(g, orders);
     bodies = bodiesAfter(bodies, before, beats, beats.length - 1);
   });
   if (!saved || !r || r.game.winner >= 0) {
     // Damaged, from before a rule change, or already over: forget it, and leave the menu board as it was.
-    game = prev.game;
-    bodies = prev.bodies;
+    bodies = prevBodies;
     clearSave(localStorage);
     syncContinue();
     return;
@@ -1451,6 +1563,7 @@ $('start-continue').addEventListener('click', () => {
   them = 1;
   stats = r.stats;
   save = saved;
+  recording = { params: saved.params, stages: [...saved.stages] };
   enterGame(true);
 });
 $('start-online').addEventListener('click', () => detour(startDialog, () => openSettings('online')));
@@ -1460,6 +1573,7 @@ $('start-rules').addEventListener('click', () => detour(startDialog, openRules))
 startDialog.addEventListener('cancel', (e) => { e.preventDefault(); $('start-new').click(); });
 
 $('btn-menu').addEventListener('click', () => {
+  if (replay) replay.playing = false;
   closePopover();
   // Online the host's settings rule and new games go through rematches.
   const live = !!online.session;
@@ -1470,7 +1584,7 @@ $('btn-menu').addEventListener('click', () => {
 });
 $('pause-leave').addEventListener('click', () => { pauseDialog.close(); online.leave(); });
 wireHome(() => { online.session?.close(); takeOnline(localStorage); });
-escapeOpensMenu($('btn-menu'));
+escapeOpensMenu($('btn-menu'), () => { if (!replay) return true; closeReplay(); return false; });
 $('pause-resume').addEventListener('click', () => pauseDialog.close());
 $('pause-new').addEventListener('click', () => { pauseDialog.close(); newGame(); });
 $('pause-settings').addEventListener('click', () => detour(pauseDialog, () => openSettings('cpu')));
@@ -1510,7 +1624,8 @@ const online = createOnline({
   onStatus(st) { if (ended(st)) netEnded(st); },
   onRematch(ev) {
     if (ev === 'declined') toast('Your opponent declined.');
-    // Asked while looking at the board or the log: bring the end screen back.
+    // Asked while looking at the board, the log or the replay: bring the end screen back.
+    else if (replay) closeReplay();
     else if (game.winner >= 0 && !overDialog.open && !logDialog.open) overDialog.showModal();
     setOverButtons();
   },
@@ -1609,6 +1724,7 @@ function showClock(text, warn = false, theirs = false) {
 
 /** A network session ended: say why, and offer the way back to the menu. @param {import('../../multiplayer/session.js').Status} st */
 function netEnded(st) {
+  closeReplay();
   takeOnline(localStorage);
   // The other side dropping out mid-game: no winner, but not the same as them never arriving.
   const dropped = st === 'left' && !!net && game.winner < 0;
@@ -1660,10 +1776,20 @@ if (debug) {
       stage: net?.stage ?? 0, clock: net ? net.clock.left(performance.now()) : null, clockMs: net?.clock.ms ?? 0,
       theirsIn: net ? net.sync.committed(net.stage, them) : false,
     } : null,
+    replay: replay && { at: replay.at, length: replay.reel.length, playing: replay.playing, orders: replayOrders().length, sides: [...new Set(replayOrders().map((x) => x.side))].length },
+    recorded: recording.stages.length,
     button: $('btn-commit').textContent,
     over: overDialog.open ? { title: $('over-title').textContent, button: $('over-new').textContent } : null,
   });
   /** @type {any} */ (window).starTroopersCell = (/** @type {number} */ c) => renderer.toScreen(c);
+  /** For browser tests: commit this stage with orders the CPU's planner makes for your side, or skip the playback. */
+  /** @type {any} */ (window).starTroopersDebugPlay = () => {
+    if (phase === 'playback' && !replay) { skipPlayback(); return; }
+    if (phase !== 'plot') return;
+    const orders = createAI(me, 5150 + recording.stages.length, { level: 'hard' }).plan(game);
+    drafts = new Map(living(game, me).flatMap((t) => (orders[t.id] ? [[t.id, /** @type {Order} */ (orders[t.id])]] : [])));
+    commit();
+  };
   /** For browser tests: this device's turn clock, in ms (enforced here only, as every clock is). */
   /** @type {any} */ (window).starTroopersDebugClock = (/** @type {number} */ ms) => { if (net) net.clock = createClock(ms); };
 }

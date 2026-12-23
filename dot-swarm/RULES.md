@@ -190,12 +190,11 @@ every spawn is blocked, the pool keeps at most one dot's worth waiting.
 If `maxDotsPerPlayer` is set, a player at the cap gets nothing.
 
 ### 8. Win check
-A player who owns **no spawn points and has no dots left** is eliminated,
-and the other player wins. Neutral spawns don't count either way: you
-never need to capture them.
+A player who owns **no spawn points** has lost, and the other player wins,
+however many dots are still on the field (see Notes). Neutral spawns don't
+count either way: you never need to capture them.
 
-So losing your last spawn isn't the end. While you still have dots on the
-field you're alive, and they can retake a spawn by attacking it. A draw
+Losing every dot isn't the end: while you own a spawn, it makes more. A draw
 can't happen: once a spawn has an owner it only ever changes hands and
 never goes back to neutral, so at least one player always owns a spawn.
 
@@ -334,6 +333,14 @@ every spawn count, not just the default.
   The board is still emptier than Medium: the gap with Few is about 20
   cells. Partly that's the layout, which keeps spawns further apart on a
   bigger board.
+- **Why losing your last spawn ends the game.** It used to take losing every
+  dot as well, and a decided game dragged on while they were hunted down. In
+  1,500 CPU-vs-CPU games across eight setups (easy and hard, small to large
+  boards, 1 to 3 targets), a player with no spawns took one back 53 times
+  and never went on to win. The wait was typically 4 seconds, over 8 in one
+  game in ten, and once 260. Only spawns make dots, so a player without one
+  can't replace losses. People may manage comebacks the CPU can't: that
+  hasn't been measured.
 - **Multiple targets and the CPU.** On a medium portrait board
   (`width=34 height=50`; headless defaults to 60×40, where games run
   longer), a CPU allowed two

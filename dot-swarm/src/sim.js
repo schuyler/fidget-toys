@@ -767,18 +767,15 @@ function emitDots(game) {
 }
 
 /**
- * Phase 8: a player with no spawns and no dots is eliminated. Neutral spawns
- * don't matter. A draw can't happen: owned spawns only ever change hands,
- * never go neutral, so someone always owns at least one.
+ * Phase 8: a player whose enemy owns a spawn while they own none has lost,
+ * however many dots they have left (RULES.md, Notes). Neutral spawns don't
+ * matter. A draw can't happen: owned spawns only ever change hands, never go
+ * neutral, so someone always owns at least one.
  * @param {Game} game
  */
 function checkWin(game) {
-  for (let p = 0; p < 2; p++) {
-    if (game.dotCount[p] === 0 && !game.spawns.some((s) => s.owner === p)) {
-      game.winner = 1 - p;
-      return;
-    }
-  }
+  const owns = [0, 1].map((p) => game.spawns.some((s) => s.owner === p));
+  if (owns[0] !== owns[1]) game.winner = owns[0] ? 0 : 1;
 }
 
 /** A compact fingerprint of the game state, for determinism tests. */

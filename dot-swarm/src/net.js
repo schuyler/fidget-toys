@@ -3,6 +3,6 @@
 // for the relay, broadcast.js for two tabs in one browser.
 
 /** Bump when anything that affects the simulation or the protocol changes. */
-export const PROTOCOL = 6;
+export const PROTOCOL = 7;
 
 /** @typedef {import('../../multiplayer/relay.js').Transport} Transport */

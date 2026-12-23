@@ -768,15 +768,16 @@ test('the CPU fights across the seam as it does in the middle of the sea', () =>
 });
 
 test('chased, the CPU turns across her pursuer\'s bow and rakes her', () => {
-  for (const level of ['hard', 'easy']) {
-    // Red runs before the wind with blue dead astern on the same course.
-    // Blue holds it; her guns can't bear on a ship dead ahead. The gap is
-    // one where both levels' rakes land: hard's is sensitive to it (from
-    // 190–230 m it crosses too far ahead of her and gives up the turn, once
-    // off her bow, before she comes into its arc), and easy, a second late,
-    // misses from 210 m.
-    const gap = 160;
-    const g = sea({ windDir: 180, two: true });
+  // Red runs with blue dead astern on the same course. Blue holds it; her
+  // guns can't bear on a ship dead ahead. Hard rakes her from any gap in
+  // reach with the wind astern or on either quarter (#137: square across
+  // her course it missed from 140 m and 180–240 m, and with the nearer side
+  // too close to the wind it lay in irons). Easy, a second late, misses from
+  // about 200 m, so it's checked closer.
+  const cases = [['easy', 160, 180]];
+  for (const wind of [180, 135, 225]) for (let gap = 120; gap <= 300; gap += 20) cases.push(['hard', gap, wind]);
+  for (const [level, gap, windDir] of cases) {
+    const g = sea({ windDir, two: true });
     Object.assign(g.ships[0], { x: 1000, y: 1300, heading: 0, vx: 6, vy: 0 });
     Object.assign(g.ships[1], { x: 1000 + gap, y: 1300, heading: 0, vx: 6, vy: 0 });
     const ai = createAI(1, 5, { level });
@@ -786,8 +787,9 @@ test('chased, the CPU turns across her pursuer\'s bow and rakes her', () => {
       step(g);
       turned = Math.max(turned, Math.abs(angleDiff(g.ships[0].heading, g.ships[1].heading)));
     }
-    assert.ok(turned > deg(60), `${level}: red turned ${Math.round(turned * 360 / TURN)}° off blue's course`);
-    assert.ok(g.ships[0].crew < 24, `${level}: and raked her within 20 s`);
+    const at = `${level}, ${gap} m, wind from ${windDir}°`;
+    assert.ok(turned > deg(60), `${at}: red turned ${Math.round(turned * 360 / TURN)}° off blue's course`);
+    assert.ok(g.ships[0].crew < 24, `${at}: and raked her within 20 s`);
   }
 });
 

@@ -498,6 +498,9 @@ export function createAI(civ, seed, opts = {}) {
       while (need < 13 && raidSurvival(game, cell, need) < 0.75) need++; // enough to outlast the raids
       if (need >= 13) continue;
       if (foe) need = Math.max(need, forceNeeded(game, v, bandGuess(foe.fleets), rf + (game.owner[cell] === rival ? 1 : 0), -1) + 1);
+      // a relic on a neutral's hex: beat the garrison (it defends at +1) and still hold the hex
+      const guard = foundNeutral(neutralAt(game, cell));
+      if (guard && guard.fleets > 0) need = Math.max(need, forceNeeded(game, v, garrisonGuess(guard), 1, -1) + 1);
       out.push({ task: { kind: 'pickup', target: cell, value: k * relicWorth(v.myHeld), key: `p${cell}` }, need });
     }
     // somewhere to settle near a found relic or a carrier of ours far from home: sight, and a delivery point
@@ -596,7 +599,9 @@ export function createAI(civ, seed, opts = {}) {
     const waiting = [];
     for (const x of gs) {
       const { task, need } = x;
-      const exact = task.kind === 'pickup' || task.kind === 'anchor';
+      // a pickup under a garrison is a campaign like a raid: gathered for, and sent whole
+      const guarded = task.kind === 'pickup' && !!foundNeutral(neutralAt(game, task.target))?.fleets;
+      const exact = (task.kind === 'pickup' && !guarded) || task.kind === 'anchor';
       // stacks that can arrive this turn, nearest first (stacks already on it count)
       const close = [...free].map(([cell, n]) => ({ cell, n, t: hexDist(game.grid, cell, task.target) }))
         .filter((c) => oneJump(game, v, c.cell, task.target)).sort((a, b) => a.t - b.t || b.n - a.n);
@@ -616,7 +621,7 @@ export function createAI(civ, seed, opts = {}) {
       } else if (exact) {
         // the nearest stack big enough heads that way (a pickup with too few fleets near still goes, and holds what it can)
         const go = [...free].map(([cell, n]) => ({ cell, n, t: turnsGuess(game, cell, task.target) }))
-          .filter((c) => c.n >= need || task.kind === 'pickup').sort((a, b) => a.t - b.t || b.n - a.n)[0];
+          .filter((c) => c.n >= need || (task.kind === 'pickup' && !foundNeutral(neutralAt(game, task.target))?.fleets)).sort((a, b) => a.t - b.t || b.n - a.n)[0];
         if (go && go.t < 8) {
           const n = Math.min(go.n, need);
           orders.push({ cell: go.cell, n, task });

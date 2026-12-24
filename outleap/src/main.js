@@ -2,18 +2,21 @@
 // together.
 
 import {
-  createGame, act, preview, outcomeOdds, buildOptions, researchCost, stackAt, enemyAt, neutralAt, besieged, band, level, safeRange, relicsHeld,
+  createGame, preview, outcomeOdds, buildOptions, researchCost, stackAt, enemyAt, neutralAt, besieged, band, level, safeRange, relicsHeld,
   TERRAIN_NAMES, TECH_NAMES, TECH_TYPES, TECH_EFFECTS, techType, isCore, stateHash, DRAW, VOID, ARM, PERIPHERY, NEUTRAL,
 } from './sim.js';
 import { visible, foundNeutrals, knewNeutral, shown, heldCounts, fourths } from './knows.js';
+import { createRecording, recordAct, openRecording, relicShare } from './replay.js';
 import { createAI } from './ai.js';
-import { createRenderer } from './render.js';
+import { createRenderer, COLORS } from './render.js';
 import { civNames, neutralNames, SINGULAR } from './names.js';
 import { within } from './hex.js';
 import { PROTOCOL, checkDeal, checkAction } from './net.js';
 import { createOnline, STATUS_TEXT, ended } from '../../multiplayer/session.js';
 import { createAlternating, createClock, clockMs, CLOCK_CHOICES, STALL_GRACE_MS } from '../../multiplayer/turns.js';
 import { createNetPanel } from '../../multiplayer/netpanel.js';
+import { createPlayback } from '../../shared/replay.js';
+import { createReplayBar } from '../../shared/replay-bar.js';
 import { wireHome, escapeOpensMenu } from '../../shared/home.js';
 
 /** @typedef {import('./sim.js').Game} Game */
@@ -67,6 +70,8 @@ const canvas = /** @type {HTMLCanvasElement} */ ($('game'));
 const renderer = createRenderer(canvas);
 
 /** @type {Game} */ let game;
+/** The game so far, for its replay: every action goes through `perform`. @type {import('./replay.js').Recording} */ let recording;
+const perform = (/** @type {Action} */ a) => recordAct(recording, game, a);
 /** @type {ReturnType<typeof createAI>} */ let ai;
 /** A CPU for your own seat, for automated tests (?debug). @type {ReturnType<typeof createAI>} */ let selfAi;
 /**
@@ -125,8 +130,10 @@ for (const el of document.querySelectorAll('[data-icon]')) el.innerHTML = ICONS[
  */
 function newGame(quiet = false, deal) {
   gameId++;
+  stopReplay();
   const seed = deal ? deal.seed : (Math.random() * 2 ** 31) >>> 0;
   game = createGame({ galaxy: /** @type {any} */ (deal ? deal.galaxy : settings.galaxy), seed });
+  recording = createRecording(game);
   YOU = net ? net.session.seat : 0;
   RIVAL = 1 - YOU;
   ai = createAI(RIVAL, seed ^ 0x5bd1e995, { level: /** @type {any} */ (settings.level) });
@@ -152,6 +159,7 @@ function newGame(quiet = false, deal) {
         return s ? { role: s.role, status: s.status, gameNo: s.gameNo, clock: net ? net.clock.left(performance.now()) : null, clockMs: net?.clock.ms ?? 0 } : null;
       },
       get over() { return dlg('over').open ? { title: $('over-title').textContent, button: $('over-new').textContent } : null; },
+      get replay() { return replay && { at: replay.player.at, length: replay.player.length, playing: replay.playback.playing, hash: stateHash(replay.player.game.game), all: renderer.replaying }; },
       /** This device's turn clock, in ms (enforced here only, as every clock is). */
       setClock(/** @type {number} */ ms) {
         if (!net) return;
@@ -170,7 +178,7 @@ function newGame(quiet = false, deal) {
 function playerAct(a) {
   if (game.current !== YOU || cpuRunning || game.winner >= 0) return null;
   const before = snapshot();
-  const ev = act(game, a);
+  const ev = perform(a);
   if ('error' in ev) { toast(ev.error, 'bad'); return ev; }
   if (net) net.sync.sent(a, stateHash(game));
   // What a jump leaves behind and where it lands are to do again, even if you'd looked there.
@@ -190,7 +198,7 @@ function playerEnd() {
   if (game.current !== YOU || cpuRunning || game.winner >= 0) return;
   deselect();
   const before = snapshot();
-  const ev = act(game, { kind: 'end' });
+  const ev = perform({ kind: 'end' });
   let raided = false;
   if (!('error' in ev)) {
     if (net) {
@@ -270,9 +278,9 @@ async function cpuTurn(raided = false) {
       await sleep(renderer.busy() ? 450 : 0);
     }
     const before = snapshot();
-    const ev = act(game, a);
+    const ev = perform(a);
     if (id !== gameId) return;
-    if ('error' in ev) { act(game, { kind: 'end' }); break; } // shouldn't happen; never stall the game
+    if ('error' in ev) { perform({ kind: 'end' }); break; } // shouldn't happen; never stall the game
     for (const e of ev) if (e.type === 'jump' && e.landed >= 0) renderer.centerOn(e.landed, { ifOffscreen: true });
     const { wait, raided: r } = show(ev, before);
     if (r) cpuRaided = true;
@@ -328,7 +336,7 @@ async function pumpRemote() {
       if (net !== n || id !== gameId) break;
     }
     const before = snapshot();
-    const ev = act(game, a);
+    const ev = perform(a);
     if ('error' in ev || !n.sync.check(m, stateHash(game))) { n.session.desync(); break; }
     for (const e of ev) if (e.type === 'jump' && e.landed >= 0) renderer.centerOn(e.landed, { ifOffscreen: true });
     const { wait } = show(ev, before);
@@ -372,7 +380,8 @@ const online = createOnline({
   onStatus(st) { if (ended(st)) netEnded(st); },
   onRematch(ev) {
     if (ev === 'declined') toast('Your opponent declined.');
-    // Asked while looking at the galaxy: bring the end screen back.
+    // Asked while looking at the galaxy or the replay: bring the end screen back.
+    else if (replay) closeReplay();
     else if (game.winner >= 0 && !dlg('over').open) dlg('over').showModal();
     setOverButtons();
   },
@@ -398,6 +407,7 @@ function setLabels() {
 /** A network session ended: say why, and offer the way back to the menu. @param {import('../../multiplayer/session.js').Status} st */
 function netEnded(st) {
   if (net) net.clock.stop();
+  stopReplay();
   cpuRunning = false;
   $('net-msg').hidden = true;
   showClock('');
@@ -417,6 +427,7 @@ function setOverButtons() {
   b.textContent = !s ? 'New game' : !live ? 'Menu' : s.rematch === 'asked' ? 'Waiting…' : s.rematch === 'asking' ? 'Accept' : 'Rematch';
   b.disabled = live && s.rematch === 'asked';
   $('over-decline').hidden = !(live && s.rematch === 'asking');
+  $('over-replay').hidden = game.winner < 0;
 }
 
 let clockShown = '';
@@ -478,6 +489,102 @@ function gameOver() {
   setTimeout(() => /** @type {HTMLDialogElement} */ ($('over')).showModal(), 900 * pace);
 }
 const scoreText = (/** @type {number} */ c) => `${relicsHeld(game, c)} relics, ${game.owner.reduce((t, o, i) => t + (o === c ? game.value[i] : 0), 0)} value`;
+
+// ------------------------------------------------------------------ replay
+//
+// The finished game again, from the end screen and back to it, with nothing
+// hidden: every relic and neutral from the start, and exact fleets. `game`
+// stays the finished one; the replay plays its own, and `onShow` is whichever
+// is on the screen.
+
+/** ms after an action before the next: what it did decides, the longest counts. */
+const REPLAY_PAUSE = { any: 40, jump: 160, big: 400, turn: 250, fourth: 900 };
+const BIG = new Set(['combat', 'flip', 'pickup', 'deliver', 'find', 'capture']);
+/**
+ * pause: ms the last action played is given. last: the last frame's time.
+ * resume: it was playing when a dialog opened over it.
+ * @type {null | { player: ReturnType<typeof openRecording>, playback: ReturnType<typeof createPlayback>, pause: number, last: number, resume: boolean }}
+ */
+let replay = null;
+const onShow = () => (replay ? replay.player.game.game : game);
+
+const replayBar = createReplayBar($('replay'), {
+  toggle: () => replay?.playback.toggle(),
+  seek: (at) => replay?.playback.seek(at),
+  hold: (held) => { if (replay) replay.playback.held = held; },
+  close: closeReplay,
+});
+
+function openReplay() {
+  if (replay || game.winner < 0) return;
+  dlg('over').close();
+  deselect();
+  $('toast').replaceChildren(); // the game's last words
+  const player = openRecording(recording);
+  const playback = createPlayback(player, {
+    speed: 1, // REPLAY_PAUSE sets the pace
+    show(reel) { renderer.showReplay(reel.game, true); if (replay) replay.pause = REPLAY_PAUSE.turn; refresh(); },
+    onTick(step) {
+      if (!step || !replay) return;
+      let pause = REPLAY_PAUSE.any;
+      for (const e of step.events) {
+        renderer.animate(e);
+        pause = Math.max(pause, e.type === 'jump' ? REPLAY_PAUSE.jump : e.type === 'turn' ? REPLAY_PAUSE.turn : BIG.has(e.type) ? REPLAY_PAUSE.big : 0);
+      }
+      for (const c of step.reached) { renderer.fourth(c); pause = REPLAY_PAUSE.fourth; }
+      replay.pause = pause;
+      refresh();
+    },
+  });
+  replay = { player, playback, pause: REPLAY_PAUSE.turn, last: performance.now(), resume: false };
+  document.body.classList.add('replaying');
+  renderer.showReplay(player.game.game, true);
+  renderer.overview();
+  replayBar.open({ length: player.length, share: (i) => relicShare(recording, YOU, i), mine: COLORS.civ[0], theirs: COLORS.civ[1] });
+  refresh();
+}
+
+/** One frame of the replay. @param {number} now */
+function stepReplay(now) {
+  if (!replay) return;
+  const dt = Math.min(0.1, (now - replay.last) / 1000); // a hidden tab doesn't draw: carry on from where it was
+  replay.last = now;
+  replay.playback.advance(dt, replay.pause);
+  replayBar.update({ tick: replay.player.at, text: $('hud-turn').textContent ?? '', playing: replay.playback.playing });
+}
+
+/** Put away the replay, if one is on. */
+function stopReplay() {
+  if (!replay) return;
+  replay = null;
+  replayBar.close();
+  document.body.classList.remove('replaying');
+  renderer.showReplay(game, false);
+  refresh();
+}
+
+/** Back to the end screen. */
+function closeReplay() {
+  if (!replay) return;
+  stopReplay();
+  for (const id of ['pause', 'compare', 'rules', 'settings']) if (dlg(id).open) dlg(id).close();
+  setOverButtons();
+  dlg('over').showModal();
+}
+
+/** A dialog is about to open over the replay: it waits, and goes on when the dialog closes. */
+function holdReplay() {
+  if (!replay) return;
+  replay.resume = replay.playback.playing;
+  replay.playback.pause();
+}
+for (const id of ['pause', 'compare']) {
+  $(id).addEventListener('close', () => {
+    if (!replay?.resume) return;
+    replay.resume = false;
+    if (!replay.playback.playing) replay.playback.toggle();
+  });
+}
 
 // ------------------------------------------------------------------ selection
 
@@ -551,6 +658,7 @@ const todo = () => openCells().filter((c) => !view.visited.has(c));
 
 /** @param {number} cell */
 function tap(cell) {
+  if (replay) { replay.playback.toggle(); return; }
   if (cell < 0) { deselect(); return; }
   if (cpuRunning || game.winner >= 0) { select(cell); return; }
   const from = view.selected;
@@ -739,13 +847,14 @@ panel.addEventListener('click', (e) => {
 
 function refresh() {
   if (!game) return;
+  const g = onShow();
   const side = (/** @type {number} */ c) => {
-    const civ = game.civs[c];
-    return `${ICONS.coin} ${civ.rp} · ${ICONS.flask} ${civ.techs.length} · <b>◆ ${relicsHeld(game, c)}/${game.params.relicsToWin}</b>`;
+    const civ = g.civs[c];
+    return `${ICONS.coin} ${civ.rp} · ${ICONS.flask} ${civ.techs.length} · <b>◆ ${relicsHeld(g, c)}/${g.params.relicsToWin}</b>`;
   };
   $('hud-you').innerHTML = side(YOU);
   $('hud-cpu').innerHTML = side(RIVAL);
-  $('hud-turn').textContent = game.winner >= 0 ? 'Game over' : cpuRunning || game.current === RIVAL ? `${R()} moving…` : `Round ${(game.turn >> 1) + 1}`;
+  $('hud-turn').textContent = g.winner >= 0 ? 'Game over' : !replay && (cpuRunning || g.current === RIVAL) ? `${R()} moving…` : `Round ${(g.turn >> 1) + 1}`;
   const endBtn = /** @type {HTMLButtonElement} */ ($('btn-end'));
   endBtn.disabled = cpuRunning || game.current !== YOU || game.winner >= 0;
   renderPanel();
@@ -766,16 +875,18 @@ function updateBar() {
 }
 
 function openCompare() {
-  const [a, b] = [YOU, RIVAL].map((c) => game.civs[c]);
-  const need = game.params.relicsToWin;
+  holdReplay();
+  const g = onShow();
+  const [a, b] = [YOU, RIVAL].map((c) => g.civs[c]);
+  const need = g.params.relicsToWin;
   const row = (/** @type {string} */ name, /** @type {string} */ x, /** @type {string} */ y) => `<tr><th scope="row">${name}</th><td>${x}</td><td>${y}</td></tr>`;
   // each tech adds +1 to its type
-  const lvl = (/** @type {number} */ c, /** @type {number} */ t) => { const n = level(game, c, t); return n ? `+${n}` : '0'; };
+  const lvl = (/** @type {number} */ c, /** @type {number} */ t) => { const n = level(g, c, t); return n ? `+${n}` : '0'; };
   $('compare-body').innerHTML = `<table><thead><tr><th></th><th class="you">${civLabel[YOU]}</th><th class="cpu">${civLabel[RIVAL]}</th></tr></thead><tbody>`
     + row('Resources', `${a.rp}`, `${b.rp}`)
     + row('Techs', `${a.techs.length}`, `${b.techs.length}`)
     + TECH_TYPES.map((k, t) => row(k, lvl(YOU, t), lvl(RIVAL, t))).join('')
-    + row('Relics held', `${relicsHeld(game, YOU)}/${need}`, `${relicsHeld(game, RIVAL)}/${need}`)
+    + row('Relics held', `${relicsHeld(g, YOU)}/${need}`, `${relicsHeld(g, RIVAL)}/${need}`)
     + '</tbody></table>';
   $('compare-title').innerHTML = `<span class="you">${civLabel[YOU]}</span> vs. <span class="cpu">${civLabel[RIVAL]}</span>`;
   dlg('compare').showModal();
@@ -896,14 +1007,15 @@ canvas.addEventListener('wheel', (e) => {
   renderer.zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015));
 }, { passive: false });
 
-// Escape deselects first; with nothing selected it opens the menu.
+// Escape closes a replay, or deselects first; with nothing selected it opens the menu.
 escapeOpensMenu($('btn-menu'), () => {
+  if (replay) { closeReplay(); return false; }
   if (view.selected < 0 && !view.preview) return true;
   deselect();
   return false;
 });
 window.addEventListener('keydown', (e) => {
-  if (document.querySelector('dialog[open]')) return;
+  if (replay || document.querySelector('dialog[open]')) return;
   if (e.key === 'Enter' && view.preview) doJump();
   else if (e.key === 'n') nextOpen();
 });
@@ -959,6 +1071,7 @@ $('btn-menu').addEventListener('click', () => {
   $('pause-new').hidden = live;
   $('pause-settings').hidden = live;
   $('pause-leave').hidden = !live;
+  holdReplay();
   dlg('pause').showModal();
 });
 $('pause-leave').addEventListener('click', () => { dlg('pause').close(); online.leave(); });
@@ -970,17 +1083,18 @@ $('pause-settings').addEventListener('click', openSettings);
 $('pause-rules').addEventListener('click', openRules);
 $('over-new').addEventListener('click', () => {
   const s = online.session;
-  if (!s) newGame();
+  if (!s) { dlg('over').close(); newGame(); }
   else if (ended(s.status)) online.leave();
   else { s.askRematch(); setOverButtons(); } // asks, or accepts when the other player asked; the host deals
 });
 $('over-decline').addEventListener('click', () => { online.session?.declineRematch(); setOverButtons(); });
+$('over-replay').addEventListener('click', openReplay);
 $('over-look').addEventListener('click', () => { dlg('over').close(); renderer.overview(); });
 dlg('start').addEventListener('cancel', (e) => e.preventDefault());
 
 // ------------------------------------------------------------------ go
 
-window.addEventListener('resize', () => renderer.resize());
+window.addEventListener('resize', () => { renderer.resize(); if (replay) { renderer.overview(); replayBar.redraw(); } });
 renderer.resize();
 newGame(true); // a galaxy behind the start menu
 if (!online.fromQuery()) dlg('start').showModal();
@@ -988,10 +1102,11 @@ if (debug) createNetPanel(() => online.session?.stats() ?? null);
 
 function frame(/** @type {number} */ now) {
   if (net) netFrame(now); else lobbyFrame();
+  if (replay) stepReplay(now);
   view.busy = cpuRunning;
   perf?.begin(now);
   renderer.draw(view, now);
-  perf?.end('play');
+  perf?.end(replay ? 'replay' : 'play');
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

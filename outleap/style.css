@@ -108,6 +108,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .chip.pulse { animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(79, 179, 255, 0.25); } }
 
+/* Watching the replay: its controls (shared/replay-bar.js) take the bar's place. */
+.replaying #bar { display: none; }
+
 /* --- context panel ---------------------------------------------------- */
 #panel {
   position: fixed;

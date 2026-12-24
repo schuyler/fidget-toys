@@ -770,6 +770,12 @@ function arrive(game, c, cell, fleets, relic, chain, ev) {
     game.civs[c].known[territory.cell] = 1;
     game.graced[cell] = 1;
     ev.push({ type: 'reveal', civ: c, cell: territory.cell });
+    // a relic the neutral guards, on its hex, is found with it
+    for (const r of game.relics) {
+      if (r.held || r.cell !== territory.cell || seenBy(r, c)) continue;
+      r.seen |= 1 << c;
+      ev.push({ type: 'find', civ: c, cell: r.cell });
+    }
   }
   const reach = GALAXIES[game.params.galaxy].reveal;
   for (const r of game.relics) {

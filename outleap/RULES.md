@@ -232,6 +232,8 @@ never any more: nothing respawns.
   find it too.
 - Your settlements don't find relics, however close. Searching is a
   stack's job.
+- A relic a neutral guards is found with the neutral (see Neutral
+  systems), wherever in its territory you land.
 - **What's public:** stacks carrying relics, and how many relics each
   settlement holds, either civ's. Anything you could capture, your rival
   can see.
@@ -294,9 +296,10 @@ Techs, where the names are listed), as "the Vell System" and so on.
   and at least 5 from each other. Its **value** is the hex's potential,
   and it starts with no fleets.
 - **Guarded relics.** One of the two pairs has a relic on each neutral's
-  hex. It's found like any relic, and picked up the same way: a stack
-  that clears the garrison and holds the hex through the rival's turn
-  picks it up, whether or not it has taken the neutral yet.
+  hex. Finding the neutral finds its relic too, on every galaxy size. It's
+  picked up like any relic: a stack that clears the garrison and holds
+  the hex through the rival's turn picks it up, whether or not it has
+  taken the neutral yet.
 - **Territory.** Every hex within 2 of a neutral, its own hex included.
   Nobody can found a settlement in a territory until the neutral is
   taken, and then the territory goes with it. Stacks can still jump

@@ -152,6 +152,18 @@ test('a landing 2 hexes from a neutral reveals it to that civ only, and a landin
   }
 });
 
+test('finding a neutral finds the relic on its hex, even on a small galaxy where relics are found only 1 hex away', () => {
+  const game = nboard({ params: { galaxy: 'small' } });
+  const n = place(game, at(game, 0, 5), { fleets: 0 });
+  game.relics = [{ start: n.cell, cell: n.cell, held: false, seen: 0 }];
+  const { land, src } = route(game, n.cell, 2);
+  game.stacks = [{ owner: 0, cell: src, fleets: 2, ready: 2, idle: 2, relic: -1 }];
+  const ev = jump(game, src, land);
+  assert.ok(ev.some((e) => e.type === 'reveal' && e.cell === n.cell), 'the neutral is found');
+  assert.ok(ev.some((e) => e.type === 'find' && e.cell === n.cell), 'and its relic with it');
+  assert.equal(game.relics[0].seen, 1, 'by civ 0 only');
+});
+
 test('a stack that dies on landing in a territory still reveals the neutral', () => {
   const game = nboard();
   const n = place(game, at(game, 0, 7));

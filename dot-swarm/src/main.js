@@ -102,6 +102,8 @@ let recording;
 let replay = null;
 /** The game this device was playing has a winner, whether or not its replay is on. */
 const finished = () => (replay ? replay.finished : game).winner >= 0;
+/** Whether Settings can be changed now: any time against the CPU; online, by the host once a game is over, for the next one. */
+const settingsOpen = () => !net || (net.role === 'host' && net.status === 'playing' && finished());
 const screenPortrait = () => window.innerHeight > window.innerWidth;
 /** The phone was turned since this game's board was laid out. */
 const rotated = () => !net && screenPortrait() !== gamePortrait;
@@ -520,8 +522,8 @@ function statRows() {
 const OVER_BUTTONS_ROOM = 16 + 46 + 8;
 
 /**
- * The end screen's buttons: Watch replay, and against the CPU Settings (online,
- * the host's settings rule). They wait until a tap would count, so a last tap
+ * The end screen's buttons: Watch replay, and Settings (online, only for the
+ * host, whose settings rule). They wait until a tap would count, so a last tap
  * meant for the board can't land on them. They go under the stats, centered;
  * the renderer moves the end screen up if there isn't room below (a phone on
  * its side).
@@ -534,7 +536,7 @@ function placeOverButtons(now) {
   if (row.hidden !== !show) row.hidden = !show;
   if (!box || !show) return;
   row.style.top = `${Math.round(box.bottom + 16)}px`;
-  $('over-settings').hidden = !!net;
+  $('over-settings').hidden = !settingsOpen();
 }
 
 // ---------------------------------------------------------------------------
@@ -612,6 +614,7 @@ function openSettings() {
     const el = /** @type {RadioNodeList|null} */ (form.elements.namedItem(k)); // radio group: setting .value checks the match
     if (el) el.value = v;
   }
+  $('row-mode').hidden = !!net; // no CPU online
   dialog.showModal();
 }
 form.addEventListener('submit', (e) => {
@@ -624,7 +627,12 @@ form.addEventListener('submit', (e) => {
     return; // cancel: the close handler below goes back to whichever menu opened it
   }
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* ignore */ }
-  newGame();
+  if (!net) { newGame(); return; }
+  // Online the other player has to agree, so this asks for a rematch (or accepts theirs), and
+  // hostStart deals it with the new settings. If they've left meanwhile, the settings are just kept.
+  returnTo = null; // to the end screen, which shows the ask, not the menu
+  closeReplay();
+  askRematch();
 });
 
 window.addEventListener('resize', () => {
@@ -694,9 +702,9 @@ $('btn-menu').addEventListener('click', () => {
   $('pause-resume').hidden = phase !== 'countdown' && phase !== 'play';
   // No game to resume (the end screen, a replay, or waiting in the lobby): Back just closes the menu.
   $('pause-back').hidden = !$('pause-resume').hidden;
-  // In a network game the host's settings rule and rematches go through the host.
+  // In a network game the host's settings rule, between games, and rematches go through the host.
   $('pause-new').hidden = !!net;
-  $('pause-settings').hidden = !!net;
+  $('pause-settings').hidden = !settingsOpen();
   $('pause-leave').hidden = !net;
   $('pause-decline').hidden = !(net && finished() && net.rematch === 'asking');
   syncMute();
@@ -842,13 +850,13 @@ function onNetMessage(msg) {
     attachLockstep();
   } else if (msg.k === 'rematch' && msg.g === net.gameNo && net.status === 'playing') {
     if (net.rematch === 'asked') { // both asked at once: that is agreement
-      if (net.role === 'host') hostStart(); else net.transport.send({ k: 'rematch-yes', g: net.gameNo });
+      if (net.role === 'host') rematchAgreed(); else net.transport.send({ k: 'rematch-yes', g: net.gameNo });
     } else if (net.rematch === 'none') {
       net.rematch = 'asking';
       if (replay) toast('Your opponent wants a rematch.');
     }
   } else if (msg.k === 'rematch-yes' && msg.g === net.gameNo && net.status === 'playing') {
-    if (net.role === 'host' && net.rematch === 'asked') hostStart();
+    if (net.role === 'host' && net.rematch === 'asked') rematchAgreed();
   } else if (msg.k === 'rematch-no' && msg.g === net.gameNo && net.status === 'playing') {
     if (net.rematch === 'asked') { net.rematch = 'none'; toast('Your opponent declined.'); }
   } else if ((msg.k === 'in' || msg.k === 'h') && msg.g === net.gameNo && net.ls) {
@@ -856,7 +864,18 @@ function onNetMessage(msg) {
   }
 }
 
-/** The end screen was tapped online: ask for a rematch, or accept one. The host deals either way. */
+/**
+ * Host: the guest agreed to the rematch this device asked for. Deal it, unless
+ * Settings is open: then it waits as the guest's ask, so New game there deals
+ * it with the new settings, and after Cancel a tap does.
+ */
+function rematchAgreed() {
+  if (!net) return;
+  if (dialog.open) net.rematch = 'asking';
+  else hostStart();
+}
+
+/** The end screen was tapped online, or New game in the host's Settings: ask for a rematch, or accept one. The host deals either way. */
 function askRematch() {
   if (!net || net.status !== 'playing') return;
   if (net.rematch === 'none') {
@@ -927,7 +946,7 @@ if (debug) {
   createNetPanel(() => net?.transport.stats() ?? null);
   /** @type {any} */ (window).dotSwarmDebug = () => ({
     issueUrl: net?.status === 'desync' ? issueUrl() : null,
-    phase, overlayBox: renderer.overlayBox(),
+    phase, params: game.params, sizes: CHOICES.size, overlayBox: renderer.overlayBox(),
     tick: game.tick, hash: stateHash(game), status: net?.status, desync: net?.ls?.desyncAt ?? -1,
     winner: game.winner, targets: game.targets.map((t) => [...t]), net: net?.transport.stats() ?? null, lockRelease: game.params.lockRelease,
     neutralSpawns: game.spawns.filter((s) => !s.home).length, extraSpawnRate: game.params.extraSpawnRate,

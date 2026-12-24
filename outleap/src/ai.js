@@ -44,6 +44,8 @@ export const TUNING = {
   lossCost: 25,    // per fleet, weighed by the chance of losing the jump
   keepRest: 2,     // most other settlements without relics keep back (a third of the threat)
   press: 1.5,      // weight on raids on relic settlements when the rival is one relic short
+  guardWeight: 1,  // weight on picking up a relic under a neutral's garrison (guardedPairs)...
+  guardFourth: 1,  // ...and again when it would be the fourth
 };
 // Not in TUNING because a sweep found they rarely bind (DESIGN.md, "Tuning the CPU"): Hard's least
 // chance of winning a fight it starts (fights are nearly always ruled in or out by what they're
@@ -500,8 +502,12 @@ export function createAI(civ, seed, opts = {}) {
       if (foe) need = Math.max(need, forceNeeded(game, v, bandGuess(foe.fleets), rf + (game.owner[cell] === rival ? 1 : 0), -1) + 1);
       // a relic on a neutral's hex: beat the garrison (it defends at +1) and still hold the hex
       const guard = foundNeutral(neutralAt(game, cell));
-      if (guard && guard.fleets > 0) need = Math.max(need, forceNeeded(game, v, garrisonGuess(guard), 1, -1) + 1);
-      out.push({ task: { kind: 'pickup', target: cell, value: k * relicWorth(v.myHeld), key: `p${cell}` }, need });
+      let value = k * relicWorth(v.myHeld);
+      if (guard && guard.fleets > 0) {
+        need = Math.max(need, forceNeeded(game, v, garrisonGuess(guard), 1, -1) + 1);
+        value *= T.guardWeight * (v.myHeld + 1 >= v.toWin ? T.guardFourth : 1);
+      }
+      out.push({ task: { kind: 'pickup', target: cell, value, key: `p${cell}` }, need });
     }
     // somewhere to settle near a found relic or a carrier of ours far from home: sight, and a delivery point
     /** @type {[number, number][]} hex, how far to look around it */ const spots = [...v.loose.keys()].map((c) => [c, 2]);

@@ -770,12 +770,11 @@ test('the CPU fights across the seam as it does in the middle of the sea', () =>
 test('chased, the CPU turns across her pursuer\'s bow and rakes her', () => {
   // Red runs with blue dead astern on the same course. Blue holds it; her
   // guns can't bear on a ship dead ahead. Hard rakes her from any gap in
-  // reach with the wind astern or on either quarter (#137: square across
-  // her course it missed from 140 m and 180–240 m, and with the nearer side
-  // too close to the wind it lay in irons). Easy, a second late, misses from
+  // reach with the wind astern, on either quarter or abeam (#137). With
+  // the wind ahead she stops, so that's no chase. Easy, a second late, misses from
   // about 200 m, so it's checked closer.
   const cases = [['easy', 160, 180]];
-  for (const wind of [180, 135, 225]) for (let gap = 120; gap <= 300; gap += 20) cases.push(['hard', gap, wind]);
+  for (const wind of [180, 135, 225, 90, 270]) for (let gap = 120; gap <= 300; gap += 20) cases.push(['hard', gap, wind]);
   for (const [level, gap, windDir] of cases) {
     const g = sea({ windDir, two: true });
     Object.assign(g.ships[0], { x: 1000, y: 1300, heading: 0, vx: 6, vy: 0 });
@@ -791,6 +790,28 @@ test('chased, the CPU turns across her pursuer\'s bow and rakes her', () => {
     assert.ok(turned > deg(60), `${at}: red turned ${Math.round(turned * 360 / TURN)}° off blue's course`);
     assert.ok(g.ships[0].crew < 24, `${at}: and raked her within 20 s`);
   }
+});
+
+test('chased by a ship that turns to follow, the hard CPU still rakes her', () => {
+  // As above, but blue steers for red the whole time, as a player would. Red
+  // used to pick its side afresh as she turned, swing back and never fire (#137).
+  let hit = 0, runs = 0;
+  for (const windDir of [180, 135, 225, 90, 270]) for (let gap = 100; gap <= 300; gap += 20) {
+    const g = sea({ windDir, two: true });
+    Object.assign(g.ships[0], { x: 1000, y: 1300, heading: 0, vx: 6, vy: 0 });
+    Object.assign(g.ships[1], { x: 1000 + gap, y: 1300, heading: 0, vx: 6, vy: 0 });
+    const ai = createAI(1, 5);
+    for (let t = 0; t < 30 * 20 && g.ships[0].crew === 24; t++) {
+      for (const input of ai.think(g)) applyInput(g, 1, input);
+      const [blue, red] = g.ships;
+      const off = angleDiff(blue.heading, angleOf(red.x - blue.x, red.y - blue.y));
+      if (t % 5 === 0) applyInput(g, 0, { type: 'rudder', value: Math.max(-100, Math.min(100, Math.round(off / deg(25) * 100))) });
+      step(g);
+    }
+    runs++;
+    if (g.ships[0].crew < 24) hit++;
+  }
+  assert.ok(hit >= runs * 0.65, `${hit} of ${runs} chases land a hit within 20 s`);
 });
 
 test('CPU vs CPU games finish, and the CPU only acts through inputs', () => {

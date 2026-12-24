@@ -448,9 +448,11 @@ You're blue, and you have the whole screen.
   of it, it's within 35° of your bow (where your guns can't bear) and
   you're within gun range plus 60 m, it turns square across your line,
   on the side nearer its heading unless that side is too close to the
-  wind to sail. If the chase starts 135 m or more apart, it turns only
-  halfway from there toward putting you square on its beam, so you stay
-  in its arc long enough to hit.
+  wind to sail. Hard keeps to that side for the whole chase; easy picks
+  again as you turn. If the chase starts 135 m or more apart, hard turns
+  on until you're 60° off its bow, or square on its beam if that's too
+  close to the wind, and easy turns only halfway from square across your
+  line toward putting you square on its beam.
   Without this, two equal ships could follow each other round the sea
   for ever: each steers for a point beside the other, and that point
   moves as fast as she does, so neither ever arrives. Once it's turning,
@@ -1019,8 +1021,8 @@ Each is a sketch, not a rule yet.
     hits before then after: 180°, 102 then 168 of 168; 135°, 168 then 168;
     225°, 72 then 168; 90°, 56 then 136; 270°, 144 then 136; 0°, 90 then
     103; 45°, 125 then 149; 315°, 124 then 144. In all, 881 then 1,172 of
-    1,344. Still open: with the wind abeam it misses from 210–240 m, and
-    from the north (0°) from 250 m out.
+    1,344. With the wind abeam it still missed from 210–240 m, and from
+    the north (0°) from 250 m out. (Both settled below.)
   - Turning square to the line between them in every chase landed from
     every gap in the test's setup but lost whole games against the CPU as
     it was: 168–210 at the defaults, 152–219 gusty, 168–197 with many
@@ -1032,3 +1034,26 @@ Each is a sketch, not a rule yet.
     against easy 167–175 (400 games each, sides swapped). The rake rarely
     decides a CPU game; against a player who holds a stern chase it should
     matter more. Easy, a second late, still misses from about 200 m.
+- **The hard CPU rakes a pursuer who follows (#137).** Every chase above
+  had her hold her course. When she steers for the CPU instead, as a
+  player would, hard hit her in none of 220 runs (wind from 90°, 135°,
+  180°, 225° and 270°, gaps 100–300 m, 20 m apart, 4 seeds, a hit within
+  20 s), and easy in 190. Two causes:
+  - It picked the side to cross on afresh every few ticks. As she turned
+    after it the nearer side changed, and it swung back without firing.
+    Keeping the side: 140 of 220.
+  - Balls carry the ship's own way and the guns point straight at her, so
+    a shot at a ship on the beam lands off to the side: about 40 m at
+    200 m with the wind abeam, against a ship end on. So being in the arc
+    isn't enough, which the entry above missed. Turning on until she's
+    60° off the bow, forward of the arc, lets the drift carry the balls
+    to her. With both: 176 of 220, and against a pursuer who holds her
+    course 220, up from 204, which closes the gap with the wind abeam.
+  - The misses with the wind from the north weren't chases: she's pointed
+    into the wind and drifts almost to a stop. The tests leave them out.
+  - Neither is for easy: keeping the side took it from 190 to 83 against a
+    pursuer who follows, and with the 60° turn as well it was 153.
+  - Whole games against the CPU as it was, sides swapped: 191–171 at the
+    defaults (400 games), 133–134 gusty (300), and with many islands
+    130–153 (300), then 473–455 over 1,000 fresh seeds. Even. The
+    pursuer in these runs never fires back, and no one has played it yet.

@@ -845,28 +845,28 @@ Each is a sketch, not a rule yet.
   between CPUs being upwind isn't an edge (#146). Whether it is for a
   person hasn't been measured.
   - **Starting upwind loses.** With the wind turned at the start so one
-    of two hard CPUs is straight upwind of the other, the upwind ship won
-    43% of decided games at the defaults (1,100 games), 41% with many
-    islands (800), 38% in gusty wind (300) and 32% with no islands (300).
-    That's although the downwind ship starts pointing nearly into the
-    wind. The downwind ship landed the first hit in about 70% of the
-    games. A guess, not checked: running down on the enemy, the upwind ship comes in bow
-    first, with her guns not bearing.
+    of two hard CPUs is straight upwind of the other, the upwind ship
+    won 43% of decided games at the defaults (1,100 games), 41% with
+    many islands (800), 38% in gusty wind (300) and 32% with no islands
+    (300). That's although the downwind ship starts pointing nearly into
+    the wind. The downwind ship landed the first hit in about 70% of the
+    games. A guess, not checked: running down on the enemy, the upwind
+    ship comes in bow first, with her guns not bearing.
   - **Trying for it doesn't get it.** A hard CPU that beat to windward
     whenever it was out of gun range and less than 100 m upwind, against
-    the hard CPU as it is, sides swapped, won 55% of decided games at the
-    defaults and 57% with many islands (1,400 games each), 56% in gusty
-    wind and 60% with no islands (300 each). At the defaults and with
-    many islands, fights were no longer than usual. But it was upwind at the first hit only about half the time,
-    as without it: beating makes about 2 kts, and a fight is joined in
-    about 20 s. So its edge isn't from holding the gauge; where it does
-    come from isn't known. It landed the first hit in 63–77% of games.
-    At the defaults, starting downwind, where it needs the gauge most, it
-    won 51% (300), no better than the 57% the downwind ship wins anyway,
-    and beating whenever out of range, already upwind or not, won 49%
-    (600). Steering
-    for a point upwind of the enemy instead won 46% at the defaults and
-    51% with many islands (800 each).
+    the hard CPU as it is, sides swapped, won 55% of decided games at
+    the defaults and 57% with many islands (1,400 games each), 56% in
+    gusty wind and 60% with no islands (300 each). At the defaults and
+    with many islands, fights were no longer than usual. But it was
+    upwind at the first hit only about half the time, as without it:
+    beating makes about 2 kts, and a fight is joined in about 20 s. So
+    its edge isn't from holding the gauge; where it does come from isn't
+    known. It landed the first hit in 63–77% of games. At the defaults,
+    starting downwind, where it needs the gauge most, it won 51% (300),
+    no better than the 57% the downwind ship wins anyway, and beating
+    whenever out of range, already upwind or not, won 49% (600).
+    Steering for a point upwind of the enemy instead won 46% at the
+    defaults and 51% with many islands (800 each).
   - **Favouring the upwind side of the enemy** when choosing where to
     fight from won 60% at the defaults (800 games), but so did favouring
     the downwind side (400). Favouring whichever point it was already

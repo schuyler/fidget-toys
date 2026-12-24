@@ -554,6 +554,18 @@ fight away from the center, about one relic a game changes hands, the
 first deliverer wins 52–54%, and games run 23–26 rounds. The numbers and
 what's left to try are in [DESIGN.md](DESIGN.md).
 
+### Guarded relics
+
+The CPU almost never took a neutral (0.08 a game), and neutrals were
+mostly obstacles. A free neutral is worth a lot early and little by the
+time a civ could gather the fleets to take one, so going round them was
+right (#195). Now one mirrored pair guards a relic each, found with the
+neutral, and garrisons start empty and build only to value + 1. Between
+two Hard CPUs over 1,000 games, neutrals are taken about once a game,
+the winner holds a guarded relic in 70% of games, and games run about
+34 rounds instead of 21, 7% of them to the turn limit. Measurements in
+`DESIGN.md`, Guarded relics.
+
 ## Later
 
 Ideas that came up and were set aside, including stances, tech sharing

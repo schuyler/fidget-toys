@@ -970,7 +970,7 @@ $('pause-settings').addEventListener('click', openSettings);
 $('pause-rules').addEventListener('click', openRules);
 $('over-new').addEventListener('click', () => {
   const s = online.session;
-  if (!s) newGame();
+  if (!s) { dlg('over').close(); newGame(); }
   else if (ended(s.status)) online.leave();
   else { s.askRematch(); setOverButtons(); } // asks, or accepts when the other player asked; the host deals
 });

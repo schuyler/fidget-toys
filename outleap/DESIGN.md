@@ -330,28 +330,29 @@ big garrison expensive.
   the scout keeps what it learned. Relics work the same way. Online, both
   devices already hold the whole game, so this only changes what each
   player is shown.
-- **No relic inside a territory** (placement above).
+- **One pair guards a relic each** (#195, measured below): two of the
+  seven relics lie on the hexes of one mirrored pair, found with the
+  neutral. The other five stay out of territories.
+- **Weaker garrisons** (#195): a neutral starts with no fleets and builds
+  one a round up to value + 1 (it was value + 1 at the start, levelling
+  off at value + 3).
 
 Unchanged from #49: four neutrals in two mirrored pairs on arm hexes,
 outside the inner third, at least 4 from either home and 5 from each
-other. Value = the hex's potential; garrison starts at value + 1. A
-territory is every hex within 2. Nobody can found a settlement in a
-territory until the neutral is taken. Raids, attacking, taking, and the
-neutral's economy as in #49's `RULES.md`. A neutral raid that destroys a
-carrier drops the relic; neutrals never hold relics.
+other. Value = the hex's potential. A territory is every hex within 2.
+Nobody can found a settlement in a territory until the neutral is taken.
+Raids, attacking and taking as in #49's `RULES.md`. A neutral raid that
+destroys a carrier drops the relic.
 
-Why relics stay out of territories: a relic inside one would be fair on
-average. But a relic the CPU won't touch, with no respawns, can stall a
-game. That's a breakdown, not noise. Neutrals still get in the way:
+Before #195 no relic went in a territory: a relic the CPU won't touch,
+with no respawns, can stall a game, and the CPU almost never took a
+neutral. Neutrals still get in the way:
 
 - Raids kill the scouts that wander close.
 - A territory blocks settling, which costs delivery points and sight
   anchors along routes.
 - A raid can hit a carrier passing through.
 - A neutral is a settlement worth taking.
-
-"A neutral guards a relic" is in `IDEAS.md` for when the CPU can take
-neutrals.
 
 ### The core
 
@@ -654,6 +655,54 @@ rival's relic settlements, not by where the CPU gathers. Levers, if
 playtests want more: the rules (relics held at fewer settlements, a
 longer last turn), the 1-fleet garrison found in the sweep, or
 upkeep.
+
+### Guarded relics (measured, #195)
+
+Before this, the CPU attacked a neutral 0.18 times a game and took 0.08
+(400 hard-vs-hard games, mixed galaxies). It found them early (about
+round 8), but its single campaign slot went to raids on relic
+settlements, and when a neutral reached the loop its whole army was
+usually smaller than the force needed (279 of 286 skipped). Weighting a
+neutral's worth up to ×30 made it attack (0.44 a game) and lose (47.0%
+±1.6 against the unchanged CPU).
+
+What a neutral is worth, by giving one to a civ in paired games (the
+same seed with no gift; 1,000 each): a free neutral at round 8 won
+68.6% against 48.1%, the same as 15 fleets (24 fleets: 68.8%). At round
+12 it won 59.7% (9 fleets: 64.1%), at round 16 51.9% (9 fleets: 58.2%).
+Worth a lot early, little by the time the CPU could gather the ~9 fleets
+a take needed. So the rules, not just the CPU, made going round them
+right.
+
+A relic on the hexes of one mirrored pair, among the seven (1,000 games
+each, galaxies mixed, the CPU weighting a guarded pickup ×2 and ×4 more
+for a fourth):
+
+| Neutrals | Rounds | At the limit | Neutrals taken | Guarded relics picked up | Winner held one | First mover |
+|---|---|---|---|---|---|---|
+| Before #195 (400 games) | 21.5 | 0% | 0.11 | — | — | 51% |
+| Start empty, up to value + 1 | 33.8 | 7.0% | 1.03 | 47% | 70% | 51.0% ±1.6 |
+| As above, guarded build 3 more and pay no upkeep | 38.8 | 12.7% | 0.94 | 33% | 54% | 49.6% ±1.6 |
+
+- Garrisons as before (value + 1, up to value + 3), with the CPU as it
+  was then, ran 39 rounds, 12.5% at the limit (400 games). Weaker garrisons alone, with no guarded
+  relic, changed nothing much (0.18 taken a game).
+- The CPU first sent pickup-sized forces at a guarded hex: 61% of those
+  attacks had fewer fleets than the garrison, and 68% failed. Its pickup
+  now sizes the force for the garrison and gathers for it like a raid.
+- The weights doubled its attacks and took 0.4–2.7 rounds off; they
+  don't make it stronger (51.6% ±2 against the unweighted CPU).
+- Eight relics (six free) ran 27 rounds with 24% of winners holding a
+  guarded one; nine (seven free) ran 21 rounds with 11%. Seven was
+  chosen for the guarded relics to matter, and games run longer.
+- Small galaxies find relics only 1 hex away, so at first only 54% of
+  guarded relics were ever found there (13% of small games at the
+  limit, 4% by elimination, 35.7 rounds). A guarded relic is now found
+  with its neutral: small 29.9 rounds, 6% at the limit, 2% by
+  elimination; medium 32.8 rounds, 3%; large 33.5, 2% (400 games each).
+  First mover 47–53% ±3 on every size.
+- All of this is CPU against CPU, and the CPU gathers slowly. A player
+  who gathers sooner should finish faster; a playtest would tell.
 
 ## Implementation steps
 

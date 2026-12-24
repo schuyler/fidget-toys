@@ -131,7 +131,7 @@ so, since their numbers may not carry over.
   | Its territory | Yours | Yours |
 
   For a value-4 neutral, courting costs about 5 fleets' worth (4 fleets
-  plus 4 resources) and returns its garrison (value + 1 to value + 3
+  plus 4 resources) and returns its garrison (up to value + 1
   fleets), a value-4 settlement and its territory. That may be too
   generous; what balances it is that courting is slow and exposed.
   Attacking stays right for speed, for denial (your rival is courting
@@ -175,7 +175,7 @@ so, since their numbers may not carry over.
     nothing about is the luck complaint again, so show each settlement's
     chance on the map and let a fleet stationed there, or resources,
     lower it.
-  - **Relics.** Neutrals never hold relics, and a roll that takes away a
+  - **Relics.** A roll that takes away a
     held relic would decide games by luck. Simplest: a settlement holding
     relics never breaks away, and neither does your home.
   - **Its territory lands on yours.** A breakaway near your other
@@ -218,14 +218,10 @@ so, since their numbers may not carry over.
     hostile force keeps one fleet per star gate at home and sends the
     rest at the nearest of your star gates in sight.
 
-- **A neutral guards a relic.** In the relic hunt (`DESIGN.md`), put a
-  relic inside a neutral's territory, or on its hex, so taking the
-  neutral is the way to it. Set aside because the CPU almost never takes
-  a neutral: guarded relics were picked up 1–2% of the time in the relic
-  experiments (`RELIC-FINDINGS.md`), and with no respawns a relic nobody
-  takes can stall a game. Revisit once the CPU can gather a force. A
-  mirrored pair of neutrals on hexes equally far from both homes would
-  stay fair under the hunt's balance rule.
+- **A neutral guards a relic.** Done in #195: one mirrored pair of
+  neutrals has a relic on each hex (`RULES.md`, Neutral systems;
+  `DESIGN.md`, Guarded relics). Open: games run about 60% longer, CPU
+  against CPU, and the other pair still guards nothing.
 
 ## Turns
 

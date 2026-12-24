@@ -86,13 +86,17 @@ test('always on: 4 neutrals on every seed and size, symmetric, on arms, spaced',
         assert.ok(ring(g, n.cell) * 3 > g.R, `${label}: outside the inner third`);
         for (const civ of game.civs) assert.ok(hexDist(g, n.cell, civ.home) >= p.neutralHomeGap, `${label}: >= ${p.neutralHomeGap} from a home`);
         assert.equal(n.value, game.potential[n.cell], `${label}: value is the hex's potential`);
-        assert.equal(n.fleets, n.value + p.neutralGarrison, `${label}: garrison starts at value + 1`);
+        assert.equal(n.fleets, p.neutralStart, `${label}: no garrison at the start`);
         assert.equal(n.rp, 0);
         assert.equal(n.seen, 0, `${label}: hidden at the start`);
       }
       for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
         assert.ok(hexDist(g, cells[i], cells[j]) >= p.neutralGap, `${label}: neutrals ${i},${j} >= ${p.neutralGap} apart`);
       }
+      // one mirrored pair guards a relic each, on its hex; the other pair guards none
+      const guarded = game.neutrals.filter((n) => game.relics.some((r) => r.cell === n.cell));
+      assert.equal(guarded.length, 2, `${label}: one guarded pair`);
+      assert.equal(guarded[1].cell, rotate(g, guarded[0].cell), `${label}: the guarded two mirror each other`);
     }
   }
 });
@@ -146,6 +150,18 @@ test('a landing 2 hexes from a neutral reveals it to that civ only, and a landin
     assert.ok(Array.isArray(ev3));
     assert.ok(!ev3.some((e) => e.type === 'reveal'), 'revealed only once to each civ');
   }
+});
+
+test('finding a neutral finds the relic on its hex, even on a small galaxy where relics are found only 1 hex away', () => {
+  const game = nboard({ params: { galaxy: 'small' } });
+  const n = place(game, at(game, 0, 5), { fleets: 0 });
+  game.relics = [{ start: n.cell, cell: n.cell, held: false, seen: 0 }];
+  const { land, src } = route(game, n.cell, 2);
+  game.stacks = [{ owner: 0, cell: src, fleets: 2, ready: 2, idle: 2, relic: -1 }];
+  const ev = jump(game, src, land);
+  assert.ok(ev.some((e) => e.type === 'reveal' && e.cell === n.cell), 'the neutral is found');
+  assert.ok(ev.some((e) => e.type === 'find' && e.cell === n.cell), 'and its relic with it');
+  assert.equal(game.relics[0].seen, 1, 'by civ 0 only');
 });
 
 test('a stack that dies on landing in a territory still reveals the neutral', () => {
@@ -291,22 +307,39 @@ test('a besieged neutral builds nothing, while a free one grows', () => {
   assert.ok(freeN.fleets > 1, 'the unbesieged neutral grew');
 });
 
-test('a garrison without fights grows to value + 3 and stays there, paying upkeep and building at most 1 a round', () => {
-  // value 3: income 3, upkeep 1 per fleet beyond 3, a fleet costs 3. Upkeep slows growth after the 4th fleet.
+test('a garrison without fights grows from none to value + 1 and stays there, building at most 1 a round', () => {
+  // value 3: income 3, a fleet costs 3, upkeep 1 per fleet beyond 3, so the 4th fleet costs upkeep
   const game = nboard();
-  const n = place(game, at(game, 0, 7), { value: 3, fleets: 1 });
-  const cap = n.value + game.params.freeStack;
-  assert.equal(cap, 6);
+  const n = place(game, at(game, 0, 7), { value: 3, fleets: 0 });
+  assert.equal(n.value + game.params.neutralCap, 4);
   const seen = [];
-  for (let round = 0; round < 12; round++) { endTurn(game); endTurn(game); seen.push(n.fleets); }
-  assert.deepEqual(seen, [2, 3, 4, 4, 5, 5, 6, 6, 6, 6, 6, 6], 'upkeep slows it, and it stops at value + freeStack');
+  for (let round = 0; round < 8; round++) { endTurn(game); endTurn(game); seen.push(n.fleets); }
+  assert.deepEqual(seen, [1, 2, 3, 4, 4, 4, 4, 4], 'one a round, and it stops at value + neutralCap');
 
-  // value 7: plenty of RP, yet exactly one fleet a round until value + freeStack
+  // value 7: plenty of RP, yet exactly one fleet a round until value + neutralCap
   const rich = nboard();
-  const r = place(rich, at(rich, 0, 7), { value: 7, fleets: 1 });
+  const r = place(rich, at(rich, 0, 7), { value: 7, fleets: 0 });
   const grown = [];
-  for (let round = 0; round < 11; round++) { endTurn(rich); endTurn(rich); grown.push(r.fleets); }
-  assert.deepEqual(grown, [2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10]);
+  for (let round = 0; round < 10; round++) { endTurn(rich); endTurn(rich); grown.push(r.fleets); }
+  assert.deepEqual(grown, [1, 2, 3, 4, 5, 6, 7, 8, 8, 8]);
+});
+
+test('a relic on a neutral\'s hex: a stack that holds the hex through the rival\'s turn picks it up, taken or not', () => {
+  const game = nboard();
+  const n = place(game, at(game, 0, 7), { value: 3, fleets: 0, seen: 3 });
+  game.relics = [{ start: n.cell, cell: n.cell, held: false, seen: 3 }];
+  const src = nbrs(game, n.cell)[0];
+  game.stacks = [{ owner: 0, cell: src, fleets: 1, ready: 1, idle: 1, relic: -1 }];
+  rig(game, [1, 1]); // both take rolls fail (1 + 1 fleet against value 3 + 4)
+  const ev = jump(game, src, n.cell);
+  assert.ok(!ev.find((e) => e.type === 'flip')?.ok, 'the take fails');
+  assert.ok(!ev.some((e) => e.type === 'pickup'), 'nothing picked up on landing');
+  endTurn(game);                                   // the rival's turn
+  const ev2 = endTurn(game);                       // civ 0's turn begins: pickup, then the retry
+  assert.ok(ev2.some((e) => e.type === 'pickup' && e.civ === 0), 'picked up at the start of its turn');
+  assert.equal(ev2.find((e) => e.type === 'flip')?.ok, false, 'the retry fails too');
+  assert.equal(sim.stackAt(game, 0, n.cell)?.relic, 0, 'the stack carries it');
+  assert.ok(game.neutrals.includes(n), 'still a neutral');
 });
 
 // ---------------------------------------------------------------- raids

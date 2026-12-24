@@ -8,7 +8,7 @@ import { GALAXIES } from './sim.js';
 import { CLOCK_CHOICES } from '../../multiplayer/turns.js';
 
 /** Bump when anything that affects the game or the messages changes. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 /** @typedef {import('./sim.js').Action} Action */
 /** @typedef {{ seed: number, galaxy: string, clock: string }} Deal */

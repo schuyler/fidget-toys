@@ -76,7 +76,9 @@ export const DEFAULTS = {
   neutralRange: 2,     // territory radius (neutralGap and neutralHomeGap must stay above 2× and 1× this plus 1, or territories overlap / reach homes)
   neutralHomeGap: 4,   // min distance from either home
   neutralGap: 5,       // min distance between neutrals
-  neutralGarrison: 1,  // starting fleets = value + this
+  neutralStart: 0,     // a neutral's starting fleets
+  neutralCap: 1,       // a neutral builds up to value + this
+  guardedPairs: 1,     // mirrored pairs of neutrals with one of the relics on their hex
   raidMin: 3,          // a neutral raids only with at least this many fleets (it keeps 1 home)
   seed: 1,
 };
@@ -388,7 +390,7 @@ function placeNeutrals(game) {
     if (pick === undefined) break;
     for (const cell of [pick, rotate(g, pick)]) {
       const value = game.potential[cell];
-      game.neutrals.push({ cell, value, fleets: value + p.neutralGarrison, rp: 0, seen: 0 });
+      game.neutrals.push({ cell, value, fleets: p.neutralStart, rp: 0, seen: 0 });
     }
   }
 }
@@ -413,8 +415,10 @@ function relicHexes(game) {
 }
 
 /**
- * Hide the relics, in the hexes relicHexes gives. A draw picks relicCount of them, spaced apart, every
- * candidate equally likely; it's kept only if the relics' total and median
+ * Hide the relics. The first guardedPairs pairs of neutrals each have one on
+ * their hex (a mirrored pair, so fair as a set). The rest go in the hexes
+ * relicHexes gives. A draw picks them, spaced apart, every candidate equally
+ * likely; it's kept only if all the relics' total and median
  * distances to the two homes are equal and neither civ has relicsToWin of
  * them relicTail or more hexes nearer to it. After relicDraws draws the
  * spacing drops to 2, and after as many again the first full draw at that
@@ -425,16 +429,19 @@ function placeRelics(game) {
   const { grid: g, params: p, rng } = game;
   const homes = game.civs.map((c) => c.home);
   const cand = relicHexes(game);
+  /** relics on the hexes of guarded neutrals (pairs are mirrored, so they're balanced as a set) */
+  const guarded = game.neutrals.slice(0, 2 * Math.min(p.guardedPairs, p.relicCount >> 1)).map((n) => n.cell);
+  const count = p.relicCount - guarded.length;
   const median = (/** @type {number[]} */ a) => /** @type {number} */ ([...a].sort((x, y) => x - y)[a.length >> 1]);
   const total = (/** @type {number[]} */ a) => a.reduce((x, y) => x + y, 0);
   /** @param {number} gap */
   const draw = (gap) => {
     /** @type {number[]} */ const pick = [];
-    for (let k = 0; k < 80 && pick.length < p.relicCount; k++) {
+    for (let k = 0; k < 80 && pick.length < count; k++) {
       const i = /** @type {number} */ (cand[rng.int(cand.length)]);
       if (pick.every((j) => hexDist(g, i, j) >= gap)) pick.push(i);
     }
-    return pick;
+    return [...guarded, ...pick];
   };
   /** @param {number[]} pick */
   const balanced = (pick) => {
@@ -763,6 +770,12 @@ function arrive(game, c, cell, fleets, relic, chain, ev) {
     game.civs[c].known[territory.cell] = 1;
     game.graced[cell] = 1;
     ev.push({ type: 'reveal', civ: c, cell: territory.cell });
+    // a relic the neutral guards, on its hex, is found with it
+    for (const r of game.relics) {
+      if (r.held || r.cell !== territory.cell || seenBy(r, c)) continue;
+      r.seen |= 1 << c;
+      ev.push({ type: 'find', civ: c, cell: r.cell });
+    }
   }
   const reach = GALAXIES[game.params.galaxy].reveal;
   for (const r of game.relics) {
@@ -1229,7 +1242,7 @@ function raid(game, ev) {
 
 /**
  * Once a round, each neutral nobody is besieging earns its value, pays upkeep
- * like a civ and builds a fleet if it can afford one and is below value + freeStack.
+ * like a civ and builds a fleet if it can afford one and is below value + neutralCap.
  * @param {Game} game
  */
 function growNeutrals(game) {
@@ -1242,7 +1255,7 @@ function growNeutrals(game) {
       n.fleets--;
       n.rp++;
     }
-    if (n.rp >= p.fleetCost && n.fleets < n.value + p.freeStack) { n.rp -= p.fleetCost; n.fleets++; }
+    if (n.rp >= p.fleetCost && n.fleets < n.value + p.neutralCap) { n.rp -= p.fleetCost; n.fleets++; }
   }
 }
 

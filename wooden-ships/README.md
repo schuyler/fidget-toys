@@ -35,8 +35,8 @@ Plain ES modules, no build step, same layout as Dot Swarm.
 - The sea is about 10 km square and wraps round, so a running fight can drift downwind for ever without hitting a wall. That also means a ship that runs can't be caught, so two minutes without a hit is a draw. Whether two minutes is right for people, who miss more than the CPU does, hasn't been tried.
 - The easy CPU sometimes gets itself stuck in shallows against an island (about 1 game in 60 against the hard CPU). The draw clock ends those games after two minutes without a hit.
 - The camera zoom (450 m across the screen's short side) is a first guess. Gun range is 300 m, two thirds of that, so the CPU can fire at you from just past the short edges of the screen. Its arrow shows the distance: under 300 m, it's in range.
-- Upwind is slow (about 2 knots made good against 14 downwind), which makes the weather gauge matter a lot. Whether that's fun is still to be found out.
-- The CPU doesn't play the weather gauge. Easy is a lot weaker than hard in CPU-vs-CPU games (hard wins about 90% on the big sea), but how it fares against people is untested.
+- Upwind is slow (about 2 knots made good against 14 downwind), so a ship to windward is hard to reach. Whether that's fun is still to be found out.
+- The CPU doesn't play the weather gauge. In CPU-vs-CPU games, starting upwind is a handicap, not an edge. Easy is a lot weaker than hard in CPU-vs-CPU games (hard wins about 90% on the big sea), but how it fares against people is untested.
 - Online play has only been tried between two tabs and through a relay on the same machine, not between two phones over the internet. The 133 ms input delay is a guess at what the deployed relay needs; `?delay=N` (in ticks) on the host's page tries others, and the guest plays whatever the host sends.
 - The wheel has had little playtesting on a desktop, and none on a wide screen with a mouse. [IDEAS.md](IDEAS.md) has the ideas waiting their turn.
 

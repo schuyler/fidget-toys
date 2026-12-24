@@ -4,7 +4,7 @@
 
 import { cellCenter, pixelToCell, hexDist, within } from './hex.js';
 import { VOID, PERIPHERY, ARM, CORE, band, isCore } from './sim.js';
-import { visible } from './knows.js';
+import { visible, everything } from './knows.js';
 
 /** @typedef {import('./sim.js').Game} Game */
 /** @typedef {import('./sim.js').Preview} Preview */
@@ -88,10 +88,26 @@ export function createRenderer(canvas) {
   function setGame(g, civ = 0) {
     game = g;
     me = civ;
+    replaying = false;
     buildNebula();
     anims = [];
     dirty = true;
   }
+
+  /** Showing a replay: nothing is hidden, counts are exact, and effects are quicker and leave the camera alone. */
+  let replaying = false;
+  /**
+   * Draw a replay's game, or go back to the finished one: the same galaxy
+   * either way, so its glow is kept.
+   * @param {Game} g @param {boolean} on
+   */
+  function showReplay(g, on) {
+    game = g;
+    replaying = on;
+    anims = [];
+    dirty = true;
+  }
+  const sight = (/** @type {Game} */ g) => (replaying ? everything(g) : visible(g, me));
 
   /** The soft glow of the arms and the core, painted once per game in world space. */
   function buildNebula() {
@@ -268,20 +284,21 @@ export function createRenderer(canvas) {
   /** @param {import('./sim.js').GameEvent} e */
   function animate(e) {
     const now = performance.now();
+    const flight = replaying ? 260 : 520; // ms a jump takes
     if (e.type === 'jump') {
-      anims.push({ kind: 'jump', from: e.from, to: e.to, landed: e.landed, civ: e.civ, lost: e.lost, t0: now, dur: 520 });
-      if (e.lost) anims.push({ kind: 'text', cell: e.to, text: 'Lost!', color: COLORS.bad, t0: now + 520, dur: 1400 });
-      else if (e.scatter) anims.push({ kind: 'text', cell: e.landed, text: e.losses ? `Scattered −${e.losses}` : 'Scattered', color: COLORS.gold, t0: now + 520, dur: 1400 });
+      anims.push({ kind: 'jump', from: e.from, to: e.to, landed: e.landed, civ: e.civ, lost: e.lost, t0: now, dur: flight });
+      if (e.lost) anims.push({ kind: 'text', cell: e.to, text: 'Lost!', color: COLORS.bad, t0: now + flight, dur: 1400 });
+      else if (e.scatter) anims.push({ kind: 'text', cell: e.landed, text: e.losses ? `Scattered −${e.losses}` : 'Scattered', color: COLORS.gold, t0: now + flight, dur: 1400 });
     } else if (e.type === 'raid') {
-      anims.push({ kind: 'jump', from: e.cell, to: e.target, landed: e.target, civ: -1, lost: false, t0: now, dur: 520 });
+      anims.push({ kind: 'jump', from: e.cell, to: e.target, landed: e.target, civ: -1, lost: false, t0: now, dur: flight });
     } else if (e.type === 'reveal') {
       anims.push({ kind: 'burst', cell: e.cell, color: COLORS.neutral, t0: now, dur: 900, big: true });
       anims.push({ kind: 'text', cell: e.cell, text: systems.get(e.cell) ?? 'Neutral system', color: COLORS.neutral, t0: now, dur: 1800 });
-      centerOn(e.cell, { ifOffscreen: true });
+      if (!replaying) centerOn(e.cell, { ifOffscreen: true });
     } else if (e.type === 'find') {
       anims.push({ kind: 'burst', cell: e.cell, color: COLORS.gold, t0: now, dur: 900, big: true });
       anims.push({ kind: 'text', cell: e.cell, text: 'Relic found', color: COLORS.gold, t0: now, dur: 1800 });
-      centerOn(e.cell, { ifOffscreen: true });
+      if (!replaying) centerOn(e.cell, { ifOffscreen: true });
     } else if (e.type === 'capture') {
       anims.push({ kind: 'burst', cell: e.cell, color: COLORS.gold, t0: now, dur: 900, big: true });
       anims.push({ kind: 'text', cell: e.cell, text: 'Captured!', color: COLORS.gold, t0: now + 300, dur: 1800 });
@@ -306,7 +323,7 @@ export function createRenderer(canvas) {
   function fourth(civ) {
     if (!game) return;
     const now = performance.now();
-    const { held } = visible(game, me);
+    const { held } = sight(game);
     let first = true;
     for (const cell of held.keys()) {
       if (game.owner[cell] !== civ) continue;
@@ -348,7 +365,7 @@ export function createRenderer(canvas) {
       dirty = true;
     }
     anims = anims.filter((a) => now < a.t0 + a.dur);
-    const sees = game ? visible(game, me) : null;
+    const sees = game ? sight(game) : null;
     const animating = anims.length > 0 || view.selected >= 0 || (sees !== null && sees.loose.size > 0);
     if (!dirty && !animating) return;
     dirty = false;
@@ -398,7 +415,7 @@ export function createRenderer(canvas) {
       ctx.lineWidth = 1;
       ctx.stroke();
       // what a hex is worth, once you've been there
-      if (detail && known[i] && game.owner[i] < 0 && !isCore(game, i) && !neutralCells.has(i)) {
+      if (detail && (replaying ? t !== VOID : known[i]) && game.owner[i] < 0 && !isCore(game, i) && !neutralCells.has(i)) {
         const p = game.potential[i];
         ctx.fillStyle = p === 0 ? 'rgba(160, 165, 200, 0.45)' : 'rgba(230, 235, 255, 0.85)';
         if (p === 0) {
@@ -491,7 +508,7 @@ export function createRenderer(canvas) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(`${game.value[i]}`, x, y + 1);
-      if (o === me && detail) {
+      if ((o === me || replaying) && detail) {
         // potential, as a thin arc: how much room to grow
         const frac = game.potential[i] ? game.value[i] / game.potential[i] : 1;
         ctx.beginPath();
@@ -588,7 +605,7 @@ export function createRenderer(canvas) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(`${n.value}`, x, y + 1);
-      const label = n.fleets ? band(n.fleets) : 'none';
+      const label = !n.fleets ? 'none' : replaying ? `${n.fleets}` : band(n.fleets);
       ctx.font = `700 ${SIZE * 0.36}px system-ui, sans-serif`;
       const w = ctx.measureText(label).width + 8;
       const by = y + SIZE * 0.62;
@@ -608,10 +625,10 @@ export function createRenderer(canvas) {
       const sx = onTown ? x + SIZE * 0.42 : x, sy = onTown ? y - SIZE * 0.42 : y;
       const mine = s.owner === me;
       const col = civColor(s.owner);
-      const dim = mine && s.ready === 0 && game.current === me;
+      const dim = (mine || replaying) && s.ready === 0 && game.current === s.owner;
       ctx.globalAlpha = dim ? 0.6 : 1;
       ship(sx, sy, col, s.owner);
-      const label = mine ? `${s.fleets}` : band(s.fleets);
+      const label = mine || replaying ? `${s.fleets}` : band(s.fleets);
       ctx.font = `700 ${SIZE * 0.42}px system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -625,7 +642,7 @@ export function createRenderer(canvas) {
       ctx.stroke();
       ctx.fillStyle = COLORS.text;
       ctx.fillText(label, bx, by + 0.5);
-      if (mine && s.ready > 0 && s.ready < s.fleets && game.current === me) {
+      if (mine && !replaying && s.ready > 0 && s.ready < s.fleets && game.current === me) {
         ctx.fillStyle = COLORS.civ[0];
         ctx.font = `600 ${SIZE * 0.32}px system-ui, sans-serif`;
         ctx.fillText(`${s.ready} ready`, sx, sy - SIZE * 0.55);
@@ -756,7 +773,7 @@ export function createRenderer(canvas) {
 
     // arrows at the screen edge pointing to rival stacks out of view
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    for (const s of game.stacks) {
+    for (const s of replaying ? [] : game.stacks) {
       if (s.owner === me) continue;
       const w = cellCenter(g, s.cell, SIZE);
       const p = toScreen(w.x, w.y);
@@ -859,8 +876,9 @@ export function createRenderer(canvas) {
   }
 
   return {
-    resize, setGame, setNames, draw, pan, zoomAt, centerOn, fit, reveal, overview, startAt, cellAtScreen, animate, fourth, busy,
+    resize, setGame, showReplay, setNames, draw, pan, zoomAt, centerOn, fit, reveal, overview, startAt, cellAtScreen, animate, fourth, busy,
     markDirty: () => { dirty = true; },
     get zoom() { return cam.z; },
+    get replaying() { return replaying; },
   };
 }

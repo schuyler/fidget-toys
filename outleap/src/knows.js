@@ -27,6 +27,13 @@ export function visible(game, c) {
   return { loose, held, neutrals: game.neutrals.filter((n) => seenBy(n, c)) };
 }
 
+/** Everything there is to see, found or not, as visible() gives it: for the replay, once the game is over. @param {Game} game @returns {ReturnType<typeof visible>} */
+export function everything(game) {
+  /** @type {Map<number, number>} */ const loose = new Map();
+  for (const r of game.relics) if (!r.held && r.cell >= 0) loose.set(r.cell, (loose.get(r.cell) ?? 0) + 1);
+  return { loose, held: visible(game, 0).held, neutrals: game.neutrals };
+}
+
 /** The cells of the neutrals civ c has found. @param {Game} game @param {number} c */
 export function foundNeutrals(game, c) {
   return new Set(game.neutrals.filter((n) => seenBy(n, c)).map((n) => n.cell));

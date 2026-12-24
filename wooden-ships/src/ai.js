@@ -129,6 +129,8 @@ export function createAI(shipId, seed, opts = {}) {
   let chasing = false;
   /** This chase started CHASE_FAR or more apart (decided once, as it starts). */
   let chaseFar = false;
+  /** The side of her line this chase crosses to: +1 clockwise of her heading, −1 anticlockwise (hard decides once, as it starts). */
+  let chaseSide = 1;
   /** Which tack it's on: +1 = heading clockwise of the wind, −1 anticlockwise. */
   let tack = 1;
   let tackSince = 0;
@@ -234,15 +236,22 @@ export function createAI(shipId, seed, opts = {}) {
       && Math.abs(angleDiff(foe.heading, angleOf(-rx, -ry))) < OFF_HER_BOW
       && (chasing || Math.abs(angleDiff((me.heading + TURN / 2) & (TURN - 1), angleOf(rx, ry))) < CHASED_ASTERN);
     if (chasing && !wasChasing) chaseFar = rx * rx + ry * ry >= CHASE_FAR * CHASE_FAR;
-    if (chasing) {
-      // Square across her line, on the side nearer our heading unless that
-      // side is too close to the wind to sail: then the other. Turning into
-      // the wind, it beat, lost way and lay in irons while she sailed past.
+    if (chasing && (!wasChasing || !hard)) {
+      // Cross on the side nearer our heading unless that side is too close
+      // to the wind to sail: then the other. Turning into the wind, it beat,
+      // lost way and lay in irons while she sailed past. Hard keeps the side
+      // for the whole chase: picked afresh as she turned to follow, it
+      // changed, and it swung back the other way without firing (#137).
+      // Easy, a second late, hits a follower less often if it does the same.
       let sq = across(foe.heading, me.heading);
       if (Math.abs(angleDiff(wf, sq)) < BEAT_U) {
         const other = (sq + TURN / 2) & (TURN - 1);
         if (Math.abs(angleDiff(wf, other)) >= BEAT_U) sq = other;
       }
+      chaseSide = angleDiff(foe.heading, sq) > 0 ? 1 : -1;
+    }
+    if (chasing) {
+      const sq = (foe.heading + chaseSide * TURN / 4) & (TURN - 1); // square across her line
       want = sq;
       if (chaseFar) {
         const abeam = across(angleOf(rx, ry), sq); // her square on our beam

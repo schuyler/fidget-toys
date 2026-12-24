@@ -81,6 +81,7 @@ export const DEFAULTS = {
   neutralCap: -1,      // a neutral builds up to value + this, if 0 or more (instead of value + freeStack)
   guardedPairs: 0,     // mirrored pairs of neutrals with one of the relics on their hex
   guardedCap: 0,       // a neutral with a relic lying on its hex builds up to this many fleets more
+  guardedUpkeep: 1,    // 0: a neutral with a relic lying on its hex pays no upkeep for its fleets
   raidMin: 3,          // a neutral raids only with at least this many fleets (it keeps 1 home)
   seed: 1,
 };
@@ -1243,14 +1244,15 @@ function growNeutrals(game) {
   const p = game.params;
   for (const n of game.neutrals) {
     if (game.stacks.some((s) => s.cell === n.cell)) continue;
-    n.rp += n.value - Math.max(0, n.fleets - p.freeStack);
+    const guarded = game.relics.some((r) => !r.held && r.cell === n.cell);
+    n.rp += n.value - (guarded && !p.guardedUpkeep ? 0 : Math.max(0, n.fleets - p.freeStack));
     while (n.rp < 0) {
       if (n.fleets <= p.freeStack) { n.rp = 0; break; }
       n.fleets--;
       n.rp++;
     }
     const cap = n.value + (p.neutralCap >= 0 ? p.neutralCap : p.freeStack)
-      + (p.guardedCap && game.relics.some((r) => !r.held && r.cell === n.cell) ? p.guardedCap : 0);
+      + (guarded ? p.guardedCap : 0);
     if (n.rp >= p.fleetCost && n.fleets < cap) { n.rp -= p.fleetCost; n.fleets++; }
   }
 }

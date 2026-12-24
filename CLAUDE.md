@@ -27,7 +27,9 @@ node outleap/tools/hunt-sim.js 300 [key=value ...]  # relic hunt placement (DESI
 `multiplayer/test/relay.test.js` and `server.test.js` fail with
 `Cannot find package 'ws'`. That's a missing install, not a broken test.
 Cloud sessions start from a fresh clone, so run `npm install` before the
-first `npm test`.
+first `npm test`. GitHub Actions runs both `npm test` and the type check on
+pull requests and `main` (`.github/workflows/test.yml`); the browser checks
+below run only by hand.
 
 Browser checks use the preinstalled Playwright (`require('playwright')`).
 Browser checks need the static server on port 8765:

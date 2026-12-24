@@ -177,7 +177,7 @@ const end = async (p) => { await until(p, () => dotSwarmDebug().phase === 'over'
     await both((p) => until(p, () => dotSwarmDebug().phase === 'play'));
     await both((p) => p.mouse.click(120, 400)); // each moves their target
     await play(40);
-    check(await guest.isHidden('#over-settings'), 'online: no Settings on the end screen');
+    check(await guest.isHidden('#over-settings'), 'online: no Settings on the guest\'s end screen');
     const over = await state(guest);
     await guest.click('#over-replay');
     await seek(guest, over.tick);
@@ -221,6 +221,23 @@ const end = async (p) => { await until(p, () => dotSwarmDebug().phase === 'over'
     await host.waitForSelector('#over-replay', { state: 'visible' });
     await host.mouse.click(195, 100);
     check(await host.isVisible('#start[open]'), 'online: then a tap goes to the menu');
+
+    // The opponent leaves while the host has Settings open: they're kept, and nothing starts.
+    await host.goto(`${link}&host`.replace('&debug', 'S&debug'));
+    await host.waitForTimeout(500);
+    await guest.goto(link.replace('&debug', 'S&debug'));
+    await play(20);
+    await host.click('#over-settings');
+    await guest.click('#btn-menu');
+    await guest.click('#pause-leave');
+    await until(host, () => dotSwarmDebug().status === 'left');
+    await host.click('#settings label:has(input[name=size][value=small])');
+    await host.click('#settings button[value=apply]');
+    s = await state(host);
+    const size = await host.evaluate(() => JSON.parse(localStorage.getItem('dot-swarm-settings-v2')).size);
+    check(s.phase === 'over' && s.overlay.sub.includes('your opponent left') && size === 'small', 'online: they leave while Settings is open: the settings are kept and no game starts');
+    await until(host, () => document.getElementById('over-settings').hidden);
+    check(true, 'online: and Settings goes from the end screen');
 
     // The connection drops while the host watches another game's replay.
     await host.goto(`${link}&host`.replace('&debug', 'X&debug'));

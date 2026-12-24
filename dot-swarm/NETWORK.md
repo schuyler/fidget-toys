@@ -62,7 +62,7 @@ so messages from a finished game are ignored after a rematch.
 | Message | From | Meaning |
 |---|---|---|
 | `{k:'hello', v}` | guest | Join request; `v` is `PROTOCOL` from `net.js`. Repeated every 500 ms until answered |
-| `{k:'start', g, v, seed, width, height, tickRate, neutralSpawns, extraSpawnRate, maxTargets, terrain, lockRelease}` | host | Deal game `g`. Also used for rematches. The guest plays with exactly these parameters, including the host's Spawns coefficient, Targets cap and `?lock=` playtest flag |
+| `{k:'start', g, v, seed, width, height, tickRate, neutralSpawns, extraSpawnRate, maxTargets, terrain, lockRelease}` | host | Deal game `g`. Also used for rematches, which is how settings the host changed on the end screen reach the guest (#265). The guest plays with exactly these parameters, including the host's Spawns coefficient, Targets cap and `?lock=` playtest flag |
 | `{k:'rematch', g}` | both | Ask for a rematch of game `g`. Both asking at once counts as agreement |
 | `{k:'rematch-yes', g}` | guest | Accept the host's ask. The host then deals with `start` |
 | `{k:'rematch-no', g}` | both | Decline the other player's ask |
@@ -71,9 +71,10 @@ so messages from a finished game are ignored after a rematch.
 | `{k:'h', g, s, t, v}` | both | Seat `s`'s state hash after tick `t` |
 
 Bump `PROTOCOL` in `net.js` whenever the simulation or messages change, so a
-cached old client can't play a new one and silently desync. It's 6 now: 2 was
+cached old client can't play a new one and silently desync. It's 7 now: 2 was
 the production-pool rule change, 3 is multiple targets (the `in` message and
-the new `start` fields), 4 changed the sim, 5 added the rematch messages, 6 added `lockRelease` (#259).
+the new `start` fields), 4 changed the sim, 5 added the rematch messages, 6 added `lockRelease` (#259),
+7 made losing your last spawn end the game (#258).
 
 ### What each player sees
 
@@ -94,8 +95,8 @@ targets only. You never see the other player's markers, only their dots.
   the transport to `multiplayer/broadcast.js`, and the lockstep itself to
   `multiplayer/lockstep.js`.)
 - `src/main.js`: network session (handshake, host deals games, rematches asked
-  by either player and dealt by the host), "You win/You lose", the pause menu hides New game and Settings
-  online, and rotating the phone doesn't pause an online game.
+  by either player and dealt by the host), "You win/You lose", the pause menu hides New game
+  online (and Settings, except for the host between games), and rotating the phone doesn't pause an online game.
 - Try it: open `/dot-swarm/?room=TEST&host&relay=bc` in one tab and
   `/dot-swarm/?room=TEST&relay=bc` in another tab of the same browser. Add `&debug` to expose
   `window.dotSwarmDebug()` (tick, state hash, status) for automated checks.

@@ -27,7 +27,9 @@ node outleap/tools/hunt-sim.js 300 [key=value ...]  # relic hunt placement (DESI
 `multiplayer/test/relay.test.js` and `server.test.js` fail with
 `Cannot find package 'ws'`. That's a missing install, not a broken test.
 Cloud sessions start from a fresh clone, so run `npm install` before the
-first `npm test`.
+first `npm test`. GitHub Actions runs both `npm test` and the type check on
+pull requests and `main` (`.github/workflows/test.yml`); the browser checks
+below run only by hand.
 
 Browser checks use the preinstalled Playwright (`require('playwright')`).
 Browser checks need the static server on port 8765:
@@ -41,9 +43,9 @@ last two also need a relay: `node multiplayer/server.js`. Wooden Ships has
 `RELAY=ws://127.0.0.1:8788`, through a relay), and `wooden-ships/tools/e2e-replay.cjs`
 (the end screen's replay, offline and online; it starts its own relay). `wooden-ships/tools/e2e-motion.cjs` checks that
 ships, balls and aim marks glide between ticks. The replays in
-Dot Swarm and Wooden Ships share `shared/replay.js` (playing and seeking), and those two and
+Dot Swarm, Wooden Ships and Outleap share `shared/replay.js` (playing and seeking), and those three and
 Star Troopers share `shared/replay-bar.js` with its CSS (the controls), so run each game's `e2e-replay.cjs`
-after changing those. `star-troopers/tools/e2e-replay.cjs [dir]` plays whole games, offline and online, and watches them (no relay).
+after changing those. `star-troopers/tools/e2e-replay.cjs [dir]` and `outleap/tools/e2e-replay.cjs [dir]` play whole games, offline and online, and watch them (no relay).
 `wooden-ships/tools/e2e-desync.cjs` and `dot-swarm/tools/e2e-desync.cjs` force a desync between two tabs and check both end on OUT OF SYNC; `outleap/tools/e2e-desync.cjs` does the same for a bad move from either side (Out of step).
 `wooden-ships/tools/sound-sampler.cjs <dir> [scene ...]` renders the
 synthesized sound (`src/audio.js`) offline to WAV and MP3 through the real
@@ -119,14 +121,17 @@ the headless tool. Settings the player sees are the six presets in
   `net.js`, `replay.js`, `tints.js`, and `multiplayer/room.js`, `relay.js`, `dice.js`, `lobby.js`, `netpanel.js`,
   `lockstep.js`, `broadcast.js`, `session.js`, `turns.js`; `synth/core.js`, `synth/page.js`, `synth/params.js` and `synth/patch.js` (the shared Web Audio
   building blocks and page wrapper that `audio.js` in Dot Swarm and Wooden Ships is built on); in Wooden Ships, `sim.js`, `ai.js`, `rng.js`, `net.js` and `replay.js`; `shared/replay.js` and `replay-bar.js`; in `outleap/`,
-  `sim.js`, `hex.js`, `rng.js`, `ai.js`, `net.js`, `knows.js` and `names.js` (Star Troopers has its own list
+  `sim.js`, `hex.js`, `rng.js`, `ai.js`, `net.js`, `knows.js`, `names.js` and `replay.js` (Star Troopers has its own list
   below). Keep them type-clean.
 - Outleap is a relic hunt (seven relics hidden around the galaxy,
   four held to win, #49's neutrals, no respawns). `RULES.md` is the game;
   `outleap/DESIGN.md` keeps the reasoning, the measurements and
   the open questions. Each player is shown only what their civ has
   found, decided in `src/knows.js`, which the renderer and narration both
-  go through.
+  go through. The end screen's replay shows everything (`everything` there).
+- An Outleap replay (`src/replay.js`) is the game's params plus its action
+  log, run again. So in `main.js` every action goes through `perform`; one
+  applied any other way would make the replay a different game.
 - Outleap: a rule change updates `src/sim.js`, `test/sim.test.js`,
   `RULES.md` and the How to play card in its `index.html`, then a headless
   run. Its player settings are `CHOICES` in `main.js` (Rival, Galaxy, Turn

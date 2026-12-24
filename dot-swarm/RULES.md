@@ -242,8 +242,8 @@ never goes back to neutral, so at least one player always owns a spawn.
   code, Settings, Rules), unless it's a shared link, which joins the game
   directly. The ☰ button in a corner of the HUD pauses and opens a menu
   with Resume, New game, Settings, Rules and Sound; online it has Resume,
-  Rules, Sound and Leave game. Settings are remembered between
-  visits.
+  Rules, Sound and Leave game, and the host has Settings once a game is
+  over. Settings are remembered between visits.
 - The board is laid out for the orientation the game starts in. Turning
   the phone mid-game pauses it until you turn it back (not online, where
   the other player would be left waiting).
@@ -256,7 +256,9 @@ never goes back to neutral, so at least one player always owns a spawn.
 
 The settings panel offers six choices. Everything else in the parameter
 table below is fixed at its default. Online, the host's settings apply
-to both devices.
+to both devices. The host can change them between games, from the end
+screen: New game there asks the other player for a rematch, which is played
+with the new settings.
 
 | Setting | Choices |
 |---|---|

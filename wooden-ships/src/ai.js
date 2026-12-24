@@ -28,14 +28,19 @@ const OFF_HER_BOW = deg(35);
 /** ...and within this many metres beyond gun range. */
 const CHASE_MARGIN = 60;
 /**
- * A chase that starts at least this many metres apart turns only halfway
- * from square across her course toward square to the line between us. Square
- * across her course, she slides aft of our beam as we sail off and she comes
- * on, and from further than this she's in our arc too briefly to hit (#137).
- * Square to the line between us keeps her abeam but swings us onto her beam
- * too, where her guns bear: it lost whole games.
+ * From this many metres apart or more as a chase starts, square across her
+ * course doesn't hit (#137): she slides aft of our beam as we sail off, and
+ * our balls, which carry our own way, drift wide of her. Hard turns on past
+ * square instead (CHASE_BEARING). Easy turns halfway from there toward
+ * square to the line between us.
  */
 const CHASE_FAR = 135;
+/**
+ * How far off its bow hard puts her in a chase that starts CHASE_FAR or more
+ * apart. That's forward of where its guns reach (70°), so they fire as far
+ * forward as they go and the balls drift on to her with our way.
+ */
+const CHASE_BEARING = deg(60);
 /**
  * Forward speed (m/s) below which it doesn't count as going astern. Near
  * zero the rudder barely bites, and flipping it with every change of sign
@@ -129,6 +134,8 @@ export function createAI(shipId, seed, opts = {}) {
   let chasing = false;
   /** This chase started CHASE_FAR or more apart (decided once, as it starts). */
   let chaseFar = false;
+  /** The side of her line this chase crosses to: +1 clockwise of her heading, −1 anticlockwise (hard decides once, as it starts). */
+  let chaseSide = 1;
   /** Which tack it's on: +1 = heading clockwise of the wind, −1 anticlockwise. */
   let tack = 1;
   let tackSince = 0;
@@ -234,19 +241,32 @@ export function createAI(shipId, seed, opts = {}) {
       && Math.abs(angleDiff(foe.heading, angleOf(-rx, -ry))) < OFF_HER_BOW
       && (chasing || Math.abs(angleDiff((me.heading + TURN / 2) & (TURN - 1), angleOf(rx, ry))) < CHASED_ASTERN);
     if (chasing && !wasChasing) chaseFar = rx * rx + ry * ry >= CHASE_FAR * CHASE_FAR;
-    if (chasing) {
-      // Square across her line, on the side nearer our heading unless that
-      // side is too close to the wind to sail: then the other. Turning into
-      // the wind, it beat, lost way and lay in irons while she sailed past.
+    if (chasing && (!wasChasing || !hard)) {
+      // Cross on the side nearer our heading unless that side is too close
+      // to the wind to sail: then the other. Turning into the wind, it beat,
+      // lost way and lay in irons while she sailed past. Hard keeps the side
+      // for the whole chase: picked afresh as she turned to follow, it
+      // changed, and it swung back the other way without firing (#137).
+      // Easy, a second late, hits a follower less often if it does the same.
       let sq = across(foe.heading, me.heading);
       if (Math.abs(angleDiff(wf, sq)) < BEAT_U) {
         const other = (sq + TURN / 2) & (TURN - 1);
         if (Math.abs(angleDiff(wf, other)) >= BEAT_U) sq = other;
       }
+      chaseSide = angleDiff(foe.heading, sq) > 0 ? 1 : -1;
+    }
+    if (chasing) {
+      const sq = (foe.heading + chaseSide * TURN / 4) & (TURN - 1); // square across her line
       want = sq;
       if (chaseFar) {
-        const abeam = across(angleOf(rx, ry), sq); // her square on our beam
-        want = (sq + Math.round(angleDiff(sq, abeam) / 2)) & (TURN - 1);
+        const los = angleOf(rx, ry);
+        const abeam = across(los, sq); // her square on our beam
+        if (hard) {
+          want = (los + (angleDiff(los, sq) >= 0 ? CHASE_BEARING : -CHASE_BEARING)) & (TURN - 1);
+          if (Math.abs(angleDiff(wf, want)) < BEAT_U) want = abeam;
+        } else {
+          want = (sq + Math.round(angleDiff(sq, abeam) / 2)) & (TURN - 1);
+        }
       }
     }
 

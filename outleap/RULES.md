@@ -443,6 +443,14 @@ neutrals raid.
 - During your rival's turn the camera follows its jumps if they're off
   screen. Arrows at the screen edge point to rival stacks near your
   settlements that you can't see.
+- **Watching the hunt again:** once it's over, **Watch replay** on the end
+  screen plays the whole game, sped up (one to three minutes), on the
+  whole galaxy. Nothing is hidden: every relic and neutral shows from the
+  start, found or not, with both sides' exact fleets. The strip along the
+  bottom leans to whoever held more relics; tap or drag it to go to a
+  moment. Tap the galaxy to pause; drag and pinch still work. Online, each
+  player can watch on their own. Replays aren't saved: the next game
+  replaces it.
 
 ## Playing online
 

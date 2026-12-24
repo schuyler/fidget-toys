@@ -822,9 +822,8 @@ Each is a sketch, not a rule yet.
     strikes, a run of 40 hard-vs-hard games at the defaults had 5% draws.
   - The CPUs land about two thirds of their balls, because they fight
     at close range. People will do worse.
-  - The side upwind at the first shift won only 30–43% of games, so the
-    CPU doesn't exploit the weather gauge (see below). That says more
-    about the CPU than the gauge.
+  - The side upwind at the first shift won only 30–43% of games. That
+    says little about the weather gauge (see below).
   - Measured polar at 14 kts of wind: 0.9 kt at 50° off the wind, 3.9 at
     60°, 10.3 abeam, 14.0 at 135° (a broad reach), 11.0 dead downwind.
     Best progress upwind is about 2.2 kts, at 65°. A tack from 65°
@@ -841,17 +840,34 @@ Each is a sketch, not a rule yet.
 - **The weather gauge.** In real fleet actions the upwind ship chose
   whether and when to fight, and the downwind ship could only run or
   wait. The upwind ship here can run down on you at any angle, while you
-  have to beat up to reach it, and wind shifts keep upsetting that. But
-  between CPUs being upwind isn't an edge (#146). Whether it is for a
-  person hasn't been measured.
-  - **Starting upwind loses.** With the wind turned at the start so one
-    of two hard CPUs is straight upwind of the other, the upwind ship
-    won 43% of decided games at the defaults (1,100 games), 41% with
-    many islands (800), 38% in gusty wind (300) and 32% with no islands
-    (300). That's although the downwind ship starts pointing nearly into
-    the wind. The downwind ship landed the first hit in about 70% of the
-    games. A guess, not checked: running down on the enemy, the upwind
-    ship comes in bow first, with her guns not bearing.
+  have to beat up to reach it, and wind shifts keep upsetting that. The
+  CPU as it is approaches badly from upwind and loses more often than not.
+  Between two that approach better, being upwind is about even, perhaps
+  a slight edge (#146). None of this has been measured with a person
+  playing.
+  - **The CPU wastes it.** With the wind turned at the start so one of
+    two hard CPUs is straight upwind of the other, the upwind ship won
+    43% of decided games at the defaults (1,100 games), 41% with many
+    islands (800), 38% in gusty wind (300) and 32% with no islands
+    (300). It steers straight for a point beside the enemy, which from
+    upwind means running down on her bow first. As they closed to 200 m,
+    the upwind ship had the enemy within 20° of its beam, where its guns
+    bear, in 1% of games at the defaults, and the downwind ship in 61%
+    (300 games). The downwind ship landed the first hit in about 70% of
+    the games.
+  - **Turning broadside on fixes that.** A prototype hard CPU that lay
+    square to the line between the ships while they were 100–220 m
+    apart, unless chased, instead of running in, won 76% from upwind at
+    the defaults, 77% with many islands and 78% with none (80–90% in
+    later batches), against the hard CPU as it is (240 games each). From
+    downwind it gained nothing: 56% at the defaults and 59% with no islands (240 each, 96
+    of them draws with no islands), where the CPU as it is wins 57% and
+    68%. With both ships doing it, the upwind ship won 56% at the
+    defaults, 54% with no islands (640 each) and 51% with many (240).
+    From the usual start, with the wind across, it beat the CPU as it is
+    in 66% at the defaults and 60% with many islands or none (240 each).
+    It isn't in the game: it needs tuning, and checking against the rake
+    (see The CPU).
   - **Trying for it doesn't get it.** A hard CPU that beat to windward
     whenever it was out of gun range and less than 100 m upwind, against
     the hard CPU as it is, sides swapped, won 55% of decided games at

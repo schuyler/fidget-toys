@@ -195,14 +195,16 @@ There's no tech tree and no prerequisites. Relics give no tech bonus.
 Seven relics are placed at the start of the game and hidden. There are
 never any more: nothing respawns.
 
-- A relic can be on any hex that's:
+- Two of them lie on the hexes of a mirrored pair of neutral systems,
+  one each (see Neutral systems, Guarded relics).
+- The other five can be on any hex that's:
   - at least 4 hexes from either home;
   - outside every neutral's territory;
   - either in the core, or within 2 hexes of an arm or periphery hex
     that's outside every territory too, so there's somewhere nearby to
     found a settlement.
 - Relics are at least 3 hexes apart. Every such hex is equally likely.
-- The seven are drawn again until they're balanced between the two
+- The five are drawn again until all seven are balanced between the two
   homes, by straight-line distance:
   - their total distance to one home equals their total distance to the
     other;
@@ -290,7 +292,11 @@ Techs, where the names are listed), as "the Vell System" and so on.
   both civs face the same ones). Each is on an arm hex (not a beacon),
   outside the inner third of the map, at least 4 hexes from either home
   and at least 5 from each other. Its **value** is the hex's potential,
-  and its garrison starts at value + 1 fleets.
+  and it starts with no fleets.
+- **Guarded relics.** One of the two pairs has a relic on each neutral's
+  hex. It's found like any relic, and picked up the same way: a stack
+  that clears the garrison and holds the hex through the rival's turn
+  picks it up, whether or not it has taken the neutral yet.
 - **Territory.** Every hex within 2 of a neutral, its own hex included.
   Nobody can found a settlement in a territory until the neutral is
   taken, and then the territory goes with it. Stacks can still jump
@@ -317,10 +323,9 @@ Techs, where the names are listed), as "the Vell System" and so on.
   your turns.
 - **Its economy.** Once a round, a neutral with no stack on its hex gains
   resources equal to its value, pays 1 resource for each fleet beyond the third, and,
-  with 3 resources and fewer than value + 3 fleets, builds one fleet. So its
-  garrison levels off at value + 3, and a neutral that just raided is
-  back at 1 fleet plus survivors and rebuilds slowly.
-- Neutrals never hold relics.
+  with 3 resources and fewer than value + 1 fleets, builds one fleet. So
+  from none at the start it builds one a round up to value + 1, and a
+  neutral that just raided is back at 1 fleet plus survivors.
 
 ## A turn
 
@@ -425,7 +430,8 @@ neutrals raid.
 - **On the map:** a relic you've found glows as a gold diamond where it
   lies; a stack carrying one shows a small diamond; a settlement holding
   relics has a gold ◆n badge. A neutral you've found is a grey ring with
-  its value, its garrison and its territory's outline.
+  its value, its garrison and its territory's outline, and a gold diamond
+  at its top left if you've found the relic it guards.
 - **Status bar:** for each side, banked resources (coin), techs
   researched (flask) and relics held (◆ n/4). Tap either side to compare
   the two civs: resources, techs, each tech type's bonus and relics

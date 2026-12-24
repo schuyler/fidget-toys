@@ -44,8 +44,8 @@ export const TUNING = {
   lossCost: 25,    // per fleet, weighed by the chance of losing the jump
   keepRest: 2,     // most other settlements without relics keep back (a third of the threat)
   press: 1.5,      // weight on raids on relic settlements when the rival is one relic short
-  guardWeight: 1,  // weight on picking up a relic under a neutral's garrison (guardedPairs)...
-  guardFourth: 1,  // ...and again when it would be the fourth
+  guardWeight: 2,  // weight on picking up a relic under a neutral's garrison...
+  guardFourth: 4,  // ...and again when it would be the fourth
 };
 // Not in TUNING because a sweep found they rarely bind (DESIGN.md, "Tuning the CPU"): Hard's least
 // chance of winning a fight it starts (fights are nearly always ruled in or out by what they're

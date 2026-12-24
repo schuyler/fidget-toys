@@ -599,6 +599,9 @@ export function createRenderer(canvas) {
       ctx.stroke();
       ctx.fillStyle = COLORS.text;
       ctx.fillText(label, x, by + 0.5);
+      // a found relic on its hex, above the ring at the top left (a stack there sits top right)
+      const guarded = loose.get(n.cell);
+      if (guarded) relic(x - SIZE * 0.42, y - SIZE * 0.42, 0.9 + 0.08 * Math.sin(now / 300 + n.cell), guarded);
     }
 
     // stacks

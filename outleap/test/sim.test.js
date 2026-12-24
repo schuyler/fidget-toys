@@ -595,7 +595,7 @@ test('at the turn limit, relics held count first, then settlement value', () => 
   assert.equal(game.winBy, 'score');
 });
 
-test('seven relics, placed so that their distances from the two homes balance out', () => {
+test('seven relics, placed so that their distances from the two homes balance out, one on each of a guarded pair of neutrals', () => {
   for (const galaxy of SIZES) {
     for (let seed = 1; seed <= 25; seed++) {
       const game = createGame({ galaxy, seed });
@@ -603,8 +603,11 @@ test('seven relics, placed so that their distances from the two homes balance ou
       assert.equal(game.relics.length, 7, label);
       const cells = game.relics.map((r) => r.start);
       for (const r of game.relics) assert.deepEqual(r, { start: r.start, cell: r.start, held: false, seen: 0 }, `${label}: loose and hidden`);
+      const onNeutral = cells.filter((i) => game.neutrals.some((n) => n.cell === i));
+      assert.equal(onNeutral.length, 2, `${label}: two on neutrals' hexes`);
       for (const i of cells) {
         for (const h of homes) assert.ok(hexDist(g, i, h) >= 4, `${label}: at least 4 from a home`);
+        if (onNeutral.includes(i)) continue;
         for (const n of game.neutrals) assert.ok(hexDist(g, i, n.cell) > DEFAULTS.neutralRange, `${label}: outside a territory`);
         const settleable = (j) => (game.terrain[j] === ARM || game.terrain[j] === PERIPHERY)
           && game.neutrals.every((n) => hexDist(g, j, n.cell) > DEFAULTS.neutralRange);

@@ -76,12 +76,9 @@ export const DEFAULTS = {
   neutralRange: 2,     // territory radius (neutralGap and neutralHomeGap must stay above 2× and 1× this plus 1, or territories overlap / reach homes)
   neutralHomeGap: 4,   // min distance from either home
   neutralGap: 5,       // min distance between neutrals
-  neutralGarrison: 1,  // starting fleets = value + this
-  neutralStart: -1,    // starting fleets, if 0 or more (instead of value + neutralGarrison)
-  neutralCap: -1,      // a neutral builds up to value + this, if 0 or more (instead of value + freeStack)
-  guardedPairs: 0,     // mirrored pairs of neutrals with one of the relics on their hex
-  guardedCap: 0,       // a neutral with a relic lying on its hex builds up to this many fleets more
-  guardedUpkeep: 1,    // 0: a neutral with a relic lying on its hex pays no upkeep for its fleets
+  neutralStart: 0,     // a neutral's starting fleets
+  neutralCap: 1,       // a neutral builds up to value + this
+  guardedPairs: 1,     // mirrored pairs of neutrals with one of the relics on their hex
   raidMin: 3,          // a neutral raids only with at least this many fleets (it keeps 1 home)
   seed: 1,
 };
@@ -393,7 +390,7 @@ function placeNeutrals(game) {
     if (pick === undefined) break;
     for (const cell of [pick, rotate(g, pick)]) {
       const value = game.potential[cell];
-      game.neutrals.push({ cell, value, fleets: p.neutralStart >= 0 ? p.neutralStart : value + p.neutralGarrison, rp: 0, seen: 0 });
+      game.neutrals.push({ cell, value, fleets: p.neutralStart, rp: 0, seen: 0 });
     }
   }
 }
@@ -418,8 +415,10 @@ function relicHexes(game) {
 }
 
 /**
- * Hide the relics, in the hexes relicHexes gives. A draw picks relicCount of them, spaced apart, every
- * candidate equally likely; it's kept only if the relics' total and median
+ * Hide the relics. The first guardedPairs pairs of neutrals each have one on
+ * their hex (a mirrored pair, so fair as a set). The rest go in the hexes
+ * relicHexes gives. A draw picks them, spaced apart, every candidate equally
+ * likely; it's kept only if all the relics' total and median
  * distances to the two homes are equal and neither civ has relicsToWin of
  * them relicTail or more hexes nearer to it. After relicDraws draws the
  * spacing drops to 2, and after as many again the first full draw at that
@@ -1237,23 +1236,20 @@ function raid(game, ev) {
 
 /**
  * Once a round, each neutral nobody is besieging earns its value, pays upkeep
- * like a civ and builds a fleet if it can afford one and is below value + freeStack.
+ * like a civ and builds a fleet if it can afford one and is below value + neutralCap.
  * @param {Game} game
  */
 function growNeutrals(game) {
   const p = game.params;
   for (const n of game.neutrals) {
     if (game.stacks.some((s) => s.cell === n.cell)) continue;
-    const guarded = game.relics.some((r) => !r.held && r.cell === n.cell);
-    n.rp += n.value - (guarded && !p.guardedUpkeep ? 0 : Math.max(0, n.fleets - p.freeStack));
+    n.rp += n.value - Math.max(0, n.fleets - p.freeStack);
     while (n.rp < 0) {
       if (n.fleets <= p.freeStack) { n.rp = 0; break; }
       n.fleets--;
       n.rp++;
     }
-    const cap = n.value + (p.neutralCap >= 0 ? p.neutralCap : p.freeStack)
-      + (guarded ? p.guardedCap : 0);
-    if (n.rp >= p.fleetCost && n.fleets < cap) { n.rp -= p.fleetCost; n.fleets++; }
+    if (n.rp >= p.fleetCost && n.fleets < n.value + p.neutralCap) { n.rp -= p.fleetCost; n.fleets++; }
   }
 }
 

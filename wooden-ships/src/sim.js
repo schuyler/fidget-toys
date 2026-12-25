@@ -97,6 +97,12 @@ export const SHIP_TYPES = {
     turnRate: 40,
     /** knots: forward speed at which the rudder is fully effective */
     steerSpeed: 3,
+    /**
+     * share of the full turn rate the rudder always has, even stopped or
+     * going astern, when a real one would reverse: so a ship in irons turns
+     * the way the wheel says, slowly
+     */
+    minSteer: 0.15,
     gunsPerSide: 4,
     /** metres of hull the guns are spread along */
     gunSpan: 30,
@@ -987,7 +993,7 @@ function sail(game, ship) {
   ship.vx = vf * c - vs * s;
   ship.vy = vf * s + vs * c;
 
-  const steer = Math.max(-1, Math.min(1, vf / (t.steerSpeed * KTS)));
+  const steer = Math.max(t.minSteer, Math.min(1, vf / (t.steerSpeed * KTS)));
   const perTick = (t.turnRate * TURN) / 360 / p.tickRate;
   ship.heading = (ship.heading + Math.round((ship.rudder / 100) * perTick * steer)) & MASK;
   ship.x += ship.vx * dt;

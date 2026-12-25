@@ -127,10 +127,12 @@ Every tick (30 per second, `dt` = 1/30 s):
    on course. Sideways motion dies quickly. Forward motion carries on.
 5. **Turning:**
    ```
-   heading += rudder × turnRate × clamp(vf / steerSpeed, −1, 1) × dt
+   heading += rudder × turnRate × clamp(vf / steerSpeed, minSteer, 1) × dt
    ```
-   The rudder only works with water flowing past it. A stopped ship
-   can't turn, and a ship moving backwards steers the wrong way.
+   The rudder needs water flowing past it to work well, but it always
+   keeps 15% of its bite (`minSteer`): a stopped ship at full rudder turns
+   6° a second. It never reverses, though a real one does going astern, so
+   the bow always goes the way the wheel says (see Notes).
 6. **Windage:** the hull and rigging catch a little wind whatever the
    sails are doing: `windage × apparent wind`, pushing the way the
    apparent wind blows.
@@ -150,10 +152,10 @@ model:
 
 - **Beating:** you can't sail straight upwind. To get somewhere upwind
   you zigzag, tacking through the no-go zone.
-- **In irons:** tack too slowly and you stop head to wind. With no speed
-  the rudder does nothing. The ship gets out only when windage pushes
-  it backwards and the reversed rudder swings the bow off: slowly,
-  while your rival lines up a broadside.
+- **In irons:** tack too slowly and you stop head to wind, with hardly
+  any rudder. Hold the wheel the way you want the bow to go and she comes
+  round until the sails fill: slowly, 6–8 s from a standstill 20° off the
+  wind, while your rival lines up a broadside.
 - **Turning costs speed:** when you turn, the keel kills the sideways
   part of your old velocity. A hard turn is a brake.
 
@@ -490,10 +492,10 @@ You're blue, and you have the whole screen.
   tacking only when it has the speed to get through (1.2 m/s). If it's
   too slow to tack for long, it wears instead (turns away, round through
   downwind).
-- Steering, it only counts itself as going astern (and puts the helm the
-  other way) below −0.3 m/s. Near a standstill the rudder barely bites,
-  and flipping it with every change of sign left a ship pinned against
-  an island putting the helm over each way in turn.
+- In irons (nearly stopped, within 50° of the wind), it bears away to a
+  beam reach on the side it's on, and keeps to that until it has the
+  speed to tack (1.2 m/s). In light air it can turn back across the wind
+  too soon and stop again, but it gets clear in the end.
 - It looks a few lengths ahead and turns away from land and rocks (hard
   also from shallows when it can), and gets itself out of irons. It
   still strikes a rock now and then, mostly turning hard in a fight:
@@ -563,6 +565,7 @@ You're blue, and you have the whole screen.
 | `windage` | 0.02 | Push of the apparent wind on hull and rigging |
 | `turnRate` | 40°/s | Turn rate at full rudder and full steering speed |
 | `steerSpeed` | 3 kts | Forward speed at which the rudder is fully effective |
+| `minSteer` | 0.15 | Share of the full turn rate the rudder always has, stopped or going astern |
 | `muzzleSpeed` | 150 m/s | Ball speed relative to the ship, on screen |
 | `gunRange` | 300 m | Distance a full charge flies before it splashes |
 | `tapRange` | 150 m | Distance a tap (a level shot) flies; `gunRange` turns charging off |
@@ -589,7 +592,7 @@ You're blue, and you have the whole screen.
 | `rockKeep` | 0.6 | Share of her way along a rock a ship keeps after striking it |
 | `seed` | random | Same seed and same inputs = same game |
 
-The ship's coefficients (`lift` to `steerSpeed`, guns, length) live in a
+The ship's coefficients (`lift` to `minSteer`, guns, length) live in a
 ship type in `sim.js` (`SHIP_TYPES`); the rest in `DEFAULTS`.
 
 **Scale.** At real speed, a ship making 10 kts (5 m/s) would take over
@@ -796,7 +799,8 @@ Each is a sketch, not a rule yet.
   itself halfway, then because the point it steered for swapped sides,
   arriving at it, and, with many islands and on easy, a nearly stopped
   ship flipping the helm with every change of sign. Holding the chase
-  turn and the −0.3 m/s threshold for going astern took hard-over
+  turn and a −0.3 m/s threshold for going astern (gone since, with the
+  reversed rudder) took hard-over
   reversals per ship from 29.8 to 16.6 a minute at the defaults, 45.6
   to 22.3 with many islands and 20.7 to 18.0 easy vs hard. Defaults 62 s
   against 77 s, accuracy 74% against 70%, blue / red / draws 48% / 43% /
@@ -854,8 +858,8 @@ Each is a sketch, not a rule yet.
   - Measured polar at 14 kts of wind: 0.9 kt at 50° off the wind, 3.9 at
     60°, 10.3 abeam, 14.0 at 135° (a broad reach), 11.0 dead downwind.
     Best progress upwind is about 2.2 kts, at 65°. A tack from 65°
-    carries through in 14 and 20 kts of wind, but not in 8: in light air
-    you wear or you end up in irons. **(open: whether upwind is too slow
+    comes through in 5 s in 20 kts of wind and 7 s in 14. In 8 it takes
+    11 s and stops her dead on the way. **(open: whether upwind is too slow
     to be fun)**
   - **Ships were small on a phone:** with the whole sea on screen, 25
     lengths across a 390 px screen made a ship about 16 px long. The
@@ -932,7 +936,8 @@ Each is a sketch, not a rule yet.
     twice as fast on a 120 Hz screen. It's per tick now, at a fixed
     tick rate.
   - **The ship could turn while stopped.** Turning now scales with
-    forward speed, which is what makes being in irons possible.
+    forward speed, which is what makes being in irons possible. (It never
+    drops below 15%: see the last entry here.)
   - **There was no keel.** The prototype blended one drag coefficient
     between bow and beam values depending on how far the ship was
     slipping sideways, so it crabbed out of turns. Separate forward and
@@ -1136,3 +1141,36 @@ Each is a sketch, not a rule yet.
     defaults (400 games), 133–134 gusty (300), and with many islands
     130–153 (300), then 473–455 over 1,000 fresh seeds. Even. The
     pursuer in these runs never fires back, and no one has played it yet.
+- **The rudder never reverses, and always bites a little.** A player kept
+  ending up in irons, even coming off a downwind run with way on. Two
+  causes, measured in steady wind on open sea, the wheel hard over:
+  - Turning from dead downwind up through the wind, she stopped short at
+    8, 11, 14 and 17 kts of wind and came through only at 20. She turns
+    faster than her way can follow, so the keel kills it: in 14 kts, 11.0
+    kts of way is 7.9 with the wind abeam, 4.1 at 45° and 1.5 head to wind.
+  - Then she stayed there. Holding the wheel the way you wanted the bow to
+    go, she drifted astern, the rudder reversed and swung her back into
+    the wind, for as long as you held it (a minute, at 8, 14 and 20 kts).
+    The way out was to put the wheel over the wrong way whenever she went
+    astern, which nothing on screen says.
+  - With `minSteer` she comes through from downwind in 18 s, 12 s and 8 s
+    at 8, 14 and 20 kts, and gets out of irons in 6–8 s. A careless turn
+    still costs her nearly all her way.
+  - Only stopping the reversal wasn't enough: at 17 kts she still stuck.
+    Nor was a heavier ship (`mass` 9 or 12) or a faster helm (`turnRate`
+    55). Keeping half the speed a turn loses worked for the turn but not
+    for getting out of irons, and makes turning cheap; it wasn't taken.
+  - The hard CPU got stuck too: stopped within 40° of the wind with an
+    enemy 600 m off, all round, it wasn't under way within 90 s in 85 of
+    120 starts, because its rule for irons let go as soon as it moved. Now
+    it keeps to it, and both levels are away within 20 s in all of them.
+  - Whole games, 200 a row, before then after: hard against hard at the
+    defaults 92–92 then 90–93, with many islands 92–90 then 88–93, gusty
+    104–78 then 93–86, 8–10 kts of wind 83–102 then 88–96, and hard
+    against easy 196–1 then 198–2. Lengths are within 7 s. Helm hard over
+    one way then the other: 11.6 then 8.2 times a minute at the defaults.
+  - The hard CPU catches more ships that only sail away, with islands: on
+    a broad reach 92 then 136 of 200, holding their course 148 then 159.
+    With no islands, 110 then 110 and 162 then 170.
+  - **(open: whether a stopped ship turning 6° a second to bring her guns
+    round is too easy)**

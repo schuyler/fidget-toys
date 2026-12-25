@@ -9,6 +9,7 @@
 import {
   icos, isin, toRad, angleDiff, batteryDir, windAt, terrainAt, rockNear, wrapDelta, drawIn, LAND, SHALLOW, DEEP,
   aimGun, levelTicks, fullHold, rangeFor, peakFor, ballHeight, flightTicks,
+  FURLED,
 } from './sim.js';
 
 /** @typedef {import('./sim.js').Game} Game @typedef {import('./sim.js').Events} Events */
@@ -628,6 +629,17 @@ export function createRenderer(canvas, assets) {
     grass = grassMap(g);
     chunks.clear();
     layout();
+  }
+
+  /**
+   * Ships have come or gone on the same sea (nextRound): draw them where they
+   * are, not gliding from where the last ones were. @param {boolean} cut
+   * your own ship is a new one, so the camera cuts to her instead of panning
+   */
+  function newShips(cut) {
+    if (!game) return;
+    latest = prev = posesNow(game);
+    if (cut) camReady = false;
   }
 
   const posesNow = (/** @type {Game} */ g) => g.ships.map((s) => ({ x: s.x, y: s.y, heading: s.heading }));
@@ -1519,6 +1531,8 @@ export function createRenderer(canvas, assets) {
     const mast = -L * 0.12;
     const sail = ship.struck ? 'sailLarge (1)' : ship.side === 0 ? 'sailLarge (5)' : 'sailLarge (3)';
     const sailRect = /** @type {const} */ ([-33 * px, -2 * px, 66 * px, 47 * px * belly]);
+    const furled = ship.type === FURLED;
+    if (furled) { brace = 0; fill = 1; } // the yard squared, nothing to trim
     /** In the sail's frame: at the mast, braced round, the sprite's foot toward the bow. */
     const toSail = () => {
       ctx.translate(mast * scale, 0);
@@ -1537,7 +1551,8 @@ export function createRenderer(canvas, assets) {
     ctx.translate(lx * SAIL_SHADOW * scale, ly * SAIL_SHADOW * scale);
     toSail();
     ctx.globalAlpha = 0.26;
-    drawSilhouette(silhouette(sail, '#0b2a40', 2), sail, ...sailRect);
+    if (furled) drawFurled(px, ship.struck, true);
+    else drawSilhouette(silhouette(sail, '#0b2a40', 2), sail, ...sailRect);
     ctx.restore();
     ctx.save();
     ctx.rotate(-Math.PI / 2); // sprites point their bows down the sheet
@@ -1559,7 +1574,8 @@ export function createRenderer(canvas, assets) {
 
     ctx.save();
     toSail();
-    sprite(sail, ...sailRect);
+    if (furled) drawFurled(px, ship.struck, false);
+    else sprite(sail, ...sailRect);
     ctx.restore();
     // ensign at the stern, streaming downwind; struck ships have hauled it down
     if (!ship.struck) {
@@ -1570,6 +1586,33 @@ export function createRenderer(canvas, assets) {
       ctx.restore();
     }
     ctx.restore();
+  }
+
+  /**
+   * A furled sail from above, in the sail's frame: the yard, with the canvas
+   * rolled along it and tied, in the colours of the sail sprites: red's, or
+   * a struck ship's. @param {number} px a sprite pixel on screen
+   * @param {boolean} struck
+   * @param {boolean} shadow just its shape, for the shadow
+   */
+  function drawFurled(px, struck, shadow) {
+    const [lit, canvas, dark] = struck ? ['#fff1d2', '#f3e5c8', '#b1a691'] : ['#db6358', '#cf5e53', '#93413a'];
+    const bar = (/** @type {number} */ w, /** @type {number} */ h, /** @type {string} */ fill) => {
+      ctx.fillStyle = shadow ? '#0b2a40' : fill;
+      roundRect((-w / 2) * px, (-h / 2) * px, w * px, h * px, (h / 2) * px);
+      ctx.fill();
+    };
+    bar(70, 5, '#956635'); // the yard, its ends bare
+    bar(58, 11, dark);
+    if (shadow) return;
+    ctx.save();
+    ctx.translate(0, -1 * px);
+    bar(56, 8, canvas);
+    ctx.translate(0, -1.2 * px);
+    bar(54, 4, lit); // the top of the roll
+    ctx.restore();
+    ctx.fillStyle = dark;
+    for (let x = -22; x <= 22; x += 11) ctx.fillRect((x - 0.9) * px, -5.5 * px, 1.8 * px, 11 * px);
   }
 
   /**
@@ -2226,7 +2269,7 @@ export function createRenderer(canvas, assets) {
   }
 
   return {
-    setGame, setView, layout, onTick, draw, buttonSpots, wheelSpot, controlsTop, toScreen,
+    setGame, newShips, setView, layout, onTick, draw, buttonSpots, wheelSpot, controlsTop, toScreen,
     /** The last frame's overlay text in screen pixels (the stats table, if shown), or null if there was none. */
     overlayBox() { return overlayEnd; },
     /** Reduce Motion on or off. @param {boolean} on */

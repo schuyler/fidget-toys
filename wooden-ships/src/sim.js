@@ -103,6 +103,12 @@ export const SHIP_TYPES = {
   },
 };
 /** @typedef {typeof SHIP_TYPES.frigate} ShipType */
+/**
+ * Free sailing's target: a frigate with her sails furled and nobody aboard to
+ * steer. No drive, so she only drifts on her windage.
+ * @type {ShipType}
+ */
+export const FURLED = { ...SHIP_TYPES.frigate, lift: 0, drag: 0 };
 
 /** Wind presets: seconds between shifts (0 = never) and the biggest shift. */
 export const WIND_PRESETS = {
@@ -195,6 +201,8 @@ export const DEFAULTS = {
    * so running ends in a draw rather than going on for ever. 0 = never.
    */
   drawAfter: 120,
+  /** free sailing: red is a drifting target (FURLED) rather than a ship under sail */
+  target: false,
   /** metres between the two ships at the start */
   startGap: 700,
   /** metres each ship starts to one side of the centre line, so they pass rather than collide */
@@ -296,7 +304,7 @@ export function createGame(overrides = {}) {
     ? { x: cx + off, y: cy + half, heading: deg(270) }
     : { x: cx - half, y: cy + off, heading: 0 };
   const starts = [blue, { x: seaW - blue.x, y: seaH - blue.y, heading: (blue.heading + HALF) & MASK }];
-  for (let i = 0; i < 2; i++) game.ships.push(makeShip(game, i, i, SHIP_TYPES.frigate, starts[i]));
+  for (let i = 0; i < 2; i++) game.ships.push(makeShip(game, i, i, i === RED && params.target ? FURLED : SHIP_TYPES.frigate, starts[i]));
 
   const isles = generateIslands(game, starts);
   placeRocks(game, starts, isles);
@@ -319,7 +327,7 @@ export function createGame(overrides = {}) {
  */
 function makeShip(game, id, side, type, at) {
   const crew = game.params.crewPerGun * type.gunsPerSide * 2;
-  const v = game.params.startSpeed;
+  const v = type === FURLED ? 0 : game.params.startSpeed;
   return {
     id, side, type, x: at.x, y: at.y,
     vx: icos(at.heading) * v, vy: isin(at.heading) * v, heading: at.heading,
@@ -790,7 +798,8 @@ export function drawIn(game) {
  * (both struck), they start as a new game's do, about the point between the
  * hulks. A timeout draw, where nobody struck, brings red back to startGap
  * from blue in the same way, keeping her crew. Call only once game.winner is
- * set; it does nothing before.
+ * set; it does nothing before. Free sailing uses it too, for a new target, or
+ * a fresh ship for you.
  * @param {Game} game
  */
 export function nextRound(game) {

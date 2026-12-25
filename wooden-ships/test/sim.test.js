@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createGame, nextRound, step, applyInput, stateHash, drawIn, isin, icos, angleOf, angleDiff, deg, TURN, KTS,
+  createGame, FURLED, SHIP_TYPES, nextRound, step, applyInput, stateHash, drawIn, isin, icos, angleOf, angleDiff, deg, TURN, KTS,
   forwardSpeed, aimGun, terrainAt, rangeFor, peakFor, ballHeight, chargeTicks, levelTicks, fullHold, wrapDelta, rockNear, LAND, SHALLOW, DEEP, PORT, STARBOARD, BLUE, RED, DRAW,
 } from '../src/sim.js';
 import { createAI } from '../src/ai.js';
@@ -1001,4 +1001,35 @@ test('a new ship never comes in on or beside an island or a rock', () => {
       }
     }
   }
+});
+
+test('free sailing: the target has no sails set and only drifts', () => {
+  const g = createGame({ seed: 5, islands: 'none', target: true, drawAfter: 0 });
+  assert.equal(g.ships[BLUE].type, SHIP_TYPES.frigate);
+  assert.equal(g.ships[RED].type, FURLED);
+  const at = { x: g.ships[RED].x, y: g.ships[RED].y };
+  run(g, 60 * 30);
+  const red = g.ships[RED], gone = Math.hypot(wrapDelta(red.x - at.x, g.seaW), wrapDelta(red.y - at.y, g.seaH));
+  assert.ok(gone > 10 && gone < 200, `she drifted ${gone} m in a minute`);
+  run(g, 120 * 30);
+  assert.ok(g.winner === -1 && g.ending === -1, 'and no draw clock runs out');
+});
+
+test('free sailing: a sunk target is replaced by another, and a sunk player by a fresh ship under sail', () => {
+  const play = () => {
+    const g = createGame({ seed: 5, islands: 'some', target: true, drawAfter: 0 });
+    run(g, 60);
+    finish(g, RED);
+    nextRound(g);
+    assert.ok(g.ships[RED].type === FURLED && !g.ships[RED].struck && g.ships[2].struck);
+    assert.ok(g.ships[RED].vx === 0 && g.ships[RED].vy === 0, 'she has no way on');
+    run(g, 60);
+    finish(g, BLUE);
+    nextRound(g);
+    assert.ok(g.ships[BLUE].type === SHIP_TYPES.frigate && g.ships[BLUE].crew === g.ships[BLUE].maxCrew);
+    assert.equal(g.ships[RED].type, FURLED);
+    run(g, 60);
+    return stateHash(g);
+  };
+  assert.equal(play(), play());
 });

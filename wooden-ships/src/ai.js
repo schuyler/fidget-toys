@@ -6,11 +6,12 @@
 // Plan (re-made every few ticks): pick a point beside the enemy — on her beam
 // to trade broadsides, or across her bow or stern to rake (hard only) — that
 // it can reach soonest given the wind; steer for it, beating when it's
-// upwind; dodge land; fire a side when a simulated ripple would hit. Chased,
-// with the enemy astern and itself off her bow, it turns across her bow to
-// rake her (both levels): otherwise two equal ships can follow each other
-// round the sea for ever, each steering for a point that moves as fast as
-// she does.
+// upwind; dodge land; fire a side when a simulated ripple would hit. Hard
+// doesn't run down on an enemy whose guns bear on it: it stands off broadside
+// to her (STAND_OFF). Chased, with the enemy astern and itself off her bow,
+// it turns across her bow to rake her (both levels): otherwise two equal
+// ships can follow each other round the sea for ever, each steering for a
+// point that moves as fast as she does.
 
 import { createRng } from './rng.js';
 import {
@@ -41,6 +42,20 @@ const CHASE_FAR = 135;
  * forward as they go and the balls drift on to her with our way.
  */
 const CHASE_BEARING = deg(60);
+/**
+ * Coming down on an enemy whose guns bear on it, or nearly, hard stands off broadside
+ * to her while she's between these many metres away, rather than run in bow
+ * first, where she can hit it and it can't reply (#320)...
+ */
+const STAND_OFF = { min: 100, max: 220 };
+/**
+ * ...but only while she's within this many degrees of dead downwind of it:
+ * it can always run down on her from there. From anywhere else she sails
+ * off while it stands off, and a stern chase never closes.
+ */
+const STAND_OFF_DOWNWIND = deg(60);
+/** Her guns bear on it, or nearly (they swing 20° from square): it's within this many degrees of square off her side. */
+const HER_GUNS_BEAR = deg(40);
 /**
  * Forward speed (m/s) below which it doesn't count as going astern. Near
  * zero the rudder barely bites, and flipping it with every change of sign
@@ -228,13 +243,22 @@ export function createAI(shipId, seed, opts = {}) {
       else want = across(foe.heading, me.heading);
     }
 
+    const rx = fx0 - me.x, ry = fy0 - me.y; // her, from us
+    // Upwind of her, with her guns bearing: stand off broadside, not bow first (STAND_OFF).
+    if (hard) {
+      const d2 = rx * rx + ry * ry, los = angleOf(rx, ry);
+      const downwind = Math.abs(angleDiff((wf + TURN / 2) & (TURN - 1), los)) < STAND_OFF_DOWNWIND;
+      const offHerBow = Math.abs(angleDiff(foe.heading, angleOf(-rx, -ry)));
+      if (d2 > STAND_OFF.min * STAND_OFF.min && d2 < STAND_OFF.max * STAND_OFF.max
+        && downwind && Math.abs(offHerBow - TURN / 4) < HER_GUNS_BEAR) want = across(los, me.heading);
+    }
+
     // Chased: she's astern of us and we're off her bow, where her guns can't
     // bear and ours can, if we turn. Cross her bow: lie across her line.
     // Once turning, it stops asking whether she's astern: the turn itself
     // takes her off our stern, and asking again ended the turn halfway, so
     // the helm went hard over one way and back every few ticks. It carries
     // on while she's in reach and we're off her bow.
-    const rx = fx0 - me.x, ry = fy0 - me.y; // her, from us
     const reach = game.params.gunRange + CHASE_MARGIN;
     const wasChasing = chasing;
     chasing = rx * rx + ry * ry < reach * reach

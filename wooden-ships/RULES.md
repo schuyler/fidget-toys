@@ -444,6 +444,13 @@ You're blue, and you have the whole screen.
   can reach soonest, given the wind, leading you by its time to get
   there. Close to the point, it lies alongside (beam) or crosses your
   line (rake).
+- **Upwind of you, hard stands off broadside** rather than run down on
+  you bow first: while you're 100–220 m away, within 60° of dead
+  downwind of it, and it's within 40° of square off your side, where
+  your guns bear or nearly do. It only does this from upwind, because
+  from there it can still run down on you. From anywhere else you'd get
+  away while it stood off (see Notes, the weather gauge). Easy runs
+  straight in.
 - **Chased,** it turns and rakes: when you're within 40° of dead astern
   of it, it's within 35° of your bow (where your guns can't bear) and
   you're within gun range plus 60 m, it turns square across your line,
@@ -840,49 +847,53 @@ Each is a sketch, not a rule yet.
 - **The weather gauge.** In real fleet actions the upwind ship chose
   whether and when to fight, and the downwind ship could only run or
   wait. The upwind ship here can run down on you at any angle, while you
-  have to beat up to reach it, and wind shifts keep upsetting that. The
-  CPU as it is approaches badly from upwind and loses more often than not.
-  Between two that approach better, being upwind is about even, perhaps
-  a slight edge (#146). None of this has been measured with a person
-  playing.
-  - **The CPU wastes it.** With the wind turned at the start so one of
-    two hard CPUs is straight upwind of the other, the upwind ship won
-    43% of decided games at the defaults (1,100 games), 41% with many
-    islands (800), 38% in gusty wind (300) and 32% with no islands
-    (300). It steers straight for a point beside the enemy, which from
-    upwind means running down on her bow first. As they closed to 200 m,
-    the upwind ship had the enemy within 20° of its beam, where its guns
-    bear, in 1% of games at the defaults, and the downwind ship in 61%
-    (300 games). The downwind ship landed the first hit in about 70% of
-    the games.
-  - **Turning broadside on fixes that.** A prototype hard CPU that lay
-    square to the line between the ships while they were 100–220 m
-    apart, unless chased, instead of running in, won 76% from upwind at
-    the defaults, 77% with many islands and 78% with none (80–90% in
-    later batches), against the hard CPU as it is (240 games each). From
-    downwind it gained nothing: 56% at the defaults and 59% with no islands (240 each, 96
-    of them draws with no islands), where the CPU as it is wins 57% and
-    68%. With both ships doing it, the upwind ship won 56% at the
-    defaults, 54% with no islands (640 each) and 51% with many (240).
-    From the usual start, with the wind across, it beat the CPU as it is
-    in 66% at the defaults and 60% with many islands or none (240 each).
-    It isn't in the game: it needs tuning, and checking against the rake
-    (see The CPU).
-  - **Trying for it doesn't get it.** A hard CPU that beat to windward
-    whenever it was out of gun range and less than 100 m upwind, against
-    the hard CPU as it is, sides swapped, won 55% of decided games at
-    the defaults and 57% with many islands (1,400 games each), 56% in
-    gusty wind and 60% with no islands (300 each). At the defaults and
-    with many islands, fights were no longer than usual. But it was
-    upwind at the first hit only about half the time, as without it:
-    beating makes about 2 kts, and a fight is joined in about 20 s. So
-    its edge isn't from holding the gauge; where it does come from isn't
-    known. It landed the first hit in 63–77% of games. At the defaults,
-    starting downwind, where it needs the gauge most, it won 51% (300),
-    no better than the 57% the downwind ship wins anyway, and beating
-    whenever out of range, already upwind or not, won 49% (600).
-    Steering for a point upwind of the enemy instead won 46% at the
-    defaults and 51% with many islands (800 each).
+  have to beat up to reach it, and wind shifts keep upsetting that.
+  Between hard CPUs, starting upwind is now a clear edge. It was a
+  handicap until the CPU learned to use it (#320). None of this has been
+  measured with a person playing.
+  - **The CPU used to waste it (#146).** With the wind turned at the
+    start so one of two hard CPUs is straight upwind of the other, the
+    upwind ship won 43% of decided games at the defaults (1,100 games),
+    41% with many islands (800), 38% in gusty wind (300) and 32% with no
+    islands (300). It steered straight for a point beside the enemy,
+    which from upwind means running down on her bow first. As they
+    closed to 200 m, the upwind ship had the enemy within 20° of its
+    beam, where its guns bear, in 1% of games at the defaults, and the
+    downwind ship in 61% (300 games).
+  - **Now it stands off broadside from upwind (#320;** see The CPU). The
+    upwind ship wins 72% at the defaults, 65% with many islands and 74%
+    with none (260 games each). From the usual start, with the wind
+    across, the new CPU beat the old in 57% of decided games: 56% at the
+    defaults, 53% with many islands, 57% with none and 61% in gusty wind
+    (400 each, sides swapped). At the defaults and with many islands,
+    fights are as long as before.
+  - **Why only from upwind, and only when her guns bear.** Standing off
+    whenever she was 100–220 m away did well against the old CPU, but
+    against a ship that just holds her course it won 4 games of 48,
+    where the old CPU won 33: she sailed off while it stood off. With
+    both conditions it does as well as the old one against her (82 of
+    120, against 83) and against a ship that runs on a broad reach (20
+    of 120, against 19). A test against another CPU can't show this,
+    since CPUs always close.
+  - The distances were picked from a few tries of 120 games, where a
+    far end of 180 or 260 m, or a near end of 70 or 130 m, won 42–53%
+    against the old CPU. That's too few games to say how much they matter.
+  - **Trying for it doesn't get it** (this entry and the next are from
+    before #320). A hard CPU that beat to windward whenever it was out
+    of gun range and less than 100 m upwind, against the hard CPU as it
+    is, sides swapped, won 55% of decided games at the defaults and 57%
+    with many islands (1,400 games each), 56% in gusty wind and 60% with
+    no islands (300 each). At the defaults and with many islands, fights
+    were no longer than usual. But it was upwind at the first hit only
+    about half the time, as without it: beating makes about 2 kts, and a
+    fight is joined in about 20 s. So its edge isn't from holding the
+    gauge; where it does come from isn't known. It landed the first hit
+    in 63–77% of games. At the defaults, starting downwind, where it
+    needs the gauge most, it won 51% (300), no better than the 57% the
+    downwind ship wins anyway, and beating whenever out of range,
+    already upwind or not, won 49% (600). Steering for a point upwind of
+    the enemy instead won 46% at the defaults and 51% with many islands
+    (800 each).
   - **Favouring the upwind side of the enemy** when choosing where to
     fight from won 60% at the defaults (800 games), but so did favouring
     the downwind side (400). Favouring whichever point it was already
@@ -890,9 +901,10 @@ Each is a sketch, not a rule yet.
     isn't from the wind, and is probably from changing its mind less.
     With many islands, favouring upwind won 51% (400) and favouring the
     point it was making for 55% (300).
-  - So the CPU still ignores the gauge. The headless tool's "upwind at
-    the first shift" figure says little about it: the first shift comes
-    at 20–40 s, by when the fight is usually joined.
+  - So the CPU uses the gauge when it has it, but still doesn't try for
+    it. The headless tool's "upwind at the first shift" figure says
+    little about it: the first shift comes at 20–40 s, by when the fight
+    is usually joined.
 - **What carried over from the 2022 prototype,** and what was fixed:
   - Apparent wind, the `|sin| − cos` drive with its 45° no-go zone, and
     drag rising with the square of speed are kept as they were.

@@ -814,6 +814,56 @@ test('chased by a ship that turns to follow, the hard CPU still rakes her', () =
   assert.ok(hit >= runs * 0.65, `${hit} of ${runs} chases land a hit within 20 s`);
 });
 
+/**
+ * The CPU starts 240 m from an enemy held still, pointing straight at her.
+ * How close it came in 12 s, and the share of its time 100-220 m off that it
+ * had her within 20 degrees of square off its side. Angles in degrees: 0 is
+ * east, clockwise. The wind is from the west, so east is downwind.
+ */
+function approach(level, bearing, foeHeading) {
+  const g = sea({ two: true, windDir: 180 });
+  const [me, foe] = g.ships;
+  const c = icos(deg(bearing)), s = isin(deg(bearing));
+  Object.assign(me, { x: 1300, y: 1300, heading: deg(bearing), vx: c * 4, vy: s * 4 });
+  const at = { x: 1300 + c * 240, y: 1300 + s * 240, heading: deg(foeHeading), vx: 0, vy: 0, crew: foe.crew };
+  Object.assign(foe, at);
+  const ai = createAI(0, 1, { level });
+  let closest = Infinity, near = 0, square = 0;
+  for (let t = 0; t < 30 * 12; t++) {
+    for (const input of ai.think(g)) applyInput(g, 0, input);
+    step(g);
+    Object.assign(foe, at);
+    const dx = foe.x - me.x, dy = foe.y - me.y, d = Math.hypot(dx, dy);
+    closest = Math.min(closest, d);
+    if (d <= 100 || d >= 220) continue;
+    near++;
+    if (Math.abs(Math.abs(angleDiff(me.heading, angleOf(dx, dy))) - deg(90)) < deg(20)) square++;
+  }
+  return { closest, square: square / near };
+}
+
+test('from upwind, the hard CPU stands off broadside to an enemy whose guns bear on it, instead of running in', () => {
+  for (const bearing of [-40, 0, 40]) for (const side of [90, 270]) {
+    const { closest, square } = approach('hard', bearing, bearing + side);
+    const how = `she bears ${bearing}, heading ${bearing + side}`;
+    assert.ok(closest > 135, `${how}: ran in to ${closest.toFixed(0)} m`);
+    assert.ok(square > 0.4, `${how}: square to her ${(100 * square).toFixed(0)}% of the time`);
+  }
+});
+
+test('the hard CPU keeps closing on an enemy who is not downwind, or whose guns do not bear', () => {
+  // From anywhere but upwind she'd get away while it stood off, and a stern chase never closes.
+  const abeam = approach('hard', 90, 0);
+  assert.ok(abeam.closest < 130, `not downwind: stood off at ${abeam.closest.toFixed(0)} m`);
+  const stern = approach('hard', 0, 0);
+  assert.ok(stern.square < 0.5, `stern on: square to her ${(100 * stern.square).toFixed(0)}% of the time`);
+});
+
+test('the easy CPU still runs in on an enemy downwind', () => {
+  const { closest } = approach('easy', 0, 90);
+  assert.ok(closest < 100, `came no closer than ${closest.toFixed(0)} m`);
+});
+
 test('CPU vs CPU games finish, and the CPU only acts through inputs', () => {
   for (const seed of [11, 12]) {
     const g = createGame({ seed });

@@ -113,8 +113,8 @@ one thing that has to change first.
 | `bowDrag` | Top speed. At top speed drive equals `bowDrag × v²`, so top speed goes as `1 / √bowDrag`. |
 | `mass` | How fast she gathers way and loses it, not her top speed. A heavy ship is slow off the mark but carries her speed through a tack, which helps against irons. |
 | `keelDrag` | Leeway, and how much a hard turn slows her. |
-| `windage` | How quickly windage gets her out of irons, and how much she drifts downwind. |
-| `turnRate`, `steerSpeed` | Agility, and how much way she needs before the rudder works. |
+| `windage` | How much she drifts downwind. |
+| `turnRate`, `steerSpeed`, `minSteer` | Agility, how much way she needs for full rudder, and how fast she turns with none (which gets her out of irons). |
 | `length`, `beam` | Size of target. Beam matters most: end-on she's beam-wide, and the ±3° spread is already ±16 m at 300 m. |
 | `gunsPerSide`, `gunSpan` | The broadside. |
 

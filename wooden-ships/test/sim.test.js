@@ -70,16 +70,79 @@ test('a broad reach is faster than dead downwind, and both are slower than a bea
   assert.ok(reach < 14 * KTS * 1.2, 'no faster than about the wind');
 });
 
-test('the rudder needs water flowing past it: a stopped ship cannot turn, a reversing one turns the other way', () => {
-  const g = sea({ kts: 0 });
-  const s = g.ships[0];
-  s.heading = deg(90);
-  applyInput(g, 0, { type: 'rudder', value: 100 });
-  run(g, 30);
-  assert.equal(s.heading, deg(90));
-  s.vx = 0; s.vy = -1; // moving backwards (stern first, bow south)
-  run(g, 5);
-  assert.ok(angleDiff(deg(90), s.heading) < 0, 'full starboard rudder going astern swings the bow to port');
+test('the rudder never reverses, and bites a little even with no way on', () => {
+  const swing = (vy) => {
+    const g = sea({ kts: 0 });
+    const s = g.ships[0];
+    s.heading = deg(90);
+    s.vy = vy;
+    applyInput(g, 0, { type: 'rudder', value: 100 });
+    run(g, 5);
+    return angleDiff(deg(90), s.heading);
+  };
+  const stopped = swing(0), astern = swing(-1), ahead = swing(1.5);
+  assert.ok(stopped > 0, 'a stopped ship still turns the way the wheel says');
+  assert.ok(astern > 0, 'going astern, starboard rudder still swings the bow to starboard');
+  assert.ok(ahead > stopped * 3, `with way on she turns much faster: ${ahead} against ${stopped}`);
+});
+
+/** Degrees off the wind, 0 (head to wind) to 180, and which side of it (+ clockwise). */
+const offWind = (g, s) => (angleDiff(g.wind.dir, s.heading) * 360) / TURN;
+
+test('in irons, holding the wheel the way you want the bow to go gets you out', () => {
+  for (const kts of [8, 14, 20]) {
+    for (const side of [1, -1]) {
+      const g = sea({ windDir: 0, kts });
+      const s = g.ships[0];
+      s.heading = deg(20 * side);
+      applyInput(g, 0, { type: 'rudder', value: 100 * side });
+      let t = 0;
+      while (!(offWind(g, s) * side >= 60 && forwardSpeed(s) > 3 * KTS) && t < 1000) { run(g, 1); t++; }
+      assert.ok(t <= 15 * 30, `${kts} kts, side ${side}: ${t} ticks`);
+    }
+  }
+});
+
+test('from a downwind run, the wheel hard over carries her through the wind', () => {
+  for (const kts of [8, 14, 20]) {
+    for (const side of [1, -1]) {
+      const g = sea({ windDir: 0, kts });
+      const s = g.ships[0];
+      s.heading = deg(180);
+      run(g, 600); // up to speed
+      applyInput(g, 0, { type: 'rudder', value: 100 * side });
+      // Turning clockwise she comes up to the wind on its anticlockwise side, and through to the other.
+      let t = 0, crossed = false;
+      while (!(crossed && offWind(g, s) * side >= 60) && t < 2000) {
+        run(g, 1); t++;
+        const off = offWind(g, s) * side;
+        if (off >= 0 && off < 60) crossed = true;
+      }
+      assert.ok(crossed && t <= 25 * 30, `${kts} kts, side ${side}: ${t} ticks`);
+    }
+  }
+});
+
+test('the CPU, easy or hard, gets itself out of irons wherever the enemy is', () => {
+  for (const level of ['easy', 'hard']) {
+    for (const kts of [8, 14, 20]) {
+      for (const start of [-40, -20, 0, 20, 40]) {
+        for (let bearing = 0; bearing < 360; bearing += 45) {
+          const g = sea({ windDir: 0, kts, two: true });
+          const [s, foe] = g.ships;
+          s.heading = deg(start);
+          Object.assign(foe, { x: s.x + 600 * icos(deg(bearing)), y: s.y + 600 * isin(deg(bearing)) });
+          const ai = createAI(0, 7, { level });
+          let t = 0;
+          while (!(Math.abs(offWind(g, s)) >= 60 && forwardSpeed(s) > 1.2) && t < 1000) {
+            for (const input of ai.think(g)) if (input.type === 'rudder') applyInput(g, 0, input);
+            run(g, 1); t++;
+          }
+          assert.ok(t <= 20 * 30, `${level}, ${kts} kts, ${start}° off the wind, enemy at ${bearing}°: ${t} ticks`);
+        }
+      }
+    }
+  }
 });
 
 test('the keel kills sideways motion much faster than forward motion', () => {

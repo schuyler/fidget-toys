@@ -56,13 +56,8 @@ const STAND_OFF = { min: 100, max: 220 };
 const STAND_OFF_DOWNWIND = deg(60);
 /** Her guns bear on it, or nearly (they swing 20° from square): it's within this many degrees of square off her side. */
 const HER_GUNS_BEAR = deg(40);
-/**
- * Forward speed (m/s) below which it doesn't count as going astern. Near
- * zero the rudder barely bites, and flipping it with every change of sign
- * left a ship pinned against an island putting the helm hard over each way
- * in turn instead of turning off.
- */
-const ASTERN = 0.3;
+/** Forward speed (m/s) it needs to tack, and to count itself out of irons. */
+const TACK_SPEED = 1.2;
 /**
  * Metres ahead easy looks for rocks (land it sees as far as hard does), so
  * it spots them late and clips some. It samples every 20 m from 30 m, so
@@ -156,6 +151,8 @@ export function createAI(shipId, seed, opts = {}) {
   let tackSince = 0;
   let wearing = 0; // ticks left of a wear (turning downwind round to the other tack)
   let wearDir = 1;
+  /** Getting out of irons: the side of the wind it's turning off to, as `tack`, or 0. */
+  let escaping = 0;
 
   /** @param {import('./sim.js').Game} game */
   function think(game) {
@@ -295,14 +292,13 @@ export function createAI(shipId, seed, opts = {}) {
     }
 
     const vf = forwardSpeed(me);
-    const astern = vf < -ASTERN; // a ship going astern steers the other way
     const myOff = angleDiff(wf, me.heading);
     // Beating: the goal is inside the no-go zone, so sail close-hauled on a tack.
     const wantOff = angleDiff(wf, want);
     if (wearing > 0) {
       wearing -= period;
       if (Math.abs(angleDiff(wf, me.heading)) < BEAT_U && Math.sign(myOff) === tack) wearing = 0;
-      else return wearDir * 100 * (astern ? -1 : 1);
+      else return wearDir * 100;
     }
     if (Math.abs(wantOff) < BEAT_U) {
       const here = Math.sign(myOff) || 1;
@@ -311,22 +307,27 @@ export function createAI(shipId, seed, opts = {}) {
       const other = (wf - tack * BEAT_U) & (TURN - 1);
       const gain = Math.abs(angleDiff(onTack, want)) - Math.abs(angleDiff(other, want));
       if (gain > deg(30) && game.tick - tackSince > 90) {
-        if (vf > 1.2) { tack = -tack; tackSince = game.tick; }
+        if (vf > TACK_SPEED) { tack = -tack; tackSince = game.tick; }
         else if (game.tick - tackSince > 300) {
           // Too slow to tack: wear round instead (turn away through downwind).
-          tack = -tack; tackSince = game.tick; wearing = 400; wearDir = -tack;
-          return wearDir * 100 * (astern ? -1 : 1);
+          tack = -tack; tackSince = game.tick; wearing = 400; wearDir = -tack; escaping = 0;
+          return wearDir * 100;
         }
       }
       want = (wf + tack * BEAT_U) & (TURN - 1);
     }
 
+    // In irons (stopped, bow near the wind): bear away to a beam reach on the
+    // side it's on, and keep to it until it has way on. Letting go as soon
+    // as it moved, it turned back through the wind for an enemy on the other
+    // side, stopped again, and could stay there for ever.
+    if (!escaping && Math.abs(vf) < 0.3 && Math.abs(myOff) < deg(50)) escaping = Math.sign(myOff) || tack;
+    if (vf > TACK_SPEED) escaping = 0;
+    if (escaping) want = (wf + escaping * TURN / 4) & (TURN - 1);
+
     want = clearHeading(game, me, want);
-    let diff = angleDiff(me.heading, want);
-    // In irons (stopped, bow near the wind): steer for the tack's side.
-    if (Math.abs(vf) < 0.3 && Math.abs(myOff) < deg(50)) diff = (Math.sign(myOff) || tack) * deg(90);
+    const diff = angleDiff(me.heading, want);
     let r = Math.max(-100, Math.min(100, Math.round((diff / deg(25)) * 100)));
-    if (astern) r = -r;
     if (!hard) r = Math.round(r / 20) * 20; // easy is a little heavy-handed on the helm
     return r;
   }

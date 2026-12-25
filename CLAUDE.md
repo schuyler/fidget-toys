@@ -38,7 +38,8 @@ Browser checks need the static server on port 8765:
 replay, offline and online; it starts its own relay), `dot-swarm/tools/e2e-online.cjs` (lobby, leaving,
 errors) and `multiplayer/tools/e2e-relay.cjs` (a game through a relay). The
 last two also need a relay: `node multiplayer/server.js`. Wooden Ships has
-`wooden-ships/tools/e2e-local.cjs` (a CPU game, steering, fire buttons) and
+`wooden-ships/tools/e2e-local.cjs` (a CPU game, steering, fire buttons),
+`wooden-ships/tools/e2e-free.cjs` (free sailing) and
 `wooden-ships/tools/e2e-two-tab.cjs` (online between two tabs; with
 `RELAY=ws://127.0.0.1:8788`, through a relay), and `wooden-ships/tools/e2e-replay.cjs`
 (the end screen's replay, offline and online; it starts its own relay). `wooden-ships/tools/e2e-motion.cjs` checks that
@@ -98,7 +99,7 @@ is floats, so it may only use `+ − × ÷`, `sqrt`, `abs`, `min`, `max` and
 The CPU (`ai.js`) follows the same rule and acts only through
 `applyInput`. A replay (`src/replay.js`) is a copy of the game as the match
 began plus its input log, so in `main.js` every offline input goes through
-`recordInput`, and new mutable state in the game must be copied in `cloneGame`. A rule change means updating `sim.js`, `test/sim.test.js`,
+`recordInput` (except in free sailing, which never ends and has no replay), and new mutable state in the game must be copied in `cloneGame`. A rule change means updating `sim.js`, `test/sim.test.js`,
 `RULES.md` and the How to play card in `index.html` together, then running
 the headless tool. Settings the player sees are the six presets in
 `main.js` (`CHOICES`; steering is the wheel); tuning parameters are `DEFAULTS` and `SHIP_TYPES` in

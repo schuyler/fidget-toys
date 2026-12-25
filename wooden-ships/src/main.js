@@ -1,6 +1,6 @@
 // Wires the simulation, renderer, input, CPU and sound together.
 
-import { createGame, nextRound, step, stateHash, isin, deg, angleOf, angleDiff, TURN, wrapDelta, terrainAt, windAt, forwardSpeed, KTS, LAND, PORT, STARBOARD, BLUE, RED, DRAW, DEFAULTS } from './sim.js';
+import { createGame, applyInput, nextRound, step, stateHash, isin, deg, angleOf, angleDiff, TURN, wrapDelta, terrainAt, windAt, forwardSpeed, KTS, LAND, PORT, STARBOARD, BLUE, RED, DRAW, DEFAULTS } from './sim.js';
 import { createAI } from './ai.js';
 import { createRenderer, loadAssets, COLORS } from './render.js';
 import { createAudio } from './audio.js';
@@ -80,6 +80,8 @@ let game;
 let ai = null;
 /** @type {ReturnType<typeof createRenderer>} */
 let renderer;
+/** Free sailing: a drifting target and no CPU, no draw clock and no end, until you leave. */
+let free = false;
 let phase = 'menu'; // 'menu' | 'countdown' | 'play' | 'over' | 'replay'
 let countdown = 0;
 let lastCount = 0;
@@ -140,12 +142,14 @@ function deal() {
 /**
  * @param {boolean} [start] false: set up the sea but wait at the start menu
  * @param {Deal} [fixed] a network guest plays exactly the host's game
+ * @param {boolean} [alone] free sailing
  */
-function newGame(start = true, fixed) {
+function newGame(start = true, fixed, alone = false) {
   const { charged, ...d } = fixed ?? deal();
+  free = alone;
   // tapRange = gunRange is the sim's game without charged shots.
-  game = createGame(charged ? { ...d } : { ...d, tapRange: DEFAULTS.gunRange });
-  ai = net ? null : createAI(RED, (d.seed * 7 + 3) >>> 0, { level: settings.mode === 'cpu' ? 'hard' : 'easy' });
+  game = createGame({ ...d, ...(charged ? {} : { tapRange: DEFAULTS.gunRange }), ...(free ? { target: true, drawAfter: 0 } : {}) });
+  ai = net || free ? null : createAI(RED, (d.seed * 7 + 3) >>> 0, { level: settings.mode === 'cpu' ? 'hard' : 'easy' });
   resetPlay(start);
 }
 
@@ -159,6 +163,22 @@ function nextMatch() {
   nextRound(game);
   resetPlay(true);
   attachLockstep(net.delay);
+}
+
+/**
+ * Free sailing: a ship has struck and the sea has gone quiet, so sail on. The
+ * wreck stays; a sunk target is replaced by a new one, and if the rocks have
+ * finished you, you get a fresh ship.
+ */
+function sailOn() {
+  const lost = game.ships[you()].struck;
+  nextRound(game);
+  renderer.newShips(lost);
+  if (!lost) return;
+  // The new ship knows nothing of the helm and fire buttons still held.
+  lastRudder = 0;
+  aimed.clear();
+  updateFacing(true);
 }
 
 /** How the renderer looks at the sea in play. */
@@ -183,6 +203,7 @@ function resetPlay(start) {
   wheelGrip = null;
   keys.clear();
   pressed.clear();
+  aimed.clear();
   lastRudder = 0;
   updateFacing(true);
   paused = false;
@@ -241,6 +262,7 @@ const actionsOn = () => phase === 'play' && !paused && (!net || !!net.ls);
  */
 function issue(input) {
   if (net) net.ls?.queue(input);
+  else if (free) applyInput(game, you(), input); // it never ends, so there's no replay to record for
   else recordInput(recording, game, you(), input);
 }
 
@@ -519,7 +541,7 @@ function tick() {
   }
   if (ai) for (const input of ai.think(game)) recordInput(recording, game, ai.ship, input);
   const ev = net && net.ls ? net.ls.advance() : step(game);
-  recordTick(recording, game);
+  if (!free) recordTick(recording, game);
   renderer.onTick(ev);
   for (const f of ev.fired) gunSound(f);
   if (ev.shift) audio.shift();
@@ -538,7 +560,8 @@ function tick() {
   }
   if (ev.splashes.length && game.tick % 3 === 0) audio.splash();
   if (ev.bumps.length && game.tick % 15 === 0) audio.bump();
-  if (game.winner >= 0) {
+  if (free && game.winner >= 0) sailOn();
+  else if (game.winner >= 0) {
     phase = 'over';
     overAt = performance.now();
     if (net && game.winner !== DRAW) net.score[game.winner]++;
@@ -769,7 +792,7 @@ form.addEventListener('submit', (e) => {
   else if (submitter?.value === 'apply') settings = sanitize(Object.fromEntries(new FormData(form)));
   else return;
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* ignore */ }
-  newGame();
+  newGame(true, undefined, free); // free sailing stays free sailing
 });
 
 window.addEventListener('resize', () => {
@@ -820,6 +843,7 @@ for (const d of [dialog, rulesDialog]) {
 }
 
 $('start-new').addEventListener('click', () => { audio.unlock(); startDialog.close(); newGame(); });
+$('start-free').addEventListener('click', () => { audio.unlock(); startDialog.close(); newGame(true, undefined, true); });
 $('over-settings').addEventListener('click', () => { audio.unlock(); openSettings(); });
 $('over-replay').addEventListener('click', () => { audio.unlock(); openReplay(); });
 $('start-settings').addEventListener('click', () => detour(startDialog, openSettings));
@@ -840,7 +864,7 @@ $('btn-menu').addEventListener('click', () => {
   // In a network game the host's settings rule and rematches go through the host.
   $('pause-new').hidden = !!net;
   $('pause-settings').hidden = !!net;
-  $('pause-leave').hidden = !net;
+  $('pause-leave').hidden = !net && !free;
   syncMute();
   pauseDialog.showModal();
 });
@@ -1039,7 +1063,7 @@ function attachLockstep(delay) {
 if (debug) {
   /** @type {any} */ (window).woodenShipsDebug = () => ({
     issueUrl: net?.status === 'desync' ? issueUrl() : null,
-    phase, tick: game.tick, winner: game.winner, lastHit: game.lastHit, timedOut: game.timedOut, paused, leftIsStarboard,
+    phase, free, recorded: recording.frames.length, tick: game.tick, winner: game.winner, lastHit: game.lastHit, timedOut: game.timedOut, paused, leftIsStarboard,
     hash: stateHash(game), delay: net?.ls?.delay ?? null, hashes: Object.fromEntries(hashAt), status: net?.status, desync: net?.ls?.desyncAt ?? -1, net: net?.transport.stats() ?? null,
     overlay: (() => { const o = overlay(); return o ? { lines: o.lines, sub: o.sub, score: o.score ?? null } : null; })(),
     score: net ? [...net.score] : null, ready: net ? [...net.ready] : null, gameNo: net?.gameNo ?? 0,

@@ -356,6 +356,25 @@ Getting upwind of your rival lets you steal their wind. **(open)**
     1:48, and 2 games (both among islands) did for over 2 minutes. People miss more than the CPU, so their silences will run
     longer; if two minutes is too short, it's `drawAfter`.
 
+## Free sailing
+
+**Free sailing** on the start menu is the same sea, wind and guns with
+nobody to fight, for learning to sail before you're shot at.
+
+- **The target** is a red ship with her sails furled and nobody aboard. She
+  has no drive, so she drifts on her windage, about 80 m a minute, and
+  never steers or fires. (With her sails set and nobody steering she'd go
+  about 1 km in that minute, and a learner would spend it chasing her.)
+- **It doesn't end.** There's no draw clock, end screen or replay. When the
+  target strikes, her wreck stays, and once the sea has been quiet for
+  `endDelay` another comes in `startGap` away, as the loser does in the
+  next match online. You keep your ship as she is.
+- **Rocks still cost you crew.** Lose them all and you get a fresh ship the
+  same way, on the same sea.
+- The settings apply, except CPU. Changing them from the ☰ menu starts
+  free sailing afresh; New game there is a duel, and Leave game goes back to
+  the start menu.
+
 ## Controls
 
 You're blue, and you have the whole screen.
@@ -558,6 +577,7 @@ You're blue, and you have the whole screen.
 | `drawAfter` | 120 s | Real seconds without a hit (from the start or the last hit) before the game is a draw; 0 = never |
 | `shallowsDrag` | 3 | Hull drags are multiplied by this in shallows |
 | `shadowRange`, `shadowCone`, `shadowFactor` | 160 m, 30°, 0.5 | Wind shadow: how far downwind, how wide, how much wind is left |
+| `target` | off | Free sailing: red is a drifting target with her sails furled |
 | `startGap`, `startOffset`, `startSpeed` | 700 m, 60 m, 3 m/s | Where and how the ships start |
 | `bounce` | 1 m/s | How hard land or another ship pushes a ship off |
 | `width`, `height` | 448, 448 tiles | Size of the sea (22 m tiles), which wraps round |

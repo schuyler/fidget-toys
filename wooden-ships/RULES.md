@@ -1156,15 +1156,21 @@ Each is a sketch, not a rule yet.
   - With `minSteer` she comes through from downwind in 18 s, 12 s and 8 s
     at 8, 14 and 20 kts, and gets out of irons in 6–8 s. A careless turn
     still costs her nearly all her way.
+  - Why 15%: anything from 5% up frees her, so it only sets what irons
+    cost. At 5% getting out takes 16–18 s, at 10% 9–10 s, at 30% 4–5 s.
+    At 15% it's a little over one reload (5 s). A choice, not yet
+    playtested.
   - Only stopping the reversal wasn't enough: at 17 kts she still stuck.
     Nor was a heavier ship (`mass` 9 or 12) or a faster helm (`turnRate`
     55). Keeping half the speed a turn loses worked for the turn but not
     for getting out of irons, and makes turning cheap; it wasn't taken.
   - The hard CPU got stuck too: stopped within 40° of the wind with an
-    enemy 600 m off, all round, it wasn't under way within 90 s in 85 of
-    120 starts, because its rule for irons let go as soon as it moved. Now
-    it keeps to it, and both levels are away within 20 s in all of them.
-  - Whole games, 200 a row, before then after: hard against hard at the
+    enemy 600 m off, all round, it wasn't 60° off and making 3 kts within
+    90 s in 85 of 120 starts, because its rule for irons let go as soon as
+    it moved. Now it keeps to it, and always is (42 s at worst, in 8 kts
+    of wind). Both levels reach the speed to tack within 20 s every time.
+  - Whole games, 200 a row, wins for each CPU (they swap sides every
+    game; the rest are draws), before then after: hard against hard at the
     defaults 92–92 then 90–93, with many islands 92–90 then 88–93, gusty
     104–78 then 93–86, 8–10 kts of wind 83–102 then 88–96, and hard
     against easy 196–1 then 198–2. Lengths are within 7 s. Helm hard over
